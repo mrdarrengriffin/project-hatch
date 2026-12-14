@@ -110,3 +110,11 @@ drizzle-kit) that never ships. `npm audit` findings are therefore triaged by whe
   `esbuild` inside `drizzle-kit`): track upstream, update when fixed; npm's suggested "fixes" are major
   downgrades and are not applied.
 New dependencies still need a reason recorded here.
+
+### D19. Sign-in without an auth library
+Users belong to one tenant (`owner` or `staff`) or to none (`platform`). Passwords are hashed with PBKDF2-SHA256
+from Web Crypto at 100,000 iterations (the most Workers allows), stored with their parameters so the cost can be
+raised later. Sessions are Astro sessions in KV (httpOnly, SameSite=Lax, Secure in production). Guessing is slowed
+per email (10 failures in 15 minutes), and unknown emails are checked against a decoy hash so response time doesn't
+reveal which emails exist. The KDS WebSocket, which bypasses Astro, is authorised by a one-time ticket in KV.
+Passkeys or a per-IP limit (Cloudflare's rate-limiting binding) can be added later without changing this.

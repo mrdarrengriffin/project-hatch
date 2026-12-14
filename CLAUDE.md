@@ -6,8 +6,9 @@ orders and reports.
 
 It replaces a legacy system built in 2020-22 on WordPress + WooCommerce (a set of custom plugins, themes and a Vue
 kitchen display, one WordPress site per client). Trucks still run that system daily. Hatch must reach feature
-parity, then clients move across. Status: **scaffolded; first slice (kiosk → simulated payment → live KDS) works locally.** No auth, Square,
-printing or admin yet.
+parity, then clients move across. Status: **MVP in progress on branch `feat/scaffold-order-loop`.** Working locally: kiosk (option groups,
+allergens) → simulated card payment → live KDS. **Auth is half built**: see "Now" in `docs/roadmap.md` for the
+agreed plan before touching it. No Square, printing or admin yet.
 
 This file is the entry point for any new session. Read it, then only the `docs/` file the task needs.
 
@@ -52,7 +53,9 @@ src/pages/kds/       kitchen display
 src/pages/admin/     tenant admin: products, discounts, orders, statuses, devices, staff, reports
 src/pages/order/     QR ordering on customers' phones + order status / receipt page
 src/pages/api/       webhooks (Square), CloudPRNT, exports
-src/server/pricing/  basket pricing, extras, discounts (pure functions, unit tested)
+src/server/pricing/  basket pricing, option groups, discounts (pure functions, unit tested)
+src/server/menu/     menu labels: 14 UK allergens, dietary tags, badges
+src/server/auth/     password hashing (PBKDF2), sign-in, sessions, role guards
 src/server/square/   Terminal, payments, refunds, OAuth, webhook verification
 src/server/cloudprnt/ printer poll protocol + receipt markup
 src/server/plugins/  plugin API (api.ts) + registry (registry.ts)
@@ -128,6 +131,8 @@ host port **4380**. Bare `localhost` serves the `demo` tenant in dev; `<slug>.lo
 - `docs/hosting-model.md`: AGPL-3.0 + paid hosted service, self-hosting.
 
 ## Working rules
+- **Git:** commits and PRs carry only the user as author: no Claude co-author trailers, no "Generated with"
+  footers. Work on a branch; commit when asked.
 - Keep docs current as you go: a decision goes in `docs/decisions.md`, a feature's status in `docs/features.md`,
   and this file only gets pointers and the hard rules.
 - Licence is AGPL-3.0; anything hosted-service-specific (e.g. platform billing) belongs in a plugin, not core.
