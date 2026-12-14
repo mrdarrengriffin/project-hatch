@@ -31,6 +31,19 @@ model's edges, the server module layout and the admin get reorganised.
 `docs/decisions.md`. The `CLAUDE.md` rule ("verify with `npm run e2e`, `npm test`, JS or curl; screenshots only
 for visual checks") was not added yet. Review, then commit or discard.
 
+## Confirmed by the owner (2026-12-14, after the legacy audit)
+All of these are in scope for the redesign (detail in `docs/legacy-audit.md`):
+- **Sizes / variations**, where a truck uses them; each with its own price, cost and recipe.
+- **Cost and margin**: cost per variation (or from the ingredient recipe), snapshotted on order lines, in reports.
+- **Several brands per account**: one operator may run two companies or trucks, each with its **own Square
+  account** linked separately (OAuth per brand), its own Square location, menu, devices and takings.
+- **Locations**: settings can differ per location, and orders and end-of-day reports are attributed to one.
+- **Cash**: customer chooses cash, the order waits as "awaiting cash", staff record it as **collected** (or not).
+- **Void / refund / comp** as separate actions, each with a **preset reason**, kept for **auditing** and shown
+  separately on the end-of-day report.
+- Kiosk and KDS settings from the legacy system (splash, inactivity reset, pause, busy status, quick add, alerting
+  statuses, item ticks, auto-print) become the Settings pages.
+
 ## Research to do
 1. **How established systems are structured.** Square (Items, Variations, Modifiers, Inventory, Kiosk, KDS,
    Devices, Settings), Toast, Lightspeed Restaurant, Clover, Flipdish, plus food-truck-focused tools. For each:
