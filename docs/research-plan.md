@@ -40,8 +40,7 @@ for visual checks") was not added yet. Review, then commit or discard.
 2. **Domain model.** Products vs variations vs modifier groups vs ingredients; recipes, stock and costing (gross
    margin); multiple menus and availability windows; locations and events (trucks move between pitches); how an
    order snapshots all of it; refunds and restocking.
-3. **Legacy system audit.** The old WordPress/WooCommerce system is the parity baseline. **Needs the site
-   backup from the owner.** List every plugin and feature into `docs/features.md`.
+3. **Legacy system audit.** Done: `docs/legacy-audit.md` (2026-12-14). Parity list updated in `docs/features.md`.
 4. **UK rules that shape the data.** VAT on food (hot food 20%, much cold takeaway 0%, so a VAT rate per product,
    with receipts and reports showing it); allergen information rules; receipt requirements.
 5. **Integrations and hardware.** Square Terminal API, Square Catalog API (could a truck import its existing
@@ -60,8 +59,8 @@ for visual checks") was not added yet. Review, then commit or discard.
 The owner reviews all of it before anything is rebuilt.
 
 ## Open questions for the owner
-- Can you share the WordPress site backup? It is the most valuable input.
-- Which competitors have you used, and are there any to include or leave out?
+- ~~WordPress backup~~: received and audited (kept outside the repo).
+- Competitors: the owner has used Square only, so research anchors on Square's model.
 
 ## How the owner wants to work
 - **One session.** Do the work in the session they're talking to. No separate side sessions relaying messages.
