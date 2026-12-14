@@ -1,0 +1,155 @@
+---
+import Base from '../../layouts/Base.astro';
+const { tenant } = Astro.locals;
+---
+
+<Base title={`KDS · ${tenant.name}`} device>
+  <div class="kds">
+    <header>
+      <h1>{tenant.name} · Kitchen</h1>
+      <span class="conn" data-conn="connecting">Connecting…</span>
+    </header>
+    <main class="board" data-board>
+      <p class="none" data-none hidden>No open orders.</p>
+    </main>
+  </div>
+</Base>
+
+<script>
+  import { actions } from 'astro:actions';
+
+  interface KdsStatus { id: string; name: string; colour: string; isClosed: boolean }
+  interface KdsOrder {
+    id: string;
+    number: number | null;
+    statusId: string | null;
+    paidAt: number | null;
+    lines: { name: string; quantity: number; extras: string[] }[];
+  }
+
+  const board = document.querySelector<HTMLElement>('[data-board]')!;
+  const none = document.querySelector<HTMLElement>('[data-none]')!;
+  const conn = document.querySelector<HTMLElement>('.conn')!;
+  let statuses: KdsStatus[] = [];
+  let known = new Set<string>();
+
+  const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const age = (ms: number | null) => (ms ? `${Math.max(0, Math.floor((Date.now() - ms) / 60000))} min` : '');
+
+  function setConn(state: 'connecting' | 'live' | 'offline') {
+    conn.dataset.conn = state;
+    conn.textContent = { connecting: 'Connecting…', live: 'Live', offline: 'Offline, retrying…' }[state];
+  }
+
+  /** Always rebuild from the server: a dropped socket can never lose an order. */
+  async function reload() {
+    const res = await fetch('/api/kds/orders');
+    if (!res.ok) return;
+    const data: { statuses: KdsStatus[]; orders: KdsOrder[] } = await res.json();
+    statuses = data.statuses;
+    const fresh = data.orders.filter((o) => known.size > 0 && !known.has(o.id));
+    known = new Set(data.orders.map((o) => o.id));
+    render(data.orders, new Set(fresh.map((o) => o.id)));
+  }
+
+  function render(orders: KdsOrder[], fresh: Set<string>) {
+    none.hidden = orders.length > 0;
+    board.querySelectorAll('.ticket').forEach((t) => t.remove());
+    for (const o of orders) {
+      const status = statuses.find((s) => s.id === o.statusId);
+      const idx = statuses.findIndex((s) => s.id === o.statusId);
+      const next = statuses[idx + 1];
+      const el = document.createElement('article');
+      el.className = `ticket${fresh.has(o.id) ? ' fresh' : ''}`;
+      el.style.setProperty('--status', status?.colour ?? '#64748b');
+      el.innerHTML = `
+        <header><span class="num">#${o.number ?? '—'}</span><span class="age" data-paid="${o.paidAt ?? ''}">${age(o.paidAt)}</span></header>
+        <p class="status">${esc(status?.name ?? 'New')}</p>
+        <ul>${o.lines
+          .map(
+            (l) =>
+              `<li><strong>${l.quantity}×</strong> ${esc(l.name)}${
+                l.extras.length ? `<small>+ ${l.extras.map(esc).join(', ')}</small>` : ''
+              }</li>`,
+          )
+          .join('')}</ul>
+        ${next ? `<button class="btn advance" data-advance="${o.id}">${esc(next.name)} →</button>` : ''}`;
+      board.append(el);
+    }
+  }
+
+  board.addEventListener('click', async (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-advance]');
+    if (!btn) return;
+    btn.disabled = true;
+    const { error } = await actions.kds.advance({ orderId: btn.dataset.advance! });
+    if (error) {
+      btn.disabled = false;
+      alert(error.message);
+    }
+    // The broadcast triggers the reload, on this screen and every other.
+  });
+
+  // ---- Live connection with backoff
+  let retry = 0;
+  let ping: number | undefined;
+  function connect() {
+    setConn('connecting');
+    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/kds/ws`);
+    ws.addEventListener('open', () => {
+      retry = 0;
+      setConn('live');
+      reload();
+      ping = window.setInterval(() => ws.readyState === WebSocket.OPEN && ws.send('ping'), 25_000);
+    });
+    ws.addEventListener('message', (e) => {
+      if (e.data !== 'pong') reload();
+    });
+    ws.addEventListener('close', () => {
+      window.clearInterval(ping);
+      setConn('offline');
+      const delay = Math.min(30_000, 1000 * 2 ** retry++) + Math.random() * 500;
+      window.setTimeout(connect, delay);
+    });
+  }
+
+  // Tick ages every 30s.
+  window.setInterval(() => {
+    board.querySelectorAll<HTMLElement>('.age').forEach((a) => {
+      a.textContent = age(Number(a.dataset.paid) || null);
+    });
+  }, 30_000);
+
+  reload();
+  connect();
+</script>
+
+<style>
+  .kds { min-height: 100dvh; background: #1c1917; color: #fafaf9; }
+  .kds > header {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 1rem 1.5rem; border-bottom: 1px solid #292524;
+  }
+  .kds h1 { font-size: 1.3rem; }
+  .conn { font-size: .9rem; padding: .35rem .8rem; border-radius: 999px; background: #44403c; }
+  .conn[data-conn='live'] { background: var(--ok); }
+  .conn[data-conn='offline'] { background: var(--bad); }
+  .board {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 1rem; padding: 1.25rem; align-items: start;
+  }
+  .none { color: #a8a29e; font-size: 1.2rem; }
+  .board :global(.ticket) {
+    display: grid; gap: .6rem; padding: 1rem; border-radius: var(--radius);
+    background: #fafaf9; color: var(--ink); border-top: 10px solid var(--status);
+  }
+  .board :global(.ticket.fresh) { animation: flash 1.2s ease-out 2; }
+  @keyframes flash { 50% { box-shadow: 0 0 0 6px var(--accent); } }
+  .board :global(.ticket header) { display: flex; justify-content: space-between; align-items: baseline; }
+  .board :global(.num) { font-size: 2.2rem; font-weight: 900; }
+  .board :global(.age) { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .board :global(.status) { font-weight: 700; color: var(--status); }
+  .board :global(ul) { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; font-size: 1.1rem; }
+  .board :global(small) { display: block; color: var(--muted); font-size: .9rem; }
+  .board :global(.advance) { background: var(--status); color: #fff; width: 100%; }
+</style>

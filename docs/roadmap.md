@@ -6,7 +6,15 @@
 - Audit the legacy site backup; finalise `docs/features.md`.
 - Scaffold: Astro 7 + Cloudflare adapter, D1 + Drizzle schema, tenants, auth and roles, deploy pipeline.
 
+**Progress (2026-12-14):** Astro 7 open question answered (D13); devcontainer; scaffold with D1 + Drizzle
+schema (tenants, menu, extras, statuses, orders, daily counters), tenant from subdomain, demo seed. Auth and
+roles, deploy pipeline still to do.
+
 ## Phase 1: MVP parity
+**Progress (2026-12-14):** first vertical slice: kiosk menu/extras/basket → server-side pricing → pending order →
+simulated card machine → order paid with daily number → live KDS via `TruckHub` Durable Object, tap to
+advance status. Cron expires stale pending orders.
+
 - Admin (products, extras, discounts, statuses, devices, staff), kiosk, Square Terminal, KDS (Durable Object),
   CloudPRNT, reports, online/web ordering. Everything marked MVP in `docs/features.md`.
 - Test on real hardware: card machine, printer, tablets on 4G in a truck.

@@ -1,0 +1,26 @@
+{
+  "name": "Hatch",
+  "image": "mcr.microsoft.com/devcontainers/typescript-node:24-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/github-cli:1": {}
+  },
+  // node_modules lives in a named volume: much faster than a Windows bind mount,
+  // and keeps Linux-native binaries (workerd, esbuild) out of the host folder.
+  "mounts": [
+    "source=hatch-node-modules,target=${containerWorkspaceFolder}/node_modules,type=volume"
+  ],
+  // Also published on host port 4380 (4321 is often taken), so the app is reachable
+  // when the container is started outside VS Code: http://localhost:4380
+  "appPort": ["4380:4321"],
+  "forwardPorts": [4321],
+  "portsAttributes": {
+    "4321": { "label": "Astro dev" }
+  },
+  "postCreateCommand": "sudo chown node:node node_modules && npm install && npm run generate-types && npm run db:reset:local",
+  "customizations": {
+    "vscode": {
+      "extensions": ["astro-build.astro-vscode", "dbaeumer.vscode-eslint"]
+    }
+  },
+  "remoteUser": "node"
+}

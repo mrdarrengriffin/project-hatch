@@ -1,0 +1,24 @@
+---
+import Base from '../layouts/Base.astro';
+const { tenant } = Astro.locals;
+---
+
+<Base title={tenant.name}>
+  <main class="home">
+    <h1>{tenant.name}</h1>
+    <p>Pick the screen for this device.</p>
+    <nav>
+      <a class="btn btn-primary" href="/kiosk">Kiosk</a>
+      <a class="btn" href="/kds">Kitchen display</a>
+    </nav>
+  </main>
+</Base>
+
+<style>
+  .home { max-width: 480px; margin: 15vh auto; padding: 1.5rem; display: grid; gap: 1rem; text-align: center; }
+  .home h1 { font-size: 2rem; }
+  .home p { color: var(--muted); }
+  nav { display: grid; gap: .75rem; margin-top: 1rem; }
+  a { text-decoration: none; color: inherit; }
+  .btn-primary { color: var(--accent-ink); }
+</style>

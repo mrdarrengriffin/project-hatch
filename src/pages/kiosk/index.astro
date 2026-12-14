@@ -1,0 +1,363 @@
+---
+import Base from '../../layouts/Base.astro';
+import { loadMenu } from '../../server/catalog';
+import { paymentsMode } from '../../server/config';
+import { getDb } from '../../server/db';
+import { formatPence } from '../../server/pricing/price-basket';
+
+const { tenant } = Astro.locals;
+const menu = await loadMenu(getDb(), tenant.id);
+const simulated = paymentsMode() === 'simulated';
+
+// Display data only: the server re-prices everything at checkout.
+const menuData = Object.fromEntries(
+  menu.flatMap((c) => c.products).map((p) => [p.id, { name: p.name, pricePence: p.pricePence, extras: p.extras }]),
+);
+---
+
+<Base title={`${tenant.name} · Order here`} device>
+  <div class="kiosk" data-tenant={tenant.slug} data-simulated={simulated ? '' : undefined}>
+    <header class="top">
+      <h1>{tenant.name}</h1>
+      <nav class="cats">
+        {menu.map((c) => <a href={`#cat-${c.id}`}>{c.name}</a>)}
+      </nav>
+    </header>
+
+    {!tenant.orderingOpen && <p class="paused">Ordering is paused right now. Please ask at the window.</p>}
+
+    <main class="menu">
+      {
+        menu.map((c) => (
+          <section id={`cat-${c.id}`}>
+            <h2>{c.name}</h2>
+            <div class="grid">
+              {c.products.map((p) => (
+                <button class="product" data-product-id={p.id} disabled={p.soldOut || !tenant.orderingOpen}>
+                  <span class="name">{p.name}</span>
+                  <span class="desc">{p.description}</span>
+                  <span class="price">{p.soldOut ? 'Sold out' : formatPence(p.pricePence)}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        ))
+      }
+    </main>
+
+    <aside class="basket">
+      <h2>Your order</h2>
+      <ul class="lines" data-lines></ul>
+      <p class="empty" data-empty>Tap an item to add it.</p>
+      <div class="total"><span>Total</span><span class="price" data-total>£0.00</span></div>
+      <button class="btn btn-primary" data-checkout disabled>Pay</button>
+      <button class="btn clear" data-clear hidden>Start again</button>
+    </aside>
+  </div>
+
+  <dialog id="product-dialog">
+    <form method="dialog" class="sheet">
+      <h2 data-p-name></h2>
+      <fieldset data-p-extras>
+        <legend>Extras</legend>
+      </fieldset>
+      <div class="qty">
+        <button type="button" class="btn" data-qty="-1" aria-label="One fewer">−</button>
+        <output data-p-qty>1</output>
+        <button type="button" class="btn" data-qty="1" aria-label="One more">+</button>
+      </div>
+      <div class="actions">
+        <button class="btn" value="cancel">Cancel</button>
+        <button class="btn btn-primary" value="add" data-p-add>Add</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="pay-dialog">
+    <div class="sheet pay" data-pay-state="waiting">
+      <div data-when="waiting">
+        <p class="big">Pay <span class="price" data-pay-total></span></p>
+        <p>Follow the instructions on the card machine.</p>
+        <div class="spinner" aria-hidden="true"></div>
+        {
+          simulated && (
+            <div class="sim">
+              <p>Simulated card machine</p>
+              <button class="btn" data-sim="paid">Approve</button>
+              <button class="btn" data-sim="failed">Decline</button>
+            </div>
+          )
+        }
+      </div>
+      <div data-when="paid">
+        <p>Thank you! Your order number is</p>
+        <p class="order-number" data-order-number></p>
+        <button class="btn btn-primary" data-done>New order</button>
+      </div>
+      <div data-when="failed">
+        <p class="big">Payment didn't go through</p>
+        <p data-fail-reason>Please try again or ask at the window.</p>
+        <button class="btn btn-primary" data-back>Back to my order</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script type="application/json" id="menu-data" set:html={JSON.stringify(menuData)} />
+</Base>
+
+<script>
+  import { actions } from 'astro:actions';
+  import { Basket, type MenuData } from '../../client/basket';
+
+  const root = document.querySelector<HTMLElement>('.kiosk')!;
+  const menu: MenuData = JSON.parse(document.getElementById('menu-data')!.textContent!);
+  const basket = new Basket(`hatch:basket:${root.dataset.tenant}`, menu);
+  const fmt = (p: number) => `£${(p / 100).toFixed(2)}`;
+  const $ = <T extends Element = HTMLElement>(sel: string, el: ParentNode = document) => el.querySelector<T>(sel)!;
+
+  // ---- Basket panel
+  function renderBasket() {
+    const lines = basket.lines;
+    $('[data-lines]').innerHTML = lines
+      .map((l, i) => {
+        const p = menu[l.productId]!;
+        const extras = l.extraIds.map((id) => p.extras.find((e) => e.id === id)?.name).filter(Boolean);
+        return `<li>
+          <div><strong>${l.quantity} × ${escapeHtml(p.name)}</strong>${
+            extras.length ? `<small>${extras.map((e) => escapeHtml(e!)).join(', ')}</small>` : ''
+          }</div>
+          <span class="price">${fmt(basket.lineTotal(l))}</span>
+          <button class="remove" data-remove="${i}" aria-label="Remove">×</button>
+        </li>`;
+      })
+      .join('');
+    $('[data-empty]').hidden = lines.length > 0;
+    $('[data-total]').textContent = fmt(basket.total);
+    $<HTMLButtonElement>('[data-checkout]').disabled = lines.length === 0;
+    $('[data-clear]').hidden = lines.length === 0;
+  }
+
+  function escapeHtml(s: string) {
+    return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  }
+
+  $('[data-lines]').addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-remove]');
+    if (btn) {
+      basket.remove(Number(btn.dataset.remove));
+      renderBasket();
+    }
+  });
+  $('[data-clear]').addEventListener('click', () => {
+    basket.clear();
+    renderBasket();
+  });
+
+  // ---- Product dialog
+  const productDialog = $<HTMLDialogElement>('#product-dialog');
+  let current: { productId: string; qty: number } | null = null;
+
+  document.querySelector('.menu')!.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-product-id]');
+    if (!btn || btn.disabled) return;
+    const id = btn.dataset.productId!;
+    const p = menu[id]!;
+    if (p.extras.length === 0) {
+      basket.add({ productId: id, quantity: 1, extraIds: [] });
+      renderBasket();
+      return;
+    }
+    current = { productId: id, qty: 1 };
+    $('[data-p-name]', productDialog).textContent = `${p.name} · ${fmt(p.pricePence)}`;
+    $('[data-p-extras]', productDialog).innerHTML =
+      '<legend>Extras</legend>' +
+      p.extras
+        .map(
+          (x) =>
+            `<label><input type="checkbox" value="${x.id}"> <span>${escapeHtml(x.name)}</span> <span class="price">${
+              x.pricePence ? `+${fmt(x.pricePence)}` : 'free'
+            }</span></label>`,
+        )
+        .join('');
+    $('[data-p-qty]', productDialog).textContent = '1';
+    productDialog.showModal();
+  });
+
+  productDialog.addEventListener('click', (e) => {
+    const step = (e.target as HTMLElement).closest<HTMLElement>('[data-qty]');
+    if (step && current) {
+      current.qty = Math.max(1, Math.min(50, current.qty + Number(step.dataset.qty)));
+      $('[data-p-qty]', productDialog).textContent = String(current.qty);
+    }
+  });
+
+  productDialog.addEventListener('close', () => {
+    if (productDialog.returnValue === 'add' && current) {
+      const extraIds = [...productDialog.querySelectorAll<HTMLInputElement>('input:checked')].map((i) => i.value);
+      basket.add({ productId: current.productId, quantity: current.qty, extraIds });
+      renderBasket();
+    }
+    current = null;
+  });
+
+  // ---- Checkout
+  const payDialog = $<HTMLDialogElement>('#pay-dialog');
+  const paySheet = $('.pay', payDialog);
+  let polling: number | undefined;
+  let orderId: string | null = null;
+
+  function setPayState(state: 'waiting' | 'paid' | 'failed') {
+    paySheet.dataset.payState = state;
+  }
+
+  $('[data-checkout]').addEventListener('click', async (e) => {
+    const btn = e.currentTarget as HTMLButtonElement;
+    if (!navigator.onLine) {
+      alert('No connection right now. Please ask at the window.');
+      return;
+    }
+    btn.disabled = true;
+    const { data, error } = await actions.checkout({ lines: basket.lines });
+    btn.disabled = false;
+    if (error) {
+      alert(error.message);
+      return;
+    }
+    orderId = data.orderId;
+    $('[data-pay-total]', payDialog).textContent = fmt(data.totalPence);
+    setPayState('waiting');
+    payDialog.showModal();
+    poll();
+  });
+
+  async function poll() {
+    window.clearTimeout(polling);
+    if (!orderId) return;
+    try {
+      const res = await fetch(`/api/orders/${orderId}`);
+      const order = await res.json();
+      if (order.paymentState === 'paid') {
+        $('[data-order-number]', payDialog).textContent = String(order.number);
+        setPayState('paid');
+        basket.clear();
+        renderBasket();
+        orderId = null;
+        polling = window.setTimeout(resetKiosk, 10_000);
+        return;
+      }
+      if (order.paymentState === 'failed' || order.paymentState === 'cancelled') {
+        setPayState('failed');
+        orderId = null;
+        return;
+      }
+    } catch {
+      // Weak signal: keep trying.
+    }
+    polling = window.setTimeout(poll, 1500);
+  }
+
+  function resetKiosk() {
+    window.clearTimeout(polling);
+    payDialog.close();
+    window.scrollTo({ top: 0 });
+  }
+
+  payDialog.addEventListener('cancel', (e) => e.preventDefault()); // no Esc while paying
+  $('[data-done]', payDialog).addEventListener('click', resetKiosk);
+  $('[data-back]', payDialog).addEventListener('click', () => payDialog.close());
+
+  payDialog.addEventListener('click', async (e) => {
+    const sim = (e.target as HTMLElement).closest<HTMLElement>('[data-sim]');
+    if (!sim || !orderId) return;
+    await fetch('/api/dev/simulate-payment', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ orderId, outcome: sim.dataset.sim }),
+    });
+    poll();
+  });
+
+  renderBasket();
+</script>
+
+<style>
+  .kiosk {
+    display: grid;
+    grid-template-columns: 1fr 360px;
+    grid-template-rows: auto auto 1fr;
+    grid-template-areas: 'top basket' 'paused basket' 'menu basket';
+    height: 100dvh;
+  }
+  .top { grid-area: top; padding: 1.25rem 1.5rem .75rem; display: grid; gap: .75rem; }
+  .top h1 { font-size: 1.75rem; }
+  .cats { display: flex; gap: .5rem; overflow-x: auto; }
+  .cats a {
+    padding: .6rem 1.1rem; border-radius: 999px; background: var(--surface); box-shadow: var(--shadow);
+    color: inherit; text-decoration: none; font-weight: 600; white-space: nowrap;
+  }
+  .paused { grid-area: paused; margin: 0 1.5rem; padding: 1rem; border-radius: var(--radius); background: #fef3c7; font-weight: 600; }
+  .menu { grid-area: menu; overflow-y: auto; padding: 0 1.5rem 2rem; scroll-behavior: smooth; }
+  .menu section { padding-top: 1rem; }
+  .menu h2 { font-size: 1.25rem; margin-bottom: .75rem; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .9rem; }
+  .product {
+    display: grid; gap: .35rem; align-content: start; text-align: left; min-height: 140px;
+    padding: 1rem; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow);
+    transition: transform .08s;
+  }
+  .product:active:not(:disabled) { transform: scale(.97); }
+  .product:disabled { opacity: .5; }
+  .product .name { font-weight: 700; font-size: 1.1rem; }
+  .product .desc { color: var(--muted); font-size: .9rem; }
+  .product .price { margin-top: auto; font-weight: 700; color: var(--accent); }
+
+  .basket {
+    grid-area: basket; display: flex; flex-direction: column; gap: .75rem;
+    padding: 1.25rem; background: var(--surface); border-left: 1px solid var(--line);
+  }
+  .lines { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; display: grid; align-content: start; gap: .5rem; }
+  .lines :global(li) {
+    display: grid; grid-template-columns: 1fr auto auto; gap: .5rem; align-items: center;
+    padding: .6rem 0; border-bottom: 1px solid var(--line);
+  }
+  .lines :global(small) { display: block; color: var(--muted); }
+  .lines :global(.remove) { width: 40px; height: 40px; border-radius: 50%; background: var(--bg); font-size: 1.3rem; }
+  .empty { color: var(--muted); flex: 1; }
+  .total { display: flex; justify-content: space-between; font-size: 1.4rem; font-weight: 800; padding-top: .5rem; }
+  .basket .btn-primary { min-height: 72px; font-size: 1.4rem; }
+
+  .sheet { padding: 1.5rem; display: grid; gap: 1rem; }
+  fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: .5rem; }
+  legend { color: var(--muted); margin-bottom: .5rem; }
+  fieldset :global(label) {
+    display: grid; grid-template-columns: auto 1fr auto; gap: .75rem; align-items: center;
+    padding: .9rem 1rem; border-radius: var(--radius); background: var(--bg); font-weight: 600;
+  }
+  fieldset :global(input) { width: 24px; height: 24px; accent-color: var(--accent); }
+  .qty { display: flex; align-items: center; justify-content: center; gap: 1rem; }
+  .qty output { font-size: 1.6rem; font-weight: 800; min-width: 2ch; text-align: center; }
+  .actions { display: grid; grid-template-columns: 1fr 2fr; gap: .75rem; }
+
+  .pay { text-align: center; padding: 2.5rem 1.5rem; }
+  .pay > div { display: none; gap: 1rem; justify-items: center; }
+  .pay[data-pay-state='waiting'] [data-when='waiting'],
+  .pay[data-pay-state='paid'] [data-when='paid'],
+  .pay[data-pay-state='failed'] [data-when='failed'] { display: grid; }
+  .big { font-size: 1.8rem; font-weight: 800; }
+  .order-number { font-size: 6rem; font-weight: 900; line-height: 1; color: var(--accent); }
+  .spinner {
+    width: 48px; height: 48px; border-radius: 50%;
+    border: 5px solid var(--line); border-top-color: var(--accent); animation: spin 0.9s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .sim {
+    display: flex; flex-wrap: wrap; gap: .5rem; justify-content: center; align-items: center;
+    margin-top: 1rem; padding: .75rem; border: 2px dashed var(--line); border-radius: var(--radius);
+  }
+  .sim p { width: 100%; color: var(--muted); font-size: .85rem; }
+
+  @media (max-width: 800px) {
+    .kiosk { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr auto; grid-template-areas: 'top' 'paused' 'menu' 'basket'; }
+    .basket { border-left: 0; border-top: 1px solid var(--line); max-height: 45dvh; }
+  }
+</style>

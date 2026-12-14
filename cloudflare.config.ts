@@ -1,0 +1,27 @@
+import { bindings, defineConfig, exports, triggers } from 'cf/config';
+// Custom entry: wraps Astro's handler and exports the KDS Durable Object + cron handler.
+import * as entrypoint from './src/worker.ts' with { type: 'cf-worker' };
+
+export default defineConfig({
+  worker: {
+    name: 'hatch',
+    compatibilityDate: '2026-12-08',
+    compatibilityFlags: ['global_fetch_strictly_public'],
+    entrypoint,
+    env: {
+      ASSETS: bindings.assets(),
+      // Placeholder id for local dev; replace with the id from `cf d1 create hatch` before deploying.
+      DB: bindings.d1({ name: 'hatch', id: '00000000-0000-4000-8000-00000000d1d1' }),
+      PAYMENTS_MODE: bindings.text('simulated'),
+    },
+    exports: {
+      default: exports.worker(),
+      TruckHub: exports.durableObject({ storage: 'sqlite' }),
+    },
+    triggers: [
+      // Housekeeping: expire abandoned pending orders.
+      triggers.scheduled({ schedule: '*/5 * * * *' }),
+    ],
+    observability: { enabled: true },
+  },
+});

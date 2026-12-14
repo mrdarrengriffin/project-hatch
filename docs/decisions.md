@@ -62,3 +62,30 @@ and switched on per tenant in `tenant_plugins` with Zod-validated settings. Exte
 UI slots, routes, cron jobs and own tables. Core never imports a plugin, and a failing plugin never blocks a
 payment. This keeps core small and the hosted service's billing out of the open-source core. Detail in
 `docs/plugins.md`.
+
+### D13. Astro 7 on Cloudflare: `cloudflare.config.ts`, the `cf` CLI, a custom Worker entry
+`@astrojs/cloudflare` 15 no longer reads `wrangler.jsonc`: the Worker (bindings, Durable Object exports, cron
+triggers) is declared in `cloudflare.config.ts` with `cf/config`, and the `cf` CLI replaces `wrangler` for
+types (`cf workers types`, which infers `Env` from the config) and D1 migrations. The entry is `src/worker.ts`:
+it calls the adapter's `handle` from `@astrojs/cloudflare/handler`, re-exports `TruckHub`, adds `scheduled`,
+and serves the KDS WebSocket upgrade itself so the 101 response never passes through Astro. The Worker reaches
+its own Durable Object with `exports.TruckHub.getByName(tenantId)` from `cloudflare:workers` (no binding).
+Because `Env` is inferred from a config that imports the entry, functions in the entry's import graph that
+touch `env` need explicit return types, or TypeScript reports a type cycle.
+
+### D14. Develop in a devcontainer
+Astro 7 needs Node ≥ 22.23, and workerd/esbuild ship native binaries, so development runs in
+`.devcontainer/` (Node 24) with `node_modules` in a named volume. Same setup for every contributor and
+self-hoster.
+
+### D15. Simulated payments until Square lands
+`PAYMENTS_MODE` (`simulated` | `square`) in `cloudflare.config.ts`. In simulated mode the kiosk shows
+Approve / Decline buttons that call `/api/dev/simulate-payment`, which stands in for Square's
+`terminal.checkout.updated` webhook and goes through the same `markOrderPaid` path. The route returns 404 in
+any other mode. The flow shape (pending order → payment started → result by webhook) is already the real one.
+
+### D16. Local D1 id and demo seed
+The `cf d1` commands take a database id, not a binding name, so the D1 binding has a fixed placeholder id for
+local development; it is replaced by the real id before the first deploy. `cf d1 query` has no local mode, so
+demo data lives in `scripts/seed/` and is applied as a second migration set (`--table seed_migrations`),
+locally only.
