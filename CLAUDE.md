@@ -40,7 +40,8 @@ This file is the entry point for any new session. Read it, then only the `docs/`
 | Scheduled jobs | Cron Triggers |
 | Customer email receipts | Cloudflare email sending if available, else Resend via `fetch` (open question) |
 | PDFs | None: printable HTML pages (receipts, reports); the browser saves to PDF |
-| Platform fees | Square `app_fee_money` on each payment + monthly minimum top-up invoice |
+| Plugins | Build-time, in `src/plugins/<id>/`, listed in `hatch.config.ts`, enabled per tenant (`tenant_plugins`) |
+| Platform fees | `billing` plugin (off by default): Square `app_fee_money` per payment + monthly minimum top-up invoice |
 | Tests | Vitest (pricing, discounts, fees), Playwright (kiosk → payment → KDS → print) |
 
 ## Repo layout (planned)
@@ -53,10 +54,13 @@ src/pages/api/       webhooks (Square), CloudPRNT, exports
 src/server/pricing/  basket pricing, extras, discounts (pure functions, unit tested)
 src/server/square/   Terminal, payments, refunds, OAuth, webhook verification
 src/server/cloudprnt/ printer poll protocol + receipt markup
-src/server/billing/  platform fee rates, monthly minimum invoicing
+src/server/plugins/  plugin API (api.ts) + registry (registry.ts)
+src/plugins/<id>/    plugins: order-tracker, time-slots, billing, ...
 src/db/              Drizzle schema + migrations
 src/worker.ts        custom Worker entry: exports the KDS Durable Object + cron handler
-docs/                architecture, decisions, features, roadmap
+hatch.config.ts      which plugins are compiled into the build
+docs/                architecture, decisions, features, roadmap, plugins, hosting model
+LICENSE              AGPL-3.0
 ```
 One repo, one deploy (a single Worker).
 
@@ -71,6 +75,17 @@ One repo, one deploy (a single Worker).
 - **Payment state comes from Square webhooks** (signature verified with Web Crypto), never from the browser.
 - Times stored UTC; displayed Europe/London.
 - No secrets in the repo: `wrangler secret` / `.dev.vars` (untracked).
+
+## Plugins (detail in `docs/plugins.md`)
+- Core = menu, basket, payments, orders, KDS, printing, admin, reports. Truck-specific features are plugins.
+- Plugins are compiled in (Workers can't load code at runtime): `src/plugins/<id>/index.ts` exports
+  `definePlugin({...})`; `hatch.config.ts` lists them; a `tenant_plugins` row turns one on per tenant, with
+  settings validated by the plugin's Zod schema.
+- Extension points: events, filters, UI slots, routes (`/p/<id>/`, `/api/p/<id>/`), cron jobs, own D1 tables
+  (prefixed with the plugin id), generated settings page.
+- **Core never imports a plugin; plugins only use `src/server/plugins/api.ts`.** Plugin failures are logged and
+  skipped, never blocking payment or orders (only `checkout.validate` may reject, before payment).
+- Before adding a feature, decide core vs plugin: if only some trucks need it, it's a plugin.
 
 ## Key flows (detail in `docs/architecture.md`)
 - **Kiosk:** menu → basket → checkout → Square Terminal checkout on the paired card machine → webhook →
@@ -98,9 +113,12 @@ TBD until the app is scaffolded. Expected: `npm run dev`, `npm run build`, `npm 
 - `docs/decisions.md`: why each choice was made (read before proposing a change of stack).
 - `docs/features.md`: parity list from the legacy system + new features, MVP vs later.
 - `docs/roadmap.md`: phases.
+- `docs/plugins.md`: plugin model, extension points, rules, examples.
+- `docs/hosting-model.md`: AGPL-3.0 + paid hosted service, self-hosting.
 
 ## Working rules
 - Keep docs current as you go: a decision goes in `docs/decisions.md`, a feature's status in `docs/features.md`,
   and this file only gets pointers and the hard rules.
+- Licence is AGPL-3.0; anything hosted-service-specific (e.g. platform billing) belongs in a plugin, not core.
 - Public repo: no client names, client figures, pricing numbers, credentials or personal details in code, docs,
   fixtures or commits. Use made-up demo data.

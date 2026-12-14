@@ -46,6 +46,19 @@ are verified with Web Crypto. Keeps the bundle small and Workers-compatible. Exc
 SDK, which is a browser script from Square's CDN (required for Apple Pay / Google Pay), not an npm dependency.
 
 ### D10. Platform fees per payment, with a monthly minimum
-The platform charges a configurable percentage per channel, collected automatically by Square `app_fee_money`,
+Implemented as the `billing` plugin (D12), off by default. The platform charges a configurable percentage per channel, collected automatically by Square `app_fee_money`,
 plus a configurable monthly minimum topped up by invoice. No invoicing for normal months; revenue scales with
 usage.
+
+### D11. AGPL-3.0, with a paid hosted service
+Open source so trucks and developers can trust and self-host it; AGPL so anyone running a modified copy as a
+service must share their changes. Revenue comes from the hosted service (setup, hardware, support, updates), not
+from the code. Detail in `docs/hosting-model.md`.
+
+### D12. Build-time plugins, enabled per tenant
+Some features only matter to some trucks (order tracker, time slots, platform billing). Workers can't load code
+at runtime, so plugins are compiled into the one Worker from `src/plugins/<id>/`, listed in `hatch.config.ts`,
+and switched on per tenant in `tenant_plugins` with Zod-validated settings. Extension points are events, filters,
+UI slots, routes, cron jobs and own tables. Core never imports a plugin, and a failing plugin never blocks a
+payment. This keeps core small and the hosted service's billing out of the open-source core. Detail in
+`docs/plugins.md`.

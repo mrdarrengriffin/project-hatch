@@ -9,7 +9,7 @@ One Astro 7 app, deployed as a single Cloudflare Worker, serves every tenant (tr
 | KDS | Tablet in the kitchen | WebSocket to the truck's Durable Object |
 | QR ordering | Customer's phone | Same menu/basket code as the kiosk; Square Web Payments |
 | Admin | Owner's laptop/phone | Products, extras, categories, sold out, discounts, statuses, devices, staff, reports |
-| Worker | Cloudflare | Astro SSR, Actions, API routes, cron handler |
+| Worker | Cloudflare | Astro SSR, Actions, API routes, cron handler, compiled-in plugins |
 | D1 | Cloudflare | All data, scoped by `tenant_id` |
 | KV | Cloudflare | Sessions |
 | R2 | Cloudflare | Product images |
@@ -49,7 +49,7 @@ One Astro 7 app, deployed as a single Cloudflare Worker, serves every tenant (tr
 
 ### Cron Triggers
 - Expire pending Terminal checkouts and abandoned pending orders.
-- Monthly billing: for each tenant, compare platform fees collected via `app_fee_money` with the tenant's
+- Monthly billing (`billing` plugin, only for tenants that have it on): for each tenant, compare platform fees collected via `app_fee_money` with the tenant's
   configured monthly minimum and send a Square invoice for any shortfall.
 - Housekeeping (old sessions, print job cleanup).
 
@@ -73,6 +73,16 @@ One Astro 7 app, deployed as a single Cloudflare Worker, serves every tenant (tr
 - Keep pages light (no framework runtime) so they load fast on weak signal.
 
 ## Platform fees
+Provided by the `billing` plugin, off by default (self-hosted installs charge nothing).
 - Configurable per-channel rates per tenant (e.g. one rate for kiosk/card machine payments, another for QR),
   stored as basis points, applied as `app_fee_money` on each Square payment.
 - Configurable monthly minimum per tenant, topped up by the monthly invoice cron.
+
+## Plugins
+- Compiled into the Worker from `src/plugins/<id>/`, listed in `hatch.config.ts`; core reaches them only through
+  the registry (`src/server/plugins/registry.ts`).
+- At each extension point core asks the registry for the handlers of plugins **enabled for the current tenant**
+  (`tenant_plugins`), runs them with a tenant-scoped context, and logs and skips any that throw.
+- Events fire after the core write succeeds (e.g. after an order is paid and broadcast), so a plugin can never
+  undo or block a payment. Only `checkout.validate` can reject, and it runs before payment is requested.
+- Detail and examples: `docs/plugins.md`.

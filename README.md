@@ -5,4 +5,9 @@ a live kitchen display, cloud receipt printing, and an admin for menus, discount
 
 Built with Astro on Cloudflare (Workers, D1, Durable Objects), with payments through Square.
 
+Small core plus build-time plugins (e.g. an order tracker, ordering by time slot).
+
 **Status:** planning. See [`docs/`](docs/) for the architecture, decisions, feature list and roadmap.
+
+## Licence
+[AGPL-3.0](LICENSE). Self-hosting is supported (community support only); a paid hosted service is planned. See [`docs/hosting-model.md`](docs/hosting-model.md).
