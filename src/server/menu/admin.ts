@@ -1,6 +1,6 @@
-import { and, asc, count, eq, max, ne } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, max, ne } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
-import { categories, optionGroups, options, productOptionGroups, products } from '../../db/schema';
+import { categories, optionGroups, optionStock, options, productOptionGroups, products, productStock } from '../../db/schema';
 import type { Db } from '../db';
 import {
   defaultsProblem,
@@ -197,6 +197,7 @@ export async function deleteProduct(db: Db, tenantId: string, id: string): Promi
     db
       .delete(productOptionGroups)
       .where(and(eq(productOptionGroups.tenantId, tenantId), eq(productOptionGroups.productId, id))),
+    db.delete(productStock).where(and(eq(productStock.tenantId, tenantId), eq(productStock.productId, id))),
     db.delete(products).where(and(eq(products.tenantId, tenantId), eq(products.id, id))),
   ]);
   return existing.imageKey;
@@ -256,10 +257,14 @@ export async function saveGroup(db: Db, tenantId: string, input: OptionGroupInpu
 export async function deleteGroup(db: Db, tenantId: string, id: string): Promise<string[]> {
   const group = await getGroup(db, tenantId, id);
   if (!group) throw notFound('Option group');
+  const optionIds = group.options.map((o) => o.id);
   await db.batch([
     db
       .delete(productOptionGroups)
       .where(and(eq(productOptionGroups.tenantId, tenantId), eq(productOptionGroups.groupId, id))),
+    db
+      .delete(optionStock)
+      .where(and(eq(optionStock.tenantId, tenantId), inArray(optionStock.optionId, optionIds.length ? optionIds : ['']))),
     db.delete(options).where(and(eq(options.tenantId, tenantId), eq(options.groupId, id))),
     db.delete(optionGroups).where(and(eq(optionGroups.tenantId, tenantId), eq(optionGroups.id, id))),
   ]);
@@ -341,7 +346,10 @@ export async function saveOption(
 export async function deleteOption(db: Db, tenantId: string, id: string) {
   const existing = await getOption(db, tenantId, id);
   if (!existing) throw notFound('Option');
-  await db.delete(options).where(and(eq(options.tenantId, tenantId), eq(options.id, id)));
+  await db.batch([
+    db.delete(optionStock).where(and(eq(optionStock.tenantId, tenantId), eq(optionStock.optionId, id))),
+    db.delete(options).where(and(eq(options.tenantId, tenantId), eq(options.id, id))),
+  ]);
   return { groupId: existing.groupId, imageKey: existing.imageKey };
 }
 

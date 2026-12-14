@@ -1,0 +1,60 @@
+---
+import { actions } from 'astro:actions';
+import type { RecipeRow, StockItem } from '../server/stock/admin';
+
+/**
+ * Stock a product uses per item, or what an option adds (+) or takes away (−) on top of the product's recipe.
+ */
+interface Props {
+  kind: 'product' | 'option';
+  ownerId: string;
+  rows: RecipeRow[];
+  items: StockItem[];
+}
+const { kind, ownerId, rows, items } = Astro.props;
+const unused = items.filter((i) => !rows.some((r) => r.stockItemId === i.id));
+const unit = (u: string) => (u === 'g' ? 'g' : '');
+---
+
+<div class="recipe">
+  {
+    rows.map((r) => (
+      <div class="line">
+        <form method="post" action={actions.menu.setRecipeLine} class="inline">
+          <input type="hidden" name="kind" value={kind} />
+          <input type="hidden" name="ownerId" value={ownerId} />
+          <input type="hidden" name="stockItemId" value={r.stockItemId} />
+          <input name="qty" type="number" step="1" min={kind === 'product' ? 1 : undefined} required value={r.qty} aria-label={`${r.name} amount`} />
+          {unit(r.unit)} <strong>{r.name}</strong>
+          <button class="btn small">Save</button>
+        </form>
+        <form method="post" action={actions.menu.removeRecipeLine} class="inline">
+          <input type="hidden" name="kind" value={kind} />
+          <input type="hidden" name="ownerId" value={ownerId} />
+          <input type="hidden" name="stockItemId" value={r.stockItemId} />
+          <button class="btn small">Remove</button>
+        </form>
+      </div>
+    ))
+  }
+  {
+    unused.length > 0 && (
+      <form method="post" action={actions.menu.setRecipeLine} class="line">
+        <input type="hidden" name="kind" value={kind} />
+        <input type="hidden" name="ownerId" value={ownerId} />
+        <input name="qty" type="number" step="1" min={kind === 'product' ? 1 : undefined} required value="1" aria-label="Amount" />
+        <select name="stockItemId" aria-label="Stock item">
+          {unused.map((i) => <option value={i.id}>{i.name}{i.unit === 'g' ? ' (g)' : ''}</option>)}
+        </select>
+        <button class="btn small">Add to recipe</button>
+      </form>
+    )
+  }
+  {items.length === 0 && <p class="muted">No stock items yet. <a href="/admin/stock">Add some</a> to track stock.</p>}
+</div>
+
+<style>
+  .recipe { display: grid; gap: .4rem; }
+  .line { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+  .line input[type='number'] { width: 5.5rem; }
+</style>

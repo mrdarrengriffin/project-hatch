@@ -131,6 +131,50 @@ export const productOptionGroups = sqliteTable(
   (t) => [primaryKey({ columns: [t.productId, t.groupId] }), index('pog_tenant_idx').on(t.tenantId)],
 );
 
+export type StockUnit = 'each' | 'g';
+
+/**
+ * Ingredients and stocked goods (patties, buns, cans). `quantity` can go below zero when a paid card payment
+ * races the last item: the payment stands and the count shows the shortfall.
+ */
+export const stockItems = sqliteTable(
+  'stock_items',
+  {
+    id: id(),
+    tenantId: text('tenant_id').notNull().references(() => tenants.id),
+    name: text('name').notNull(),
+    quantity: integer('quantity').notNull().default(0),
+    unit: text('unit').$type<StockUnit>().notNull().default('each'),
+    /** Warn the kitchen when the quantity falls to this level; null for no warning. */
+    lowStockAt: integer('low_stock_at'),
+  },
+  (t) => [index('stock_items_tenant_idx').on(t.tenantId)],
+);
+
+/** A product's recipe: stock used by one of it, before options. Products without one are unlimited. */
+export const productStock = sqliteTable(
+  'product_stock',
+  {
+    tenantId: text('tenant_id').notNull().references(() => tenants.id),
+    productId: text('product_id').notNull().references(() => products.id),
+    stockItemId: text('stock_item_id').notNull().references(() => stockItems.id),
+    qty: integer('qty').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.productId, t.stockItemId] }), index('product_stock_tenant_idx').on(t.tenantId)],
+);
+
+/** What choosing an option adds to the product's recipe: positive for extras, negative for removals. */
+export const optionStock = sqliteTable(
+  'option_stock',
+  {
+    tenantId: text('tenant_id').notNull().references(() => tenants.id),
+    optionId: text('option_id').notNull().references(() => options.id),
+    stockItemId: text('stock_item_id').notNull().references(() => stockItems.id),
+    qty: integer('qty').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.optionId, t.stockItemId] }), index('option_stock_tenant_idx').on(t.tenantId)],
+);
+
 /** Per-tenant order statuses (data, not an enum). */
 export const orderStatuses = sqliteTable(
   'order_statuses',

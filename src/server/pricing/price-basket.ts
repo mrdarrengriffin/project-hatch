@@ -1,3 +1,4 @@
+import { lineUsage, shortfalls, sumUsage, toStockUses, type StockLevels } from '../stock/stock';
 import type { BasketLineInput, CatalogProduct, PricedBasket, PricedLine, PricedOption } from './types';
 
 export const MAX_LINE_QUANTITY = 50;
@@ -10,7 +11,8 @@ export type PricingErrorCode =
   | 'unknown_option'
   | 'option_sold_out'
   | 'too_few_options'
-  | 'too_many_options';
+  | 'too_many_options'
+  | 'out_of_stock';
 
 export class PricingError extends Error {
   constructor(
@@ -55,9 +57,15 @@ export function priceOptions(product: CatalogProduct, optionIds: readonly string
 
 /**
  * Prices a basket against the tenant's catalogue. Pure: no I/O, integer pence only.
- * Throws `PricingError` for anything the customer must fix before paying.
+ * Throws `PricingError` for anything the customer must fix before paying, including the whole basket
+ * needing more stock than there is (two lines can share the last patties). `stock` lists tracked items;
+ * anything not in it is unlimited.
  */
-export function priceBasket(input: BasketLineInput[], catalog: ReadonlyMap<string, CatalogProduct>): PricedBasket {
+export function priceBasket(
+  input: BasketLineInput[],
+  catalog: ReadonlyMap<string, CatalogProduct>,
+  stock: StockLevels = new Map(),
+): PricedBasket {
   if (input.length === 0) throw new PricingError('The basket is empty.', 'empty');
 
   const lines: PricedLine[] = input.map((line) => {
@@ -80,9 +88,23 @@ export function priceBasket(input: BasketLineInput[], catalog: ReadonlyMap<strin
     };
   });
 
+  const usage = sumUsage(
+    lines.map((line) => {
+      const product = catalog.get(line.productId)!;
+      const chosen = new Set(line.options.map((o) => o.id));
+      const optionRecipes = product.groups.flatMap((g) => g.options.filter((o) => chosen.has(o.id)).map((o) => o.recipe ?? []));
+      return lineUsage(product.recipe ?? [], optionRecipes, line.quantity);
+    }),
+  );
+  const short = shortfalls(usage, stock);
+  if (short.length > 0) {
+    const names = short.map((s) => s.name.toLowerCase()).join(' and ');
+    throw new PricingError(`Sorry, there isn't enough ${names} left for this order. Please remove something.`, 'out_of_stock');
+  }
+
   const subtotalPence = lines.reduce((sum, l) => sum + l.lineTotalPence, 0);
   // Discounts plug in here later (core discounts, then the `basket.price` plugin filter).
-  return { lines, subtotalPence, totalPence: subtotalPence };
+  return { lines, subtotalPence, totalPence: subtotalPence, stockUsed: toStockUses(usage, stock) };
 }
 
 export function formatPence(pence: number): string {

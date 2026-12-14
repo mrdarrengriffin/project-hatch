@@ -1,3 +1,5 @@
+import type { Recipe, StockUse } from '../stock/stock';
+
 /** What the browser sends: ids and quantities only. Prices always come from the server. */
 export interface BasketLineInput {
   productId: string;
@@ -13,6 +15,8 @@ export interface CatalogOption {
   soldOut: boolean;
   isDefault: boolean;
   imageKey?: string | null;
+  /** Stock this option adds to (or, if negative, removes from) the product's recipe. */
+  recipe?: Recipe;
 }
 
 export interface CatalogOptionGroup {
@@ -31,6 +35,8 @@ export interface CatalogProduct {
   pricePence: number;
   soldOut: boolean;
   groups: CatalogOptionGroup[];
+  /** Stock one of this product uses before options; none means unlimited. */
+  recipe?: Recipe;
 }
 
 export interface PricedOption {
@@ -56,4 +62,6 @@ export interface PricedBasket {
   lines: PricedLine[];
   subtotalPence: number;
   totalPence: number;
+  /** Stock the order uses, taken when it's paid. Missing on orders from before stock tracking. */
+  stockUsed?: StockUse[];
 }

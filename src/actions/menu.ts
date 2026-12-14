@@ -15,6 +15,8 @@ import {
   soldOutInput,
 } from '../server/menu/validation';
 import { notifyTruck } from '../server/kds/notify';
+import * as stock from '../server/stock/admin';
+import { countsInput, recipeLineInput, recipeRemoveInput, stockItemInput } from '../server/stock/validation';
 import { asAction, OWNER_ROLES, requireRole, STAFF_ROLES } from './require-role';
 
 /** Run a menu write; once it has succeeded, tell the truck's screens (kiosks, KDS, admin) to refresh. */
@@ -178,9 +180,42 @@ export const menuActions = {
       return asMenuWrite(locals.tenant.id, () => menu.moveLinkedGroup(getDb(), locals.tenant.id, productId, groupId, direction));
     },
   }),
+
+  saveStockItem: defineAction({
+    accept: 'form',
+    input: stockItemInput,
+    handler: async (input, { locals }) => {
+      requireRole(locals.user, OWNER_ROLES);
+      return asMenuWrite(locals.tenant.id, async () => ({ id: await stock.saveStockItem(getDb(), locals.tenant.id, input) }));
+    },
+  }),
+  deleteStockItem: defineAction({
+    accept: 'form',
+    input: idInput,
+    handler: async ({ id }, { locals }) => {
+      requireRole(locals.user, OWNER_ROLES);
+      return asMenuWrite(locals.tenant.id, () => stock.deleteStockItem(getDb(), locals.tenant.id, id));
+    },
+  }),
+  setRecipeLine: defineAction({
+    accept: 'form',
+    input: recipeLineInput,
+    handler: async (input, { locals }) => {
+      requireRole(locals.user, OWNER_ROLES);
+      return asMenuWrite(locals.tenant.id, () => stock.setRecipeLine(getDb(), locals.tenant.id, input));
+    },
+  }),
+  removeRecipeLine: defineAction({
+    accept: 'form',
+    input: recipeRemoveInput,
+    handler: async (input, { locals }) => {
+      requireRole(locals.user, OWNER_ROLES);
+      return asMenuWrite(locals.tenant.id, () => stock.removeRecipeLine(getDb(), locals.tenant.id, input));
+    },
+  }),
 };
 
-/** Sold-out switches: any signed-in staff member, from the KDS's stock page or the admin. */
+/** Sold-out switches and stock counts: any signed-in staff member, from the KDS's stock page or the admin. */
 export const stockActions = {
   setProductSoldOut: defineAction({
     accept: 'form',
@@ -188,6 +223,14 @@ export const stockActions = {
     handler: async ({ id, soldOut }, { locals }) => {
       requireRole(locals.user, STAFF_ROLES);
       return asMenuWrite(locals.tenant.id, () => menu.setProductSoldOut(getDb(), locals.tenant.id, id, soldOut));
+    },
+  }),
+  setCounts: defineAction({
+    accept: 'form',
+    input: countsInput,
+    handler: async ({ ids, quantities }, { locals }) => {
+      requireRole(locals.user, STAFF_ROLES);
+      return asMenuWrite(locals.tenant.id, () => stock.setCounts(getDb(), locals.tenant.id, ids, quantities));
     },
   }),
   setOptionSoldOut: defineAction({

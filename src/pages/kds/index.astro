@@ -15,6 +15,11 @@ const { tenant, user } = Astro.locals;
         <form method="post" action="/logout"><button class="signout">Sign out</button></form>
       </div>
     </header>
+    <p class="low-stock" data-low-stock role="alert" hidden>
+      <span data-low-text></span>
+      <a href="/kds/stock">Stock</a>
+      <button data-low-dismiss aria-label="Dismiss">×</button>
+    </p>
     <main class="board" data-board>
       <p class="none" data-none hidden>No open orders.</p>
     </main>
@@ -119,14 +124,15 @@ const { tenant, user } = Astro.locals;
     });
     ws.addEventListener('message', (e) => {
       if (e.data === 'pong') return;
-      // The KDS also hears menu changes; only order events change the board.
-      let event: { type?: string } = {};
+      // The KDS also hears menu changes and stock warnings; only order events change the board.
+      let event: { type?: string; items?: { name: string; quantity: number; unit: string }[] } = {};
       try {
         event = JSON.parse(e.data);
       } catch {
         return;
       }
       if (event.type?.startsWith('order.')) reload();
+      if (event.type === 'stock.low' && event.items?.length) showLowStock(event.items);
     });
     ws.addEventListener('close', () => {
       window.clearInterval(ping);
@@ -135,6 +141,15 @@ const { tenant, user } = Astro.locals;
       window.setTimeout(connect, delay);
     });
   }
+
+  // ---- Low-stock warnings: stay up until dismissed, newest first.
+  const lowEl = document.querySelector<HTMLElement>('[data-low-stock]')!;
+  function showLowStock(items: { name: string; quantity: number; unit: string }[]) {
+    const text = items.map((i) => `${i.name}: ${Math.max(0, i.quantity)}${i.unit === 'g' ? ' g' : ''} left`).join(' · ');
+    lowEl.querySelector('[data-low-text]')!.textContent = `Running low: ${text}`;
+    lowEl.hidden = false;
+  }
+  lowEl.querySelector('[data-low-dismiss]')!.addEventListener('click', () => (lowEl.hidden = true));
 
   // Tick ages every 30s.
   window.setInterval(() => {
@@ -163,6 +178,13 @@ const { tenant, user } = Astro.locals;
   .conn { font-size: .9rem; padding: .35rem .8rem; border-radius: 999px; background: #44403c; }
   .conn[data-conn='live'] { background: var(--ok); }
   .conn[data-conn='offline'] { background: var(--bad); }
+  .low-stock {
+    display: flex; gap: 1rem; align-items: center; margin: 1rem 1.25rem 0; padding: .8rem 1rem;
+    border-radius: var(--radius); background: #d97706; color: #fff; font-weight: 700; font-size: 1.1rem;
+  }
+  .low-stock span { flex: 1; }
+  .low-stock a { color: #fff; }
+  .low-stock button { color: #fff; font-size: 1.6rem; min-width: 44px; min-height: 44px; }
   .board {
     display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
     gap: 1rem; padding: 1.25rem; align-items: start;

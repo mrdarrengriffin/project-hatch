@@ -1,0 +1,67 @@
+---
+import { actions } from 'astro:actions';
+import type { StockItem } from '../server/stock/admin';
+
+/** One form to set every count at once, e.g. at the start of service. Used by the admin and /kds/stock. */
+interface Props {
+  items: StockItem[];
+}
+const { items } = Astro.props;
+const low = (i: StockItem) => i.lowStockAt !== null && i.quantity <= i.lowStockAt;
+---
+
+<form method="post" action={actions.stock.setCounts} class="counts" data-counts>
+  <table>
+    <thead><tr><th>Item</th><th>In stock</th><th></th></tr></thead>
+    <tbody>
+      {
+        items.map((i) => (
+          <tr class:list={{ low: low(i), out: i.quantity <= 0 }}>
+            <td>
+              <input type="hidden" name="ids" value={i.id} />
+              <strong>{i.name}</strong>
+              {i.quantity < 0 && <small> (oversold by {-i.quantity})</small>}
+            </td>
+            <td>
+              <input name="quantities" type="number" min="0" step="1" required value={Math.max(0, i.quantity)} aria-label={`${i.name} count`} />
+              {i.unit === 'g' ? ' g' : ''}
+            </td>
+            <td>{i.quantity <= 0 ? 'Out' : low(i) ? 'Low' : ''}</td>
+          </tr>
+        ))
+      }
+    </tbody>
+  </table>
+  <p><button class="btn btn-primary">Save counts</button></p>
+</form>
+
+<script>
+  // Send only the counts someone changed, so a form left open during service can't put back old numbers
+  // for items sold since it loaded. (Without JavaScript every row is sent.)
+  document.addEventListener('submit', (e) => {
+    const form = (e.target as HTMLElement).closest<HTMLFormElement>('form[data-counts]');
+    if (!form) return;
+    const rows = [...form.querySelectorAll('tbody tr')];
+    const changed = rows.filter((r) => {
+      const input = r.querySelector<HTMLInputElement>('input[name=quantities]')!;
+      return input.value !== input.defaultValue;
+    });
+    if (changed.length === 0) {
+      e.preventDefault();
+      return;
+    }
+    for (const r of rows) {
+      if (!changed.includes(r)) r.querySelectorAll('input').forEach((i) => (i.disabled = true));
+    }
+  });
+</script>
+
+<style>
+  .counts table { width: 100%; border-collapse: collapse; }
+  .counts td, .counts th { padding: .45rem .4rem; text-align: left; border-bottom: 1px solid rgb(128 128 128 / .3); }
+  .counts input[type='number'] {
+    font: inherit; width: 7rem; min-height: 44px; padding: .3rem .6rem; border-radius: 10px; border: 2px solid #d6d3d1;
+  }
+  .counts tr.low td:last-child { color: #d97706; font-weight: 700; }
+  .counts tr.out td:last-child { color: #dc2626; font-weight: 700; }
+</style>

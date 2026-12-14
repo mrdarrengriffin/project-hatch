@@ -34,6 +34,7 @@ system also had these as separate WordPress plugins.
 | Platform fees (`app_fee_money`) per channel | Later | Plugin `billing` | Configurable rates per tenant |
 | Monthly minimum top-up invoice | Later | Plugin `billing` | Cron + Square Invoices |
 | Live KDS over WebSockets | MVP | Core | Replaces the legacy polling |
+| Ingredient stock with recipes | MVP | Core | Done (D22): stock items, product/option recipes, automatic sold out, basket-wide check at checkout, taken when paid, low-stock warning on the KDS, counts from admin or `/kds/stock`. Restock on refund/cancel to come with refunds |
 | Live menu updates | MVP | Core | Done (D21): admin and stock changes reach kiosks, `/kds/stock` and admin screens immediately |
 | Order time slots | Later | Plugin `time-slots` | Pick a collection slot at checkout; capacity per slot (legacy had a WooCommerce time-slot plugin) |
 | Order tracker | Later | Plugin `order-tracker` | Customer status page updated live |

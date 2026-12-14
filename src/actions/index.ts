@@ -26,7 +26,8 @@ export const server = {
       const db = getDb();
       let basket;
       try {
-        basket = priceBasket(lines, await loadCatalog(db, tenant.id));
+        const { catalog, stock } = await loadCatalog(db, tenant.id);
+        basket = priceBasket(lines, catalog, stock);
       } catch (e) {
         if (e instanceof PricingError) throw new ActionError({ code: 'BAD_REQUEST', message: e.message });
         throw e;

@@ -2,12 +2,14 @@
 import { actions } from 'astro:actions';
 import AdminShell from '../../../../components/AdminShell.astro';
 import PhotoInput from '../../../../components/PhotoInput.astro';
+import RecipeEditor from '../../../../components/RecipeEditor.astro';
 import { formProblem, noteFrom, withNote, type FormProblem, type NoteKey } from '../../../../server/admin/forms';
 import { getDb } from '../../../../server/db';
 import { imageUrl } from '../../../../server/media/images';
 import { getGroup } from '../../../../server/menu/admin';
 import { groupWarnings, penceToInput } from '../../../../server/menu/validation';
 import { formatPence } from '../../../../server/pricing/price-basket';
+import { listStockItems, optionRecipes } from '../../../../server/stock/admin';
 
 const { tenant } = Astro.locals;
 const path = Astro.url.pathname;
@@ -20,6 +22,8 @@ const handled: [Parameters<typeof Astro.getActionResult>[0], NoteKey | null][] =
   [actions.menu.saveOption, 'saved'],
   [actions.menu.deleteOption, 'deleted'],
   [actions.menu.moveOption, null],
+  [actions.menu.setRecipeLine, 'saved'],
+  [actions.menu.removeRecipeLine, 'saved'],
 ];
 let problem: FormProblem | null = formProblem(deleted?.error);
 for (const [action, note] of handled) {
@@ -38,6 +42,10 @@ const err = problem?.fields ?? {};
 const group = await getGroup(getDb(), tenant.id, Astro.params.id!);
 if (!group) return new Response('Option group not found', { status: 404 });
 const warnings = groupWarnings(group);
+const [stockItems, recipes] = await Promise.all([
+  listStockItems(getDb(), tenant.id),
+  optionRecipes(getDb(), tenant.id, group.options.map((o) => o.id)),
+]);
 ---
 
 <AdminShell title={group.name} note={noteFrom(Astro.url)} problem={problem}>
@@ -94,6 +102,11 @@ const warnings = groupWarnings(group);
             {!group.showImages && imageUrl(o.imageKey) && <p class="muted">Has a photo (shown when the group uses photo tiles).</p>}
             <p><button class="btn small btn-primary">Save option</button></p>
           </form>
+          <details class="option-stock" open={(recipes.get(o.id)?.length ?? 0) > 0}>
+            <summary>Stock: {(recipes.get(o.id) ?? []).map((r) => `${r.qty > 0 ? '+' : ''}${r.qty} ${r.name}`).join(', ') || 'none'}</summary>
+            <p class="muted">Added to the product's recipe when chosen. Use a negative amount for removals (−1 for “No cheese”).</p>
+            <RecipeEditor kind="option" ownerId={o.id} rows={recipes.get(o.id) ?? []} items={stockItems} />
+          </details>
           <div class="option-tools">
             <span class="price">{o.pricePence ? `+${formatPence(o.pricePence)}` : 'Free'}</span>
             {o.isDefault && <span class="pill">Pre-selected</span>}
@@ -143,6 +156,8 @@ const warnings = groupWarnings(group);
 <style>
   .option { display: grid; gap: .5rem; padding: .75rem 0; border-bottom: 1px solid var(--line); }
   .option-form { display: grid; gap: .5rem; }
+  .option-stock summary { cursor: pointer; color: var(--muted); }
+  .option-stock { display: grid; gap: .4rem; }
   .option-tools { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
   .option-tools .price { margin-right: auto; font-weight: 600; }
 </style>

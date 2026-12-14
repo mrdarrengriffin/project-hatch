@@ -149,3 +149,20 @@ typed into a form, in which case they show a banner. Public sockets are cheap to
 per-IP connection limit can be added later if abuse shows up. A change in the moment between page load and
 the socket opening is caught at the next change or reconnect.
 
+### D22. Ingredient stock through recipes, in core
+Stock is tracked per ingredient or stocked good (`stock_items`: integer quantity, `each` or `g`, optional
+low-stock level), not per product. A product's recipe (`product_stock`) says what one uses; an option's
+(`option_stock`) adds to it, or takes away with a negative amount ("No bun": −1 bun). Per item, a removal can't
+take the total below zero. Plain product stock is a one-line recipe (Cola: 1 can); no recipe means unlimited, so
+trucks that don't track stock see no change. That's why it's core rather than a plugin: it changes sold out and
+checkout, which plugins can't, and it costs nothing when unused.
+The maths is pure (`src/server/stock/stock.ts`): usage = (base + chosen options) × quantity, summed over the
+basket. The menu computes sold out per product (base recipe) and per option on that product (base + option),
+OR'd with the manual switch. `priceBasket` takes the stock levels and refuses a basket whose total use exceeds
+what's left, so two lines can't share the last patties, and stores the use in the order snapshot.
+`markOrderPaid` takes stock from that snapshot (so later recipe edits change nothing) in one batch. A payment
+is already approved by then, so a count may go negative when two kiosks race for the last item: that's logged,
+not an error. Failed and expired payments take nothing. Crossing the low-stock level sends `stock.low` to the
+KDS only. Every stock write sends `menu.changed`, so kiosks update live (D21). Counts can be set by staff; the
+counts form sends only the rows someone changed, so a form left open during service can't undo sales. Restock
+on refund or cancel will be an owner choice on that action, once refunds exist.

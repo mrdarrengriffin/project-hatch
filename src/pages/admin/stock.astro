@@ -1,0 +1,93 @@
+---
+import { actions } from 'astro:actions';
+import AdminShell from '../../components/AdminShell.astro';
+import StockCounts from '../../components/StockCounts.astro';
+import { formProblem, noteFrom, withNote, type FormProblem, type NoteKey } from '../../server/admin/forms';
+import { getDb } from '../../server/db';
+import { listStockItems } from '../../server/stock/admin';
+
+const path = Astro.url.pathname;
+const handled: [Parameters<typeof Astro.getActionResult>[0], NoteKey][] = [
+  [actions.stock.setCounts, 'saved'],
+  [actions.menu.saveStockItem, 'saved'],
+  [actions.menu.deleteStockItem, 'deleted'],
+];
+let problem: FormProblem | null = null;
+for (const [action, note] of handled) {
+  const result = Astro.getActionResult(action);
+  if (!result) continue;
+  if (!result.error) return Astro.redirect(withNote(path, note));
+  problem = formProblem(result.error);
+}
+const err = problem?.fields ?? {};
+const items = await listStockItems(getDb(), Astro.locals.tenant.id);
+---
+
+<AdminShell title="Stock" note={noteFrom(Astro.url)} problem={problem}>
+  <p class="muted">
+    Track ingredients and stocked goods. Give products and options a recipe (on their edit pages) and they sell
+    out by themselves when an ingredient runs out. Anything without a recipe is unlimited.
+  </p>
+
+  <section class="panel">
+    <h2>Counts</h2>
+    {items.length === 0 ? <p class="muted">No stock items yet. Add one below.</p> : <StockCounts items={items} />}
+  </section>
+
+  {
+    items.length > 0 && (
+      <section class="panel">
+        <h2>Items</h2>
+        <table>
+          <thead><tr><th>Name</th><th>Unit</th><th>Warn at or below</th><th></th></tr></thead>
+          <tbody>
+            {items.map((i) => (
+              <tr>
+                <td colspan="3">
+                  <form method="post" action={actions.menu.saveStockItem} class="row">
+                    <input type="hidden" name="id" value={i.id} />
+                    <input name="name" value={i.name} required maxlength="80" aria-label="Name" />
+                    <select name="unit" aria-label="Unit">
+                      <option value="each" selected={i.unit === 'each'}>each</option>
+                      <option value="g" selected={i.unit === 'g'}>grams</option>
+                    </select>
+                    <input name="lowStockAt" type="number" min="0" value={i.lowStockAt ?? ''} placeholder="No warning" aria-label="Warn at or below" />
+                    <button class="btn small">Save</button>
+                  </form>
+                </td>
+                <td class="actions">
+                  <form method="post" action={actions.menu.deleteStockItem} data-confirm={`Delete ${i.name}? It is removed from every recipe.`}>
+                    <input type="hidden" name="id" value={i.id} />
+                    <button class="btn small danger">Delete</button>
+                  </form>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+    )
+  }
+
+  <form method="post" action={actions.menu.saveStockItem} class="panel">
+    <h2>Add a stock item</h2>
+    <div class="row">
+      <label>
+        Name
+        <input name="name" required maxlength="80" placeholder="e.g. Beef patties" />
+        {err.name && <span class="field-error">{err.name}</span>}
+      </label>
+      <label>
+        Unit
+        <select name="unit"><option value="each">each</option><option value="g">grams</option></select>
+      </label>
+      <label>
+        Warn at or below
+        <input name="lowStockAt" type="number" min="0" placeholder="No warning" />
+        {err.lowStockAt && <span class="field-error">{err.lowStockAt}</span>}
+      </label>
+    </div>
+    <p class="muted">New items start at 0: set the count above once it's added.</p>
+    <p><button class="btn btn-primary">Add item</button></p>
+  </form>
+</AdminShell>

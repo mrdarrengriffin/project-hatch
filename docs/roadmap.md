@@ -36,6 +36,17 @@ and dropping lines checkout would now refuse (with a notice). `/kds/stock`
 redraws its lists; admin pages reload, or show a banner if the owner is typing. Order events still go to
 signed-in KDS sockets only. Tested in the browser with kiosk, stock, KDS and admin open together.
 
+## Done: ingredient stock (2026-12-14)
+Implemented as D22: `stock_items`, `product_stock` and `option_stock` (negative for removals), pure usage and
+availability functions in `src/server/stock/stock.ts`, automatic sold out in the menu, a basket-wide stock check
+in `priceBasket`, stock taken from the order's snapshot in `markOrderPaid` (one batch, may go negative), a
+`stock.low` warning on the KDS, `/admin/stock`, recipe editing on product and option-group pages, and counts on
+`/kds/stock`. Demo seed: patties, buns, cheese slices and cans. Tested: unit tests (including the user's
+50 → 40 → 30 example and two lines sharing the last patties); in the browser, the same example end to end,
+automatic sold out live on the kiosk, a low-stock warning on the KDS, snapshot use after a recipe edit,
+nothing taken for a declined payment, and a stale counts form not overwriting sales.
+Not yet: restock on refund or cancel (an owner choice on that action, when refunds land), stock reports.
+
 ## Now: staff management
 Owner page to add, disable and reset staff accounts.
 

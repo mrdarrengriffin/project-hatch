@@ -1,8 +1,9 @@
 import { and, asc, eq, lt, sql } from 'drizzle-orm';
-import { orderCounters, orderStatuses, orders, type Channel } from '../../db/schema';
+import { orderCounters, orderStatuses, orders, stockItems, type Channel } from '../../db/schema';
 import type { Db } from '../db';
 import { notifyTruck } from '../kds/notify';
 import type { PricedBasket } from '../pricing/types';
+import { crossedLowStock, type StockUse } from '../stock/stock';
 import { businessDate } from '../time';
 
 export const MAX_ORDER_NUMBER = 999;
@@ -69,7 +70,43 @@ export async function markOrderPaid(db: Db, tenantId: string, orderId: string, p
 
   // TODO: queue the CloudPRNT print job here; fire `order.paid` for plugins.
   await notifyTruck(tenantId, { type: 'order.paid', orderId });
+  await takeStock(db, tenantId, order!.snapshot.stockUsed ?? []);
   return order!;
+}
+
+/**
+ * Take a paid order's stock (from its snapshot, so later recipe edits don't matter) in one batch.
+ * The payment is already approved, so a count may go below zero if two kiosks sold the last item at
+ * once: that is logged, never an error. Then refresh menus, and warn the kitchen about items that just
+ * reached their low-stock level.
+ */
+async function takeStock(db: Db, tenantId: string, used: readonly StockUse[]) {
+  if (used.length === 0) return;
+  try {
+    const updates = used.map((u) =>
+      db
+        .update(stockItems)
+        .set({ quantity: sql`${stockItems.quantity} - ${u.qty}` })
+        .where(and(eq(stockItems.tenantId, tenantId), eq(stockItems.id, u.stockItemId)))
+        .returning(),
+    );
+    const [first, ...rest] = updates;
+    const after = (await db.batch([first!, ...rest])).flat();
+    for (const item of after) {
+      if (item.quantity < 0) console.warn('Stock below zero after a paid order', { tenantId, item: item.name, quantity: item.quantity });
+    }
+    const low = crossedLowStock(after, new Map(used.map((u) => [u.stockItemId, u.qty])));
+    await notifyTruck(tenantId, { type: 'menu.changed' });
+    if (low.length) {
+      await notifyTruck(tenantId, {
+        type: 'stock.low',
+        items: after.filter((i) => low.includes(i.id)).map((i) => ({ name: i.name, quantity: i.quantity, unit: i.unit })),
+      });
+    }
+  } catch (error) {
+    // Never fail a paid order over stock keeping.
+    console.error('Taking stock failed', { tenantId, used, error });
+  }
 }
 
 export async function markOrderFailed(db: Db, tenantId: string, orderId: string, state: 'failed' | 'cancelled') {
