@@ -6,9 +6,9 @@ orders and reports.
 
 It replaces a legacy system built in 2020-22 on WordPress + WooCommerce (a set of custom plugins, themes and a Vue
 kitchen display, one WordPress site per client). Trucks still run that system daily. Hatch must reach feature
-parity, then clients move across. Status: **MVP in progress (on `main`; nothing is deployed).** Working locally: kiosk (option groups,
-allergens) → simulated card payment → live KDS, with staff sign-in protecting the KDS and admin, and an owner menu admin (photos in R2, sold-out switches for
-staff). Next: staff management (see "Now" in `docs/roadmap.md`). No Square, printing or reports yet.
+parity, then clients move across. Status: **building is paused for research and a redesign of the domain model, admin and back-end structure.
+Read `docs/research-plan.md` first.** Built so far: kiosk with option groups → simulated payment → live KDS,
+staff sign-in, menu admin, real-time menu updates, ingredient stock. No Square, printing or reports yet.
 
 This file is the entry point for any new session. Read it, then only the `docs/` file the task needs.
 
@@ -111,6 +111,8 @@ resets the local DB on create. The app is served on http://localhost:4321 inside
 host port **4380**. Bare `localhost` serves the `demo` tenant in dev; `<slug>.localhost` picks a tenant.
 - `npm run dev`: Astro dev server (workerd, local D1/KV/DO state in `.cloudflare/state`)
 - `npm test`: Vitest · `npx tsc --noEmit`: type-check
+- `npm run e2e`: Playwright end-to-end flows on their own server (:4322) and fresh database (D23). Verify
+  features with this, `npm test`, JS or `curl`; screenshots only when the look is what's being checked.
 - `npm run generate-types`: regenerate `Env` types from `cloudflare.config.ts` after changing bindings
 - `npm run db:generate`: new migration from `src/db/schema.ts`
 - `npm run db:reset:local`: wipe local state, apply migrations, then the demo seed
@@ -123,6 +125,7 @@ host port **4380**. Bare `localhost` serves the `demo` tenant in dev; `<slug>.lo
 4. **Email:** whether Cloudflare's transactional email sending is available on the plan; otherwise Resend via `fetch`.
 
 ## Docs
+- `docs/research-plan.md`: **current focus.** Why building paused, the research to do, open questions.
 - `docs/architecture.md`: components, data flows, tenancy, offline/4G.
 - `docs/decisions.md`: why each choice was made (read before proposing a change of stack).
 - `docs/features.md`: parity list from the legacy system + new features, MVP vs later.
