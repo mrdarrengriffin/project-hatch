@@ -1,9 +1,9 @@
 import { defineMiddleware } from 'astro:middleware';
-import { loadSessionUser } from './server/auth/auth';
-import { canAccess, isApiPath, requiredRoles } from './server/auth/guard';
-import { DEV_FALLBACK_TENANT } from './server/config';
-import { getDb } from './server/db';
-import { findTenantBySlug, tenantSlugFromHost } from './server/tenant';
+import { loadSessionUser } from '~/server/auth/auth';
+import { canAccess, isApiPath, requiredRoles } from '~/server/auth/guard';
+import { DEV_FALLBACK_TENANT } from '~/server/config';
+import { getDb } from '~/server/db';
+import { findTenantBySlug, tenantSlugFromHost } from '~/modules/tenancy/service';
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const db = getDb();

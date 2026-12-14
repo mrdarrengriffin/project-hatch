@@ -1,3 +1,4 @@
+import { AppError } from '~/server/errors';
 /** Largest photo the server accepts. The admin resizes photos in the browser first, so most are far smaller. */
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
@@ -39,7 +40,7 @@ export function mediaKey(tenantId: string, file: string): string | null {
   return FILE_NAME.test(file) ? `${tenantId}/${file}` : null;
 }
 
-export class ImageError extends Error {}
+export class ImageError extends AppError {}
 
 /** Check an uploaded photo, store it in R2 and return its key. */
 export async function storeImage(bucket: R2Bucket, tenantId: string, file: File): Promise<string> {

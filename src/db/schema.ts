@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
-import type { Allergen, Badge, DietaryTag } from '../server/menu/labels';
+import type { Allergen, Badge, DietaryTag } from '../modules/catalogue/labels';
 
 const id = () => text('id').primaryKey().$defaultFn(() => crypto.randomUUID());
 const createdAt = () =>
@@ -206,7 +206,7 @@ export const orders = sqliteTable(
     statusId: text('status_id').references(() => orderStatuses.id),
     totalPence: integer('total_pence').notNull(),
     /** JSON snapshot of the priced basket as paid (see `OrderSnapshot`). */
-    snapshot: text('snapshot', { mode: 'json' }).$type<import('../server/pricing/types').PricedBasket>().notNull(),
+    snapshot: text('snapshot', { mode: 'json' }).$type<import('../modules/catalogue/pricing/types').PricedBasket>().notNull(),
     paymentRef: text('payment_ref'),
     createdAt: createdAt(),
     paidAt: integer('paid_at', { mode: 'timestamp_ms' }),
@@ -226,4 +226,25 @@ export const orderCounters = sqliteTable(
     last: integer('last').notNull(),
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.businessDate] })],
+);
+
+export type SettingsScope = 'account' | 'brand' | 'location' | 'device';
+
+/**
+ * Typed settings, layered account → brand → location → device. Each row holds only the fields that scope
+ * overrides; groups and their Zod schemas live in `src/modules/settings/groups.ts`.
+ */
+export const settings = sqliteTable(
+  'settings',
+  {
+    tenantId: text('tenant_id').notNull().references(() => tenants.id),
+    scope: text('scope').$type<SettingsScope>().notNull(),
+    /** The tenant, brand, location or device id. */
+    scopeId: text('scope_id').notNull(),
+    group: text('group').notNull(),
+    values: text('values', { mode: 'json' }).$type<Record<string, unknown>>().notNull(),
+    updatedBy: text('updated_by'),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.scope, t.scopeId, t.group] })],
 );

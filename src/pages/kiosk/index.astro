@@ -1,12 +1,12 @@
 ---
-import Base from '../../layouts/Base.astro';
-import { loadMenu } from '../../server/catalog';
-import { paymentsMode } from '../../server/config';
-import { getDb } from '../../server/db';
-import { imageUrl } from '../../server/media/images';
-import { ALLERGENS, BADGES, DIETARY_TAGS } from '../../server/menu/labels';
-import { formatPence } from '../../server/pricing/price-basket';
-import type { MenuData } from '../../client/basket';
+import Base from '~/layouts/Base.astro';
+import { loadMenu } from '~/modules/catalogue/menu';
+import { paymentsMode } from '~/server/config';
+import { getDb } from '~/server/db';
+import { imageUrl } from '~/server/media/images';
+import { ALLERGENS, BADGES, DIETARY_TAGS } from '~/modules/catalogue/labels';
+import { formatPence } from '~/modules/catalogue/pricing/price-basket';
+import type { MenuData } from '~/client/basket';
 
 const { tenant } = Astro.locals;
 const menu = await loadMenu(getDb(), tenant.id);
@@ -154,8 +154,8 @@ const menuData: MenuData = Object.fromEntries(
 
 <script>
   import { actions } from 'astro:actions';
-  import { Basket, type MenuData, type MenuDataGroup } from '../../client/basket';
-  import { watchMenu } from '../../client/menu-live';
+  import { Basket, type MenuData, type MenuDataGroup } from '~/client/basket';
+  import { watchMenu } from '~/client/menu-live';
 
   const root = document.querySelector<HTMLElement>('.kiosk')!;
   let menu: MenuData = JSON.parse(document.getElementById('menu-data')!.textContent!);

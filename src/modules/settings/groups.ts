@@ -1,0 +1,122 @@
+import { z } from 'astro/zod';
+import { defineGroup } from './resolve';
+
+/**
+ * Every settings group, from `docs/design.md` §9 (most fields come from the legacy kiosk, KDS, payment and
+ * printer plugins). Live state, such as whether ordering is open or paused, is not a setting: it lives on the
+ * trading session.
+ */
+
+const text = (max: number, fallback: string) => z.string().trim().max(max).default(fallback);
+const seconds = (max: number, fallback: number) => z.number().int().min(0).max(max).default(fallback);
+
+export const businessSettings = defineGroup({
+  id: 'business',
+  label: 'Business',
+  scopes: ['account'],
+  schema: z.object({
+    /** Orders before this local time belong to the previous business day (late-night trading). */
+    dayStartsAt: z.string().regex(/^\d{2}:\d{2}$/).default('04:00'),
+  }),
+});
+
+export const orderingSettings = defineGroup({
+  id: 'ordering',
+  label: 'Ordering',
+  scopes: ['account', 'brand', 'location'],
+  schema: z.object({
+    busyStatus: z.enum(['quiet', 'normal', 'busy']).default('normal'),
+    busyMessage: text(120, ''),
+    pauseMinutes: z.number().int().min(1).max(120).default(10),
+    pauseMessage: text(160, 'Please wait whilst we catch up with orders'),
+    closedMessage: text(160, 'Sorry, we are not taking orders right now'),
+    /** Menu shown here; null = the brand's default menu. */
+    menuId: z.string().nullable().default(null),
+  }),
+});
+
+export const kioskSettings = defineGroup({
+  id: 'kiosk',
+  label: 'Kiosk',
+  scopes: ['account', 'brand', 'device'],
+  schema: z.object({
+    splash: z.boolean().default(true),
+    splashLogo: z.enum(['brand', 'custom', 'none']).default('brand'),
+    splashLogoKey: z.string().nullable().default(null),
+    splashPreheading: text(60, 'Welcome to'),
+    /** Empty = the brand name. */
+    splashHeading: text(80, ''),
+    splashInstruction: text(80, 'Tap to start your order'),
+    /** Minutes without a touch before the kiosk resets; 0 = never. */
+    inactivityMinutes: z.number().int().min(0).max(30).default(2),
+    inactivityWarningSeconds: seconds(60, 15),
+    returnAfterOrderSeconds: seconds(120, 10),
+    thankYouHeading: text(80, 'Thank you for your order'),
+    thankYouMessage: text(160, 'Your order number will be called when it is ready'),
+    showLocation: z.boolean().default(false),
+    askCustomerName: z.boolean().default(false),
+    acceptCard: z.boolean().default(true),
+    acceptCash: z.boolean().default(false),
+    quickAdd: z.boolean().default(true),
+  }),
+});
+
+export const kdsSettings = defineGroup({
+  id: 'kds',
+  label: 'Kitchen display',
+  scopes: ['account', 'brand', 'device'],
+  schema: z.object({
+    sounds: z.boolean().default(true),
+    showPrices: z.boolean().default(false),
+    /** Seconds a closed order stays visible before dropping off. */
+    hideClosedAfterSeconds: seconds(3600, 60),
+    autoPrint: z.boolean().default(true),
+  }),
+});
+
+export const paymentSettings = defineGroup({
+  id: 'payments',
+  label: 'Payments',
+  scopes: ['account', 'brand', 'location'],
+  schema: z.object({
+    terminalTipping: z.boolean().default(false),
+    terminalReceiptPrompt: z.boolean().default(false),
+    cashAccepted: z.boolean().default(true),
+  }),
+});
+
+export const printingSettings = defineGroup({
+  id: 'printing',
+  label: 'Printing',
+  scopes: ['account', 'brand', 'device'],
+  schema: z.object({
+    copies: z.number().int().min(1).max(5).default(1),
+    headerTitle: text(30, 'ORDER'),
+    logoTop: z.boolean().default(false),
+    logoBottom: z.boolean().default(false),
+    buzzerStart: z.number().int().min(0).max(5).default(0),
+    buzzerEnd: z.number().int().min(0).max(5).default(0),
+    printSku: z.boolean().default(false),
+    printNotes: z.boolean().default(true),
+  }),
+});
+
+export const stockSettings = defineGroup({
+  id: 'stock',
+  label: 'Stock',
+  scopes: ['account', 'brand'],
+  schema: z.object({
+    clearSoldOutAtClose: z.boolean().default(true),
+    lowStockOnKds: z.boolean().default(true),
+  }),
+});
+
+export const SETTINGS_GROUPS = [
+  businessSettings,
+  orderingSettings,
+  kioskSettings,
+  kdsSettings,
+  paymentSettings,
+  printingSettings,
+  stockSettings,
+] as const;

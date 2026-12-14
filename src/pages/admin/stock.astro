@@ -1,10 +1,10 @@
 ---
 import { actions } from 'astro:actions';
-import AdminShell from '../../components/AdminShell.astro';
-import StockCounts from '../../components/StockCounts.astro';
-import { formProblem, noteFrom, withNote, type FormProblem, type NoteKey } from '../../server/admin/forms';
-import { getDb } from '../../server/db';
-import { listStockItems } from '../../server/stock/admin';
+import AdminShell from '~/components/AdminShell.astro';
+import StockCounts from '~/components/StockCounts.astro';
+import { formProblem, noteFrom, withNote, type FormProblem, type NoteKey } from '~/server/admin/forms';
+import { getDb } from '~/server/db';
+import { listStockItems } from '~/modules/inventory/service';
 
 const path = Astro.url.pathname;
 const handled: [Parameters<typeof Astro.getActionResult>[0], NoteKey][] = [

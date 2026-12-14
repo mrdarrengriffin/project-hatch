@@ -1,8 +1,8 @@
 import type { APIRoute } from 'astro';
 import { z } from 'astro/zod';
-import { paymentsMode } from '../../../server/config';
-import { getDb } from '../../../server/db';
-import { markOrderFailed, markOrderPaid } from '../../../server/orders/orders';
+import { paymentsMode } from '~/server/config';
+import { getDb } from '~/server/db';
+import { markOrderFailed, markOrderPaid } from '~/modules/orders/service';
 
 const body = z.object({ orderId: z.string().min(1), outcome: z.enum(['paid', 'failed', 'cancelled']) });
 

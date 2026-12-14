@@ -1,4 +1,4 @@
-import type { Role } from '../../db/schema';
+import type { Role } from '~/db/schema';
 
 const STAFF: readonly Role[] = ['owner', 'staff', 'platform'];
 const OWNERS: readonly Role[] = ['owner', 'platform'];

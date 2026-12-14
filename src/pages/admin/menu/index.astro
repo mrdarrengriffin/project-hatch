@@ -1,12 +1,12 @@
 ---
 import { actions } from 'astro:actions';
-import AdminShell from '../../../components/AdminShell.astro';
-import { formProblem, noteFrom, withNote, type FormProblem, type NoteKey } from '../../../server/admin/forms';
-import { getDb } from '../../../server/db';
-import { imageUrl } from '../../../server/media/images';
-import { BADGES } from '../../../server/menu/labels';
-import { listCategories, listProducts } from '../../../server/menu/admin';
-import { formatPence } from '../../../server/pricing/price-basket';
+import AdminShell from '~/components/AdminShell.astro';
+import { formProblem, noteFrom, withNote, type FormProblem, type NoteKey } from '~/server/admin/forms';
+import { getDb } from '~/server/db';
+import { imageUrl } from '~/server/media/images';
+import { BADGES } from '~/modules/catalogue/labels';
+import { listCategories, listProducts } from '~/modules/catalogue/service';
+import { formatPence } from '~/modules/catalogue/pricing/price-basket';
 
 const path = Astro.url.pathname;
 const handled: [Parameters<typeof Astro.getActionResult>[0], NoteKey | null][] = [

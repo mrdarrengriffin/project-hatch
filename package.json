@@ -23,6 +23,7 @@
   },
   "dependencies": {
     "@astrojs/cloudflare": "^15.0.0",
+    "@picocss/pico": "^2.1.1",
     "astro": "^7.5.1",
     "drizzle-orm": "^0.45.4"
   },

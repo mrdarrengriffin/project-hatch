@@ -1,9 +1,9 @@
 ---
-import AuthCard from '../components/AuthCard.astro';
-import Base from '../layouts/Base.astro';
-import { authenticate, countTenantUsers } from '../server/auth/auth';
-import { safeNextPath } from '../server/auth/guard';
-import { getDb } from '../server/db';
+import AuthCard from '~/components/AuthCard.astro';
+import Base from '~/layouts/Base.astro';
+import { authenticate, countTenantUsers } from '~/server/auth/auth';
+import { safeNextPath } from '~/server/auth/guard';
+import { getDb } from '~/server/db';
 
 const { tenant, user } = Astro.locals;
 const next = safeNextPath(Astro.url.searchParams.get('next'));

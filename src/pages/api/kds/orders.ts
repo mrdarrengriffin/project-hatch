@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
-import { getDb } from '../../../server/db';
-import { listOpenOrders, listStatuses } from '../../../server/orders/orders';
+import { getDb } from '~/server/db';
+import { listOpenOrders, listStatuses } from '~/modules/orders/service';
 
 /** Full list of open orders: loaded by the KDS on every (re)connect and after each event. */
 export const GET: APIRoute = async ({ locals }) => {

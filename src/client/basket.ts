@@ -1,5 +1,5 @@
-import { priceOptions } from '../server/pricing/price-basket';
-import type { BasketLineInput } from '../server/pricing/types';
+import { priceOptions } from '~/modules/catalogue/pricing/price-basket';
+import type { BasketLineInput } from '~/modules/catalogue/pricing/types';
 
 /** What the kiosk page embeds for display. Prices shown here are display-only; the server re-prices. */
 export interface MenuDataOption {

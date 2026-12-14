@@ -1,14 +1,14 @@
 ---
 import { actions } from 'astro:actions';
-import AdminShell from '../../../../components/AdminShell.astro';
-import PhotoInput from '../../../../components/PhotoInput.astro';
-import RecipeEditor from '../../../../components/RecipeEditor.astro';
-import { formProblem, noteFrom, withNote, type FormProblem, type NoteKey } from '../../../../server/admin/forms';
-import { getDb } from '../../../../server/db';
-import { getProduct, listCategories, listGroups, productGroupIds } from '../../../../server/menu/admin';
-import { ALLERGENS, BADGES, DIETARY_TAGS, type Allergen, type DietaryTag } from '../../../../server/menu/labels';
-import { penceToInput } from '../../../../server/menu/validation';
-import { listStockItems, productRecipe } from '../../../../server/stock/admin';
+import AdminShell from '~/components/AdminShell.astro';
+import PhotoInput from '~/components/PhotoInput.astro';
+import RecipeEditor from '~/components/RecipeEditor.astro';
+import { formProblem, noteFrom, withNote, type FormProblem, type NoteKey } from '~/server/admin/forms';
+import { getDb } from '~/server/db';
+import { getProduct, listCategories, listGroups, productGroupIds } from '~/modules/catalogue/service';
+import { ALLERGENS, BADGES, DIETARY_TAGS, type Allergen, type DietaryTag } from '~/modules/catalogue/labels';
+import { penceToInput } from '~/modules/catalogue/inputs';
+import { listStockItems, productRecipe } from '~/modules/inventory/service';
 
 const { tenant } = Astro.locals;
 const db = getDb();

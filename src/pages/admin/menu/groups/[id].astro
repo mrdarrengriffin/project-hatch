@@ -1,15 +1,15 @@
 ---
 import { actions } from 'astro:actions';
-import AdminShell from '../../../../components/AdminShell.astro';
-import PhotoInput from '../../../../components/PhotoInput.astro';
-import RecipeEditor from '../../../../components/RecipeEditor.astro';
-import { formProblem, noteFrom, withNote, type FormProblem, type NoteKey } from '../../../../server/admin/forms';
-import { getDb } from '../../../../server/db';
-import { imageUrl } from '../../../../server/media/images';
-import { getGroup } from '../../../../server/menu/admin';
-import { groupWarnings, penceToInput } from '../../../../server/menu/validation';
-import { formatPence } from '../../../../server/pricing/price-basket';
-import { listStockItems, optionRecipes } from '../../../../server/stock/admin';
+import AdminShell from '~/components/AdminShell.astro';
+import PhotoInput from '~/components/PhotoInput.astro';
+import RecipeEditor from '~/components/RecipeEditor.astro';
+import { formProblem, noteFrom, withNote, type FormProblem, type NoteKey } from '~/server/admin/forms';
+import { getDb } from '~/server/db';
+import { imageUrl } from '~/server/media/images';
+import { getGroup } from '~/modules/catalogue/service';
+import { groupWarnings, penceToInput } from '~/modules/catalogue/inputs';
+import { formatPence } from '~/modules/catalogue/pricing/price-basket';
+import { listStockItems, optionRecipes } from '~/modules/inventory/service';
 
 const { tenant } = Astro.locals;
 const path = Astro.url.pathname;

@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
-import { mediaKey } from '../../server/media/images';
+import { mediaKey } from '~/server/media/images';
 
 /** Menu photos from R2. Keys are random and never reused, so responses can be cached for good. */
 export const GET: APIRoute = async ({ params, locals, request }) => {

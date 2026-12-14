@@ -1,12 +1,12 @@
 ---
 import { actions } from 'astro:actions';
-import Base from '../../layouts/Base.astro';
-import StockCounts from '../../components/StockCounts.astro';
-import { loadMenuWithStock } from '../../server/catalog';
-import { listStockItems } from '../../server/stock/admin';
-import { formProblem } from '../../server/admin/forms';
-import { getDb } from '../../server/db';
-import { loadStock } from '../../server/menu/admin';
+import Base from '~/layouts/Base.astro';
+import StockCounts from '~/components/StockCounts.astro';
+import { loadMenuWithStock } from '~/modules/catalogue/menu';
+import { listStockItems } from '~/modules/inventory/service';
+import { formProblem } from '~/server/admin/forms';
+import { getDb } from '~/server/db';
+import { loadStock } from '~/modules/catalogue/service';
 
 // Without JavaScript the switches post as plain forms; redirect back so a refresh doesn't resubmit.
 let problem = null;
@@ -99,7 +99,7 @@ const isOwner = user?.role === 'owner' || user?.role === 'platform';
 <script>
   import { actions } from 'astro:actions';
 
-  import { watchMenu } from '../../client/menu-live';
+  import { watchMenu } from '~/client/menu-live';
 
   const lists = document.querySelector<HTMLElement>('[data-lists]')!;
 

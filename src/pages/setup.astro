@@ -1,9 +1,9 @@
 ---
-import AuthCard from '../components/AuthCard.astro';
-import Base from '../layouts/Base.astro';
-import { countTenantUsers, createUser } from '../server/auth/auth';
-import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '../server/auth/password';
-import { getDb } from '../server/db';
+import AuthCard from '~/components/AuthCard.astro';
+import Base from '~/layouts/Base.astro';
+import { countTenantUsers, createUser } from '~/server/auth/auth';
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '~/server/auth/password';
+import { getDb } from '~/server/db';
 
 // Development only, and only while the truck has no accounts. In production a platform admin creates owners.
 const { tenant } = Astro.locals;

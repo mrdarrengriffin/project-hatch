@@ -178,3 +178,29 @@ test files then run in order on one worker, since they share the database. Tests
 and assertions, never screenshots; the reporter is one line per test, with traces kept only on failure. The
 point is cheap, repeatable verification: sessions check features with `npm run e2e` instead of driving a
 browser by hand.
+
+### D24. One module per domain, one shape per module
+From the redesign (`docs/design.md` §11). Domain code lives in `src/modules/<domain>/` (catalogue, inventory,
+orders, payments, live, tenancy, settings, and the rest as they arrive), each with the same files: `inputs.ts`
+(Zod), `service.ts` (all queries; tenancy enforced here), `actions.ts`, tests beside the code. `src/server/` keeps
+only cross-cutting pieces: `db`, `auth`, `context` (`Ctx` = db + tenant + user), `errors` (one `AppError` with
+`invalid`/`not_found`/`conflict`/`forbidden`), `actions` (`guarded(roles, fn)`: role check, `Ctx`, error mapping,
+so handlers hold no queries), `media`, `time`. `src/actions/index.ts` only names each module's actions. Imports
+use the `~/` alias for `src/` (tsconfig paths; `vitest.config.ts` repeats it), except `src/db/schema.ts`, which
+drizzle-kit loads without the alias. Unit tests moved from `tests/` to sit beside their modules; `tests/e2e/`
+stays for Playwright.
+
+### D25. Pico CSS for the back office until the design pass
+`@picocss/pico` (one stylesheet, no JavaScript, not a UI framework, so D1 stands) styles the admin through its
+*conditional* build, which only applies inside `.pico`: the admin shell has that class, the kiosk and KDS don't,
+so they keep their own CSS. Plain semantic HTML looks orderly with no design work, which suits "function first".
+The existing page classes (`.panel`, `.btn`, `.row`...) are mapped onto Pico's variables in `AdminShell.astro`.
+It is a runtime dependency only in the sense that its CSS is bundled into admin pages; it will be replaced by
+Hatch's own design tokens in the design pass.
+
+### D26. Settings: typed groups, layered by scope
+One `settings` table (tenant, scope, scope id, group, JSON values). Each group is a Zod object in
+`src/modules/settings/groups.ts` whose fields all have defaults, with the scopes allowed to override it. Reading
+resolves defaults → account → brand → location → device, field by field; each scope stores only what it
+overrides, so the admin can show inherited values. Stored fields that no longer fit the schema are ignored, not
+fatal. Live state (ordering open/paused) is not a setting; it belongs to the trading session.

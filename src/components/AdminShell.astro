@@ -1,38 +1,71 @@
 ---
-import Base from '../layouts/Base.astro';
-import type { FormProblem } from '../server/admin/forms';
+import '@picocss/pico/css/pico.conditional.min.css';
+import Base from '~/layouts/Base.astro';
+import type { FormProblem } from '~/server/admin/forms';
 
-/** Plain frame for the owner admin: title, nav, a flash note and any form problem. */
+/**
+ * Frame for the back office: sidebar, title, a flash note and any form problem. Styling is Pico (conditional
+ * build, so it only applies inside `.pico`); the kiosk and KDS keep their own CSS.
+ */
 interface Props {
   title: string;
   note?: string | null;
   problem?: FormProblem | null;
 }
 const { title, note, problem } = Astro.props;
-const { tenant } = Astro.locals;
+const { tenant, user } = Astro.locals;
 const path = Astro.url.pathname;
-const links = [
-  { href: '/admin', label: 'Home' },
-  { href: '/admin/menu', label: 'Menu' },
-  { href: '/admin/menu/groups', label: 'Option groups' },
-  { href: '/admin/stock', label: 'Stock' },
-  { href: '/kds/stock', label: 'Sold out' },
-  { href: '/kds', label: 'KDS' },
-  { href: '/kiosk', label: 'Kiosk' },
+
+/** Sections from docs/design.md §10; each appears here once its pages exist. */
+const sections: { label?: string; links: { href: string; label: string; match?: (p: string) => boolean }[] }[] = [
+  { links: [{ href: '/admin', label: 'Home', match: (p) => p === '/admin' }] },
+  {
+    label: 'Catalogue',
+    links: [
+      { href: '/admin/menu', label: 'Products', match: (p) => p === '/admin/menu' || p.startsWith('/admin/menu/products') },
+      { href: '/admin/menu/groups', label: 'Modifier lists' },
+    ],
+  },
+  { label: 'Inventory', links: [{ href: '/admin/stock', label: 'Stock' }] },
+  {
+    label: 'Service',
+    links: [
+      { href: '/kds', label: 'Kitchen display', match: (p) => p === '/kds' },
+      { href: '/kds/stock', label: 'Sold out' },
+      { href: '/kiosk', label: 'Kiosk' },
+    ],
+  },
 ];
-const current = (href: string) =>
-  href === '/admin' ? path === href : href === '/admin/menu' ? path === href || path.startsWith('/admin/menu/products') : path.startsWith(href);
+const current = (l: { href: string; match?: (p: string) => boolean }) => (l.match ? l.match(path) : path.startsWith(l.href));
 ---
 
 <Base title={`${title} · ${tenant.name}`}>
-  <div class="admin">
-    <header class="bar">
-      <strong>{tenant.name}</strong>
-      <nav>
-        {links.map((l) => <a href={l.href} aria-current={current(l.href) ? 'page' : undefined}>{l.label}</a>)}
+  <div class="admin pico">
+    <aside class="sidebar">
+      <strong class="brand">{tenant.name}</strong>
+      <nav aria-label="Admin">
+        {
+          sections.map((s) => (
+            <section>
+              {s.label && <small>{s.label}</small>}
+              <ul>
+                {s.links.map((l) => (
+                  <li>
+                    <a href={l.href} aria-current={current(l) ? 'page' : undefined}>
+                      {l.label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))
+        }
       </nav>
-      <form method="post" action="/logout"><button class="link">Sign out</button></form>
-    </header>
+      <form method="post" action="/logout" class="signout">
+        {user && <small>{user.name}</small>}
+        <button class="btn small">Sign out</button>
+      </form>
+    </aside>
     <main>
       <h1>{title}</h1>
       {note && <p class="note" role="status">{note}</p>}
@@ -44,9 +77,8 @@ const current = (href: string) =>
     </main>
   </div>
 </Base>
-
 <script>
-  import { watchMenu } from '../client/menu-live';
+  import { watchMenu } from '~/client/menu-live';
 
   // Another device changed the menu: reload to show it, unless the owner is part-way through typing here.
   let dirty = false;
@@ -65,44 +97,49 @@ const current = (href: string) =>
 </script>
 
 <style is:global>
-  .admin .bar {
-    display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.25rem; padding: .75rem 1.5rem;
-    background: var(--ink); color: #fff;
+  /* Layout */
+  .admin { display: grid; grid-template-columns: 15rem 1fr; min-height: 100vh; background: var(--pico-background-color); color: var(--pico-color); }
+  .admin .sidebar { position: sticky; top: 0; height: 100vh; overflow-y: auto; display: flex; flex-direction: column; gap: 1rem; padding: 1.25rem 1rem; border-right: 1px solid var(--pico-muted-border-color); background: var(--pico-card-sectioning-background-color); }
+  .admin .sidebar .brand { font-size: 1.1rem; }
+  .admin .sidebar nav { flex: 1; display: grid; align-content: start; gap: .75rem; }
+  .admin .sidebar nav ul { display: grid; gap: .1rem; margin: 0; padding: 0; }
+  .admin .sidebar nav li { list-style: none; padding: 0; margin: 0; }
+  .admin .sidebar nav small { color: var(--pico-muted-color); text-transform: uppercase; letter-spacing: .05em; font-size: .75rem; }
+  .admin .sidebar nav a { display: block; padding: .35rem .6rem; border-radius: var(--pico-border-radius); text-decoration: none; color: var(--pico-color); }
+  .admin .sidebar nav a[aria-current='page'] { background: var(--pico-primary-focus); color: var(--pico-primary); font-weight: 600; }
+  .admin .signout { display: grid; gap: .4rem; margin: 0; }
+  .admin main { max-width: 64rem; width: 100%; padding: 1.5rem 2rem 3rem; display: grid; gap: 1.25rem; align-content: start; }
+  @media (max-width: 760px) {
+    .admin { grid-template-columns: 1fr; }
+    .admin .sidebar { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--pico-muted-border-color); }
+    .admin main { padding: 1rem; }
   }
-  .admin .bar nav { display: flex; flex-wrap: wrap; gap: .25rem; flex: 1; }
-  .admin .bar nav a { color: #e7e5e4; text-decoration: none; padding: .35rem .6rem; border-radius: 8px; }
-  .admin .bar nav a[aria-current='page'] { background: rgb(255 255 255 / .15); color: #fff; }
-  .admin .bar .link { color: #e7e5e4; text-decoration: underline; }
-  .admin main { max-width: 960px; margin: 0 auto; padding: 1.5rem; display: grid; gap: 1.25rem; }
-  .admin h1 { font-size: 1.6rem; }
-  .admin h2 { font-size: 1.2rem; }
-  .admin .note { background: #dcfce7; color: #14532d; padding: .6rem .9rem; border-radius: 10px; }
-  .admin .problem, .admin .warn { background: #fee2e2; color: #7f1d1d; padding: .6rem .9rem; border-radius: 10px; }
-  .admin .warn { background: #fef3c7; color: #78350f; }
-  .admin .panel { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 1rem 1.25rem; display: grid; gap: .9rem; }
-  .admin .muted { color: var(--muted); }
-  .admin label { display: grid; gap: .3rem; font-weight: 600; }
-  .admin label.check { display: flex; align-items: center; gap: .5rem; font-weight: 400; }
-  .admin input:not([type='checkbox']):not([type='file']), .admin select, .admin textarea {
-    font: inherit; min-height: 44px; padding: .4rem .7rem; border: 2px solid var(--line); border-radius: 10px; background: #fff;
-  }
-  .admin textarea { min-height: 80px; }
-  .admin .field-error { color: var(--bad); font-weight: 400; font-size: .9rem; }
-  .admin fieldset { border: 2px solid var(--line); border-radius: 10px; display: flex; flex-wrap: wrap; gap: .4rem 1.25rem; }
-  .admin legend { font-weight: 600; padding: 0 .3rem; }
+
+  /* The page classes, mapped onto Pico */
+  .admin h1 { font-size: 1.6rem; margin: 0; }
+  .admin h2 { font-size: 1.2rem; margin: 0; }
+  .admin p { margin: 0; }
+  .admin .panel { background: var(--pico-card-background-color); box-shadow: var(--pico-card-box-shadow); border-radius: var(--pico-border-radius); padding: 1rem 1.25rem; display: grid; gap: .9rem; }
+  .admin .note, .admin .problem, .admin .warn { padding: .6rem .9rem; border-radius: var(--pico-border-radius); }
+  .admin .note { background: var(--pico-ins-color); color: #fff; }
+  .admin .problem { background: var(--pico-del-color); color: #fff; }
+  .admin .warn { background: var(--pico-mark-background-color); color: var(--pico-mark-color); }
+  .admin .muted { color: var(--pico-muted-color); }
+  .admin .field-error { color: var(--pico-del-color); font-size: .9rem; }
+  .admin label.check { display: flex; align-items: center; gap: .5rem; }
   .admin .row { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; }
   .admin .row > label { flex: 1 1 180px; }
-  .admin .btn { min-height: 44px; font-size: 1rem; padding: 0 1rem; text-decoration: none; color: inherit; }
-  .admin .btn-primary { color: var(--accent-ink); }
-  .admin .btn.small { min-height: 34px; padding: 0 .6rem; font-size: .9rem; font-weight: 600; }
-  .admin .btn.danger { background: #fee2e2; color: #991b1b; }
-  .admin .inline { display: inline; }
-  .admin table { width: 100%; border-collapse: collapse; }
-  .admin td, .admin th { padding: .5rem .4rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+  .admin .row > *, .admin .panel > form, .admin label { margin-bottom: 0; }
+  .admin .inline { display: inline; margin: 0; }
+  .admin .btn { min-height: 0; font-size: 1rem; width: auto; margin: 0; }
+  .admin .btn:not(.btn-primary) { --pico-background-color: var(--pico-secondary-background); --pico-border-color: var(--pico-secondary-border); --pico-color: var(--pico-secondary-inverse); }
+  .admin .btn.danger { --pico-background-color: var(--pico-del-color); --pico-border-color: var(--pico-del-color); --pico-color: #fff; }
+  .admin .btn.small { padding: .25rem .6rem; font-size: .875rem; }
+  .admin a.btn { display: inline-block; padding: var(--pico-form-element-spacing-vertical) var(--pico-form-element-spacing-horizontal); border-radius: var(--pico-border-radius); border: 1px solid var(--pico-border-color, var(--pico-primary-border)); background: var(--pico-background-color, var(--pico-primary-background)); color: var(--pico-color, var(--pico-primary-inverse)); text-decoration: none; }
   .admin td.actions { white-space: nowrap; text-align: right; }
-  .admin .thumb { width: 48px; height: 48px; object-fit: cover; border-radius: 8px; background: var(--line); display: block; }
+  .admin .thumb { width: 48px; height: 48px; object-fit: cover; border-radius: 8px; background: var(--pico-muted-border-color); display: block; }
   .admin .photo { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
   .admin .photo img { width: 120px; height: 120px; object-fit: cover; border-radius: 12px; }
-  .admin .pill { font-size: .8rem; padding: .1rem .5rem; border-radius: 999px; background: var(--line); font-weight: 600; }
-  .admin .pill.out { background: #fee2e2; color: #991b1b; }
+  .admin .pill { font-size: .8rem; padding: .1rem .5rem; border-radius: 999px; background: var(--pico-muted-border-color); font-weight: 600; }
+  .admin .pill.out { background: var(--pico-del-color); color: #fff; }
 </style>

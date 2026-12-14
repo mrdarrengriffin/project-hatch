@@ -1,7 +1,7 @@
 import { and, count, eq, gt, isNull, lt, or } from 'drizzle-orm';
-import { loginFailures, users, type Role } from '../../db/schema';
-import type { Db } from '../db';
-import { decoyHash, hashPassword, verifyPassword } from './password';
+import { loginFailures, users, type Role } from '~/db/schema';
+import type { Db } from '~/server/db';
+import { decoyHash, hashPassword, verifyPassword } from '~/server/auth/password';
 
 export type User = typeof users.$inferSelect;
 /** What pages and actions see as `locals.user`. */

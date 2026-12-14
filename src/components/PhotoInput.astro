@@ -1,5 +1,5 @@
 ---
-import { imageUrl } from '../server/media/images';
+import { imageUrl } from '~/server/media/images';
 
 /** Photo field with the current photo, a remove box, and in-browser shrinking of the chosen file. */
 interface Props {
@@ -20,7 +20,7 @@ const url = imageUrl(imageKey);
 </photo-input>
 
 <script>
-  import { shrinkPhoto } from '../client/shrink-photo';
+  import { shrinkPhoto } from '~/client/shrink-photo';
 
   /** Swaps the chosen file for a smaller copy, so uploads are quick on 4G and the kiosk loads fast. */
   class PhotoInput extends HTMLElement {

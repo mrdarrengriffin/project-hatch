@@ -1,13 +1,13 @@
 import { handle } from '@astrojs/cloudflare/handler';
-import { getDb } from './server/db';
-import { purgeOldLoginFailures } from './server/auth/auth';
-import { connectScreen } from './server/kds/notify';
-import { redeemKdsTicket } from './server/kds/ticket';
-import { expireStalePendingOrders } from './server/orders/orders';
-import { DEV_FALLBACK_TENANT } from './server/config';
-import { findTenantBySlug, tenantSlugFromHost } from './server/tenant';
+import { getDb } from '~/server/db';
+import { purgeOldLoginFailures } from '~/server/auth/auth';
+import { connectScreen } from '~/modules/live/notify';
+import { redeemKdsTicket } from '~/modules/live/ticket';
+import { expireStalePendingOrders } from '~/modules/orders/service';
+import { DEV_FALLBACK_TENANT } from '~/server/config';
+import { findTenantBySlug, tenantSlugFromHost } from '~/modules/tenancy/service';
 
-export { TruckHub } from './server/kds/truck-hub';
+export { TruckHub } from '~/modules/live/truck-hub';
 
 const KDS_SOCKET_PATH = '/api/kds/ws';
 /** Public: kiosks (and admin/stock pages) hear only `menu.changed`, never order data. */

@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
-import { getDb } from '../../../server/db';
-import { getOrder } from '../../../server/orders/orders';
+import { getDb } from '~/server/db';
+import { getOrder } from '~/modules/orders/service';
 
 /** Polled by the kiosk while the customer pays. */
 export const GET: APIRoute = async ({ params, locals }) => {
