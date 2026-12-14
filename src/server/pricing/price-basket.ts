@@ -1,15 +1,56 @@
-import type { BasketLineInput, CatalogProduct, PricedBasket, PricedLine } from './types';
+import type { BasketLineInput, CatalogProduct, PricedBasket, PricedLine, PricedOption } from './types';
 
 export const MAX_LINE_QUANTITY = 50;
+
+export type PricingErrorCode =
+  | 'empty'
+  | 'unknown_product'
+  | 'sold_out'
+  | 'bad_quantity'
+  | 'unknown_option'
+  | 'option_sold_out'
+  | 'too_few_options'
+  | 'too_many_options';
 
 export class PricingError extends Error {
   constructor(
     message: string,
-    readonly code: 'unknown_product' | 'sold_out' | 'unknown_extra' | 'bad_quantity' | 'empty',
+    readonly code: PricingErrorCode,
   ) {
     super(message);
     this.name = 'PricingError';
   }
+}
+
+/** Checks one product's chosen options against its groups and returns them priced, in group order. */
+export function priceOptions(product: CatalogProduct, optionIds: readonly string[]): PricedOption[] {
+  const chosen = new Set(optionIds);
+  const priced: PricedOption[] = [];
+
+  for (const group of product.groups) {
+    const picked = group.options.filter((o) => chosen.has(o.id));
+    for (const o of picked) chosen.delete(o.id);
+
+    if (picked.length < group.minSelect) {
+      const what = group.minSelect === 1 ? 'an option' : `${group.minSelect} options`;
+      throw new PricingError(`Choose ${what} for "${group.name}" on ${product.name}.`, 'too_few_options');
+    }
+    if (picked.length > group.maxSelect) {
+      throw new PricingError(
+        `Choose at most ${group.maxSelect} for "${group.name}" on ${product.name}.`,
+        'too_many_options',
+      );
+    }
+    for (const o of picked) {
+      if (o.soldOut) throw new PricingError(`${o.name} is sold out.`, 'option_sold_out');
+      priced.push({ groupId: group.id, groupName: group.name, id: o.id, name: o.name, pricePence: o.pricePence });
+    }
+  }
+
+  if (chosen.size > 0) {
+    throw new PricingError(`An option for ${product.name} is no longer available.`, 'unknown_option');
+  }
+  return priced;
 }
 
 /**
@@ -27,20 +68,15 @@ export function priceBasket(input: BasketLineInput[], catalog: ReadonlyMap<strin
       throw new PricingError(`Invalid quantity for ${product.name}.`, 'bad_quantity');
     }
 
-    const extras = [...new Set(line.extraIds)].map((extraId) => {
-      const extra = product.extras.find((e) => e.id === extraId);
-      if (!extra) throw new PricingError(`An extra for ${product.name} is no longer available.`, 'unknown_extra');
-      return { id: extra.id, name: extra.name, pricePence: extra.pricePence };
-    });
-
-    const unitWithExtras = product.pricePence + extras.reduce((sum, e) => sum + e.pricePence, 0);
+    const options = priceOptions(product, line.optionIds);
+    const unitWithOptions = product.pricePence + options.reduce((sum, o) => sum + o.pricePence, 0);
     return {
       productId: product.id,
       name: product.name,
       quantity: line.quantity,
       unitPence: product.pricePence,
-      extras,
-      lineTotalPence: unitWithExtras * line.quantity,
+      options,
+      lineTotalPence: unitWithOptions * line.quantity,
     };
   });
 

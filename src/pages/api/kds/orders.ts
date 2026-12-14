@@ -17,7 +17,7 @@ export const GET: APIRoute = async ({ locals }) => {
         lines: order.snapshot.lines.map((l) => ({
           name: l.name,
           quantity: l.quantity,
-          extras: l.extras.map((e) => e.name),
+          options: l.options.map((o) => o.name),
         })),
       })),
     },

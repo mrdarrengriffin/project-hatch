@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import type { Allergen, Badge, DietaryTag } from '../server/menu/labels';
 
 const id = () => text('id').primaryKey().$defaultFn(() => crypto.randomUUID());
 const createdAt = () =>
@@ -36,22 +37,63 @@ export const products = sqliteTable(
     pricePence: integer('price_pence').notNull(),
     soldOut: integer('sold_out', { mode: 'boolean' }).notNull().default(false),
     sort: integer('sort').notNull().default(0),
+    /** R2 object key of the product photo (uploads arrive with the admin). */
+    imageKey: text('image_key'),
+    badge: text('badge').$type<Badge>(),
+    allergens: text('allergens', { mode: 'json' }).$type<Allergen[]>().notNull().default([]),
+    tags: text('tags', { mode: 'json' }).$type<DietaryTag[]>().notNull().default([]),
   },
   (t) => [index('products_tenant_idx').on(t.tenantId)],
 );
 
-/** An add-on for a product (e.g. "Extra cheese"). Modifier groups with min/max come later. */
-export const extras = sqliteTable(
-  'extras',
+/**
+ * A set of choices offered on products, e.g. "Choose your crust" (pick exactly 1) or
+ * "Add to burger" (pick 0-3). Owned by the tenant and reusable across products.
+ */
+export const optionGroups = sqliteTable(
+  'option_groups',
   {
     id: id(),
     tenantId: text('tenant_id').notNull().references(() => tenants.id),
-    productId: text('product_id').notNull().references(() => products.id),
     name: text('name').notNull(),
+    /** Fewest options the customer must pick; 1+ makes the group required. */
+    minSelect: integer('min_select').notNull().default(0),
+    /** Most options the customer may pick; 1 makes it a single choice. */
+    maxSelect: integer('max_select').notNull().default(1),
+    /** Show options as photo tiles rather than text chips. */
+    showImages: integer('show_images', { mode: 'boolean' }).notNull().default(false),
+  },
+  (t) => [index('option_groups_tenant_idx').on(t.tenantId)],
+);
+
+export const options = sqliteTable(
+  'options',
+  {
+    id: id(),
+    tenantId: text('tenant_id').notNull().references(() => tenants.id),
+    groupId: text('group_id').notNull().references(() => optionGroups.id),
+    name: text('name').notNull(),
+    /** Added to the product price; 0 for free choices such as "No onion". */
     pricePence: integer('price_pence').notNull().default(0),
+    soldOut: integer('sold_out', { mode: 'boolean' }).notNull().default(false),
+    /** Pre-selected when the product is opened. */
+    isDefault: integer('is_default', { mode: 'boolean' }).notNull().default(false),
+    sort: integer('sort').notNull().default(0),
+    imageKey: text('image_key'),
+  },
+  (t) => [index('options_group_idx').on(t.tenantId, t.groupId)],
+);
+
+/** Which option groups a product offers, in display order. */
+export const productOptionGroups = sqliteTable(
+  'product_option_groups',
+  {
+    tenantId: text('tenant_id').notNull().references(() => tenants.id),
+    productId: text('product_id').notNull().references(() => products.id),
+    groupId: text('group_id').notNull().references(() => optionGroups.id),
     sort: integer('sort').notNull().default(0),
   },
-  (t) => [index('extras_product_idx').on(t.tenantId, t.productId)],
+  (t) => [primaryKey({ columns: [t.productId, t.groupId] }), index('pog_tenant_idx').on(t.tenantId)],
 );
 
 /** Per-tenant order statuses (data, not an enum). */

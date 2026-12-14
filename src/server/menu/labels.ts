@@ -1,0 +1,30 @@
+/** The 14 allergens UK food businesses must declare (Food Information Regulations 2014). */
+export const ALLERGENS = {
+  celery: 'Celery',
+  gluten: 'Cereals containing gluten',
+  crustaceans: 'Crustaceans',
+  eggs: 'Eggs',
+  fish: 'Fish',
+  lupin: 'Lupin',
+  milk: 'Milk',
+  molluscs: 'Molluscs',
+  mustard: 'Mustard',
+  nuts: 'Tree nuts',
+  peanuts: 'Peanuts',
+  sesame: 'Sesame',
+  soya: 'Soya',
+  sulphites: 'Sulphur dioxide / sulphites',
+} as const;
+export type Allergen = keyof typeof ALLERGENS;
+
+export const DIETARY_TAGS = {
+  vegetarian: 'Vegetarian',
+  vegan: 'Vegan',
+  'gluten-free': 'Gluten free',
+  spicy: 'Spicy',
+} as const;
+export type DietaryTag = keyof typeof DIETARY_TAGS;
+
+/** Short promo label on a product tile. */
+export const BADGES = { new: 'New!', sale: 'Sale!', popular: 'Popular' } as const;
+export type Badge = keyof typeof BADGES;

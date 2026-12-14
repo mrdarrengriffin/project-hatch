@@ -12,7 +12,8 @@ system also had these as separate WordPress plugins.
 | Feature | Phase | Where | Notes |
 |---|---|---|---|
 | Kiosk ordering on a tablet | MVP | Core | Menu, categories, extras/modifiers, basket, checkout |
-| Products, categories, extras, pricing | MVP | Core | Admin; images in R2; sold-out toggle |
+| Products, categories, option groups, pricing | MVP | Core | Data model, server pricing and kiosk done (D17); admin and R2 image uploads to do |
+| Allergens, dietary tags, badges | MVP | Core | 14 UK allergens per product, shown on the kiosk; tags (vegan, spicy...) and New/Sale badges |
 | Discounts / coupons | MVP | Core | Codes, fixed or percentage, validity dates |
 | Square Terminal payments | MVP | Core | Device pairing (device code), checkout, webhook result (paid / failed / timed out) |
 | Custom order statuses | MVP | Core | Per tenant: name, colour, order, shown on KDS / to customer (e.g. awaiting prep, prepping, cooking, ready to collect) |

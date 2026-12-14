@@ -9,7 +9,7 @@ import { MAX_LINE_QUANTITY, priceBasket, PricingError } from '../server/pricing/
 const basketLine = z.object({
   productId: z.string().min(1),
   quantity: z.number().int().min(1).max(MAX_LINE_QUANTITY),
-  extraIds: z.array(z.string()).max(20),
+  optionIds: z.array(z.string()).max(40),
 });
 
 export const server = {

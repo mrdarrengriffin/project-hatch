@@ -3,15 +3,42 @@ import Base from '../../layouts/Base.astro';
 import { loadMenu } from '../../server/catalog';
 import { paymentsMode } from '../../server/config';
 import { getDb } from '../../server/db';
+import { ALLERGENS, BADGES, DIETARY_TAGS } from '../../server/menu/labels';
 import { formatPence } from '../../server/pricing/price-basket';
+import type { MenuData } from '../../client/basket';
 
 const { tenant } = Astro.locals;
 const menu = await loadMenu(getDb(), tenant.id);
 const simulated = paymentsMode() === 'simulated';
 
 // Display data only: the server re-prices everything at checkout.
-const menuData = Object.fromEntries(
-  menu.flatMap((c) => c.products).map((p) => [p.id, { name: p.name, pricePence: p.pricePence, extras: p.extras }]),
+const menuData: MenuData = Object.fromEntries(
+  menu
+    .flatMap((c) => c.products)
+    .map((p) => [
+      p.id,
+      {
+        name: p.name,
+        description: p.description,
+        pricePence: p.pricePence,
+        allergens: p.allergens.map((a) => ALLERGENS[a]),
+        tags: p.tags.map((t) => DIETARY_TAGS[t]),
+        groups: p.groups.map((g) => ({
+          id: g.id,
+          name: g.name,
+          minSelect: g.minSelect,
+          maxSelect: g.maxSelect,
+          showImages: g.showImages ?? false,
+          options: g.options.map((o) => ({
+            id: o.id,
+            name: o.name,
+            pricePence: o.pricePence,
+            soldOut: o.soldOut,
+            isDefault: o.isDefault,
+          })),
+        })),
+      },
+    ]),
 );
 ---
 
@@ -34,8 +61,16 @@ const menuData = Object.fromEntries(
             <div class="grid">
               {c.products.map((p) => (
                 <button class="product" data-product-id={p.id} disabled={p.soldOut || !tenant.orderingOpen}>
+                  {p.badge && !p.soldOut && <span class="badge">{BADGES[p.badge]}</span>}
                   <span class="name">{p.name}</span>
                   <span class="desc">{p.description}</span>
+                  {p.tags.length > 0 && (
+                    <span class="tags">
+                      {p.tags.map((t) => (
+                        <span class="tag">{DIETARY_TAGS[t]}</span>
+                      ))}
+                    </span>
+                  )}
                   <span class="price">{p.soldOut ? 'Sold out' : formatPence(p.pricePence)}</span>
                 </button>
               ))}
@@ -57,10 +92,17 @@ const menuData = Object.fromEntries(
 
   <dialog id="product-dialog">
     <form method="dialog" class="sheet">
-      <h2 data-p-name></h2>
-      <fieldset data-p-extras>
-        <legend>Extras</legend>
-      </fieldset>
+      <header class="p-head">
+        <h2 data-p-name></h2>
+        <p class="desc" data-p-desc></p>
+        <p class="tags" data-p-tags></p>
+      </header>
+      <div class="groups" data-p-groups></div>
+      <details class="allergens" data-p-allergens-wrap>
+        <summary>Allergens</summary>
+        <p data-p-allergens></p>
+        <p class="note">We take care, but can't guarantee any item is free from allergens. Please ask at the window.</p>
+      </details>
       <div class="qty">
         <button type="button" class="btn" data-qty="-1" aria-label="One fewer">−</button>
         <output data-p-qty>1</output>
@@ -68,7 +110,7 @@ const menuData = Object.fromEntries(
       </div>
       <div class="actions">
         <button class="btn" value="cancel">Cancel</button>
-        <button class="btn btn-primary" value="add" data-p-add>Add</button>
+        <button class="btn btn-primary" value="add" data-p-add>Add <span class="price" data-p-price></span></button>
       </div>
     </form>
   </dialog>
@@ -107,7 +149,7 @@ const menuData = Object.fromEntries(
 
 <script>
   import { actions } from 'astro:actions';
-  import { Basket, type MenuData } from '../../client/basket';
+  import { Basket, type MenuData, type MenuDataGroup } from '../../client/basket';
 
   const root = document.querySelector<HTMLElement>('.kiosk')!;
   const menu: MenuData = JSON.parse(document.getElementById('menu-data')!.textContent!);
@@ -121,10 +163,10 @@ const menuData = Object.fromEntries(
     $('[data-lines]').innerHTML = lines
       .map((l, i) => {
         const p = menu[l.productId]!;
-        const extras = l.extraIds.map((id) => p.extras.find((e) => e.id === id)?.name).filter(Boolean);
+        const names = basket.optionNames(l);
         return `<li>
           <div><strong>${l.quantity} × ${escapeHtml(p.name)}</strong>${
-            extras.length ? `<small>${extras.map((e) => escapeHtml(e!)).join(', ')}</small>` : ''
+            names.length ? `<small>${names.map(escapeHtml).join(' · ')}</small>` : ''
           }</div>
           <span class="price">${fmt(basket.lineTotal(l))}</span>
           <button class="remove" data-remove="${i}" aria-label="Remove">×</button>
@@ -153,48 +195,97 @@ const menuData = Object.fromEntries(
     renderBasket();
   });
 
-  // ---- Product dialog
+  // ---- Product sheet: option groups, allergens, quantity
   const productDialog = $<HTMLDialogElement>('#product-dialog');
+  const groupsEl = $('[data-p-groups]', productDialog);
   let current: { productId: string; qty: number } | null = null;
+
+  function renderGroup(g: MenuDataGroup): string {
+    const single = g.maxSelect === 1;
+    const rule =
+      g.minSelect > 0 && single
+        ? 'Required'
+        : g.minSelect > 0
+          ? `Choose ${g.minSelect}–${g.maxSelect}`
+          : single
+            ? 'Optional'
+            : `Up to ${g.maxSelect}`;
+    const items = g.options
+      .map(
+        (o) => `<label class="choice${o.soldOut ? ' is-out' : ''}">
+          <input type="${single ? 'radio' : 'checkbox'}" name="g_${g.id}" value="${o.id}"
+            ${o.isDefault && !o.soldOut ? 'checked' : ''} ${o.soldOut ? 'disabled' : ''}>
+          <span class="choice-name">${escapeHtml(o.name)}</span>
+          <span class="choice-price">${o.soldOut ? 'Sold out' : o.pricePence ? `+${fmt(o.pricePence)}` : ''}</span>
+        </label>`,
+      )
+      .join('');
+    return `<fieldset class="group${g.showImages ? ' tiles' : ''}" data-group="${g.id}">
+      <legend><span>${escapeHtml(g.name)}</span><small data-rule>${rule}</small></legend>
+      <div class="choices">${items}</div>
+    </fieldset>`;
+  }
+
+  function chosenIds(): string[] {
+    return [...groupsEl.querySelectorAll<HTMLInputElement>('input:checked')].map((i) => i.value);
+  }
+
+  /** Enforce max per group, show whether each required group is done, and update the Add button. */
+  function refreshSheet() {
+    if (!current) return;
+    const p = menu[current.productId]!;
+    let ok = true;
+    for (const g of p.groups) {
+      const fs = groupsEl.querySelector<HTMLElement>(`[data-group="${g.id}"]`)!;
+      const inputs = [...fs.querySelectorAll<HTMLInputElement>('input')];
+      const count = inputs.filter((i) => i.checked).length;
+      if (g.maxSelect > 1) {
+        for (const i of inputs) {
+          const out = g.options.find((o) => o.id === i.value)?.soldOut;
+          i.disabled = !!out || (!i.checked && count >= g.maxSelect);
+        }
+      }
+      const missing = count < g.minSelect;
+      fs.classList.toggle('needs-choice', missing);
+      if (missing) ok = false;
+    }
+    const line = { productId: current.productId, quantity: current.qty, optionIds: chosenIds() };
+    $('[data-p-price]', productDialog).textContent = fmt(basket.lineTotal(line));
+    $('[data-p-qty]', productDialog).textContent = String(current.qty);
+    $<HTMLButtonElement>('[data-p-add]', productDialog).disabled = !ok;
+  }
 
   document.querySelector('.menu')!.addEventListener('click', (e) => {
     const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-product-id]');
     if (!btn || btn.disabled) return;
     const id = btn.dataset.productId!;
     const p = menu[id]!;
-    if (p.extras.length === 0) {
-      basket.add({ productId: id, quantity: 1, extraIds: [] });
-      renderBasket();
-      return;
-    }
     current = { productId: id, qty: 1 };
-    $('[data-p-name]', productDialog).textContent = `${p.name} · ${fmt(p.pricePence)}`;
-    $('[data-p-extras]', productDialog).innerHTML =
-      '<legend>Extras</legend>' +
-      p.extras
-        .map(
-          (x) =>
-            `<label><input type="checkbox" value="${x.id}"> <span>${escapeHtml(x.name)}</span> <span class="price">${
-              x.pricePence ? `+${fmt(x.pricePence)}` : 'free'
-            }</span></label>`,
-        )
-        .join('');
-    $('[data-p-qty]', productDialog).textContent = '1';
+    $('[data-p-name]', productDialog).textContent = p.name;
+    $('[data-p-desc]', productDialog).textContent = p.description;
+    $('[data-p-tags]', productDialog).innerHTML = p.tags.map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join('');
+    groupsEl.innerHTML = p.groups.map(renderGroup).join('');
+    $('[data-p-allergens]', productDialog).textContent = p.allergens.length
+      ? `Contains: ${p.allergens.join(', ')}.`
+      : 'No declared allergens.';
+    refreshSheet();
     productDialog.showModal();
+    productDialog.scrollTop = 0;
   });
+
+  groupsEl.addEventListener('change', refreshSheet);
 
   productDialog.addEventListener('click', (e) => {
     const step = (e.target as HTMLElement).closest<HTMLElement>('[data-qty]');
     if (step && current) {
       current.qty = Math.max(1, Math.min(50, current.qty + Number(step.dataset.qty)));
-      $('[data-p-qty]', productDialog).textContent = String(current.qty);
+      refreshSheet();
     }
   });
 
   productDialog.addEventListener('close', () => {
     if (productDialog.returnValue === 'add' && current) {
-      const extraIds = [...productDialog.querySelectorAll<HTMLInputElement>('input:checked')].map((i) => i.value);
-      basket.add({ productId: current.productId, quantity: current.qty, extraIds });
+      basket.add({ productId: current.productId, quantity: current.qty, optionIds: chosenIds() });
       renderBasket();
     }
     current = null;
@@ -309,7 +400,16 @@ const menuData = Object.fromEntries(
   .product:disabled { opacity: .5; }
   .product .name { font-weight: 700; font-size: 1.1rem; }
   .product .desc { color: var(--muted); font-size: .9rem; }
+  .product { position: relative; }
   .product .price { margin-top: auto; font-weight: 700; color: var(--accent); }
+  .badge {
+    position: absolute; top: .6rem; right: .6rem; padding: .2rem .55rem; border-radius: 999px;
+    background: var(--ink); color: #fff; font-size: .75rem; font-weight: 700;
+  }
+  .tags { display: flex; flex-wrap: wrap; gap: .3rem; }
+  .tag, .sheet :global(.tag) {
+    padding: .15rem .5rem; border-radius: 999px; background: #dcfce7; color: #166534; font-size: .75rem; font-weight: 600;
+  }
 
   .basket {
     grid-area: basket; display: flex; flex-direction: column; gap: .75rem;
@@ -327,13 +427,34 @@ const menuData = Object.fromEntries(
   .basket .btn-primary { min-height: 72px; font-size: 1.4rem; }
 
   .sheet { padding: 1.5rem; display: grid; gap: 1rem; }
-  fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: .5rem; }
-  legend { color: var(--muted); margin-bottom: .5rem; }
-  fieldset :global(label) {
-    display: grid; grid-template-columns: auto 1fr auto; gap: .75rem; align-items: center;
-    padding: .9rem 1rem; border-radius: var(--radius); background: var(--bg); font-weight: 600;
+  #product-dialog { width: min(760px, 94vw); }
+  .sheet { max-height: 88dvh; overflow-y: auto; }
+  .p-head { display: grid; gap: .4rem; }
+  .p-head h2 { font-size: 1.6rem; }
+  .p-head .desc { color: var(--muted); }
+  .groups { display: grid; gap: 1.25rem; }
+  .groups :global(fieldset) { border: 0; padding: 0; margin: 0; }
+  .groups :global(legend) {
+    display: flex; justify-content: space-between; align-items: baseline; width: 100%;
+    font-weight: 700; font-size: 1.1rem; margin-bottom: .6rem;
   }
-  fieldset :global(input) { width: 24px; height: 24px; accent-color: var(--accent); }
+  .groups :global(legend small) { font-weight: 600; font-size: .8rem; color: var(--muted); }
+  .groups :global(.needs-choice legend small) { color: var(--accent); }
+  .groups :global(.choices) { display: flex; flex-wrap: wrap; gap: .6rem; }
+  .groups :global(.choice) {
+    position: relative; display: grid; gap: .1rem; min-height: 56px; min-width: 110px; padding: .7rem 1rem;
+    border: 2px solid var(--ink); border-radius: 12px; background: var(--surface); font-weight: 600;
+  }
+  .groups :global(.choice input) { position: absolute; opacity: 0; pointer-events: none; }
+  .groups :global(.choice-price) { font-size: .85rem; font-weight: 500; color: var(--muted); }
+  .groups :global(.choice:has(input:checked)) { background: var(--ink); color: #fff; }
+  .groups :global(.choice:has(input:checked) .choice-price) { color: #d6d3d1; }
+  .groups :global(.choice:has(input:disabled)) { opacity: .4; }
+  .groups :global(.choice:has(input:focus-visible)) { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .groups :global(.tiles .choice) { min-width: 140px; min-height: 96px; align-content: end; }
+  .allergens { border-top: 1px solid var(--line); padding-top: .75rem; }
+  .allergens summary { font-weight: 700; cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+  .allergens .note { color: var(--muted); font-size: .85rem; font-style: italic; margin-top: .4rem; }
   .qty { display: flex; align-items: center; justify-content: center; gap: 1rem; }
   .qty output { font-size: 1.6rem; font-weight: 800; min-width: 2ch; text-align: center; }
   .actions { display: grid; grid-template-columns: 1fr 2fr; gap: .75rem; }

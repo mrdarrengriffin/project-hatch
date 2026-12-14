@@ -1,11 +1,35 @@
 import type { BasketLineInput } from '../server/pricing/types';
 
-export type MenuData = Record<
-  string,
-  { name: string; pricePence: number; extras: { id: string; name: string; pricePence: number }[] }
->;
+/** What the kiosk page embeds for display. Prices shown here are display-only; the server re-prices. */
+export interface MenuDataOption {
+  id: string;
+  name: string;
+  pricePence: number;
+  soldOut: boolean;
+  isDefault: boolean;
+}
+export interface MenuDataGroup {
+  id: string;
+  name: string;
+  minSelect: number;
+  maxSelect: number;
+  showImages: boolean;
+  options: MenuDataOption[];
+}
+export interface MenuDataProduct {
+  name: string;
+  description: string;
+  pricePence: number;
+  allergens: string[];
+  tags: string[];
+  groups: MenuDataGroup[];
+}
+export type MenuData = Record<string, MenuDataProduct>;
 
-/** Kiosk basket kept in localStorage so a reload doesn't lose it. Prices shown here are display-only. */
+const sameOptions = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && [...a].sort().join(',') === [...b].sort().join(',');
+
+/** Kiosk basket kept in localStorage so a reload doesn't lose it. */
 export class Basket {
   #lines: BasketLineInput[];
 
@@ -24,20 +48,27 @@ export class Basket {
     return this.#lines.reduce((sum, l) => sum + this.lineTotal(l), 0);
   }
 
+  /** The chosen options' names, in group order, for display. */
+  optionNames(line: BasketLineInput): string[] {
+    const p = this.menu[line.productId];
+    if (!p) return [];
+    return p.groups.flatMap((g) => g.options.filter((o) => line.optionIds.includes(o.id)).map((o) => o.name));
+  }
+
   lineTotal(line: BasketLineInput): number {
     const p = this.menu[line.productId];
     if (!p) return 0;
-    const extras = line.extraIds.reduce((s, id) => s + (p.extras.find((e) => e.id === id)?.pricePence ?? 0), 0);
-    return (p.pricePence + extras) * line.quantity;
+    const optionsPence = p.groups
+      .flatMap((g) => g.options)
+      .filter((o) => line.optionIds.includes(o.id))
+      .reduce((s, o) => s + o.pricePence, 0);
+    return (p.pricePence + optionsPence) * line.quantity;
   }
 
   add(line: BasketLineInput) {
-    const extraKey = [...line.extraIds].sort().join(',');
-    const same = this.#lines.find(
-      (l) => l.productId === line.productId && [...l.extraIds].sort().join(',') === extraKey,
-    );
+    const same = this.#lines.find((l) => l.productId === line.productId && sameOptions(l.optionIds, line.optionIds));
     if (same) same.quantity = Math.min(50, same.quantity + line.quantity);
-    else this.#lines.push({ ...line, extraIds: [...line.extraIds] });
+    else this.#lines.push({ ...line, optionIds: [...line.optionIds] });
     this.#save();
   }
 
@@ -54,8 +85,8 @@ export class Basket {
   #load(): BasketLineInput[] {
     try {
       const raw = JSON.parse(localStorage.getItem(this.key) ?? '[]') as BasketLineInput[];
-      // Drop anything no longer on the menu.
-      return Array.isArray(raw) ? raw.filter((l) => this.menu[l.productId]) : [];
+      // Drop anything no longer on the menu, or saved in an older shape.
+      return Array.isArray(raw) ? raw.filter((l) => this.menu[l.productId] && Array.isArray(l.optionIds)) : [];
     } catch {
       return [];
     }

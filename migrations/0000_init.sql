@@ -7,18 +7,32 @@ CREATE TABLE `categories` (
 );
 --> statement-breakpoint
 CREATE INDEX `categories_tenant_idx` ON `categories` (`tenant_id`);--> statement-breakpoint
-CREATE TABLE `extras` (
+CREATE TABLE `option_groups` (
 	`id` text PRIMARY KEY NOT NULL,
 	`tenant_id` text NOT NULL,
-	`product_id` text NOT NULL,
 	`name` text NOT NULL,
-	`price_pence` integer DEFAULT 0 NOT NULL,
-	`sort` integer DEFAULT 0 NOT NULL,
-	FOREIGN KEY (`tenant_id`) REFERENCES `tenants`(`id`) ON UPDATE no action ON DELETE no action,
-	FOREIGN KEY (`product_id`) REFERENCES `products`(`id`) ON UPDATE no action ON DELETE no action
+	`min_select` integer DEFAULT 0 NOT NULL,
+	`max_select` integer DEFAULT 1 NOT NULL,
+	`show_images` integer DEFAULT false NOT NULL,
+	FOREIGN KEY (`tenant_id`) REFERENCES `tenants`(`id`) ON UPDATE no action ON DELETE no action
 );
 --> statement-breakpoint
-CREATE INDEX `extras_product_idx` ON `extras` (`tenant_id`,`product_id`);--> statement-breakpoint
+CREATE INDEX `option_groups_tenant_idx` ON `option_groups` (`tenant_id`);--> statement-breakpoint
+CREATE TABLE `options` (
+	`id` text PRIMARY KEY NOT NULL,
+	`tenant_id` text NOT NULL,
+	`group_id` text NOT NULL,
+	`name` text NOT NULL,
+	`price_pence` integer DEFAULT 0 NOT NULL,
+	`sold_out` integer DEFAULT false NOT NULL,
+	`is_default` integer DEFAULT false NOT NULL,
+	`sort` integer DEFAULT 0 NOT NULL,
+	`image_key` text,
+	FOREIGN KEY (`tenant_id`) REFERENCES `tenants`(`id`) ON UPDATE no action ON DELETE no action,
+	FOREIGN KEY (`group_id`) REFERENCES `option_groups`(`id`) ON UPDATE no action ON DELETE no action
+);
+--> statement-breakpoint
+CREATE INDEX `options_group_idx` ON `options` (`tenant_id`,`group_id`);--> statement-breakpoint
 CREATE TABLE `order_counters` (
 	`tenant_id` text NOT NULL,
 	`business_date` text NOT NULL,
@@ -57,6 +71,18 @@ CREATE TABLE `orders` (
 --> statement-breakpoint
 CREATE INDEX `orders_tenant_state_idx` ON `orders` (`tenant_id`,`payment_state`);--> statement-breakpoint
 CREATE UNIQUE INDEX `orders_tenant_number_idx` ON `orders` (`tenant_id`,`business_date`,`number`);--> statement-breakpoint
+CREATE TABLE `product_option_groups` (
+	`tenant_id` text NOT NULL,
+	`product_id` text NOT NULL,
+	`group_id` text NOT NULL,
+	`sort` integer DEFAULT 0 NOT NULL,
+	PRIMARY KEY(`product_id`, `group_id`),
+	FOREIGN KEY (`tenant_id`) REFERENCES `tenants`(`id`) ON UPDATE no action ON DELETE no action,
+	FOREIGN KEY (`product_id`) REFERENCES `products`(`id`) ON UPDATE no action ON DELETE no action,
+	FOREIGN KEY (`group_id`) REFERENCES `option_groups`(`id`) ON UPDATE no action ON DELETE no action
+);
+--> statement-breakpoint
+CREATE INDEX `pog_tenant_idx` ON `product_option_groups` (`tenant_id`);--> statement-breakpoint
 CREATE TABLE `products` (
 	`id` text PRIMARY KEY NOT NULL,
 	`tenant_id` text NOT NULL,
@@ -66,6 +92,10 @@ CREATE TABLE `products` (
 	`price_pence` integer NOT NULL,
 	`sold_out` integer DEFAULT false NOT NULL,
 	`sort` integer DEFAULT 0 NOT NULL,
+	`image_key` text,
+	`badge` text,
+	`allergens` text DEFAULT '[]' NOT NULL,
+	`tags` text DEFAULT '[]' NOT NULL,
 	FOREIGN KEY (`tenant_id`) REFERENCES `tenants`(`id`) ON UPDATE no action ON DELETE no action,
 	FOREIGN KEY (`category_id`) REFERENCES `categories`(`id`) ON UPDATE no action ON DELETE no action
 );

@@ -2,7 +2,27 @@
 export interface BasketLineInput {
   productId: string;
   quantity: number;
-  extraIds: string[];
+  /** Chosen options across all of the product's groups. */
+  optionIds: string[];
+}
+
+export interface CatalogOption {
+  id: string;
+  name: string;
+  pricePence: number;
+  soldOut: boolean;
+  isDefault: boolean;
+  imageKey?: string | null;
+}
+
+export interface CatalogOptionGroup {
+  id: string;
+  name: string;
+  minSelect: number;
+  maxSelect: number;
+  /** Display hint: photo tiles instead of text chips. */
+  showImages?: boolean;
+  options: CatalogOption[];
 }
 
 export interface CatalogProduct {
@@ -10,10 +30,12 @@ export interface CatalogProduct {
   name: string;
   pricePence: number;
   soldOut: boolean;
-  extras: { id: string; name: string; pricePence: number }[];
+  groups: CatalogOptionGroup[];
 }
 
-export interface PricedExtra {
+export interface PricedOption {
+  groupId: string;
+  groupName: string;
   id: string;
   name: string;
   pricePence: number;
@@ -24,8 +46,8 @@ export interface PricedLine {
   name: string;
   quantity: number;
   unitPence: number;
-  extras: PricedExtra[];
-  /** (unit + extras) × quantity */
+  options: PricedOption[];
+  /** (unit + options) × quantity */
   lineTotalPence: number;
 }
 

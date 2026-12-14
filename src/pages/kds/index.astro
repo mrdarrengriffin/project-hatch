@@ -24,7 +24,7 @@ const { tenant } = Astro.locals;
     number: number | null;
     statusId: string | null;
     paidAt: number | null;
-    lines: { name: string; quantity: number; extras: string[] }[];
+    lines: { name: string; quantity: number; options: string[] }[];
   }
 
   const board = document.querySelector<HTMLElement>('[data-board]')!;
@@ -69,7 +69,7 @@ const { tenant } = Astro.locals;
           .map(
             (l) =>
               `<li><strong>${l.quantity}×</strong> ${esc(l.name)}${
-                l.extras.length ? `<small>+ ${l.extras.map(esc).join(', ')}</small>` : ''
+                l.options.length ? `<small>${l.options.map(esc).join(' · ')}</small>` : ''
               }</li>`,
           )
           .join('')}</ul>

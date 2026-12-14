@@ -89,3 +89,24 @@ The `cf d1` commands take a database id, not a binding name, so the D1 binding h
 local development; it is replaced by the real id before the first deploy. `cf d1 query` has no local mode, so
 demo data lives in `scripts/seed/` and is applied as a second migration set (`--table seed_migrations`),
 locally only.
+
+### D17. Option groups instead of flat extras
+Products offer **option groups** (`option_groups`, `options`, linked by `product_option_groups`), each with
+`min_select` / `max_select`: `1/1` is a required single choice ("Choose your crust"), `0/3` is "up to 3"
+add-ons, free options cover removals ("No onion"). Groups belong to the tenant and are shared across products, so
+"Want a drink?" is defined once. Options can be sold out, pre-selected (`is_default`) or shown as photo tiles
+(`show_images`). The basket sends only option ids; `priceOptions` re-checks every rule on the server, and the
+order snapshot keeps each option with its group name. Allergens use the 14 UK categories
+(`src/server/menu/labels.ts`) and are stored per product. Option-level allergens and nested options
+(a choice that opens another group) are left out until a truck needs them.
+
+### D18. Keeping the dependency surface small
+Three runtime dependencies (`astro`, `@astrojs/cloudflare`, `drizzle-orm`); everything else is the platform.
+What actually runs in production is the bundled Worker (about 870 KB, 220 KB gzipped): Astro's runtime,
+Drizzle and our code. The ~250 packages in `node_modules` are mostly build tooling (Vite, esbuild, workerd,
+drizzle-kit) that never ships. `npm audit` findings are therefore triaged by where they run:
+- *Shipped in the Worker*: fix immediately.
+- *Build/dev only* (as of 2026-12: moderate issues in `svgo`/`css-what` via Astro's SVG optimiser, and an old
+  `esbuild` inside `drizzle-kit`): track upstream, update when fixed; npm's suggested "fixes" are major
+  downgrades and are not applied.
+New dependencies still need a reason recorded here.
