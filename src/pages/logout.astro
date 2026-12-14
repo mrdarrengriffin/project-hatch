@@ -1,0 +1,5 @@
+---
+// POST only, so a link or image elsewhere can't sign staff out. Astro's origin check covers cross-site posts.
+if (Astro.request.method === 'POST') Astro.session?.destroy();
+return Astro.redirect(Astro.request.method === 'POST' ? '/login' : '/');
+---

@@ -1,0 +1,35 @@
+---
+/** Centred card used by the sign-in and setup pages. */
+interface Props {
+  title: string;
+  subtitle?: string;
+}
+const { title, subtitle } = Astro.props;
+---
+
+<main class="auth">
+  <div class="card">
+    <h1>{title}</h1>
+    {subtitle && <p class="sub">{subtitle}</p>}
+    <slot />
+  </div>
+</main>
+
+<style>
+  .auth { min-height: 100dvh; display: grid; place-items: center; padding: 1.5rem; }
+  .card {
+    width: min(420px, 100%); display: grid; gap: 1rem; padding: 2rem;
+    background: var(--surface); border-radius: 20px; box-shadow: var(--shadow);
+  }
+  h1 { font-size: 1.6rem; }
+  .sub { color: var(--muted); }
+  .card :global(form) { display: grid; gap: .9rem; }
+  .card :global(label) { display: grid; gap: .35rem; font-weight: 600; }
+  .card :global(input) {
+    font: inherit; min-height: 52px; padding: 0 .9rem; border: 2px solid var(--line); border-radius: 12px;
+  }
+  .card :global(input:focus) { outline: none; border-color: var(--ink); }
+  .card :global(.error) { padding: .75rem 1rem; border-radius: 12px; background: #fee2e2; color: #991b1b; font-weight: 600; }
+  .card :global(.hint) { color: var(--muted); font-size: .9rem; }
+  .card :global(a) { color: var(--accent); font-weight: 600; }
+</style>

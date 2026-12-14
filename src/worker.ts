@@ -1,6 +1,8 @@
 import { handle } from '@astrojs/cloudflare/handler';
 import { getDb } from './server/db';
+import { purgeOldLoginFailures } from './server/auth/auth';
 import { connectKds } from './server/kds/notify';
+import { redeemKdsTicket } from './server/kds/ticket';
 import { expireStalePendingOrders } from './server/orders/orders';
 import { DEV_FALLBACK_TENANT } from './server/config';
 import { findTenantBySlug, tenantSlugFromHost } from './server/tenant';
@@ -17,17 +19,23 @@ const worker: ExportedHandler<Env> = {
       const slug = tenantSlugFromHost(url.hostname, DEV_FALLBACK_TENANT);
       const tenant = slug ? await findTenantBySlug(getDb(), slug) : null;
       if (!tenant) return new Response('Unknown truck', { status: 404 });
-      // TODO: require a staff session once auth lands.
+      if (!(await redeemKdsTicket(url.searchParams.get('ticket'), tenant.id))) {
+        return new Response('Sign in required', { status: 401 });
+      }
       return connectKds(tenant.id, request);
     }
     return handle(request, env, ctx);
   },
 
   async scheduled(_controller, _env, ctx): Promise<void> {
+    const db = getDb();
     ctx.waitUntil(
-      expireStalePendingOrders(getDb()).then((count) => {
-        if (count) console.log(`Expired ${count} stale pending orders`);
-      }),
+      Promise.all([
+        expireStalePendingOrders(db).then((count) => {
+          if (count) console.log(`Expired ${count} stale pending orders`);
+        }),
+        purgeOldLoginFailures(db),
+      ]),
     );
   },
 };

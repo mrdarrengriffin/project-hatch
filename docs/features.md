@@ -23,6 +23,7 @@ system also had these as separate WordPress plugins.
 | Order history and refunds in admin | MVP | Core | |
 | Online ordering on the truck's website | MVP | Core | Covered by QR ordering if that's ready; otherwise basic web ordering |
 | Opening times / ordering on-off | MVP | Core | Pause ordering when busy |
+| Staff sign-in and roles | MVP | Core | Done (D19): owner / staff / platform, guarded KDS and admin. Staff management page to do |
 | Multi-tenant platform admin | MVP | Core | Create tenants, connect Square, devices |
 
 ## New

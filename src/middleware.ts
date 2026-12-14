@@ -1,12 +1,33 @@
 import { defineMiddleware } from 'astro:middleware';
+import { loadSessionUser } from './server/auth/auth';
+import { canAccess, isApiPath, requiredRoles } from './server/auth/guard';
 import { DEV_FALLBACK_TENANT } from './server/config';
 import { getDb } from './server/db';
 import { findTenantBySlug, tenantSlugFromHost } from './server/tenant';
 
 export const onRequest = defineMiddleware(async (context, next) => {
+  const db = getDb();
   const slug = tenantSlugFromHost(context.url.hostname, DEV_FALLBACK_TENANT);
-  const tenant = slug ? await findTenantBySlug(getDb(), slug) : null;
+  const tenant = slug ? await findTenantBySlug(db, slug) : null;
   if (!tenant) return new Response('Unknown truck', { status: 404 });
   context.locals.tenant = tenant;
+
+  const path = context.url.pathname;
+  const needsAuth = requiredRoles(path) !== null;
+  // Only touch the session (a KV read) where it matters: guarded paths and pages that show who is signed in.
+  const userId = needsAuth || !isApiPath(path) ? await context.session?.get('userId') : undefined;
+  context.locals.user = userId ? await loadSessionUser(db, tenant.id, userId) : null;
+
+  if (!canAccess(path, context.locals.user?.role)) {
+    const signedIn = !!context.locals.user;
+    if (isApiPath(path)) {
+      return Response.json(
+        { error: signedIn ? 'forbidden' : 'unauthorised' },
+        { status: signedIn ? 403 : 401 },
+      );
+    }
+    if (signedIn) return new Response('You do not have access to this page.', { status: 403 });
+    return context.redirect(`/login?next=${encodeURIComponent(path + context.url.search)}`);
+  }
   return next();
 });

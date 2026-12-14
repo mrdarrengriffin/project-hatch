@@ -1,0 +1,29 @@
+---
+import Base from '../../layouts/Base.astro';
+
+const { tenant, user } = Astro.locals; // the middleware only lets owners and platform admins in
+---
+
+<Base title={`Admin · ${tenant.name}`}>
+  <main class="admin">
+    <header>
+      <h1>{tenant.name}</h1>
+      <form method="post" action="/logout"><button class="btn">Sign out</button></form>
+    </header>
+    <p>Signed in as <strong>{user?.name}</strong> ({user?.role}).</p>
+    <nav>
+      <a class="btn btn-primary" href="/kds">Kitchen display</a>
+      <a class="btn" href="/kiosk">Kiosk</a>
+    </nav>
+    <p class="soon">Menu, staff and reports admin are next on the roadmap.</p>
+  </main>
+</Base>
+
+<style>
+  .admin { max-width: 720px; margin: 0 auto; padding: 2rem 1.5rem; display: grid; gap: 1.25rem; }
+  header { display: flex; justify-content: space-between; align-items: center; }
+  nav { display: flex; gap: .75rem; flex-wrap: wrap; }
+  nav a { text-decoration: none; color: inherit; }
+  nav .btn-primary { color: var(--accent-ink); }
+  .soon { color: var(--muted); }
+</style>

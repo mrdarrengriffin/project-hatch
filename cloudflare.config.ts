@@ -13,6 +13,8 @@ export default defineConfig({
       // Placeholder id for local dev; replace with the id from `cf d1 create hatch` before deploying.
       DB: bindings.d1({ name: 'hatch', id: '00000000-0000-4000-8000-00000000d1d1' }),
       PAYMENTS_MODE: bindings.text('simulated'),
+      // Astro sessions + one-time KDS socket tickets. The adapter provisions it; declared here so it is typed.
+      SESSION: bindings.kv(),
     },
     exports: {
       default: exports.worker(),

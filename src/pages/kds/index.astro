@@ -1,13 +1,17 @@
 ---
 import Base from '../../layouts/Base.astro';
-const { tenant } = Astro.locals;
+const { tenant, user } = Astro.locals;
 ---
 
 <Base title={`KDS · ${tenant.name}`} device>
   <div class="kds">
     <header>
       <h1>{tenant.name} · Kitchen</h1>
-      <span class="conn" data-conn="connecting">Connecting…</span>
+      <div class="who">
+        <span class="conn" data-conn="connecting">Connecting…</span>
+        <span>{user?.name}</span>
+        <form method="post" action="/logout"><button class="signout">Sign out</button></form>
+      </div>
     </header>
     <main class="board" data-board>
       <p class="none" data-none hidden>No open orders.</p>
@@ -93,9 +97,18 @@ const { tenant } = Astro.locals;
   // ---- Live connection with backoff
   let retry = 0;
   let ping: number | undefined;
-  function connect() {
+  async function connect() {
     setConn('connecting');
-    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/kds/ws`);
+    // The socket bypasses the session, so swap the session for a one-time ticket first.
+    const res = await fetch('/api/kds/ticket', { method: 'POST' }).catch(() => null);
+    if (res?.status === 401) {
+      location.href = `/login?next=${encodeURIComponent(location.pathname)}`;
+      return;
+    }
+    const ticket = res?.ok ? ((await res.json()) as { ticket: string }).ticket : '';
+    const ws = new WebSocket(
+      `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/kds/ws?ticket=${ticket}`,
+    );
     ws.addEventListener('open', () => {
       retry = 0;
       setConn('live');
@@ -131,6 +144,8 @@ const { tenant } = Astro.locals;
     padding: 1rem 1.5rem; border-bottom: 1px solid #292524;
   }
   .kds h1 { font-size: 1.3rem; }
+  .who { display: flex; align-items: center; gap: .75rem; color: #d6d3d1; }
+  .signout { color: #d6d3d1; text-decoration: underline; min-height: 44px; }
   .conn { font-size: .9rem; padding: .35rem .8rem; border-radius: 999px; background: #44403c; }
   .conn[data-conn='live'] { background: var(--ok); }
   .conn[data-conn='offline'] { background: var(--bad); }

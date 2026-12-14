@@ -2,8 +2,15 @@
 import { defineConfig } from 'astro/config';
 import cloudflare from '@astrojs/cloudflare';
 
+// Truck tablets (KDS, kiosk admin) should stay signed in across a few shifts.
+const SESSION_SECONDS = 14 * 24 * 60 * 60;
+
 export default defineConfig({
   output: 'server',
   adapter: cloudflare(),
   server: { host: true },
+  session: {
+    ttl: SESSION_SECONDS,
+    cookie: { name: 'hatch-session', maxAge: SESSION_SECONDS },
+  },
 });
