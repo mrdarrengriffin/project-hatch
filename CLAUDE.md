@@ -126,6 +126,8 @@ host port **4380**. Bare `localhost` serves the `demo` tenant in dev; `<slug>.lo
 
 ## Docs
 - `docs/research-plan.md`: **current focus.** Why building paused, the research to do, open questions.
+- `docs/design.md`: **draft for review.** Domain model, admin sidebar, settings model, module layout, legacy
+  coverage, migration steps.
 - `docs/architecture.md`: components, data flows, tenancy, offline/4G.
 - `docs/decisions.md`: why each choice was made (read before proposing a change of stack).
 - `docs/legacy-audit.md`: how the legacy WordPress system actually works (from a client backup) and what it

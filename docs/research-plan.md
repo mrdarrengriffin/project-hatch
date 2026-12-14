@@ -63,6 +63,8 @@ All of these are in scope for the redesign (detail in `docs/legacy-audit.md`):
    boundary; where plugins hook in; testing strategy (unit + Playwright e2e).
 
 ## Output expected
+Draft written: `docs/design.md` (2026-12-14), awaiting the owner's review.
+
 1. A research write-up with sources.
 2. A proposed **domain model** (tables and relationships) and an **admin information architecture** (sidebar,
    sections, what each page does, the settings model).
