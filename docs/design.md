@@ -57,14 +57,15 @@ one owner and one set of staff. A tenant per brand would split users, ingredient
 wants together. Square itself does the same (one seller, many locations).
 
 **Where is the truck today?** The open *trading session* (§6) says brand X is trading at location Y. Orders,
-reports and location-level settings follow from it. Opening hours and closures drive online/QR availability and
-can suggest the session's location, but staff confirm it when opening.
+reports and location-level settings follow from it. Staff open and close ordering from the KDS (§6); opening
+hours and closures are **shown to customers** (QR/online pages) and never block the kiosk. Whether hours should
+also gate QR ordering is decided with QR ordering.
 
 ---
 
 ## 3. Catalogue
 
-Shared by the account; brands choose what they sell through menus.
+**Shared by the account** (confirmed); brands choose what they sell through menus.
 
 ```
 Category ─< Item ─< Variation ── tax rate, cost, recipe
@@ -108,7 +109,7 @@ allergen (e.g. cheese) can carry their own allergens later; flagged as an open q
 | `ingredients` | name, unit (each/g/ml), cost_pence_per_unit (per 1 each, or per 1000 g/ml), low_stock_at, archived | Defined once per account. "Coke can" is an ingredient too (unit each) |
 | `variation_recipes` | variation_id, ingredient_id, qty | What one of the variation uses |
 | `modifier_recipes` | modifier_id, ingredient_id, qty (±) | Extras add, removals subtract (existing D22 behaviour) |
-| `stock_levels` | brand_id, ingredient_id, quantity | Stock is physical: it lives on a truck, so per brand. Derived cache of the ledger, updated in the same batch |
+| `stock_levels` | brand_id, ingredient_id, quantity | Stock is physical: it lives on a truck, so **per brand/truck** (confirmed). Derived cache of the ledger, updated in the same batch |
 | `stock_movements` | brand_id, ingredient_id, delta, kind, reason_id, order_id, session_id, user_id, at | Ledger. Kinds: `sale`, `void_restock`, `refund_restock`, `delivery`, `waste`, `count` (correction to a counted figure), `transfer` |
 
 Legacy "extra linked to a product (takes its stock)" maps to a modifier recipe using the same ingredient as the
@@ -162,15 +163,30 @@ amount and restock default by kind and can be changed by managers. Reports show 
    settings), stores a `payments` row (`pending`).
 3. Square webhook → payment `completed` → order `paid`, number allocated, stock movements written, first status
    set, print jobs queued, Durable Object broadcasts. Cancel/timeout → `failed`; kiosk offers retry or cash.
-4. Cash: order goes `awaiting_cash` with a number; KDS shows a "cash due" badge; staff tap **Collected**.
+4. Cash: order goes `awaiting_cash` with a number and **goes to the kitchen straight away** (confirmed). On the
+   KDS it is **pinned to the very top** with a "Collect £x cash" alert, above alerting statuses. Staff tap
+   **Collected**; the order then drops into the queue in its normal place (by time ordered) like every other
+   order. Not collected → staff void it with a reason.
 
 ---
 
 ## 6. Trading sessions and reports
 
 `trading_sessions`: brand_id, location_id, business_date, opened_at/by, closed_at/by, opening_float_pence,
-counted_cash_pence, notes. One open session per brand at a time. Orders require an open session (setting:
-auto-open on first order for owners who don't want the step).
+counted_cash_pence, notes. One open session per brand at a time.
+
+**Staff control ordering from the KDS, not a schedule** (confirmed). Trucks put the tablet out when ready and
+take it in when done, so:
+- **Open ordering** (KDS button): opens the session at a location (pre-filled with the last one used, one tap
+  to confirm or change). Kiosks start taking orders.
+- **Pause** (KDS button, as in the legacy system): stop new orders for N minutes or until resumed, with a
+  message on the kiosk ("Please wait whilst we catch up"). Paused time is logged on the session.
+- **Close ordering** (KDS button): kiosks show "closed"; open orders can still be finished; staff are offered
+  the end-of-day report to print and the cash count. Closing ends the session.
+- If nobody opened ordering, the first order opens the session at the last location (so nothing is ever
+  blocked); a session left open closes itself at the business-day rollover.
+
+Opening hours (§2) are only shown to customers for now.
 
 **End-of-day report** = the session report, printable (CloudPRNT) and on screen:
 orders and items sold · gross sales, tax, net · totals per tender · tips · voids, refunds and comps (count,
@@ -220,10 +236,10 @@ form for a group shows inherited values and an "override here" toggle.
 |---|---|---|
 | `business` | timezone, currency display, business day starts at (e.g. 04:00) | account |
 | `brand` | receipt header/footer, logo, VAT number (on `brands`) | brand |
-| `ordering` | ordering open, **busy status** (quiet/normal/busy + message), **pause until** + pause message, session auto-open, menu to use | brand, location |
+| `ordering` | **busy status** (quiet/normal/busy + message), default pause length + pause message, closed message, menu to use (open/paused/closed is live state on the session, set from the KDS) | brand, location |
 | `kiosk` | splash on/off, logo (brand or custom), pre-heading, heading, tap text, start target (menu/section), inactivity reset (minutes) + warning (seconds), return after order (seconds), thank-you texts, show location, ask for customer name, tenders offered (card/cash), quick add on/off | brand, device |
-| `kds` | sounds, show prices, hide closed after (s), show cash-due orders, auto-print on/off, which statuses show | device |
-| `payments` | tipping on terminal, prompt for receipt on terminal, cash accepted, cash orders go to KDS before collection | brand, location |
+| `kds` | sounds, show prices, hide closed after (s), auto-print on/off, which statuses show | device |
+| `payments` | tipping on terminal, prompt for receipt on terminal, cash accepted | brand, location |
 | `printing` | auto-print trigger (on paid), copies, header title, logo top/bottom, buzzer start/end, print SKU, print notes | device |
 | `stock` | clear sold-out at session close, low-stock alerts on KDS | brand |
 
@@ -314,7 +330,7 @@ Every active custom (dgit) plugin and the kiosk theme, feature by feature. "Buil
 | | Mark order as kiosk order | `orders.channel` + `device_id` |
 | **Kiosk theme** | Kiosk menu, product, checkout, payment wait, thank-you with number | Built in part (kiosk page); thank-you texts from settings |
 | | Header/footer menus, site logo | Brand logo; kiosk layout |
-| | Pause kiosk N minutes with message (older theme) | `ordering.pause_until` + message |
+| | Pause kiosk N minutes with message (older theme) | KDS **Pause** button + `ordering` pause message (§6) |
 | | Busy status quiet/normal/busy (older theme) | `ordering.busy_status` |
 | | Show current location, start/thank-you texts | `kiosk` settings + session location |
 | **Product extras** | Global extras library: name, price, image, short description | `modifiers` in `modifier_lists` |
@@ -387,13 +403,15 @@ Steps 1-7 give an end-to-end testable system with simulated payments; 8-10 reach
 
 ---
 
-## 14. Open questions for the owner
-1. **Catalogue shared across brands** (each brand picks items via menus), or fully separate per brand? Shared
-   avoids duplicates when brands overlap; separate is simpler if they never do.
-2. **Stock per brand (truck)** as proposed, or per location?
-3. **Trading sessions:** should staff open/close a session each day (gives clean end-of-day and cash-up), or
-   auto-open on the first order?
-4. **Comps at the kiosk/KDS before payment** (e.g. staff meal rung through without paying), or only after?
-5. **Cash orders on the KDS before collection**: start cooking straight away, or wait until collected?
-6. **Order statuses per account** (shared by brands) as proposed, or per brand?
-7. Modifiers that add allergens: needed for MVP?
+## 14. Owner decisions and open questions
+Decided (2026-12-14):
+- Catalogue **shared** across brands; brands pick items through menus.
+- Stock tracked **per truck** (brand).
+- Ordering is **opened, paused and closed from the KDS**; hours are informational (QR gating decided later).
+- Cash orders **go to the kitchen at once**, pinned to the top of the KDS until cash is collected, then queue
+  normally.
+
+Still open:
+1. **Comps before payment** (e.g. staff meal rung through on the KDS/admin without paying), or only after?
+2. **Order statuses per account** (shared by brands) as proposed, or per brand?
+3. Modifiers that add allergens: needed for MVP?
