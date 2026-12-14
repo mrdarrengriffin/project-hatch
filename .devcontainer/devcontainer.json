@@ -16,7 +16,8 @@
   "portsAttributes": {
     "4321": { "label": "Astro dev" }
   },
-  "postCreateCommand": "sudo chown node:node node_modules && npm install && npm run generate-types && npm run db:reset:local",
+  // Chromium (with its system libraries) is for the Playwright end-to-end tests: `npm run e2e`.
+  "postCreateCommand": "sudo chown node:node node_modules && npm install && npx playwright install --with-deps chromium && npm run generate-types && npm run db:reset:local",
   "customizations": {
     "vscode": {
       "extensions": ["astro-build.astro-vscode", "dbaeumer.vscode-eslint"]

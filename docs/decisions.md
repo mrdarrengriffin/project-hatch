@@ -166,3 +166,15 @@ not an error. Failed and expired payments take nothing. Crossing the low-stock l
 KDS only. Every stock write sends `menu.changed`, so kiosks update live (D21). Counts can be set by staff; the
 counts form sends only the rows someone changed, so a form left open during service can't undo sales. Restock
 on refund or cancel will be an owner choice on that action, once refunds exist.
+
+### D23. Playwright end-to-end tests on their own server and database
+`@playwright/test` is a dev dependency (CLAUDE.md already listed Playwright); Chromium is installed in the
+devcontainer with its system libraries (`npx playwright install --with-deps chromium`). Nothing ships to the
+Worker. `npm run e2e` resets a separate local state (`.cloudflare/e2e-state`, via `cf ... --persist-to` and the
+adapter's `persistState`), seeds it, and starts a second dev server on :4322 with `astro dev --ignore-lock`, so
+it runs beside `npm run dev` on :4321 without touching that server or its data, and every run starts from the
+same seed. A setup project creates the owner through `/setup` with generated values and saves the session; the
+test files then run in order on one worker, since they share the database. Tests use role and text locators
+and assertions, never screenshots; the reporter is one line per test, with traces kept only on failure. The
+point is cheap, repeatable verification: sessions check features with `npm run e2e` instead of driving a
+browser by hand.
