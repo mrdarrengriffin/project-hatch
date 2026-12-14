@@ -118,3 +118,19 @@ raised later. Sessions are Astro sessions in KV (httpOnly, SameSite=Lax, Secure 
 per email (10 failures in 15 minutes), and unknown emails are checked against a decoy hash so response time doesn't
 reveal which emails exist. The KDS WebSocket, which bypasses Astro, is authorised by a one-time ticket in KV.
 Passkeys or a per-IP limit (Cloudflare's rate-limiting binding) can be added later without changing this.
+
+### D20. Menu admin: plain forms on Astro Actions, photos in R2
+Admin pages are server-rendered `.astro` pages whose forms post to Astro form actions (`accept: 'form'`), so
+they work without JavaScript; the page reads the result and redirects on success (post/redirect/get), or shows
+the error with field messages. Input is validated with `astro/zod` schemas in `src/server/menu/validation.ts`
+(prices typed as pounds, stored as pence); writes live in `src/server/menu/admin.ts` and always filter by
+`tenant_id`. Owner actions are `menu.*`, sold-out switches are `stock.*` (any staff); the middleware guards
+both prefixes and every handler checks the role again. Order is changed with ↑/↓ buttons that rewrite the
+siblings' `sort` as 0..n in one batch. In a single-choice group, pre-selecting an option clears the others;
+otherwise more defaults than `max_select` is refused. Deleting a category needs it empty; deleting a product
+or group removes its links (orders keep their snapshot).
+Photos go in the `MEDIA` R2 bucket (`IMAGES` is the adapter's Cloudflare Images binding). The browser shrinks
+them to 1200px WebP/JPEG before upload; the server accepts at most 5 MB (action body limit 6 MB), checks the
+file's first bytes for JPEG/PNG/WebP, and stores it as `<tenant id>/<uuid>.<ext>`. `/media/<uuid>.<ext>`
+serves it with a year's immutable caching, rebuilding the key from the request's tenant so one truck can't
+read another's files. Replaced and deleted photos are removed from R2, best effort.

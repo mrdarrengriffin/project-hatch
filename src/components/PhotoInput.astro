@@ -1,0 +1,49 @@
+---
+import { imageUrl } from '../server/media/images';
+
+/** Photo field with the current photo, a remove box, and in-browser shrinking of the chosen file. */
+interface Props {
+  imageKey: string | null | undefined;
+  label?: string;
+}
+const { imageKey, label = 'Photo' } = Astro.props;
+const url = imageUrl(imageKey);
+---
+
+<photo-input class="photo">
+  {url ? <img src={url} alt="" /> : <span class="muted">No photo</span>}
+  <label>
+    {label}
+    <input type="file" name="image" accept="image/jpeg,image/png,image/webp" />
+  </label>
+  {url && <label class="check"><input type="checkbox" name="removeImage" /> Remove photo</label>}
+</photo-input>
+
+<script>
+  import { shrinkPhoto } from '../client/shrink-photo';
+
+  /** Swaps the chosen file for a smaller copy, so uploads are quick on 4G and the kiosk loads fast. */
+  class PhotoInput extends HTMLElement {
+    connectedCallback() {
+      const input = this.querySelector<HTMLInputElement>('input[type=file]')!;
+      input.addEventListener('change', async () => {
+        const file = input.files?.[0];
+        if (!file) return;
+        const smaller = await shrinkPhoto(file).catch(() => null);
+        if (smaller && smaller !== file) {
+          const dt = new DataTransfer();
+          dt.items.add(smaller);
+          input.files = dt.files;
+        }
+        let img = this.querySelector('img');
+        if (!img) {
+          img = document.createElement('img');
+          img.alt = '';
+          this.querySelector('.muted')?.replaceWith(img);
+        }
+        img.src = URL.createObjectURL(input.files![0]);
+      });
+    }
+  }
+  customElements.define('photo-input', PhotoInput);
+</script>

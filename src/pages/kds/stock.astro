@@ -1,0 +1,127 @@
+---
+import { actions } from 'astro:actions';
+import Base from '../../layouts/Base.astro';
+import { formProblem } from '../../server/admin/forms';
+import { getDb } from '../../server/db';
+import { loadStock } from '../../server/menu/admin';
+
+// Without JavaScript the switches post as plain forms; redirect back so a refresh doesn't resubmit.
+let problem = null;
+for (const action of [actions.stock.setProductSoldOut, actions.stock.setOptionSoldOut]) {
+  const result = Astro.getActionResult(action);
+  if (result && !result.error) return Astro.redirect(Astro.url.pathname);
+  problem ??= formProblem(result?.error);
+}
+
+const { tenant, user } = Astro.locals;
+const stock = await loadStock(getDb(), tenant.id);
+const isOwner = user?.role === 'owner' || user?.role === 'platform';
+---
+
+<Base title={`Sold out · ${tenant.name}`} device>
+  <div class="stock">
+    <header>
+      <h1>Sold out</h1>
+      <nav>
+        <a class="btn" href="/kds">← Kitchen display</a>
+        {isOwner && <a class="btn" href="/admin/menu">Menu admin</a>}
+      </nav>
+    </header>
+    <p class="hint">Tap to switch. Sold-out items show as unavailable from the next customer on (the kiosk refreshes after each order) and can't be checked out.</p>
+    {problem && <p class="problem" role="alert">{problem.message}</p>}
+
+    {
+      stock.categories.map((c) => (
+        <section>
+          <h2>{c.name}</h2>
+          <div class="grid">
+            {c.products.map((p) => (
+              <form method="post" action={actions.stock.setProductSoldOut} data-switch>
+                <input type="hidden" name="id" value={p.id} />
+                <input type="hidden" name="soldOut" value={p.soldOut ? 'false' : 'true'} />
+                <button class="item" aria-pressed={p.soldOut ? 'true' : 'false'}>
+                  <span class="name">{p.name}</span>
+                  <span class="state">{p.soldOut ? 'Sold out' : 'Available'}</span>
+                </button>
+              </form>
+            ))}
+          </div>
+        </section>
+      ))
+    }
+
+    {
+      stock.groups.length > 0 && (
+        <>
+          <h2 class="part">Options</h2>
+          {stock.groups.map((g) => (
+            <section>
+              <h3>{g.name}</h3>
+              <div class="grid">
+                {g.options.map((o) => (
+                  <form method="post" action={actions.stock.setOptionSoldOut} data-switch>
+                    <input type="hidden" name="id" value={o.id} />
+                    <input type="hidden" name="soldOut" value={o.soldOut ? 'false' : 'true'} />
+                    <button class="item" aria-pressed={o.soldOut ? 'true' : 'false'}>
+                      <span class="name">{o.name}</span>
+                      <span class="state">{o.soldOut ? 'Sold out' : 'Available'}</span>
+                    </button>
+                  </form>
+                ))}
+              </div>
+            </section>
+          ))}
+        </>
+      )
+    }
+  </div>
+</Base>
+
+<script>
+  import { actions } from 'astro:actions';
+
+  // Switch in place (no reload, no scroll jump) when JavaScript is available.
+  document.querySelectorAll<HTMLFormElement>('form[data-switch]').forEach((form) => {
+    const action = form.getAttribute('action')!.includes('setOptionSoldOut')
+      ? actions.stock.setOptionSoldOut
+      : actions.stock.setProductSoldOut;
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const button = form.querySelector('button')!;
+      const next = form.querySelector<HTMLInputElement>('[name=soldOut]')!;
+      button.disabled = true;
+      const { error } = await action(new FormData(form));
+      button.disabled = false;
+      if (error) {
+        if (error.code === 'UNAUTHORIZED') location.href = `/login?next=${encodeURIComponent(location.pathname)}`;
+        else alert(error.message);
+        return;
+      }
+      const soldOut = next.value === 'true';
+      button.setAttribute('aria-pressed', String(soldOut));
+      button.querySelector('.state')!.textContent = soldOut ? 'Sold out' : 'Available';
+      next.value = soldOut ? 'false' : 'true';
+    });
+  });
+</script>
+
+<style>
+  .stock { min-height: 100dvh; background: #1c1917; color: #fafaf9; padding: 1rem 1.5rem 3rem; display: grid; gap: 1rem; align-content: start; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  header nav { display: flex; gap: .5rem; }
+  header .btn { text-decoration: none; color: inherit; background: #44403c; min-height: 48px; font-size: 1rem; }
+  h1 { font-size: 1.4rem; }
+  h2 { font-size: 1.2rem; margin-bottom: .6rem; }
+  h2.part { margin-top: 1rem; border-top: 1px solid #44403c; padding-top: 1rem; }
+  h3 { font-size: 1rem; color: #d6d3d1; margin-bottom: .5rem; }
+  .hint { color: #a8a29e; }
+  .problem { background: var(--bad); padding: .6rem .9rem; border-radius: 10px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .6rem; }
+  .item {
+    width: 100%; min-height: 72px; padding: .6rem .9rem; border-radius: var(--radius); text-align: left;
+    display: grid; gap: .2rem; background: #fafaf9; color: var(--ink); border-left: 10px solid var(--ok);
+  }
+  .item[aria-pressed='true'] { background: #44403c; color: #fafaf9; border-left-color: var(--bad); }
+  .item .name { font-weight: 700; font-size: 1.05rem; }
+  .item .state { font-size: .9rem; opacity: .8; }
+</style>

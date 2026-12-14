@@ -1,0 +1,93 @@
+---
+import Base from '../layouts/Base.astro';
+import type { FormProblem } from '../server/admin/forms';
+
+/** Plain frame for the owner admin: title, nav, a flash note and any form problem. */
+interface Props {
+  title: string;
+  note?: string | null;
+  problem?: FormProblem | null;
+}
+const { title, note, problem } = Astro.props;
+const { tenant } = Astro.locals;
+const path = Astro.url.pathname;
+const links = [
+  { href: '/admin', label: 'Home' },
+  { href: '/admin/menu', label: 'Menu' },
+  { href: '/admin/menu/groups', label: 'Option groups' },
+  { href: '/kds/stock', label: 'Sold out' },
+  { href: '/kds', label: 'KDS' },
+  { href: '/kiosk', label: 'Kiosk' },
+];
+const current = (href: string) =>
+  href === '/admin' ? path === href : href === '/admin/menu' ? path === href || path.startsWith('/admin/menu/products') : path.startsWith(href);
+---
+
+<Base title={`${title} · ${tenant.name}`}>
+  <div class="admin">
+    <header class="bar">
+      <strong>{tenant.name}</strong>
+      <nav>
+        {links.map((l) => <a href={l.href} aria-current={current(l.href) ? 'page' : undefined}>{l.label}</a>)}
+      </nav>
+      <form method="post" action="/logout"><button class="link">Sign out</button></form>
+    </header>
+    <main>
+      <h1>{title}</h1>
+      {note && <p class="note" role="status">{note}</p>}
+      {problem && <p class="problem" role="alert">{problem.message}</p>}
+      <slot />
+    </main>
+  </div>
+</Base>
+
+<script>
+  // Forms marked data-confirm ask first. Without JavaScript they just submit (each deletes one visible item).
+  document.addEventListener('submit', (e) => {
+    const form = e.target as HTMLFormElement;
+    if (form.dataset.confirm && !confirm(form.dataset.confirm)) e.preventDefault();
+  });
+</script>
+
+<style is:global>
+  .admin .bar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.25rem; padding: .75rem 1.5rem;
+    background: var(--ink); color: #fff;
+  }
+  .admin .bar nav { display: flex; flex-wrap: wrap; gap: .25rem; flex: 1; }
+  .admin .bar nav a { color: #e7e5e4; text-decoration: none; padding: .35rem .6rem; border-radius: 8px; }
+  .admin .bar nav a[aria-current='page'] { background: rgb(255 255 255 / .15); color: #fff; }
+  .admin .bar .link { color: #e7e5e4; text-decoration: underline; }
+  .admin main { max-width: 960px; margin: 0 auto; padding: 1.5rem; display: grid; gap: 1.25rem; }
+  .admin h1 { font-size: 1.6rem; }
+  .admin h2 { font-size: 1.2rem; }
+  .admin .note { background: #dcfce7; color: #14532d; padding: .6rem .9rem; border-radius: 10px; }
+  .admin .problem, .admin .warn { background: #fee2e2; color: #7f1d1d; padding: .6rem .9rem; border-radius: 10px; }
+  .admin .warn { background: #fef3c7; color: #78350f; }
+  .admin .panel { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 1rem 1.25rem; display: grid; gap: .9rem; }
+  .admin .muted { color: var(--muted); }
+  .admin label { display: grid; gap: .3rem; font-weight: 600; }
+  .admin label.check { display: flex; align-items: center; gap: .5rem; font-weight: 400; }
+  .admin input:not([type='checkbox']):not([type='file']), .admin select, .admin textarea {
+    font: inherit; min-height: 44px; padding: .4rem .7rem; border: 2px solid var(--line); border-radius: 10px; background: #fff;
+  }
+  .admin textarea { min-height: 80px; }
+  .admin .field-error { color: var(--bad); font-weight: 400; font-size: .9rem; }
+  .admin fieldset { border: 2px solid var(--line); border-radius: 10px; display: flex; flex-wrap: wrap; gap: .4rem 1.25rem; }
+  .admin legend { font-weight: 600; padding: 0 .3rem; }
+  .admin .row { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; }
+  .admin .row > label { flex: 1 1 180px; }
+  .admin .btn { min-height: 44px; font-size: 1rem; padding: 0 1rem; text-decoration: none; color: inherit; }
+  .admin .btn-primary { color: var(--accent-ink); }
+  .admin .btn.small { min-height: 34px; padding: 0 .6rem; font-size: .9rem; font-weight: 600; }
+  .admin .btn.danger { background: #fee2e2; color: #991b1b; }
+  .admin .inline { display: inline; }
+  .admin table { width: 100%; border-collapse: collapse; }
+  .admin td, .admin th { padding: .5rem .4rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+  .admin td.actions { white-space: nowrap; text-align: right; }
+  .admin .thumb { width: 48px; height: 48px; object-fit: cover; border-radius: 8px; background: var(--line); display: block; }
+  .admin .photo { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+  .admin .photo img { width: 120px; height: 120px; object-fit: cover; border-radius: 12px; }
+  .admin .pill { font-size: .8rem; padding: .1rem .5rem; border-radius: 999px; background: var(--line); font-weight: 600; }
+  .admin .pill.out { background: #fee2e2; color: #991b1b; }
+</style>

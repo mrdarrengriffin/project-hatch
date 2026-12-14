@@ -9,6 +9,8 @@ const { tenant, user } = Astro.locals;
       <h1>{tenant.name} · Kitchen</h1>
       <div class="who">
         <span class="conn" data-conn="connecting">Connecting…</span>
+        <a class="stock-link" href="/kds/stock">Sold out</a>
+        {(user?.role === 'owner' || user?.role === 'platform') && <a class="stock-link" href="/admin">Admin</a>}
         <span>{user?.name}</span>
         <form method="post" action="/logout"><button class="signout">Sign out</button></form>
       </div>
@@ -146,6 +148,10 @@ const { tenant, user } = Astro.locals;
   .kds h1 { font-size: 1.3rem; }
   .who { display: flex; align-items: center; gap: .75rem; color: #d6d3d1; }
   .signout { color: #d6d3d1; text-decoration: underline; min-height: 44px; }
+  .stock-link {
+    color: #fafaf9; text-decoration: none; font-weight: 700; padding: .55rem .9rem; border-radius: 10px;
+    background: #44403c;
+  }
   .conn { font-size: .9rem; padding: .35rem .8rem; border-radius: 999px; background: #44403c; }
   .conn[data-conn='live'] { background: var(--ok); }
   .conn[data-conn='offline'] { background: var(--bad); }

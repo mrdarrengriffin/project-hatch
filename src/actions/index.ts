@@ -1,23 +1,18 @@
 import { ActionError, defineAction } from 'astro:actions';
 import { z } from 'astro/zod';
-import type { Role } from '../db/schema';
 import { loadCatalog } from '../server/catalog';
 import { getDb } from '../server/db';
 import { advanceOrderStatus, createPendingOrder } from '../server/orders/orders';
 import { startTerminalCheckout } from '../server/payments/payments';
 import { MAX_LINE_QUANTITY, priceBasket, PricingError } from '../server/pricing/price-basket';
+import { menuActions, stockActions } from './menu';
+import { requireRole, STAFF_ROLES } from './require-role';
 
 const basketLine = z.object({
   productId: z.string().min(1),
   quantity: z.number().int().min(1).max(MAX_LINE_QUANTITY),
   optionIds: z.array(z.string()).max(40),
 });
-
-/** Second line of defence behind the middleware's path guard. */
-function requireRole(user: App.Locals['user'], roles: readonly Role[]) {
-  if (!user) throw new ActionError({ code: 'UNAUTHORIZED', message: 'Please sign in.' });
-  if (!roles.includes(user.role)) throw new ActionError({ code: 'FORBIDDEN', message: 'Not allowed.' });
-}
 
 export const server = {
   /** Kiosk checkout: price on the server, create a pending order, start payment on the card machine. */
@@ -47,11 +42,14 @@ export const server = {
     advance: defineAction({
       input: z.object({ orderId: z.string().min(1) }),
       handler: async ({ orderId }, { locals }) => {
-        requireRole(locals.user, ['owner', 'staff', 'platform']);
+        requireRole(locals.user, STAFF_ROLES);
         const order = await advanceOrderStatus(getDb(), locals.tenant.id, orderId);
         if (!order) throw new ActionError({ code: 'NOT_FOUND', message: 'Order not found.' });
         return { orderId: order.id, statusId: order.statusId };
       },
     }),
   },
+
+  menu: menuActions,
+  stock: stockActions,
 };

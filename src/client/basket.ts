@@ -7,6 +7,8 @@ export interface MenuDataOption {
   pricePence: number;
   soldOut: boolean;
   isDefault: boolean;
+  /** Photo URL, shown when the group uses photo tiles. */
+  imageUrl: string | null;
 }
 export interface MenuDataGroup {
   id: string;

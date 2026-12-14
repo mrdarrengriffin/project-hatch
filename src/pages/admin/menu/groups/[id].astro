@@ -1,0 +1,148 @@
+---
+import { actions } from 'astro:actions';
+import AdminShell from '../../../../components/AdminShell.astro';
+import PhotoInput from '../../../../components/PhotoInput.astro';
+import { formProblem, noteFrom, withNote, type FormProblem, type NoteKey } from '../../../../server/admin/forms';
+import { getDb } from '../../../../server/db';
+import { imageUrl } from '../../../../server/media/images';
+import { getGroup } from '../../../../server/menu/admin';
+import { groupWarnings, penceToInput } from '../../../../server/menu/validation';
+import { formatPence } from '../../../../server/pricing/price-basket';
+
+const { tenant } = Astro.locals;
+const path = Astro.url.pathname;
+
+const deleted = Astro.getActionResult(actions.menu.deleteGroup);
+if (deleted && !deleted.error) return Astro.redirect(withNote('/admin/menu/groups', 'deleted'));
+
+const handled: [Parameters<typeof Astro.getActionResult>[0], NoteKey | null][] = [
+  [actions.menu.saveGroup, 'saved'],
+  [actions.menu.saveOption, 'saved'],
+  [actions.menu.deleteOption, 'deleted'],
+  [actions.menu.moveOption, null],
+];
+let problem: FormProblem | null = formProblem(deleted?.error);
+for (const [action, note] of handled) {
+  const result = Astro.getActionResult(action);
+  if (!result) continue;
+  if (!result.error) return Astro.redirect(note ? withNote(path, note) : path);
+  problem = formProblem(result.error);
+}
+// Which option form failed (to show its field messages there): its id, or "new".
+const failedOption = Astro.getActionResult(actions.menu.saveOption)?.error
+  ? String((await Astro.request.formData()).get('id') || 'new')
+  : null;
+const groupFailed = !!Astro.getActionResult(actions.menu.saveGroup)?.error;
+const err = problem?.fields ?? {};
+
+const group = await getGroup(getDb(), tenant.id, Astro.params.id!);
+if (!group) return new Response('Option group not found', { status: 404 });
+const warnings = groupWarnings(group);
+---
+
+<AdminShell title={group.name} note={noteFrom(Astro.url)} problem={problem}>
+  <p><a href="/admin/menu/groups">← All option groups</a></p>
+  {warnings.map((w) => <p class="warn">{w}</p>)}
+
+  <form method="post" action={actions.menu.saveGroup} class="panel">
+    <input type="hidden" name="id" value={group.id} />
+    <div class="row">
+      <label>
+        Name
+        <input name="name" value={group.name} required maxlength="80" />
+        {groupFailed && err.name && <span class="field-error">{err.name}</span>}
+      </label>
+      <label>
+        Choose at least
+        <input name="minSelect" type="number" min="0" max="20" value={group.minSelect} required />
+        {groupFailed && err.minSelect && <span class="field-error">{err.minSelect}</span>}
+      </label>
+      <label>
+        at most
+        <input name="maxSelect" type="number" min="1" max="20" value={group.maxSelect} required />
+        {groupFailed && err.maxSelect && <span class="field-error">{err.maxSelect}</span>}
+      </label>
+    </div>
+    <label class="check"><input type="checkbox" name="showImages" checked={group.showImages} /> Show options as photo tiles</label>
+    <p><button class="btn btn-primary">Save group</button></p>
+  </form>
+
+  <section class="panel">
+    <h2>Options</h2>
+    {group.options.length === 0 && <p class="muted">No options yet. Add the first one below.</p>}
+    {
+      group.options.map((o, i) => (
+        <div class="option">
+          <form method="post" action={actions.menu.saveOption} enctype="multipart/form-data" class="option-form">
+            <input type="hidden" name="id" value={o.id} />
+            <input type="hidden" name="groupId" value={group.id} />
+            <div class="row">
+              <label>
+                Name
+                <input name="name" value={o.name} required maxlength="80" />
+                {failedOption === o.id && err.name && <span class="field-error">{err.name}</span>}
+              </label>
+              <label>
+                Extra price (£)
+                <input name="price" value={penceToInput(o.pricePence)} required inputmode="decimal" />
+                {failedOption === o.id && err.price && <span class="field-error">{err.price}</span>}
+              </label>
+              <label class="check"><input type="checkbox" name="isDefault" checked={o.isDefault} /> Pre-selected</label>
+              <label class="check"><input type="checkbox" name="soldOut" checked={o.soldOut} /> Sold out</label>
+            </div>
+            {group.showImages && <PhotoInput imageKey={o.imageKey} />}
+            {!group.showImages && imageUrl(o.imageKey) && <p class="muted">Has a photo (shown when the group uses photo tiles).</p>}
+            <p><button class="btn small btn-primary">Save option</button></p>
+          </form>
+          <div class="option-tools">
+            <span class="price">{o.pricePence ? `+${formatPence(o.pricePence)}` : 'Free'}</span>
+            {o.isDefault && <span class="pill">Pre-selected</span>}
+            {o.soldOut && <span class="pill out">Sold out</span>}
+            <form method="post" action={actions.menu.moveOption} class="inline">
+              <input type="hidden" name="id" value={o.id} />
+              <button class="btn small" name="direction" value="up" disabled={i === 0} aria-label={`Move ${o.name} up`}>↑</button>
+              <button class="btn small" name="direction" value="down" disabled={i === group.options.length - 1} aria-label={`Move ${o.name} down`}>↓</button>
+            </form>
+            <form method="post" action={actions.menu.deleteOption} class="inline" data-confirm={`Delete ${o.name}?`}>
+              <input type="hidden" name="id" value={o.id} />
+              <button class="btn small danger">Delete</button>
+            </form>
+          </div>
+        </div>
+      ))
+    }
+  </section>
+
+  <form method="post" action={actions.menu.saveOption} enctype="multipart/form-data" class="panel">
+    <h2>Add an option</h2>
+    <input type="hidden" name="groupId" value={group.id} />
+    <div class="row">
+      <label>
+        Name
+        <input name="name" required maxlength="80" placeholder="e.g. Large" />
+        {failedOption === 'new' && err.name && <span class="field-error">{err.name}</span>}
+      </label>
+      <label>
+        Extra price (£)
+        <input name="price" value="0.00" required inputmode="decimal" />
+        {failedOption === 'new' && err.price && <span class="field-error">{err.price}</span>}
+      </label>
+      <label class="check"><input type="checkbox" name="isDefault" /> Pre-selected</label>
+    </div>
+    {group.showImages && <PhotoInput imageKey={null} />}
+    <p><button class="btn btn-primary">Add option</button></p>
+  </form>
+
+  <form method="post" action={actions.menu.deleteGroup} class="panel" data-confirm={`Delete ${group.name}? It will be removed from every product.`}>
+    <input type="hidden" name="id" value={group.id} />
+    <p class="muted">Deleting removes this group and its options from every product ({group.options.length} options). Past orders are unaffected.</p>
+    <p><button class="btn danger">Delete group</button></p>
+  </form>
+</AdminShell>
+
+<style>
+  .option { display: grid; gap: .5rem; padding: .75rem 0; border-bottom: 1px solid var(--line); }
+  .option-form { display: grid; gap: .5rem; }
+  .option-tools { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+  .option-tools .price { margin-right: auto; font-weight: 600; }
+</style>

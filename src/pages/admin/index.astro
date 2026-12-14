@@ -1,29 +1,25 @@
 ---
-import Base from '../../layouts/Base.astro';
+import AdminShell from '../../components/AdminShell.astro';
 
-const { tenant, user } = Astro.locals; // the middleware only lets owners and platform admins in
+const { user } = Astro.locals; // the middleware only lets owners and platform admins in
 ---
 
-<Base title={`Admin · ${tenant.name}`}>
-  <main class="admin">
-    <header>
-      <h1>{tenant.name}</h1>
-      <form method="post" action="/logout"><button class="btn">Sign out</button></form>
-    </header>
-    <p>Signed in as <strong>{user?.name}</strong> ({user?.role}).</p>
-    <nav>
-      <a class="btn btn-primary" href="/kds">Kitchen display</a>
-      <a class="btn" href="/kiosk">Kiosk</a>
-    </nav>
-    <p class="soon">Menu, staff and reports admin are next on the roadmap.</p>
-  </main>
-</Base>
-
-<style>
-  .admin { max-width: 720px; margin: 0 auto; padding: 2rem 1.5rem; display: grid; gap: 1.25rem; }
-  header { display: flex; justify-content: space-between; align-items: center; }
-  nav { display: flex; gap: .75rem; flex-wrap: wrap; }
-  nav a { text-decoration: none; color: inherit; }
-  nav .btn-primary { color: var(--accent-ink); }
-  .soon { color: var(--muted); }
-</style>
+<AdminShell title="Admin">
+  <p>Signed in as <strong>{user?.name}</strong> ({user?.role}).</p>
+  <div class="panel">
+    <h2>Menu</h2>
+    <p class="muted">Categories, products, photos, allergens and prices.</p>
+    <p><a class="btn btn-primary" href="/admin/menu">Edit the menu</a></p>
+  </div>
+  <div class="panel">
+    <h2>Option groups</h2>
+    <p class="muted">Choices offered on products: sizes, add-ons, removals, meal drinks.</p>
+    <p><a class="btn" href="/admin/menu/groups">Edit option groups</a></p>
+  </div>
+  <div class="panel">
+    <h2>Sold out</h2>
+    <p class="muted">Quick switches for service. Staff can use this page from the KDS too.</p>
+    <p><a class="btn" href="/kds/stock">Mark items sold out</a></p>
+  </div>
+  <p class="muted">Staff and reports admin are next on the roadmap.</p>
+</AdminShell>

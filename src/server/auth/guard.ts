@@ -15,6 +15,8 @@ const RULES: readonly Rule[] = [
   { prefix: '/kds', roles: STAFF },
   { prefix: '/api/kds', roles: STAFF },
   { prefix: '/_actions/kds.', roles: STAFF },
+  { prefix: '/_actions/stock.', roles: STAFF },
+  { prefix: '/_actions/menu.', roles: OWNERS },
 ];
 
 function matches(path: string, prefix: string): boolean {

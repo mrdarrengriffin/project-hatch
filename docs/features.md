@@ -12,7 +12,7 @@ system also had these as separate WordPress plugins.
 | Feature | Phase | Where | Notes |
 |---|---|---|---|
 | Kiosk ordering on a tablet | MVP | Core | Menu, categories, extras/modifiers, basket, checkout |
-| Products, categories, option groups, pricing | MVP | Core | Data model, server pricing and kiosk done (D17); admin and R2 image uploads to do |
+| Products, categories, option groups, pricing | MVP | Core | Done: data model, server pricing, kiosk (D17); owner menu admin with R2 photos and staff sold-out switches (D20) |
 | Allergens, dietary tags, badges | MVP | Core | 14 UK allergens per product, shown on the kiosk; tags (vegan, spicy...) and New/Sale badges |
 | Discounts / coupons | MVP | Core | Codes, fixed or percentage, validity dates |
 | Square Terminal payments | MVP | Core | Device pairing (device code), checkout, webhook result (paid / failed / timed out) |

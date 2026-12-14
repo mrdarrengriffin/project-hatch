@@ -7,8 +7,8 @@ orders and reports.
 It replaces a legacy system built in 2020-22 on WordPress + WooCommerce (a set of custom plugins, themes and a Vue
 kitchen display, one WordPress site per client). Trucks still run that system daily. Hatch must reach feature
 parity, then clients move across. Status: **MVP in progress (on `main`; nothing is deployed).** Working locally: kiosk (option groups,
-allergens) → simulated card payment → live KDS, with staff sign-in protecting the KDS and admin. Next: menu
-admin (see "Now" in `docs/roadmap.md`). No Square, printing or real admin pages yet.
+allergens) → simulated card payment → live KDS, with staff sign-in protecting the KDS and admin, and an owner menu admin (photos in R2, sold-out switches for
+staff). Next: staff management (see "Now" in `docs/roadmap.md`). No Square, printing or reports yet.
 
 This file is the entry point for any new session. Read it, then only the `docs/` file the task needs.
 

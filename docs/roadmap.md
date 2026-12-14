@@ -18,11 +18,18 @@ WebSocket, cron purge of old failures. Tested: unit tests for guards and hashing
 admin → live KDS; lockout after 10 failures, cross-site POST refused, tickets single-use.
 Not yet: staff management page, platform-admin onboarding of new trucks, password reset, per-IP limits.
 
-## Now: menu admin
-Owner pages under `/admin`: categories, products (price, description, allergens, tags, badge, sold out),
-option groups and options (min/max, defaults, sold out), linking groups to products, photo upload to R2
-(new `MEDIA` bucket binding; the adapter already uses `IMAGES` for Cloudflare Images), and a quick
-sold-out toggle staff can use from the KDS. Then staff management.
+## Done: menu admin (2026-12-14)
+Implemented as D20: owner pages `/admin/menu` (categories and products, reordered with ↑/↓),
+`/admin/menu/products/<id|new>` (price, description, allergens, tags, badge, sold out, photo, linked option
+groups in order) and `/admin/menu/groups[/<id>]` (min/max, photo tiles, options with price, pre-selected,
+sold out, photo). Photos go to R2 (`MEDIA`), shrunk in the browser first, served from `/media/<file>`, shown
+on kiosk tiles and option photo tiles. Staff get `/kds/stock`, linked from the KDS, to switch products and
+options sold out. The kiosk reloads after each order so menu changes reach the next customer. Tested: unit
+tests for validation, prices, ordering, group rules, image sniffing and keys, guards.
+Not yet: live push of sold-out changes to an idle kiosk, option-level allergens, bulk import (Phase 2).
+
+## Now: staff management
+Owner page to add, disable and reset staff accounts.
 
 ## Phase 1: MVP parity
 **Progress (2026-12-14):** first vertical slice: kiosk menu/extras/basket → server-side pricing → pending order →

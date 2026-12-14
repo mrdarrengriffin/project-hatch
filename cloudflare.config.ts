@@ -15,6 +15,8 @@ export default defineConfig({
       PAYMENTS_MODE: bindings.text('simulated'),
       // Astro sessions + one-time KDS socket tickets. The adapter provisions it; declared here so it is typed.
       SESSION: bindings.kv(),
+      // Menu photos (products and options). `IMAGES` is taken by the adapter for Cloudflare Images.
+      MEDIA: bindings.r2({ name: 'hatch-media' }),
     },
     exports: {
       default: exports.worker(),

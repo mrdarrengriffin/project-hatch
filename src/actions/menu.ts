@@ -1,0 +1,193 @@
+import { defineAction } from 'astro:actions';
+import { env } from 'cloudflare:workers';
+import { getDb } from '../server/db';
+import { deleteImages, storeImage } from '../server/media/images';
+import * as menu from '../server/menu/admin';
+import {
+  categoryInput,
+  idInput,
+  moveInput,
+  optionGroupInput,
+  optionInput,
+  productGroupInput,
+  productGroupMoveInput,
+  productInput,
+  soldOutInput,
+} from '../server/menu/validation';
+import { asAction, OWNER_ROLES, requireRole, STAFF_ROLES } from './require-role';
+
+/**
+ * Store a newly uploaded photo, run the save, then delete whichever photo is no longer used.
+ * `remove` without an upload clears the photo. On failure the new upload is removed again.
+ */
+async function withPhoto(
+  tenantId: string,
+  upload: File | null,
+  remove: boolean,
+  save: (imageKey: string | null | undefined) => Promise<{ id: string; oldImageKey: string | null }>,
+) {
+  const imageKey = upload ? await storeImage(env.MEDIA, tenantId, upload) : remove ? null : undefined;
+  try {
+    const { id, oldImageKey } = await save(imageKey);
+    if (oldImageKey && oldImageKey !== imageKey) await deleteImages(env.MEDIA, [oldImageKey]);
+    return { id };
+  } catch (e) {
+    if (imageKey) await deleteImages(env.MEDIA, [imageKey]);
+    throw e;
+  }
+}
+
+/** Owner-only menu editing. Every write is scoped to the signed-in tenant inside `server/menu/admin`. */
+export const menuActions = {
+  saveCategory: defineAction({
+    accept: 'form',
+    input: categoryInput,
+    handler: async (input, { locals }) => {
+      requireRole(locals.user, OWNER_ROLES);
+      return asAction(async () => ({ id: await menu.saveCategory(getDb(), locals.tenant.id, input) }));
+    },
+  }),
+  deleteCategory: defineAction({
+    accept: 'form',
+    input: idInput,
+    handler: async ({ id }, { locals }) => {
+      requireRole(locals.user, OWNER_ROLES);
+      return asAction(() => menu.deleteCategory(getDb(), locals.tenant.id, id));
+    },
+  }),
+  moveCategory: defineAction({
+    accept: 'form',
+    input: moveInput,
+    handler: async ({ id, direction }, { locals }) => {
+      requireRole(locals.user, OWNER_ROLES);
+      return asAction(() => menu.moveCategory(getDb(), locals.tenant.id, id, direction));
+    },
+  }),
+
+  saveProduct: defineAction({
+    accept: 'form',
+    input: productInput,
+    handler: async ({ image, removeImage, ...input }, { locals }) => {
+      requireRole(locals.user, OWNER_ROLES);
+      const tenantId = locals.tenant.id;
+      return asAction(() =>
+        withPhoto(tenantId, image, removeImage, (key) => menu.saveProduct(getDb(), tenantId, input, key)),
+      );
+    },
+  }),
+  deleteProduct: defineAction({
+    accept: 'form',
+    input: idInput,
+    handler: async ({ id }, { locals }) => {
+      requireRole(locals.user, OWNER_ROLES);
+      return asAction(async () => {
+        const imageKey = await menu.deleteProduct(getDb(), locals.tenant.id, id);
+        await deleteImages(env.MEDIA, [imageKey]);
+      });
+    },
+  }),
+  moveProduct: defineAction({
+    accept: 'form',
+    input: moveInput,
+    handler: async ({ id, direction }, { locals }) => {
+      requireRole(locals.user, OWNER_ROLES);
+      return asAction(() => menu.moveProduct(getDb(), locals.tenant.id, id, direction));
+    },
+  }),
+
+  saveGroup: defineAction({
+    accept: 'form',
+    input: optionGroupInput,
+    handler: async (input, { locals }) => {
+      requireRole(locals.user, OWNER_ROLES);
+      return asAction(async () => ({ id: await menu.saveGroup(getDb(), locals.tenant.id, input) }));
+    },
+  }),
+  deleteGroup: defineAction({
+    accept: 'form',
+    input: idInput,
+    handler: async ({ id }, { locals }) => {
+      requireRole(locals.user, OWNER_ROLES);
+      return asAction(async () => {
+        const keys = await menu.deleteGroup(getDb(), locals.tenant.id, id);
+        await deleteImages(env.MEDIA, keys);
+      });
+    },
+  }),
+
+  saveOption: defineAction({
+    accept: 'form',
+    input: optionInput,
+    handler: async ({ image, removeImage, ...input }, { locals }) => {
+      requireRole(locals.user, OWNER_ROLES);
+      const tenantId = locals.tenant.id;
+      return asAction(() =>
+        withPhoto(tenantId, image, removeImage, (key) => menu.saveOption(getDb(), tenantId, input, key)),
+      );
+    },
+  }),
+  deleteOption: defineAction({
+    accept: 'form',
+    input: idInput,
+    handler: async ({ id }, { locals }) => {
+      requireRole(locals.user, OWNER_ROLES);
+      return asAction(async () => {
+        const { imageKey } = await menu.deleteOption(getDb(), locals.tenant.id, id);
+        await deleteImages(env.MEDIA, [imageKey]);
+      });
+    },
+  }),
+  moveOption: defineAction({
+    accept: 'form',
+    input: moveInput,
+    handler: async ({ id, direction }, { locals }) => {
+      requireRole(locals.user, OWNER_ROLES);
+      return asAction(() => menu.moveOption(getDb(), locals.tenant.id, id, direction));
+    },
+  }),
+
+  linkGroup: defineAction({
+    accept: 'form',
+    input: productGroupInput,
+    handler: async ({ productId, groupId }, { locals }) => {
+      requireRole(locals.user, OWNER_ROLES);
+      return asAction(() => menu.linkGroup(getDb(), locals.tenant.id, productId, groupId));
+    },
+  }),
+  unlinkGroup: defineAction({
+    accept: 'form',
+    input: productGroupInput,
+    handler: async ({ productId, groupId }, { locals }) => {
+      requireRole(locals.user, OWNER_ROLES);
+      return asAction(() => menu.unlinkGroup(getDb(), locals.tenant.id, productId, groupId));
+    },
+  }),
+  moveLinkedGroup: defineAction({
+    accept: 'form',
+    input: productGroupMoveInput,
+    handler: async ({ productId, groupId, direction }, { locals }) => {
+      requireRole(locals.user, OWNER_ROLES);
+      return asAction(() => menu.moveLinkedGroup(getDb(), locals.tenant.id, productId, groupId, direction));
+    },
+  }),
+};
+
+/** Sold-out switches: any signed-in staff member, from the KDS's stock page or the admin. */
+export const stockActions = {
+  setProductSoldOut: defineAction({
+    accept: 'form',
+    input: soldOutInput,
+    handler: async ({ id, soldOut }, { locals }) => {
+      requireRole(locals.user, STAFF_ROLES);
+      return asAction(() => menu.setProductSoldOut(getDb(), locals.tenant.id, id, soldOut));
+    },
+  }),
+  setOptionSoldOut: defineAction({
+    accept: 'form',
+    input: soldOutInput,
+    handler: async ({ id, soldOut }, { locals }) => {
+      requireRole(locals.user, STAFF_ROLES);
+      return asAction(() => menu.setOptionSoldOut(getDb(), locals.tenant.id, id, soldOut));
+    },
+  }),
+};
