@@ -17,7 +17,7 @@ current code, which is being restructured (`docs/research-plan.md`).
 | Quick add vs customise per product | MVP | Core | |
 | Products, categories, pricing | MVP | Core | Built without variations; **variations to add** (legacy faked sizes as products) |
 | Modifier groups as a reusable library | MVP | Core | Built (option groups, D17). Add per-product overrides (price, default, required) |
-| Allergens, dietary tags, badges | MVP | Core | Built |
+| Allergens, dietary tags, badges | MVP | Core | Built on items; add allergens on modifiers, combined on the kiosk |
 | Cost of goods and margin | MVP | Core | Cost per variation or from recipe; snapshotted on order lines; margin in reports |
 | Several brands / Square accounts per business | MVP | Core | Each brand/truck has its own Square location, menu and takings |
 | Locations (pitches), opening hours, closures | MVP | Core | Weekly hours (split sessions), closing days, current location, products per location |
@@ -25,7 +25,7 @@ current code, which is being restructured (`docs/research-plan.md`).
 | Cash payments | MVP | Core | "Awaiting cash" state; staff mark as paid |
 | Custom order statuses | MVP | Core | Built (data, not enum). Add flags: counts as paid, alerting, closed |
 | Kitchen display (KDS) | MVP | Core | Built (live). Add: item ticks, sound/prices toggles, hide closed after N seconds |
-| Void / refund / comp with preset reasons | MVP | Core | Legacy used refunds for all three; Hatch keeps them separate |
+| Void / refund / comp with preset reasons | MVP | Core | Legacy used refunds for all three; Hatch keeps them separate. Staff comp meals at checkout when signed in |
 | Star CloudPRNT receipt printing | MVP | Core | Auto-print toggle, reprint from KDS, clear queue |
 | End-of-day report | MVP | Core | Printed and on screen: orders, totals per tender, voids/refunds/comps with reasons, per location |
 | Itemised sales reports | MVP | Core | Date range, per location; CSV + printable |

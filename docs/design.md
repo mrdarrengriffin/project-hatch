@@ -81,7 +81,7 @@ Menu (per brand) ─< MenuSection ─< MenuItem → Item
 | `items` | category_id, name, description, image_key, allergens (json), tags (json), badge, quick_add, sort, archived | `quick_add`: show "Add" alongside "Customise" when no choice is required |
 | `variations` | item_id, name, price_pence, cost_pence (nullable), tax_rate_id (nullable), sku, sort, archived | Every item has ≥1. A single variation is shown without a size picker. Legacy "Single/Double" become two variations of one item |
 | `modifier_lists` | name, description, min_select, max_select, display (chips/buttons/images) | Reusable library: "Add to burger", "Remove from burger", "Choose a sauce" |
-| `modifiers` | list_id, name, short_description, image_key, price_pence, is_default, sort, archived | |
+| `modifiers` | list_id, name, short_description, image_key, price_pence, allergens (json), is_default, sort, archived | Allergens the modifier adds (e.g. cheese → milk) |
 | `item_modifier_lists` | item_id, list_id, sort, min_select/max_select override (nullable) | Attach a list to an item |
 | `item_modifier_overrides` | item_id, modifier_id, price_pence (nullable), is_default (nullable), hidden | Legacy "override price for this product" and per-product defaults |
 | `tax_rates` | name, rate_bp, sort | e.g. Standard 20%, Zero 0%. Prices are always VAT-inclusive (UK consumer pricing). Ignored for brands without a VAT number |
@@ -97,8 +97,10 @@ Time-of-day menus can come later via a schedule on `menus` without changing the 
 **Cost and margin:** a variation's cost is its manual `cost_pence`, or, when it has a recipe and every
 ingredient has a cost, the recipe cost. Modifiers add their recipe cost. Both are snapshotted on order lines.
 
-**Allergens:** the 14 UK allergens on items (existing `src/server/menu/labels.ts`). Modifiers that add an
-allergen (e.g. cheese) can carry their own allergens later; flagged as an open question.
+**Allergens:** the 14 UK allergens (existing `src/server/menu/labels.ts`) on items **and on modifiers**
+(confirmed for MVP). The kiosk shows each modifier's allergens next to it, and the product sheet shows the
+combined allergens of the item plus the chosen modifiers, updating as choices change. Order lines snapshot the
+combined list so receipts and the KDS can show it.
 
 ---
 
@@ -155,6 +157,13 @@ One table, three kinds, always with a reason, for auditing:
 `adjustments`: order_id, line_id (nullable = whole order), kind, amount_pence, reason_id, note, restock (bool),
 user_id, at. `reasons`: kind, label, sort, active (preset lists, legacy had five). Staff pick a reason; the
 amount and restock default by kind and can be changed by managers. Reports show each kind separately.
+
+**Staff meals rung through without paying** (confirmed). When a staff member is signed in on a kiosk (or the
+admin "new order" page), checkout shows an extra **Comp** option next to card and cash. They pick a comp reason
+(Staff meal, Complimentary...); the order goes to the kitchen like any other, takes stock, records a whole-order
+comp adjustment with their name, and creates no payment. This replaces the legacy workaround of refunding the
+order afterwards, which made cash and card totals wrong. Roles decide who may comp, and a setting can cap comps
+per staff member per day later if needed.
 
 ### Checkout flow (kiosk, card)
 1. Browser sends ids and quantities; server prices it (existing pure pricing, extended for variations, overrides
@@ -410,8 +419,9 @@ Decided (2026-12-14):
 - Ordering is **opened, paused and closed from the KDS**; hours are informational (QR gating decided later).
 - Cash orders **go to the kitchen at once**, pinned to the top of the KDS until cash is collected, then queue
   normally.
+- Staff can **comp their own meals at checkout** when signed in (a Comp option with a reason), rather than
+  paying and refunding.
+- Order statuses are **per account**, shared by all brands.
+- **Modifiers carry their own allergens** in MVP; the kiosk shows the combined list.
 
-Still open:
-1. **Comps before payment** (e.g. staff meal rung through on the KDS/admin without paying), or only after?
-2. **Order statuses per account** (shared by brands) as proposed, or per brand?
-3. Modifiers that add allergens: needed for MVP?
+Still open: none blocking. Smaller choices are made during the build and recorded in `docs/decisions.md`.
