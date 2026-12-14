@@ -36,12 +36,26 @@ const current = (href: string) =>
       <h1>{title}</h1>
       {note && <p class="note" role="status">{note}</p>}
       {problem && <p class="problem" role="alert">{problem.message}</p>}
+      <p class="warn changed" data-changed hidden>
+        The menu was changed on another screen. <button class="btn small" data-reload>Reload to see it</button>
+      </p>
       <slot />
     </main>
   </div>
 </Base>
 
 <script>
+  import { watchMenu } from '../client/menu-live';
+
+  // Another device changed the menu: reload to show it, unless the owner is part-way through typing here.
+  let dirty = false;
+  document.addEventListener('input', () => (dirty = true));
+  watchMenu(() => {
+    if (!dirty) location.reload();
+    else document.querySelector<HTMLElement>('[data-changed]')!.hidden = false;
+  });
+  document.querySelector('[data-reload]')!.addEventListener('click', () => location.reload());
+
   // Forms marked data-confirm ask first. Without JavaScript they just submit (each deletes one visible item).
   document.addEventListener('submit', (e) => {
     const form = e.target as HTMLFormElement;

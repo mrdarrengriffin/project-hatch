@@ -1,3 +1,4 @@
+import { priceOptions } from '../server/pricing/price-basket';
 import type { BasketLineInput } from '../server/pricing/types';
 
 /** What the kiosk page embeds for display. Prices shown here are display-only; the server re-prices. */
@@ -22,6 +23,7 @@ export interface MenuDataProduct {
   name: string;
   description: string;
   pricePence: number;
+  soldOut: boolean;
   allergens: string[];
   tags: string[];
   groups: MenuDataGroup[];
@@ -31,13 +33,28 @@ export type MenuData = Record<string, MenuDataProduct>;
 const sameOptions = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && [...a].sort().join(',') === [...b].sort().join(',');
 
+/**
+ * Whether checkout would still accept this line on `menu`: the product exists and isn't sold out, and its
+ * options pass the same group rules the server applies (`priceOptions`).
+ */
+export function lineIsValid(line: BasketLineInput, menu: MenuData): boolean {
+  const p = menu[line.productId];
+  if (!p || p.soldOut || !Array.isArray(line.optionIds)) return false;
+  try {
+    priceOptions({ id: line.productId, name: p.name, pricePence: p.pricePence, soldOut: p.soldOut, groups: p.groups }, line.optionIds);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Kiosk basket kept in localStorage so a reload doesn't lose it. */
 export class Basket {
   #lines: BasketLineInput[];
 
   constructor(
     private readonly key: string,
-    private readonly menu: MenuData,
+    private menu: MenuData,
   ) {
     this.#lines = this.#load();
   }
@@ -79,6 +96,20 @@ export class Basket {
     this.#save();
   }
 
+  /**
+   * Switch to a newer menu (it changed while the customer was ordering). Lines that can no longer be
+   * bought as chosen are removed; returns their product names so the kiosk can say so.
+   */
+  setMenu(menu: MenuData): string[] {
+    const [before, oldMenu] = [this.#lines, this.menu];
+    this.menu = menu;
+    this.#lines = before.filter((l) => lineIsValid(l, menu));
+    const dropped = before.filter((l) => !this.#lines.includes(l));
+    if (dropped.length) this.#save();
+    // The old menu still has the name if the product was deleted outright.
+    return dropped.map((l) => menu[l.productId]?.name ?? oldMenu[l.productId]?.name ?? 'An item');
+  }
+
   clear() {
     this.#lines = [];
     this.#save();
@@ -87,8 +118,8 @@ export class Basket {
   #load(): BasketLineInput[] {
     try {
       const raw = JSON.parse(localStorage.getItem(this.key) ?? '[]') as BasketLineInput[];
-      // Drop anything no longer on the menu, or saved in an older shape.
-      return Array.isArray(raw) ? raw.filter((l) => this.menu[l.productId] && Array.isArray(l.optionIds)) : [];
+      // Drop anything no longer orderable as chosen, or saved in an older shape.
+      return Array.isArray(raw) ? raw.filter((l) => lineIsValid(l, this.menu)) : [];
     } catch {
       return [];
     }

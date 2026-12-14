@@ -14,7 +14,15 @@ import {
   productInput,
   soldOutInput,
 } from '../server/menu/validation';
+import { notifyTruck } from '../server/kds/notify';
 import { asAction, OWNER_ROLES, requireRole, STAFF_ROLES } from './require-role';
+
+/** Run a menu write; once it has succeeded, tell the truck's screens (kiosks, KDS, admin) to refresh. */
+async function asMenuWrite<T>(tenantId: string, fn: () => Promise<T>): Promise<T> {
+  const result = await asAction(fn);
+  await notifyTruck(tenantId, { type: 'menu.changed' });
+  return result;
+}
 
 /**
  * Store a newly uploaded photo, run the save, then delete whichever photo is no longer used.
@@ -44,7 +52,7 @@ export const menuActions = {
     input: categoryInput,
     handler: async (input, { locals }) => {
       requireRole(locals.user, OWNER_ROLES);
-      return asAction(async () => ({ id: await menu.saveCategory(getDb(), locals.tenant.id, input) }));
+      return asMenuWrite(locals.tenant.id, async () => ({ id: await menu.saveCategory(getDb(), locals.tenant.id, input) }));
     },
   }),
   deleteCategory: defineAction({
@@ -52,7 +60,7 @@ export const menuActions = {
     input: idInput,
     handler: async ({ id }, { locals }) => {
       requireRole(locals.user, OWNER_ROLES);
-      return asAction(() => menu.deleteCategory(getDb(), locals.tenant.id, id));
+      return asMenuWrite(locals.tenant.id, () => menu.deleteCategory(getDb(), locals.tenant.id, id));
     },
   }),
   moveCategory: defineAction({
@@ -60,7 +68,7 @@ export const menuActions = {
     input: moveInput,
     handler: async ({ id, direction }, { locals }) => {
       requireRole(locals.user, OWNER_ROLES);
-      return asAction(() => menu.moveCategory(getDb(), locals.tenant.id, id, direction));
+      return asMenuWrite(locals.tenant.id, () => menu.moveCategory(getDb(), locals.tenant.id, id, direction));
     },
   }),
 
@@ -70,7 +78,7 @@ export const menuActions = {
     handler: async ({ image, removeImage, ...input }, { locals }) => {
       requireRole(locals.user, OWNER_ROLES);
       const tenantId = locals.tenant.id;
-      return asAction(() =>
+      return asMenuWrite(locals.tenant.id, () =>
         withPhoto(tenantId, image, removeImage, (key) => menu.saveProduct(getDb(), tenantId, input, key)),
       );
     },
@@ -80,7 +88,7 @@ export const menuActions = {
     input: idInput,
     handler: async ({ id }, { locals }) => {
       requireRole(locals.user, OWNER_ROLES);
-      return asAction(async () => {
+      return asMenuWrite(locals.tenant.id, async () => {
         const imageKey = await menu.deleteProduct(getDb(), locals.tenant.id, id);
         await deleteImages(env.MEDIA, [imageKey]);
       });
@@ -91,7 +99,7 @@ export const menuActions = {
     input: moveInput,
     handler: async ({ id, direction }, { locals }) => {
       requireRole(locals.user, OWNER_ROLES);
-      return asAction(() => menu.moveProduct(getDb(), locals.tenant.id, id, direction));
+      return asMenuWrite(locals.tenant.id, () => menu.moveProduct(getDb(), locals.tenant.id, id, direction));
     },
   }),
 
@@ -100,7 +108,7 @@ export const menuActions = {
     input: optionGroupInput,
     handler: async (input, { locals }) => {
       requireRole(locals.user, OWNER_ROLES);
-      return asAction(async () => ({ id: await menu.saveGroup(getDb(), locals.tenant.id, input) }));
+      return asMenuWrite(locals.tenant.id, async () => ({ id: await menu.saveGroup(getDb(), locals.tenant.id, input) }));
     },
   }),
   deleteGroup: defineAction({
@@ -108,7 +116,7 @@ export const menuActions = {
     input: idInput,
     handler: async ({ id }, { locals }) => {
       requireRole(locals.user, OWNER_ROLES);
-      return asAction(async () => {
+      return asMenuWrite(locals.tenant.id, async () => {
         const keys = await menu.deleteGroup(getDb(), locals.tenant.id, id);
         await deleteImages(env.MEDIA, keys);
       });
@@ -121,7 +129,7 @@ export const menuActions = {
     handler: async ({ image, removeImage, ...input }, { locals }) => {
       requireRole(locals.user, OWNER_ROLES);
       const tenantId = locals.tenant.id;
-      return asAction(() =>
+      return asMenuWrite(locals.tenant.id, () =>
         withPhoto(tenantId, image, removeImage, (key) => menu.saveOption(getDb(), tenantId, input, key)),
       );
     },
@@ -131,7 +139,7 @@ export const menuActions = {
     input: idInput,
     handler: async ({ id }, { locals }) => {
       requireRole(locals.user, OWNER_ROLES);
-      return asAction(async () => {
+      return asMenuWrite(locals.tenant.id, async () => {
         const { imageKey } = await menu.deleteOption(getDb(), locals.tenant.id, id);
         await deleteImages(env.MEDIA, [imageKey]);
       });
@@ -142,7 +150,7 @@ export const menuActions = {
     input: moveInput,
     handler: async ({ id, direction }, { locals }) => {
       requireRole(locals.user, OWNER_ROLES);
-      return asAction(() => menu.moveOption(getDb(), locals.tenant.id, id, direction));
+      return asMenuWrite(locals.tenant.id, () => menu.moveOption(getDb(), locals.tenant.id, id, direction));
     },
   }),
 
@@ -151,7 +159,7 @@ export const menuActions = {
     input: productGroupInput,
     handler: async ({ productId, groupId }, { locals }) => {
       requireRole(locals.user, OWNER_ROLES);
-      return asAction(() => menu.linkGroup(getDb(), locals.tenant.id, productId, groupId));
+      return asMenuWrite(locals.tenant.id, () => menu.linkGroup(getDb(), locals.tenant.id, productId, groupId));
     },
   }),
   unlinkGroup: defineAction({
@@ -159,7 +167,7 @@ export const menuActions = {
     input: productGroupInput,
     handler: async ({ productId, groupId }, { locals }) => {
       requireRole(locals.user, OWNER_ROLES);
-      return asAction(() => menu.unlinkGroup(getDb(), locals.tenant.id, productId, groupId));
+      return asMenuWrite(locals.tenant.id, () => menu.unlinkGroup(getDb(), locals.tenant.id, productId, groupId));
     },
   }),
   moveLinkedGroup: defineAction({
@@ -167,7 +175,7 @@ export const menuActions = {
     input: productGroupMoveInput,
     handler: async ({ productId, groupId, direction }, { locals }) => {
       requireRole(locals.user, OWNER_ROLES);
-      return asAction(() => menu.moveLinkedGroup(getDb(), locals.tenant.id, productId, groupId, direction));
+      return asMenuWrite(locals.tenant.id, () => menu.moveLinkedGroup(getDb(), locals.tenant.id, productId, groupId, direction));
     },
   }),
 };
@@ -179,7 +187,7 @@ export const stockActions = {
     input: soldOutInput,
     handler: async ({ id, soldOut }, { locals }) => {
       requireRole(locals.user, STAFF_ROLES);
-      return asAction(() => menu.setProductSoldOut(getDb(), locals.tenant.id, id, soldOut));
+      return asMenuWrite(locals.tenant.id, () => menu.setProductSoldOut(getDb(), locals.tenant.id, id, soldOut));
     },
   }),
   setOptionSoldOut: defineAction({
@@ -187,7 +195,7 @@ export const stockActions = {
     input: soldOutInput,
     handler: async ({ id, soldOut }, { locals }) => {
       requireRole(locals.user, STAFF_ROLES);
-      return asAction(() => menu.setOptionSoldOut(getDb(), locals.tenant.id, id, soldOut));
+      return asMenuWrite(locals.tenant.id, () => menu.setOptionSoldOut(getDb(), locals.tenant.id, id, soldOut));
     },
   }),
 };

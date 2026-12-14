@@ -118,7 +118,15 @@ const { tenant, user } = Astro.locals;
       ping = window.setInterval(() => ws.readyState === WebSocket.OPEN && ws.send('ping'), 25_000);
     });
     ws.addEventListener('message', (e) => {
-      if (e.data !== 'pong') reload();
+      if (e.data === 'pong') return;
+      // The KDS also hears menu changes; only order events change the board.
+      let event: { type?: string } = {};
+      try {
+        event = JSON.parse(e.data);
+      } catch {
+        return;
+      }
+      if (event.type?.startsWith('order.')) reload();
     });
     ws.addEventListener('close', () => {
       window.clearInterval(ping);

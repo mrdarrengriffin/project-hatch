@@ -134,3 +134,18 @@ them to 1200px WebP/JPEG before upload; the server accepts at most 5 MB (action 
 file's first bytes for JPEG/PNG/WebP, and stores it as `<tenant id>/<uuid>.<ext>`. `/media/<uuid>.<ext>`
 serves it with a year's immutable caching, rebuilding the key from the request's tenant so one truck can't
 read another's files. Replaced and deleted photos are removed from R2, best effort.
+
+### D21. Live menu updates over the truck's Durable Object, with socket audiences
+Every successful menu or stock action broadcasts `menu.changed` (no data) via `TruckHub`. Sockets are tagged
+at accept time with an audience: `kds` (ticket-checked, as in D19) or `menu` (public, no ticket, at
+`/api/menu/ws`). The Worker sets the audience header itself, overwriting any the client sent, and
+`audiencesFor` sends order events to `kds` only and `menu.changed` to both, so a public socket never sees order
+data. On `menu.changed`, and on every reconnect (changes may have been missed), the kiosk fetches its own page
+and swaps in the server-rendered menu, so the HTML has one source. Then `Basket.setMenu` keeps only lines that
+pass the server's `priceOptions` rules and reprices the rest, and an open product sheet is redrawn (name,
+description, tags, allergens, options, price) keeping valid choices, or closed if the product sold out.
+Shown prices are display only: checkout re-prices on the server. `/kds/stock` redraws its lists the same way. Admin pages reload, unless the owner has
+typed into a form, in which case they show a banner. Public sockets are cheap to hold (Hibernation API); a
+per-IP connection limit can be added later if abuse shows up. A change in the moment between page load and
+the socket opening is caught at the next change or reconnect.
+

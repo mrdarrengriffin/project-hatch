@@ -22,6 +22,7 @@ const menuData: MenuData = Object.fromEntries(
         name: p.name,
         description: p.description,
         pricePence: p.pricePence,
+        soldOut: p.soldOut,
         allergens: p.allergens.map((a) => ALLERGENS[a]),
         tags: p.tags.map((t) => DIETARY_TAGS[t]),
         groups: p.groups.map((g) => ({
@@ -87,6 +88,7 @@ const menuData: MenuData = Object.fromEntries(
       <h2>Your order</h2>
       <ul class="lines" data-lines></ul>
       <p class="empty" data-empty>Tap an item to add it.</p>
+      <p class="notice" data-notice role="status" hidden></p>
       <div class="total"><span>Total</span><span class="price" data-total>£0.00</span></div>
       <button class="btn btn-primary" data-checkout disabled>Pay</button>
       <button class="btn clear" data-clear hidden>Start again</button>
@@ -153,9 +155,10 @@ const menuData: MenuData = Object.fromEntries(
 <script>
   import { actions } from 'astro:actions';
   import { Basket, type MenuData, type MenuDataGroup } from '../../client/basket';
+  import { watchMenu } from '../../client/menu-live';
 
   const root = document.querySelector<HTMLElement>('.kiosk')!;
-  const menu: MenuData = JSON.parse(document.getElementById('menu-data')!.textContent!);
+  let menu: MenuData = JSON.parse(document.getElementById('menu-data')!.textContent!);
   const basket = new Basket(`hatch:basket:${root.dataset.tenant}`, menu);
   const fmt = (p: number) => `£${(p / 100).toFixed(2)}`;
   const $ = <T extends Element = HTMLElement>(sel: string, el: ParentNode = document) => el.querySelector<T>(sel)!;
@@ -230,6 +233,16 @@ const menuData: MenuData = Object.fromEntries(
     </fieldset>`;
   }
 
+  /** Name, description, tags and allergens of the open sheet (also redrawn when the menu changes). */
+  function fillSheetText(p: MenuData[string]) {
+    $('[data-p-name]', productDialog).textContent = p.name;
+    $('[data-p-desc]', productDialog).textContent = p.description;
+    $('[data-p-tags]', productDialog).innerHTML = p.tags.map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join('');
+    $('[data-p-allergens]', productDialog).textContent = p.allergens.length
+      ? `Contains: ${p.allergens.join(', ')}.`
+      : 'No declared allergens.';
+  }
+
   function chosenIds(): string[] {
     return [...groupsEl.querySelectorAll<HTMLInputElement>('input:checked')].map((i) => i.value);
   }
@@ -265,19 +278,79 @@ const menuData: MenuData = Object.fromEntries(
     const id = btn.dataset.productId!;
     const p = menu[id]!;
     current = { productId: id, qty: 1 };
-    $('[data-p-name]', productDialog).textContent = p.name;
-    $('[data-p-desc]', productDialog).textContent = p.description;
-    $('[data-p-tags]', productDialog).innerHTML = p.tags.map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join('');
+    fillSheetText(p);
     groupsEl.innerHTML = p.groups.map(renderGroup).join('');
-    $('[data-p-allergens]', productDialog).textContent = p.allergens.length
-      ? `Contains: ${p.allergens.join(', ')}.`
-      : 'No declared allergens.';
     refreshSheet();
     productDialog.showModal();
     productDialog.scrollTop = 0;
   });
 
   groupsEl.addEventListener('change', refreshSheet);
+
+  // ---- Live menu: the owner or staff changed something (sold out, prices, photos, new items)
+  let noticeTimer: number | undefined;
+  function notify(text: string) {
+    const el = $('[data-notice]');
+    el.textContent = text;
+    el.hidden = false;
+    window.clearTimeout(noticeTimer);
+    noticeTimer = window.setTimeout(() => (el.hidden = true), 10_000);
+  }
+
+  /** Re-render the menu from the server's own HTML, keeping scroll position, basket and any open sheet. */
+  async function refreshMenu() {
+    let doc: Document;
+    try {
+      const res = await fetch(location.pathname, { cache: 'no-store' });
+      if (!res.ok) return;
+      doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+    } catch {
+      return; // offline: the next reconnect fetches again
+    }
+    const fresh = doc.getElementById('menu-data')?.textContent;
+    if (!fresh) return;
+
+    const menuEl = $('.menu');
+    const scroll = menuEl.scrollTop;
+    menuEl.innerHTML = doc.querySelector('.menu')?.innerHTML ?? '';
+    menuEl.scrollTo({ top: scroll, behavior: 'instant' });
+    $('.cats').innerHTML = doc.querySelector('.cats')?.innerHTML ?? '';
+    document.querySelector('.paused')?.remove();
+    const paused = doc.querySelector('.paused');
+    if (paused) $('.top').after(document.importNode(paused, true));
+    $('#menu-data').textContent = fresh;
+    menu = JSON.parse(fresh);
+
+    const dropped = basket.setMenu(menu);
+    renderBasket();
+    if (dropped.length) {
+      notify(`${[...new Set(dropped)].join(', ')} ${dropped.length === 1 ? 'is' : 'are'} no longer available as chosen and ${dropped.length === 1 ? 'was' : 'were'} removed from your order.`);
+    }
+    if (current) refreshOpenSheet(current.productId);
+  }
+
+  /** The product sheet is open: close it if the product went, else redraw its groups keeping the choices. */
+  function refreshOpenSheet(productId: string) {
+    const p = menu[productId];
+    if (!p || p.soldOut) {
+      productDialog.close('cancel');
+      notify(`Sorry, ${p?.name ?? 'that item'} just sold out.`);
+      return;
+    }
+    const chosen = new Set(chosenIds());
+    const hadGroup = new Set([...groupsEl.querySelectorAll<HTMLElement>('[data-group]')].map((g) => g.dataset.group));
+    groupsEl.innerHTML = p.groups.map(renderGroup).join('');
+    for (const g of p.groups) {
+      if (!hadGroup.has(g.id)) continue; // new group: keep its defaults
+      groupsEl.querySelectorAll<HTMLInputElement>(`[data-group="${g.id}"] input`).forEach((i) => {
+        i.checked = chosen.has(i.value) && !i.disabled;
+      });
+    }
+    fillSheetText(p);
+    refreshSheet(); // re-prices the Add button from the new menu
+  }
+
+  watchMenu(refreshMenu);
 
   productDialog.addEventListener('click', (e) => {
     const step = (e.target as HTMLElement).closest<HTMLElement>('[data-qty]');
@@ -351,11 +424,10 @@ const menuData: MenuData = Object.fromEntries(
     polling = window.setTimeout(poll, 1500);
   }
 
-  /** Between customers: reload, so menu edits and sold-out switches reach the next customer. */
   function resetKiosk() {
     window.clearTimeout(polling);
     payDialog.close();
-    location.reload();
+    $('.menu').scrollTo({ top: 0 });
   }
 
   payDialog.addEventListener('cancel', (e) => e.preventDefault()); // no Esc while paying
@@ -432,6 +504,7 @@ const menuData: MenuData = Object.fromEntries(
   .lines :global(small) { display: block; color: var(--muted); }
   .lines :global(.remove) { width: 40px; height: 40px; border-radius: 50%; background: var(--bg); font-size: 1.3rem; }
   .empty { color: var(--muted); flex: 1; }
+  .notice { background: #fef3c7; color: #78350f; padding: .7rem .9rem; border-radius: 12px; font-weight: 600; }
   .total { display: flex; justify-content: space-between; font-size: 1.4rem; font-weight: 800; padding-top: .5rem; }
   .basket .btn-primary { min-height: 72px; font-size: 1.4rem; }
 

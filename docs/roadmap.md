@@ -24,9 +24,17 @@ Implemented as D20: owner pages `/admin/menu` (categories and products, reordere
 groups in order) and `/admin/menu/groups[/<id>]` (min/max, photo tiles, options with price, pre-selected,
 sold out, photo). Photos go to R2 (`MEDIA`), shrunk in the browser first, served from `/media/<file>`, shown
 on kiosk tiles and option photo tiles. Staff get `/kds/stock`, linked from the KDS, to switch products and
-options sold out. The kiosk reloads after each order so menu changes reach the next customer. Tested: unit
-tests for validation, prices, ordering, group rules, image sniffing and keys, guards.
-Not yet: live push of sold-out changes to an idle kiosk, option-level allergens, bulk import (Phase 2).
+options sold out. Tested: unit tests for validation, prices, ordering, group rules, image sniffing and keys,
+guards.
+Not yet: option-level allergens, bulk import (Phase 2).
+
+## Done: live menu updates (2026-12-14)
+Implemented as D21: every menu or stock write broadcasts `menu.changed` through the truck's Durable Object.
+Kiosks listen on a public socket (`/api/menu/ws`) and redraw tiles, categories and an open product sheet
+in place (names, descriptions, prices, photos, options, allergens, sold out), keeping the basket, repricing it,
+and dropping lines checkout would now refuse (with a notice). `/kds/stock`
+redraws its lists; admin pages reload, or show a banner if the owner is typing. Order events still go to
+signed-in KDS sockets only. Tested in the browser with kiosk, stock, KDS and admin open together.
 
 ## Now: staff management
 Owner page to add, disable and reset staff accounts.
