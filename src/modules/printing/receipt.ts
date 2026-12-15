@@ -63,26 +63,65 @@ export function orderReceipt(o: ReceiptOrder, opt: ReceiptOptions): PrintDocumen
   return { blocks };
 }
 
-/** Printed when staff tap Test print on the KDS. */
-export function testSlip(printerName: string, brandName: string): PrintDocument {
+/** Printed when staff tap Test print on the KDS: everything a receipt can use, to check the printer and paper. */
+export function testSlip(printerName: string, brandName: string, model: string, columns: number): PrintDocument {
+  const heading = (text: string): Block[] => [{ type: 'feed' }, { type: 'text', text, bold: true, underline: true }];
   return {
     blocks: [
-      { type: 'text', text: 'Test print', align: 'center', bold: true, size: 2 },
+      { type: 'buzzer', times: 1 },
+      { type: 'text', text: 'Printer test', align: 'center', bold: true, size: 2 },
       { type: 'text', text: `${printerName} · ${brandName}`, align: 'center' },
+      { type: 'text', text: `${model} · ${columns} characters a line`, align: 'center' },
       { type: 'text', text: when(new Date()), align: 'center' },
-      { type: 'rule' },
-      { type: 'row', left: '2 x Example item', right: '£9.00' },
-      { type: 'text', text: '  + Example extra' },
-      { type: 'rule' },
-      { type: 'text', text: 'Normal, bold, large and inverted:', align: 'left' },
-      { type: 'text', text: 'Bold text', bold: true },
-      { type: 'text', text: 'LARGE', size: 2, bold: true },
+      { type: 'rule', char: '=' },
+
+      ...heading('Text sizes'),
+      { type: 'text', text: 'Normal size' },
+      { type: 'text', text: 'Double', size: 2 },
+      { type: 'text', text: 'Triple', size: 3 },
+
+      ...heading('Styles'),
+      { type: 'text', text: 'Bold', bold: true },
+      { type: 'text', text: 'Underlined', underline: true },
       { type: 'text', text: ' Inverted ', invert: true },
-      { type: 'qr', data: 'https://example.com', cellSize: 4 },
-      { type: 'text', text: 'If you can read this, printing works.', align: 'center' },
+      { type: 'text', text: ' BIG BOLD INVERTED ', size: 2, bold: true, invert: true },
+
+      ...heading('Alignment'),
+      { type: 'text', text: 'Left' },
+      { type: 'text', text: 'Centre', align: 'center' },
+      { type: 'text', text: 'Right', align: 'right' },
+
+      ...heading('Rules'),
+      { type: 'rule' },
+      { type: 'rule', char: '=' },
+      { type: 'rule', char: '*' },
+      { type: 'rule', char: '.' },
+
+      ...heading('Columns'),
+      { type: 'row', left: '1 x Cola', right: '£1.50' },
+      { type: 'row', left: '2 x Classic Burger (Double) with extra cheese', right: '£19.00' },
+      { type: 'text', text: '  + Bacon' },
+      { type: 'text', text: '  + No onions' },
+      { type: 'row', left: 'TOTAL', right: '£20.50', bold: true, size: 2 },
+
+      ...heading('Wrapping'),
+      { type: 'text', text: 'Long notes wrap onto the next line by whole words, so a customer note like "please cut the burger in half and keep the sauce on the side" stays readable.' },
+
+      ...heading('Characters'),
+      { type: 'text', text: 'Pound £  Euro €  Café  Jalapeño  Crème brûlée  Müller' },
+      { type: 'text', text: 'Quotes "straight" ‘curly’ – dash' },
+
+      ...heading('QR code'),
+      { type: 'qr', data: 'https://example.com/order/42', cellSize: 5 },
+
+      ...heading('Barcode (Code 128)'),
+      { type: 'barcode', data: 'HATCH-0042', height: 64 },
+
+      ...heading('Buzzer and cut'),
+      { type: 'text', text: 'It beeped once at the start and beeps twice after this cut.' },
       { type: 'feed', lines: 2 },
       { type: 'cut' },
-      { type: 'buzzer', times: 1 },
+      { type: 'buzzer', times: 2 },
     ],
   };
 }

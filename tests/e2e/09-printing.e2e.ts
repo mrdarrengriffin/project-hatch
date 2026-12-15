@@ -55,7 +55,7 @@ test('a printer joins through the KDS, prints a test slip and new orders, and re
   const row = kds.locator('[data-printer]');
   await expect(row).toContainText('Star mC-Print2');
   await row.getByRole('button', { name: 'Test print' }).click();
-  expect(await printer.print()).toContain('2 x Example item');
+  expect(await printer.print()).toContain('Printer test');
 
   // A new order prints by itself, laid out for the 58 mm paper.
   await openKiosk(page);

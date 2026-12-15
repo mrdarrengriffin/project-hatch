@@ -8,13 +8,15 @@ export type Align = 'left' | 'center' | 'right';
 
 export type Block =
   /** A paragraph, wrapped to the paper width. `size` 2 or 3 prints double/triple width and height. */
-  | { type: 'text'; text: string; align?: Align; bold?: boolean; size?: 1 | 2 | 3; invert?: boolean }
+  | { type: 'text'; text: string; align?: Align; bold?: boolean; underline?: boolean; size?: 1 | 2 | 3; invert?: boolean }
   /** Left text and right text on one line ("2 x Burger ........ £9.00"); the left side wraps if it's long. */
   | { type: 'row'; left: string; right: string; bold?: boolean; size?: 1 | 2 }
   /** A full-width line of `char` (default "-"). */
   | { type: 'rule'; char?: string }
   | { type: 'feed'; lines?: number }
   | { type: 'qr'; data: string; cellSize?: number }
+  /** A Code 128 barcode with its text printed underneath. */
+  | { type: 'barcode'; data: string; height?: number }
   /** Sound the printer's buzzer (or an external one), `times` beeps. */
   | { type: 'buzzer'; times?: number }
   | { type: 'cut' };

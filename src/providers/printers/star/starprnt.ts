@@ -35,6 +35,7 @@ const init = [ESC, 0x40];
 const utf8 = [ESC, GS, 0x29, 0x55, 0x02, 0x00, 0x30, 0x01, ESC, GS, 0x29, 0x55, 0x02, 0x00, 0x40, 0x00];
 const bold = (on: boolean) => [ESC, on ? 0x45 : 0x46];
 const invert = (on: boolean) => [ESC, on ? 0x34 : 0x35];
+const underline = (on: boolean) => [ESC, 0x2d, on ? 1 : 0];
 const alignCmd = (n: 0 | 1 | 2) => [ESC, GS, 0x61, n];
 /** ESC i n1 n2: height and width magnification, 0 = normal, 1 = double, 2 = triple. */
 const size = (n: number) => [ESC, 0x69, n - 1, n - 1];
@@ -44,6 +45,11 @@ const partialCut = [ESC, 0x64, 0x03];
 function buzzer(times: number): number[] {
   const t = Math.min(255, Math.max(1, times));
   return [ESC, GS, 0x19, 0x11, 0x01, 20, 10, ESC, GS, 0x19, 0x12, 0x01, t, 0x00];
+}
+
+/** ESC b: Code 128 (type 6), text underneath, module width 2, `height` in dots (8 per mm). Data ends with RS. */
+function barcode(data: string, height: number): number[] {
+  return [ESC, 0x62, 0x06, 0x02, 0x02, Math.min(255, Math.max(8, height)), ...new TextEncoder().encode(data), 0x1e];
 }
 
 /** QR code model 2, error correction M, printed centred. */
@@ -67,9 +73,9 @@ export function renderStarPrnt(doc: PrintDocument, columns: number): Uint8Array 
         const n = b.size ?? 1;
         const width = Math.floor(columns / n);
         // The printer aligns, so magnified text centres correctly too.
-        out.add(...alignCmd(b.align === 'center' ? 1 : b.align === 'right' ? 2 : 0), ...size(n), ...bold(!!b.bold), ...invert(!!b.invert));
+        out.add(...alignCmd(b.align === 'center' ? 1 : b.align === 'right' ? 2 : 0), ...size(n), ...bold(!!b.bold), ...underline(!!b.underline), ...invert(!!b.invert));
         for (const l of wrap(b.text, width)) out.line(l);
-        out.add(...invert(false), ...bold(false), ...size(1), ...alignCmd(0));
+        out.add(...invert(false), ...underline(false), ...bold(false), ...size(1), ...alignCmd(0));
         break;
       }
       case 'row': {
@@ -87,6 +93,9 @@ export function renderStarPrnt(doc: PrintDocument, columns: number): Uint8Array 
         break;
       case 'qr':
         out.add(...alignCmd(1), ...qr(b.data, b.cellSize ?? 5), LF, ...alignCmd(0));
+        break;
+      case 'barcode':
+        out.add(...alignCmd(1), ...barcode(b.data, b.height ?? 64), LF, ...alignCmd(0));
         break;
       case 'buzzer':
         out.add(...buzzer(b.times ?? 1));
@@ -107,7 +116,7 @@ export function renderText(doc: PrintDocument, columns: number): Uint8Array {
     else if (b.type === 'row') lines.push(...row(b.left, b.right, columns));
     else if (b.type === 'rule') lines.push((b.char ?? '-').repeat(columns));
     else if (b.type === 'feed') lines.push(...Array<string>(b.lines ?? 1).fill(''));
-    else if (b.type === 'qr') lines.push(align(b.data, 'center', columns));
+    else if (b.type === 'qr' || b.type === 'barcode') lines.push(align(b.data, 'center', columns));
     else if (b.type === 'cut') lines.push('', '', '');
   }
   return new TextEncoder().encode(lines.join('\n') + '\n');

@@ -3,7 +3,7 @@ import { devices, printJobs, tenants } from '~/db/schema';
 import type { Ctx } from '~/server/context';
 import { AppError, notFound } from '~/server/errors';
 import type { PrintDocument } from '~/providers/printers/document';
-import { updateInfo, type Poll, type PrinterInfo } from '~/providers/printers/star/cloudprnt';
+import { columnsFor, updateInfo, type Poll, type PrinterInfo } from '~/providers/printers/star/cloudprnt';
 import { getBrand } from '~/modules/tenancy/service';
 import { MAX_PENDING, touchDevice, type Device } from '~/modules/devices/service';
 import { notifyTruck } from '~/modules/live/notify';
@@ -174,7 +174,7 @@ export async function testPrint(ctx: Ctx, deviceId: string) {
   const device = await ctx.db.query.devices.findFirst({ where: and(eq(devices.tenantId, ctx.tenantId), eq(devices.id, deviceId), eq(devices.kind, 'printer')) });
   if (!device?.brandId) throw notFound('Printer');
   const brand = await getBrand(ctx, device.brandId);
-  await queue(ctx, device, 'test', testSlip(device.name, brand.name));
+  await queue(ctx, device, 'test', testSlip(device.name, brand.name, device.info?.clientType ?? 'Star CloudPRNT', columnsFor(device.info)));
 }
 
 /** Jobs still waiting per printer, for the KDS. */
