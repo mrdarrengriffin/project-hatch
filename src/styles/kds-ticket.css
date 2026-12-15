@@ -1,0 +1,71 @@
+/* KDS order ticket (src/client/kds/ticket.ts). Design A2; `.kt--compact` is A3's density. Tokens: tokens.css. */
+
+.kt {
+  --kt-pad: var(--space-4);
+  width: 300px;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font);
+}
+.kt button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+.kt p, .kt ol { margin: 0; padding: 0; }
+.kt ol { list-style: none; }
+
+/* Alerting statuses pulse; closed ones fade until they drop off. */
+@keyframes kt-pulse { 0%, 100% { box-shadow: 0 0 0 3px rgb(255 255 255 / .95); } 50% { box-shadow: 0 0 0 3px rgb(255 255 255 / .15); } }
+.kt--alert { animation: kt-pulse 1.4s ease-in-out infinite; }
+.kt--closed { opacity: .55; }
+
+/* Header: status colour (amber while cash is due). */
+.kt-head { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--kt-pad); background: var(--s); color: #fff; }
+.kt-who { display: grid; min-width: 0; }
+.kt-who strong { font-size: var(--text-lg); line-height: 1.25; }
+.kt-who small, .kt-clock small { font-size: var(--text-xs); opacity: .9; }
+.kt-clock { display: grid; justify-items: end; gap: 2px; flex: none; }
+.kt-timer { font-family: var(--font-mono); font-weight: var(--weight-bold); padding: 2px var(--space-2); border-radius: var(--radius-pill); background: rgb(255 255 255 / .92); color: var(--green); height: fit-content; }
+.kt-timer--warn { color: #b45309; }
+.kt-timer--late { background: var(--ink); color: #fff; }
+
+.kt-cash { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--kt-pad); background: var(--amber-soft); font-size: var(--text-sm); }
+.kt-cash button { min-height: 36px; padding: 0 var(--space-3); border-radius: var(--radius-sm); background: var(--ink); color: #fff; font-weight: var(--weight-bold); }
+
+/* Lines: zebra rows; tap a line to tick it. */
+.kt-line:nth-child(odd) { background: #f5f5f5; }
+.kt-line:nth-child(even) { background: #ececec; }
+.kt-tick { width: 100%; display: grid; grid-template-columns: 40px 1fr auto; gap: var(--space-1); text-align: left; padding: var(--space-3) var(--kt-pad); min-height: var(--tap); }
+.kt-qty { color: var(--ink-3); font-weight: var(--weight-bold); }
+.kt-item strong { font-weight: var(--weight-bold); }
+.kt-mods { font-size: var(--text-sm); }
+.kt-list { color: var(--ink-3); font-weight: var(--weight-bold); }
+.kt-price { color: var(--ink-3); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.is-done { opacity: .45; }
+.is-done strong { text-decoration: line-through; }
+
+.kt-foot { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3) var(--space-2) var(--kt-pad); font-size: var(--text-sm); color: var(--ink-3); border-top: 1px solid var(--line); }
+.kt-foot .kt-channel { flex: 1; }
+.kt-next { min-height: 40px; padding: 0 var(--space-3); border-radius: var(--radius-sm); background: var(--ink) !important; color: #fff !important; font-weight: var(--weight-bold); }
+.kt-more { min-height: 40px; width: 40px; border-radius: var(--radius-sm); border: 1px solid var(--line) !important; font-weight: var(--weight-black); letter-spacing: 1px; }
+
+/* Compact (A3): one-line header, chips, extras on one line, slimmer rows. */
+.kt--compact { --kt-pad: var(--space-3); width: 250px; border-radius: var(--radius-sm); background: #f5f5f5; border-top: 6px solid var(--s); }
+.kt--compact .kt-head { background: none; color: var(--ink); align-items: baseline; padding-bottom: 0; }
+.kt--compact .kt-num { font-size: var(--text-xl); font-weight: var(--weight-black); }
+.kt--compact .kt-name { flex: 1; font-weight: var(--weight-bold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kt--compact .kt-timer { background: var(--green-soft); font-size: var(--text-sm); }
+.kt--compact .kt-timer--warn { background: var(--amber-soft); }
+.kt--compact .kt-timer--late { background: var(--red); color: #fff; }
+.kt-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--kt-pad) var(--space-2); }
+.kt-chip { font-size: var(--text-xs); font-weight: var(--weight-bold); padding: 1px var(--space-2); border-radius: var(--radius-pill); background: var(--s); color: #fff; }
+.kt-chip--cash { background: var(--ink); color: var(--amber); }
+.kt-chip--comp { background: var(--violet); }
+.kt-chips .kt-channel { margin-left: auto; font-size: var(--text-xs); color: var(--ink-3); }
+.kt--compact .kt-cash { padding-block: var(--space-1); }
+.kt--compact .kt-tick { grid-template-columns: 24px 1fr auto; padding-block: var(--space-2); min-height: 40px; font-size: var(--text-sm); }
+.kt--compact .kt-mods { font-size: var(--text-xs); color: var(--ink-3); }
+.kt--compact .kt-foot { background: var(--paper); padding-block: var(--space-1); }
+.kt--compact .kt-next { min-height: 34px; flex: 1; }
+.kt--compact .kt-more { min-height: 34px; width: 34px; }

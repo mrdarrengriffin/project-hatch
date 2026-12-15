@@ -1,0 +1,251 @@
+---
+import '~/styles/kds-ticket.css';
+import Concepts from './_Concepts.astro';
+import { TICKETS } from './_data';
+import { ticketHtml, type TicketData } from '~/client/kds/ticket';
+
+if (!import.meta.env.DEV) return new Response(null, { status: 404 });
+
+/** Demo orders in the live ticket's shape; a few repeats so the board has enough to wrap. */
+const now = Date.now();
+const channel = (c: string) => (c === 'QR' ? 'Click & Collect' : c);
+const base: TicketData[] = TICKETS.map((t, i) => ({
+  id: `o${t.number}`,
+  number: t.number,
+  customerName: t.name,
+  channel: channel(t.channel),
+  statusName: t.status,
+  statusColour: t.statusColour,
+  alerting: t.status === 'New',
+  closed: false,
+  paymentState: t.payment === 'cash_due' ? 'awaiting_cash' : t.payment === 'comped' ? 'comped' : 'paid',
+  totalPence: t.totalPence,
+  placedAt: now - t.minutes * 60_000 - i * 7_000,
+  collectAt: t.collect ?? null,
+  lines: t.lines.map((l, j) => ({
+    id: `l${t.number}-${j}`,
+    name: l.name,
+    quantity: l.qty,
+    done: !!l.done,
+    pricePence: l.pricePence,
+    modifiers: l.groups ? l.groups.flatMap((g) => g.lines.map((name) => ({ list: g.heading, name }))) : l.mods.map((name) => ({ list: 'Extras', name })),
+  })),
+}));
+const extra = base.slice(1, 5).map((t, i) => ({ ...t, id: `${t.id}b`, number: (t.number ?? 0) - 6 - i, placedAt: (t.placedAt ?? now) - 4 * 60_000 }));
+const orders = [...base, ...extra];
+const next: Record<string, string | null> = { New: 'Preparing', Preparing: 'Ready', 'Ready to collect': 'Collected' };
+const render = (density: 'comfortable' | 'compact') =>
+  orders.map((o) => ticketHtml(o, { density, showPrices: false, now, nextStatus: next[o.statusName] ?? null })).join('');
+
+const icon = {
+  menu: 'M4 6h16M4 12h16M4 18h16',
+  bell: 'M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0',
+  chevron: 'M9 6l6 6-6 6',
+};
+---
+
+<Concepts
+  title="Round 2 · Legacy top bar, wrapping board, A2 ticket"
+  intro="Your picks so far: the ticket is A2, with A3 as a Compact setting. The board is columns that wrap (tickets fill a column, then start the next), as on your current KDS. Below: three modernised versions of your legacy top bar, then a working preview of the whole screen."
+>
+  <!-- T1 -->
+  <section class="concept">
+    <header>
+      <span class="tag wide">T1</span><h2>Legacy bar, refined</h2>
+      <p class="idea">Your current layout kept: menu button left, channel tabs in the middle (now with counts), bell on the right. New: the ordering state sits next to the menu as a pill, and the menu is grouped (Display, Ordering, Printing) with real switches and “Last updated” at the bottom, as now.</p>
+    </header>
+    <div class="stage">
+      <div class="lb">
+        <div class="lb-left">
+          <button class="lb-btn" aria-label="Menu"><svg viewBox="0 0 24 24"><path d={icon.menu} /></svg></button>
+          <span class="lb-state open"><i></i>Open · Market Square</span>
+        </div>
+        <nav class="lb-tabs"><a class="on">All <b>9</b></a><a>Kiosk <b>6</b></a><a>Click & Collect <b>3</b></a></nav>
+        <div class="lb-right">
+          <button class="lb-btn lb-bell" aria-label="Notifications"><svg viewBox="0 0 24 24"><path d={icon.bell} /></svg><i>2</i></button>
+        </div>
+      </div>
+      <div class="panels">
+        <div class="lb-menu">
+          <p class="mt">Display</p>
+          <div class="mi">Sounds<span class="sw on"></span></div>
+          <div class="mi">Show prices<span class="sw"></span></div>
+          <div class="mi">Compact tickets<span class="sw"></span></div>
+          <p class="mt">Ordering</p>
+          <div class="mi">Pause ordering<svg viewBox="0 0 24 24"><path d={icon.chevron} /></svg></div>
+          <div class="mi">Close ordering</div>
+          <div class="mi">Sold out & stock<svg viewBox="0 0 24 24"><path d={icon.chevron} /></svg></div>
+          <p class="mt">Printing</p>
+          <div class="mi">Automatic receipts<span class="sw on"></span></div>
+          <div class="mi">Print end of day report</div>
+          <div class="mi">Clear print queue</div>
+          <p class="mf">Last updated 12:24 · Live</p>
+        </div>
+        <div class="lb-menu notes">
+          <p class="mt">Notifications</p>
+          <div class="note warn"><small>Low stock · 12:20</small><p><b>4</b> beef patties left</p></div>
+          <div class="note bad"><small>Failed payment · 12:16</small><p>Kiosk card payment declined (order not sent)</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- T2 -->
+  <section class="concept">
+    <header>
+      <span class="tag wide">T2</span><h2>Legacy bar with ordering controls</h2>
+      <p class="idea">Same three sections, but Pause and Close sit on the bar itself (they're used every service), next to the state pill. The menu keeps display and printing settings. A small clock sits by the bell.</p>
+    </header>
+    <div class="stage">
+      <div class="lb">
+        <div class="lb-left">
+          <button class="lb-btn" aria-label="Menu"><svg viewBox="0 0 24 24"><path d={icon.menu} /></svg></button>
+          <span class="lb-state open"><i></i>Open · Market Square</span>
+          <button class="lb-text">Pause</button>
+          <button class="lb-text">Close</button>
+        </div>
+        <nav class="lb-tabs"><a class="on">All <b>9</b></a><a>Kiosk <b>6</b></a><a>Click & Collect <b>3</b></a></nav>
+        <div class="lb-right">
+          <span class="lb-clock">12:24</span>
+          <button class="lb-btn lb-bell" aria-label="Notifications"><svg viewBox="0 0 24 24"><path d={icon.bell} /></svg><i>2</i></button>
+        </div>
+      </div>
+      <div class="lb">
+        <div class="lb-left">
+          <button class="lb-btn" aria-label="Menu"><svg viewBox="0 0 24 24"><path d={icon.menu} /></svg></button>
+          <span class="lb-state paused"><i></i>Paused · back in 8 min</span>
+          <button class="lb-text solid">Resume</button>
+        </div>
+        <nav class="lb-tabs"><a class="on">All <b>9</b></a><a>Kiosk <b>6</b></a><a>Click & Collect <b>3</b></a></nav>
+        <div class="lb-right"><span class="lb-clock">12:24</span><button class="lb-btn lb-bell" aria-label="Notifications"><svg viewBox="0 0 24 24"><path d={icon.bell} /></svg></button></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- T3 -->
+  <section class="concept">
+    <header>
+      <span class="tag wide">T3</span><h2>Legacy bar with status tabs</h2>
+      <p class="idea">The middle tabs filter by status instead of channel (All, New, Preparing, Ready), each with its count and colour; the channel shows on each ticket instead. Ordering state as a pill on the left, as in T1.</p>
+    </header>
+    <div class="stage">
+      <div class="lb">
+        <div class="lb-left">
+          <button class="lb-btn" aria-label="Menu"><svg viewBox="0 0 24 24"><path d={icon.menu} /></svg></button>
+          <span class="lb-state open"><i></i>Open</span>
+        </div>
+        <nav class="lb-tabs"><a class="on">All <b>9</b></a><a><i style="--s:#f59e0b"></i>New <b>3</b></a><a><i style="--s:#e11d48"></i>Preparing <b>4</b></a><a><i style="--s:#16a34a"></i>Ready <b>2</b></a></nav>
+        <div class="lb-right"><button class="lb-btn lb-bell" aria-label="Notifications"><svg viewBox="0 0 24 24"><path d={icon.bell} /></svg><i>2</i></button></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Whole screen -->
+  <section class="concept">
+    <header>
+      <span class="tag wide">Preview</span><h2>The whole screen</h2>
+      <p class="idea">T1's bar over the wrapping board, with the real A2 ticket (the same code the KDS will use). Switch Compact and Prices to see both densities; timers tick live. Tickets fill each column top to bottom, then wrap to the next column; scroll sideways for more.</p>
+    </header>
+    <div class="switches">
+      <label><input type="checkbox" data-density /> Compact</label>
+      <label><input type="checkbox" data-prices /> Show prices</label>
+    </div>
+    <div class="screen">
+      <div class="lb">
+        <div class="lb-left">
+          <button class="lb-btn" aria-label="Menu"><svg viewBox="0 0 24 24"><path d={icon.menu} /></svg></button>
+          <span class="lb-state open"><i></i>Open · Market Square</span>
+        </div>
+        <nav class="lb-tabs"><a class="on">All <b>{orders.length}</b></a><a>Kiosk <b>6</b></a><a>Click & Collect <b>3</b></a></nav>
+        <div class="lb-right"><button class="lb-btn lb-bell" aria-label="Notifications"><svg viewBox="0 0 24 24"><path d={icon.bell} /></svg><i>2</i></button></div>
+      </div>
+      <div class="board" data-board set:html={render('comfortable')} />
+    </div>
+  </section>
+
+  <script type="application/json" id="orders" set:html={JSON.stringify({ orders, next, now })} />
+</Concepts>
+
+<script>
+  import { elapsed, ticketHtml, urgency, type TicketData } from '~/client/kds/ticket';
+
+  const { orders, next, now: renderedAt } = JSON.parse(document.getElementById('orders')!.textContent!) as {
+    orders: TicketData[];
+    next: Record<string, string | null>;
+    now: number;
+  };
+  // Keep the demo's ages as they were when the page was rendered.
+  const offset = Date.now() - renderedAt;
+  const board = document.querySelector<HTMLElement>('[data-board]')!;
+  const density = document.querySelector<HTMLInputElement>('[data-density]')!;
+  const prices = document.querySelector<HTMLInputElement>('[data-prices]')!;
+
+  function draw() {
+    const opts = { density: density.checked ? ('compact' as const) : ('comfortable' as const), showPrices: prices.checked, now: Date.now() - offset };
+    board.innerHTML = orders.map((o) => ticketHtml(o, { ...opts, nextStatus: next[o.statusName] ?? null })).join('');
+  }
+  density.addEventListener('change', draw);
+  prices.addEventListener('change', draw);
+  // Tap a line to tick it (demo only: no server).
+  board.addEventListener('click', (e) => {
+    const line = (e.target as HTMLElement).closest<HTMLElement>('[data-line]');
+    if (!line) return;
+    for (const o of orders) for (const l of o.lines) if (l.id === line.dataset.line) l.done = !l.done;
+    draw();
+  });
+  setInterval(() => {
+    const t = Date.now() - offset;
+    board.querySelectorAll<HTMLElement>('.kt-timer').forEach((el) => {
+      const placed = Number(el.dataset.placed) || null;
+      el.textContent = elapsed(placed, t);
+      el.className = `kt-timer kt-timer--${urgency(placed, t)}`;
+    });
+  }, 1000);
+</script>
+
+<style>
+  .tag.wide { width: auto; padding: 0 var(--space-3); }
+  .stage { display: grid; gap: var(--space-4); }
+  svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* Legacy bar, refined: three sections on near-black. */
+  .lb { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: var(--space-4); padding: var(--space-2) var(--space-3); background: #0d0d0d; color: var(--night-ink); border-radius: var(--radius-md); min-width: 1100px; }
+  .lb-left, .lb-right { display: flex; align-items: center; gap: var(--space-2); }
+  .lb-right { justify-content: flex-end; }
+  .lb-btn { position: relative; width: var(--tap); height: var(--tap); display: grid; place-items: center; border: 0; border-radius: var(--radius-md); background: #2d2d2d; color: var(--night-ink); }
+  .lb-bell i { position: absolute; top: 5px; right: 5px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: var(--radius-pill); background: var(--red); font-style: normal; font-size: var(--text-xs); font-weight: var(--weight-bold); display: grid; place-items: center; }
+  .lb-state { display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); border-radius: var(--radius-pill); font-weight: var(--weight-bold); font-size: var(--text-sm); }
+  .lb-state i { width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+  .lb-state.open { background: rgb(22 163 74 / .18); color: #4ade80; }
+  .lb-state.paused { background: rgb(245 158 11 / .2); color: #fbbf24; }
+  .lb-text { min-height: var(--tap); padding: 0 var(--space-4); border: 0; border-radius: var(--radius-md); background: #2d2d2d; color: var(--night-ink); font-weight: var(--weight-medium); }
+  .lb-text.solid { background: var(--amber); color: var(--ink); font-weight: var(--weight-bold); }
+  .lb-clock { font-family: var(--font-mono); font-size: var(--text-lg); color: var(--night-ink-2); }
+  .lb-tabs { display: flex; gap: var(--space-1); padding: var(--space-1); background: #000; border-radius: var(--radius-md); }
+  .lb-tabs a { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 40px; padding: 0 var(--space-5); border-radius: var(--radius-sm); color: var(--night-ink-2); font-weight: var(--weight-medium); }
+  .lb-tabs a.on { background: #2d2d2d; color: var(--night-ink); }
+  .lb-tabs b { font-size: var(--text-sm); background: rgb(255 255 255 / .12); padding: 0 var(--space-2); border-radius: var(--radius-pill); }
+  .lb-tabs i { width: 9px; height: 9px; border-radius: 50%; background: var(--s); }
+
+  .panels { display: flex; gap: var(--space-4); align-items: flex-start; }
+  .lb-menu { width: 280px; background: #2d2d2d; color: var(--night-ink); border-radius: var(--radius-md); padding: var(--space-2) 0; display: grid; }
+  .mt { padding: var(--space-3) var(--space-4) var(--space-1); font-size: var(--text-xs); font-weight: var(--weight-bold); letter-spacing: .08em; text-transform: uppercase; color: var(--night-ink-2); }
+  .mi { display: flex; justify-content: space-between; align-items: center; min-height: var(--tap); padding: 0 var(--space-4); }
+  .mi svg { width: 18px; height: 18px; color: var(--night-ink-2); }
+  .mf { margin-top: var(--space-2); padding: var(--space-2) var(--space-4) 0; border-top: 1px solid #3a3a3a; font-size: var(--text-xs); color: var(--night-ink-2); text-transform: uppercase; text-align: center; }
+  .sw { width: 40px; height: 24px; border-radius: var(--radius-pill); background: #4c4c4c; position: relative; }
+  .sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #bdbdbd; }
+  .sw.on { background: var(--green); }
+  .sw.on::after { left: 19px; background: #fff; }
+  .notes { width: 320px; }
+  .note { margin: var(--space-1) var(--space-3); padding: var(--space-3); border-radius: var(--radius-sm); background: #222; border-left: 4px solid var(--amber); }
+  .note.bad { border-left-color: var(--red); }
+  .note small { color: var(--night-ink-2); font-size: var(--text-xs); }
+
+  .switches { display: flex; gap: var(--space-6); font-weight: var(--weight-medium); }
+  .switches input { width: 18px; height: 18px; vertical-align: middle; accent-color: var(--ink); }
+  .screen { display: grid; grid-template-rows: auto 1fr; gap: var(--space-3); height: 800px; padding: var(--space-3); background: #000; border-radius: var(--radius-lg); overflow: hidden; }
+  .screen .lb { min-width: 0; }
+  /* The legacy board: tickets fill a column top to bottom, then wrap to the next; scroll sideways for more. */
+  .board { display: flex; flex-direction: column; flex-wrap: wrap; align-content: flex-start; gap: var(--space-3); overflow-x: auto; min-height: 0; }
+</style>
