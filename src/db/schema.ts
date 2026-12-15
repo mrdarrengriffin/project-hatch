@@ -10,4 +10,5 @@ export * from '../modules/sessions/schema';
 export * from '../modules/devices/schema';
 export * from '../modules/orders/schema';
 export * from '../modules/payments/schema';
+export * from '../modules/printing/schema';
 export * from '../modules/settings/schema';

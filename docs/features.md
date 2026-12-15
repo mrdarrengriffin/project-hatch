@@ -31,6 +31,7 @@ current code, which is being restructured (`docs/research-plan.md`).
 | Itemised sales reports | MVP | Core | Built: any date range per brand, items with cost and margin, CSV export, printable. Per-location filter to do |
 | Order history in admin | MVP | Core | Built: filters, detail, timeline |
 | Staff sign-in and roles | MVP | Core | Built (D19). Staff management page to do |
+| Receipt printing (Star CloudPRNT) | MVP | Core provider | Built (D33): printers join through the KDS with a printed code; auto-print new orders, reprint, test print, paper-out alerts. Receipt editor, logos and kitchen/customer copies to do |
 | Kiosk devices | MVP | Core | Built (D32): tablets ask to join, staff accept on the KDS; rename, offline, remove, last seen. Card machine pairing with Square |
 | Multi-tenant platform admin | MVP | Core | Create tenants, connect Square, devices |
 

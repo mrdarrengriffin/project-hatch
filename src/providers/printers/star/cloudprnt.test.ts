@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import { row, wrap } from '../document';
+import { columnsFor, parsePoll, pollResponse, renderJob, statusProblem, updateInfo } from './cloudprnt';
+import { renderStarPrnt, STARPRNT } from './starprnt';
+import { orderReceipt } from '~/modules/printing/receipt';
+
+const hex = (b: Uint8Array) => [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+const text = (b: Uint8Array) => new TextDecoder().decode(b);
+
+describe('layout', () => {
+  it('wraps words and breaks long ones', () => {
+    expect(wrap('Classic burger with extra cheese', 12)).toEqual(['Classic', 'burger with', 'extra cheese']);
+    expect(wrap('Supercalifragilistic', 8)).toEqual(['Supercal', 'ifragili', 'stic']);
+  });
+  it('puts the price at the end of the last line', () => {
+    expect(row('2 x Fries', '£6.00', 20)).toEqual(['2 x Fries      £6.00']);
+    expect(row('1 x Double bacon cheeseburger', '£12.50', 20)).toEqual(['1 x Double bacon', 'cheeseburger  £12.50']);
+  });
+});
+
+describe('StarPRNT', () => {
+  it('starts with init and UTF-8, and cuts', () => {
+    const out = hex(renderStarPrnt({ blocks: [{ type: 'text', text: 'Hi' }, { type: 'cut' }] }, 32));
+    expect(out.startsWith('1b40' + '1b1d295502003001' + '1b1d295502004000')).toBe(true);
+    expect(out).toContain(hex(new TextEncoder().encode('Hi\n')));
+    expect(out.endsWith('1b6403')).toBe(true);
+  });
+  it('encodes £ as UTF-8 and wraps to the paper width', () => {
+    const out = text(renderStarPrnt({ blocks: [{ type: 'row', left: 'TOTAL', right: '£9.50' }] }, 32));
+    expect(out).toContain(`TOTAL${' '.repeat(22)}£9.50\n`);
+  });
+  it('halves the width for double-size text', () => {
+    const out = text(renderStarPrnt({ blocks: [{ type: 'text', text: 'ORDER 123 FOR COLLECTION', size: 2 }] }, 32));
+    expect(out).toContain('ORDER 123 FOR\nCOLLECTION\n');
+  });
+  it('sends a QR code with its length', () => {
+    const out = hex(renderStarPrnt({ blocks: [{ type: 'qr', data: 'abc' }] }, 32));
+    expect(out).toContain('1b1d7944310003' + '00' + '616263' + '1b1d7950');
+  });
+});
+
+describe('CloudPRNT', () => {
+  const poll = parsePoll({ printerMAC: '00:11:62:AA:BB:CC', statusCode: '200%20OK', clientAction: [{ request: 'ClientType', result: 'Star mC-Print2' }, { request: 'Encodings', result: 'application/vnd.star.starprnt; text/plain' }] })!;
+
+  it('reads a poll and what the printer says about itself', () => {
+    expect(poll.mac).toBe('00:11:62:aa:bb:cc');
+    expect(poll.status).toBe('200 OK');
+    expect(updateInfo(null, poll)).toEqual({ status: '200 OK', clientType: 'Star mC-Print2', encodings: ['application/vnd.star.starprnt', 'text/plain'] });
+    expect(parsePoll({ printerMAC: 'nope' })).toBeNull();
+  });
+  it('asks what the printer is until it knows, and offers jobs with a token', () => {
+    expect(pollResponse(null, null)).toMatchObject({ jobReady: false, clientAction: [{ request: 'ClientType' }, { request: 'ClientVersion' }, { request: 'Encodings' }] });
+    const info = updateInfo(null, poll);
+    expect(pollResponse('job-1', info)).toEqual({ jobReady: true, mediaTypes: [STARPRNT, 'text/plain'], jobToken: 'job-1', deleteMethod: 'DELETE' });
+  });
+  it('uses 32 columns on the mC-Print2 and 48 otherwise', () => {
+    expect(columnsFor({ clientType: 'Star mC-Print2' })).toBe(32);
+    expect(columnsFor({ clientType: 'Star mC-Print3' })).toBe(48);
+  });
+  it('renders plain text when asked', () => {
+    const job = renderJob({ blocks: [{ type: 'text', text: 'Hello', align: 'center' }] }, { clientType: 'Star mC-Print2' }, 'text/plain');
+    expect(job.contentType).toContain('text/plain');
+    expect(text(job.body)).toBe(`${' '.repeat(13)}Hello\n`);
+  });
+  it('reports problems but not OK or paper-low', () => {
+    expect(statusProblem('200 OK')).toBeNull();
+    expect(statusProblem('211 Paper Low')).toBeNull();
+    expect(statusProblem('410 Paper Empty')).toBe('Paper Empty');
+  });
+});
+
+describe('order receipt', () => {
+  const order = {
+    number: 42,
+    brandName: 'Demo Burgers',
+    customerName: 'Sam',
+    channel: 'Kiosk',
+    note: '',
+    placedAt: new Date('2026-12-15T12:30:00Z'),
+    paymentState: 'awaiting_cash',
+    totalPence: 1250,
+    lines: [{ quantity: 2, name: 'Classic Burger (Double)', linePence: 1250, modifiers: [{ listName: 'Add', name: 'Bacon' }] }],
+  };
+  const opts = { headerTitle: 'ORDER', showPrices: true, printNotes: true, copies: 1, buzzerStart: 0, buzzerEnd: 0 };
+
+  it('shows the number, items, extras, total and cash due', () => {
+    const out = text(renderStarPrnt(orderReceipt(order, opts), 32));
+    for (const s of ['ORDER 42', 'Sam', '2 x Classic Burger', '+ Bacon', 'TOTAL', 'CASH DUE £12.50']) expect(out).toContain(s);
+  });
+  it('repeats for copies and rings the buzzer when set', () => {
+    const doc = orderReceipt(order, { ...opts, copies: 2, buzzerStart: 2 });
+    expect(doc.blocks.filter((b) => b.type === 'cut')).toHaveLength(2);
+    expect(doc.blocks[0]).toEqual({ type: 'buzzer', times: 2 });
+  });
+});

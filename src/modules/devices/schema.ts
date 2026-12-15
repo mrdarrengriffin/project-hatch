@@ -1,5 +1,6 @@
 import { index, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { createdAt, id, tenantId, timestamp } from '../../db/columns';
+import type { PrinterInfo } from '../../providers/printers/star/cloudprnt';
 import { brands, tenants } from '../tenancy/schema';
 
 export type DeviceKind = 'kiosk' | 'kds' | 'printer' | 'terminal';
@@ -31,6 +32,8 @@ export const devices = sqliteTable(
     /** A kiosk's card terminal and printer; a KDS's printer. */
     terminalId: text('terminal_id'),
     printerId: text('printer_id'),
+    /** What a printer reports about itself: model, formats, last status (D33). */
+    info: text('info', { mode: 'json' }).$type<PrinterInfo>(),
     pairedAt: timestamp('paired_at'),
     lastSeenAt: timestamp('last_seen_at'),
     createdAt: createdAt(),

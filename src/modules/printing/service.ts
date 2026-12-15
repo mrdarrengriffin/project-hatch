@@ -1,0 +1,199 @@
+import { and, asc, count, eq, inArray } from 'drizzle-orm';
+import { devices, printJobs, tenants } from '~/db/schema';
+import type { Ctx } from '~/server/context';
+import { AppError, notFound } from '~/server/errors';
+import type { PrintDocument } from '~/providers/printers/document';
+import { updateInfo, type Poll, type PrinterInfo } from '~/providers/printers/star/cloudprnt';
+import { getBrand } from '~/modules/tenancy/service';
+import { MAX_PENDING, touchDevice, type Device } from '~/modules/devices/service';
+import { notifyTruck } from '~/modules/live/notify';
+import { getTicket } from '~/modules/orders/service';
+import { getSettings } from '~/modules/settings/service';
+import { kdsSettings, printingSettings } from '~/modules/settings/groups';
+import { claimSlip, orderReceipt, testSlip } from './receipt';
+
+export type PrintJob = typeof printJobs.$inferSelect;
+
+/** A job the printer fetched but never confirmed is offered again; after this many tries it's marked failed. */
+const MAX_ATTEMPTS = 3;
+
+const CHANNELS: Record<string, string> = { kiosk: 'Kiosk', qr: 'QR', web: 'Online', staff: 'Staff' };
+
+function randomKey(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(18));
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+/** The business's printer key: part of the address printers poll, so only printers set up by staff reach it. */
+export async function printerKey(ctx: Ctx): Promise<string> {
+  const t = await ctx.db.query.tenants.findFirst({ where: eq(tenants.id, ctx.tenantId) });
+  if (t?.printerKey) return t.printerKey;
+  const key = randomKey();
+  await ctx.db.update(tenants).set({ printerKey: key }).where(eq(tenants.id, ctx.tenantId));
+  return key;
+}
+
+export async function checkPrinterKey(ctx: Ctx, key: string): Promise<boolean> {
+  const t = await ctx.db.query.tenants.findFirst({ where: eq(tenants.id, ctx.tenantId) });
+  return !!t?.printerKey && t.printerKey === key;
+}
+
+function code(): string {
+  return String(crypto.getRandomValues(new Uint32Array(1))[0]! % 10_000).padStart(4, '0');
+}
+
+async function queue(ctx: Ctx, device: Pick<Device, 'id'>, kind: PrintJob['kind'], document: PrintDocument, orderId: string | null = null) {
+  await ctx.db.insert(printJobs).values({ tenantId: ctx.tenantId, deviceId: device.id, kind, document, orderId });
+}
+
+/**
+ * A printer polled (CloudPRNT). A printer we haven't seen asks to join: it becomes a pending device and prints a
+ * slip with its code for staff to match on the KDS. Returns the printer and the job it should fetch, if any.
+ */
+export async function printerPolled(ctx: Ctx, poll: Poll): Promise<{ device: Device; job: PrintJob | null }> {
+  let device = await ctx.db.query.devices.findFirst({ where: and(eq(devices.tenantId, ctx.tenantId), eq(devices.kind, 'printer'), eq(devices.externalId, poll.mac)) });
+  if (!device) {
+    const [waiting] = await ctx.db
+      .select({ n: count() })
+      .from(devices)
+      .where(and(eq(devices.tenantId, ctx.tenantId), eq(devices.kind, 'printer'), eq(devices.status, 'pending')));
+    if (waiting!.n >= MAX_PENDING) throw new AppError('Too many printers are waiting to be accepted.', 'conflict');
+    const pairingCode = code();
+    [device] = await ctx.db
+      .insert(devices)
+      .values({ tenantId: ctx.tenantId, kind: 'printer', name: `Printer ${poll.mac.slice(-5).toUpperCase()}`, status: 'pending', pairingCode, externalId: poll.mac, info: updateInfo(null, poll), lastSeenAt: new Date() })
+      .returning();
+    await queue(ctx, device!, 'claim', claimSlip(pairingCode));
+    await notifyTruck(ctx.tenantId, { type: 'device.changed', brandId: null });
+  } else {
+    const info = updateInfo(device.info, poll);
+    const changed = JSON.stringify(info) !== JSON.stringify(device.info);
+    if (changed) {
+      await ctx.db.update(devices).set({ info, lastSeenAt: new Date() }).where(eq(devices.id, device.id));
+      // A new problem (paper out, cover open) or its fix shows on the KDS straight away.
+      if (info.status !== device.info?.status) await notifyTruck(ctx.tenantId, { type: 'device.changed', brandId: device.brandId });
+      device = { ...device, info };
+    } else await touchDevice(ctx.db, device);
+  }
+  // Rejected or offline printers get nothing; a pending one only gets its claim slip.
+  if (device!.status === 'rejected' || device!.status === 'offline') return { device: device!, job: null };
+  return { device: device!, job: await nextJob(ctx, device!) };
+}
+
+async function nextJob(ctx: Ctx, device: Device): Promise<PrintJob | null> {
+  const kinds: PrintJob['kind'][] = device.status === 'pending' ? ['claim'] : ['claim', 'receipt', 'test'];
+  return (
+    (await ctx.db.query.printJobs.findFirst({
+      where: and(eq(printJobs.deviceId, device.id), inArray(printJobs.state, ['queued', 'sent']), inArray(printJobs.kind, kinds)),
+      orderBy: asc(printJobs.createdAt),
+    })) ?? null
+  );
+}
+
+export async function printerByMac(ctx: Ctx, mac: string): Promise<Device | null> {
+  return (await ctx.db.query.devices.findFirst({ where: and(eq(devices.tenantId, ctx.tenantId), eq(devices.kind, 'printer'), eq(devices.externalId, mac.toLowerCase())) })) ?? null;
+}
+
+/** The printer fetches a job: the one named by its token, else its next one. */
+export async function takeJob(ctx: Ctx, device: Device, token: string | null): Promise<PrintJob | null> {
+  const job = token
+    ? await ctx.db.query.printJobs.findFirst({ where: and(eq(printJobs.id, token), eq(printJobs.deviceId, device.id)) })
+    : await nextJob(ctx, device);
+  if (!job || !['queued', 'sent'].includes(job.state)) return null;
+  await ctx.db.update(printJobs).set({ state: 'sent', attempts: job.attempts + 1 }).where(eq(printJobs.id, job.id));
+  return job;
+}
+
+/** The printer reports how the job went ("200 OK" when printed). Failures are retried, up to MAX_ATTEMPTS. */
+export async function finishJob(ctx: Ctx, device: Device, token: string | null, result: string) {
+  const job = token
+    ? await ctx.db.query.printJobs.findFirst({ where: and(eq(printJobs.id, token), eq(printJobs.deviceId, device.id)) })
+    : await ctx.db.query.printJobs.findFirst({ where: and(eq(printJobs.deviceId, device.id), eq(printJobs.state, 'sent')), orderBy: asc(printJobs.createdAt) });
+  if (!job || job.state !== 'sent') return;
+  const ok = result.startsWith('2');
+  const state = ok ? 'printed' : job.attempts >= MAX_ATTEMPTS ? 'failed' : 'queued';
+  await ctx.db.update(printJobs).set({ state, result, printedAt: ok ? new Date() : null }).where(eq(printJobs.id, job.id));
+}
+
+async function activePrinters(ctx: Ctx, brandId: string): Promise<Device[]> {
+  return ctx.db.query.devices.findMany({ where: and(eq(devices.tenantId, ctx.tenantId), eq(devices.brandId, brandId), eq(devices.kind, 'printer'), eq(devices.status, 'active')) });
+}
+
+/** The receipt for an order, laid out with the brand's printing settings. */
+async function receiptFor(ctx: Ctx, orderId: string, device?: Device): Promise<{ doc: PrintDocument; brandId: string }> {
+  const ticket = await getTicket(ctx, orderId);
+  if (!ticket) throw notFound('Order');
+  const { order, lines } = ticket;
+  const brand = await getBrand(ctx, order.brandId);
+  const printing = await getSettings(ctx, printingSettings, { brandId: order.brandId, deviceId: device?.id });
+  const kds = await getSettings(ctx, kdsSettings, { brandId: order.brandId });
+  const doc = orderReceipt(
+    {
+      number: order.number,
+      brandName: brand.name,
+      customerName: order.customerName,
+      channel: CHANNELS[order.channel] ?? order.channel,
+      note: order.note,
+      placedAt: order.placedAt,
+      paymentState: order.paymentState,
+      totalPence: order.totalPence,
+      lines: lines.map((l) => ({ quantity: l.quantity, name: l.variationName ? `${l.itemName} (${l.variationName})` : l.itemName, linePence: l.linePence, modifiers: l.modifiers })),
+    },
+    { ...printing, showPrices: kds.showPrices },
+  );
+  return { doc, brandId: order.brandId };
+}
+
+/**
+ * A new order reached the kitchen: print it on the brand's printers when auto-print is on. Printing never blocks
+ * an order, so failures are logged, not thrown.
+ */
+export async function printNewOrder(ctx: Ctx, orderId: string, brandId: string) {
+  try {
+    const kds = await getSettings(ctx, kdsSettings, { brandId });
+    if (!kds.autoPrint) return;
+    for (const p of await activePrinters(ctx, brandId)) {
+      const { doc } = await receiptFor(ctx, orderId, p);
+      await queue(ctx, p, 'receipt', doc, orderId);
+    }
+  } catch (err) {
+    console.error('printing: could not queue order', orderId, err);
+  }
+}
+
+/** Staff tap Reprint on a ticket: every active printer for the brand prints it again. */
+export async function reprintOrder(ctx: Ctx, orderId: string) {
+  const ticket = await getTicket(ctx, orderId);
+  if (!ticket) throw notFound('Order');
+  const printers = await activePrinters(ctx, ticket.order.brandId);
+  if (!printers.length) throw new AppError('No printer is set up for this kitchen.', 'conflict');
+  for (const p of printers) await queue(ctx, p, 'receipt', (await receiptFor(ctx, orderId, p)).doc, orderId);
+}
+
+export async function testPrint(ctx: Ctx, deviceId: string) {
+  const device = await ctx.db.query.devices.findFirst({ where: and(eq(devices.tenantId, ctx.tenantId), eq(devices.id, deviceId), eq(devices.kind, 'printer')) });
+  if (!device?.brandId) throw notFound('Printer');
+  const brand = await getBrand(ctx, device.brandId);
+  await queue(ctx, device, 'test', testSlip(device.name, brand.name));
+}
+
+/** Jobs still waiting per printer, for the KDS. */
+export async function waitingJobs(ctx: Ctx, deviceIds: string[]): Promise<Map<string, number>> {
+  if (!deviceIds.length) return new Map();
+  const rows = await ctx.db
+    .select({ deviceId: printJobs.deviceId, n: count() })
+    .from(printJobs)
+    .where(and(inArray(printJobs.deviceId, deviceIds), inArray(printJobs.state, ['queued', 'sent'])))
+    .groupBy(printJobs.deviceId);
+  return new Map(rows.map((r) => [r.deviceId, r.n]));
+}
+
+/** Staff clear a stuck queue (e.g. after a long paper-out): waiting jobs are cancelled, not printed. */
+export async function clearQueue(ctx: Ctx, deviceId: string) {
+  await ctx.db
+    .update(printJobs)
+    .set({ state: 'cancelled' })
+    .where(and(eq(printJobs.tenantId, ctx.tenantId), eq(printJobs.deviceId, deviceId), inArray(printJobs.state, ['queued', 'sent'])));
+}
+
+export type { PrinterInfo };

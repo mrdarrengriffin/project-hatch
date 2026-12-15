@@ -9,7 +9,9 @@ import { orderingState } from '~/modules/sessions/service';
 import { getSettings } from '~/modules/settings/service';
 import { kdsSettings, orderingSettings } from '~/modules/settings/groups';
 import { listLocations, resolveBrand } from '~/modules/tenancy/service';
-import { isOnline, listKiosks, listPending } from '~/modules/devices/service';
+import { isOnline, listDevices, listKiosks, listPending } from '~/modules/devices/service';
+import { printerKey, waitingJobs } from '~/modules/printing/service';
+import { statusProblem } from '~/providers/printers/star/cloudprnt';
 
 const CHANNELS: Record<string, string> = { kiosk: 'Kiosk', qr: 'Click & Collect', web: 'Click & Collect', staff: 'Staff' };
 const clock = (d: Date) => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' });
@@ -26,12 +28,12 @@ export interface KdsNotification {
  * state, reasons, settings and notifications. Loaded on every (re)connect and after each event, so the screen is
  * always the server's truth.
  */
-export const GET: APIRoute = async ({ locals, url }) => {
+export const GET: APIRoute = async ({ locals, url, request }) => {
   const ctx = ctxFrom(locals);
   const brand = await resolveBrand(ctx, url.searchParams.get('brand'));
   const ordering = await orderingState(ctx, brand.id);
   const chain = { brandId: brand.id, locationId: ordering.session?.locationId };
-  const [kds, orderingCfg, statuses, reasons, locations, stock, failed, pending, kiosks] = await Promise.all([
+  const [kds, orderingCfg, statuses, reasons, locations, stock, failed, pending, kiosks, printers, key] = await Promise.all([
     getSettings(ctx, kdsSettings, chain),
     getSettings(ctx, orderingSettings, chain),
     listStatuses(ctx),
@@ -41,7 +43,10 @@ export const GET: APIRoute = async ({ locals, url }) => {
     listRecentFailedOrders(ctx, brand.id, Date.now() - 60 * 60_000),
     listPending(ctx),
     listKiosks(ctx, brand.id),
+    listDevices(ctx, brand.id, 'printer'),
+    printerKey(ctx),
   ]);
+  const queued = await waitingJobs(ctx, printers.map((p) => p.id));
   const tickets = await listKitchenOrders(ctx, brand.id, kds.hideClosedAfterSeconds);
 
   const orders: TicketData[] = tickets.map(({ order, status, lines }) => ({
@@ -82,6 +87,10 @@ export const GET: APIRoute = async ({ locals, url }) => {
       title: `Failed payment · ${clock(f.createdAt)}`,
       text: `${CHANNELS[f.channel] ?? f.channel} card payment of £${(f.totalPence / 100).toFixed(2)} didn't go through (order not sent)`,
     })),
+    // Printer problems the printer reports itself (paper out, cover open), while it's in use.
+    ...printers
+      .filter((p) => p.status === 'active' && statusProblem(p.info?.status))
+      .map((p) => ({ id: `printer-${p.id}-${p.info?.status}`, kind: 'bad' as const, title: `Printer · ${p.name}`, text: statusProblem(p.info?.status)! })),
   ];
 
   return Response.json(
@@ -105,7 +114,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
       reasons: reasons.filter((r) => r.kind !== 'waste').map((r) => ({ id: r.id, kind: r.kind, label: r.label })),
       notifications,
       devices: {
-        pending: pending.map((d) => ({ id: d.id, name: d.name, code: d.pairingCode })),
+        pending: pending.map((d) => ({ id: d.id, kind: d.kind, name: d.name, code: d.pairingCode })),
         kiosks: kiosks.map((d) => ({
           id: d.id,
           name: d.name,
@@ -114,6 +123,19 @@ export const GET: APIRoute = async ({ locals, url }) => {
           lastSeenAt: d.lastSeenAt?.getTime() ?? null,
           terminal: d.terminalId ? { id: d.terminalId } : null,
         })),
+        printers: printers.map((d) => ({
+          id: d.id,
+          name: d.name,
+          status: d.status,
+          online: isOnline(d),
+          lastSeenAt: d.lastSeenAt?.getTime() ?? null,
+          model: d.info?.clientType ?? null,
+          problem: statusProblem(d.info?.status),
+          queued: queued.get(d.id) ?? 0,
+        })),
+        // Where printers are pointed (CloudPRNT). On a phone or laptop address staff swap the host for one the
+        // printer can reach.
+        printerUrl: `${new URL(request.url).origin}/api/cloudprnt/${key}`,
       },
       orders,
     },

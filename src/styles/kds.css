@@ -98,3 +98,8 @@ input.kb-field { width: 9.5rem; }
 .kj-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
 .kj-actions .kb-text { min-height: 40px; font-size: var(--text-sm); }
 .kj-actions .kb-text:not(.go) { background: none; border: 1px solid var(--night-line); }
+
+/* Printers in the Devices panel (D33). */
+.kd-dot.bad { background: var(--red); }
+.kd-setup { border: 1px dashed var(--night-line); }
+.kd-url { display: block; margin: var(--space-2) 0; padding: var(--space-2); border-radius: var(--radius-sm); background: var(--night); font-family: var(--font-mono); font-size: var(--text-xs); word-break: break-all; color: var(--night-ink); }

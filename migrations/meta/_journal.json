@@ -15,6 +15,13 @@
       "when": 1797339419089,
       "tag": "0001_devices",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797355879208,
+      "tag": "0002_printing",
+      "breakpoints": true
     }
   ]
 }

@@ -40,8 +40,10 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
     reasons: { id: string; kind: 'void' | 'comp' | 'refund'; label: string }[];
     notifications: { id: string; kind: 'warn' | 'bad'; title: string; text: string }[];
     devices: {
-      pending: { id: string; name: string; code: string | null }[];
+      pending: { id: string; kind: string; name: string; code: string | null }[];
       kiosks: { id: string; name: string; status: 'active' | 'offline'; online: boolean; lastSeenAt: number | null; terminal: { id: string } | null }[];
+      printers: { id: string; name: string; status: 'active' | 'offline'; online: boolean; lastSeenAt: number | null; model: string | null; problem: string | null; queued: number }[];
+      printerUrl: string;
     };
     orders: TicketData[];
   }
@@ -222,8 +224,8 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
       .map(
         (p) =>
           // The code proves this request is the tablet in front of them, not someone else's phone.
-          `<div class="kj"><small>New kiosk</small><p class="kj-name">${esc(p.name)}</p>
-          <div class="kj-check"><span class="kj-code" aria-label="Code ${esc(p.code ?? '')}">${esc(p.code ?? '')}</span><span>Check this matches the number on the kiosk</span></div>
+          `<div class="kj"><small>New ${p.kind === 'printer' ? 'printer' : 'kiosk'}</small><p class="kj-name">${esc(p.name)}</p>
+          <div class="kj-check"><span class="kj-code" aria-label="Code ${esc(p.code ?? '')}">${esc(p.code ?? '')}</span><span>Check this matches the number ${p.kind === 'printer' ? 'printed on its slip' : 'on the kiosk'}</span></div>
           <p class="kj-actions"><button class="kb-text" data-reject="${p.id}">Reject</button><button class="kb-text go" data-accept="${p.id}">Accept</button></p></div>`,
       )
       .join('');
@@ -264,9 +266,41 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
         </div>`;
       })
       .join('');
-    return `<div class="km km-left km-wide" data-devices-panel><p class="km-title">Devices · ${esc(d.brand.name)}</p>${
+    const printers = d.devices.printers
+      .map((p) => {
+        const state =
+          p.status === 'offline'
+            ? '<span class="kd-dot off"></span>Taken offline'
+            : p.problem
+              ? `<span class="kd-dot bad"></span>${esc(p.problem)}`
+              : p.online
+                ? '<span class="kd-dot on"></span>Online'
+                : `<span class="kd-dot"></span>Not seen ${ago(p.lastSeenAt)}`;
+        const name =
+          ui.renaming === p.id
+            ? `<input class="kb-field" data-rename-input value="${esc(p.name)}" maxlength="40" aria-label="Printer name"><button class="kb-text go" data-rename-save="${p.id}">Save</button>`
+            : `<strong>${esc(p.name)}</strong>`;
+        return `<div class="kd" data-printer="${p.id}">
+          <div class="kd-head">${name}<small>${state}</small></div>
+          <p class="kd-term">${esc(p.model ?? 'Star CloudPRNT')}${p.queued ? ` · ${p.queued} waiting to print` : ''}</p>
+          <div class="kd-actions">
+            <button class="kb-text" data-test-print="${p.id}">Test print</button>
+            ${p.queued ? `<button class="kb-text" data-clear-queue="${p.id}">Clear queue</button>` : ''}
+            <button class="kb-text" data-online="${p.id}" data-value="${p.status === 'offline'}">${p.status === 'offline' ? 'Bring online' : 'Take offline'}</button>
+            ${ui.renaming === p.id ? '' : `<button class="kb-text" data-rename="${p.id}">Rename</button>`}
+            ${ui.confirmRemove === p.id ? `<button class="kb-text danger" data-remove-yes="${p.id}">Remove ${esc(p.name)}?</button>` : `<button class="kb-text" data-remove="${p.id}">Remove</button>`}
+          </div>
+        </div>`;
+      })
+      .join('');
+    const setup = `<div class="kd kd-setup"><strong>Add a printer</strong>
+      <p class="kd-term">In the printer's settings, turn on CloudPRNT and set the server address to:</p>
+      <code class="kd-url">${esc(d.devices.printerUrl)}</code>
+      <p class="kd-term">Use an address the printer can reach (on a home network, this computer's IP). It prints a code; accept it from the bell.</p>
+      <div class="kd-actions"><button class="kb-text" data-copy-url>Copy address</button></div></div>`;
+    return `<div class="km km-left km-wide" data-devices-panel><p class="km-title">Kiosks · ${esc(d.brand.name)}</p>${
       rows || '<p class="kn-empty">No kiosks yet. Open /kiosk on a tablet, give it a name, then accept it from the bell.</p>'
-    }</div>`;
+    }<p class="km-title">Printers</p>${printers}${setup}</div>`;
   }
 
   // ---------- Board ----------
@@ -316,7 +350,8 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
     shade.hidden = false;
     const reasons = (kind: 'void' | 'comp' | 'refund', cls: string) =>
       d.reasons.filter((r) => r.kind === kind).map((r) => `<button class="kp-item ${cls}" data-${kind}="${r.id}">${esc(r.label)}</button>`).join('');
-    pop.innerHTML = `<p class="km-title">Order ${o.number ?? ''} · set status</p>${d.statuses
+    const reprint = d.devices.printers.some((p) => p.status === 'active') ? '<button class="kp-item" data-reprint>Reprint receipt</button>' : '';
+    pop.innerHTML = `${reprint}<p class="km-title">Order ${o.number ?? ''} · set status</p>${d.statuses
       .filter((s) => s.name !== o.statusName)
       .map((s) => `<button class="kp-item" data-set="${s.id}"><i style="--s:${s.colour}"></i>${esc(s.name)}</button>`)
       .join('')}
@@ -389,11 +424,11 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
     if (d.toggle === 'menu') return (ui.menu = !ui.menu), (ui.notes = ui.devices = false), draw();
     if (d.toggle === 'notes') return (ui.notes = !ui.notes), (ui.menu = ui.devices = false), draw();
     if (d.toggle === 'devices') return (ui.devices = true), (ui.menu = ui.notes = false), draw();
-    if (d.accept) return run(() => actions.kds.acceptDevice({ id: d.accept!, brandId }), 'Kiosk accepted');
+    if (d.accept) return run(() => actions.kds.acceptDevice({ id: d.accept!, brandId }), 'Accepted');
     if (d.reject) return run(() => actions.kds.rejectDevice({ id: d.reject! }), 'Request rejected');
     if (d.online) {
       const online = d.value === 'true';
-      return run(() => actions.kds.setDeviceOnline({ id: d.online!, online }), online ? 'Kiosk back online' : 'Kiosk taken offline');
+      return run(() => actions.kds.setDeviceOnline({ id: d.online!, online }), online ? 'Back online' : 'Taken offline');
     }
     if (d.rename) {
       ui.renaming = d.rename;
@@ -403,10 +438,16 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
     if (d.renameSave) {
       const name = barEl.querySelector<HTMLInputElement>('[data-rename-input]')?.value.trim() ?? '';
       ui.renaming = null;
-      return run(() => actions.kds.renameDevice({ id: d.renameSave!, name }), 'Kiosk renamed');
+      return run(() => actions.kds.renameDevice({ id: d.renameSave!, name }), 'Renamed');
     }
     if (d.remove) return (ui.confirmRemove = d.remove), draw();
-    if (d.removeYes) return (ui.confirmRemove = null), run(() => actions.kds.removeDevice({ id: d.removeYes! }), 'Kiosk removed');
+    if (d.removeYes) return (ui.confirmRemove = null), run(() => actions.kds.removeDevice({ id: d.removeYes! }), 'Removed');
+    if (d.testPrint) return run(() => actions.kds.testPrint({ id: d.testPrint! }), 'Test print sent');
+    if (d.clearQueue) return run(() => actions.kds.clearPrintQueue({ id: d.clearQueue! }), 'Print queue cleared');
+    if (d.copyUrl) {
+      void navigator.clipboard?.writeText(data.devices.printerUrl).catch(() => {});
+      return toast('Address copied');
+    }
     if (d.filter) return (ui.filter = d.filter), draw();
     if (d.switch) {
       const k = d.switch as 'sounds' | 'prices' | 'compact';
@@ -420,6 +461,7 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
     if (d.advance) return run(() => actions.kds.advance({ orderId: d.advance! }));
     if (d.collect) return run(() => actions.kds.collectCash({ orderId: d.collect! }), 'Cash collected');
     if (d.set) return closePop(), run(() => actions.kds.setStatus({ orderId, statusId: d.set! }));
+    if (d.reprint !== undefined) return closePop(), run(() => actions.kds.reprint({ orderId }), 'Sent to the printer');
     if (d.void) return closePop(), run(() => actions.kds.void({ orderId, reasonId: d.void! }), 'Order voided');
     if (d.comp) return closePop(), run(() => actions.kds.comp({ orderId, reasonId: d.comp! }), 'Order comped');
     if (d.refund) return closePop(), run(() => actions.kds.refund({ orderId, reasonId: d.refund! }), 'Order refunded');

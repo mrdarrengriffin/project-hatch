@@ -20,6 +20,7 @@ import { businessDate } from '~/server/time';
 import type { PricedBasket } from '~/modules/catalogue/pricing/types';
 import { takeOrderStock } from '~/modules/inventory/service';
 import { notifyTruck } from '~/modules/live/notify';
+import { printNewOrder } from '~/modules/printing/service';
 import type { TradingSession } from '~/modules/sessions/service';
 
 export const MAX_ORDER_NUMBER = 999;
@@ -129,8 +130,9 @@ export async function placeOrder(ctx: Ctx, orderId: string, state: 'paid' | 'awa
       .returning(),
     ctx.db.insert(orderEvents).values(eventValues(ctx, orderId, 'placed', { as: state, number })),
   ]);
-  // TODO: queue the CloudPRNT print job here; fire `order.placed` for plugins.
+  // TODO: fire `order.placed` for plugins.
   await takeOrderStock(ctx, order.brandId, orderId, order.stockUsed);
+  await printNewOrder(ctx, orderId, order.brandId);
   await notifyTruck(ctx.tenantId, { type: 'order.changed', brandId: order.brandId, orderId });
   return placed[0]!;
 }

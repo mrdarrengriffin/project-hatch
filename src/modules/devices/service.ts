@@ -1,5 +1,5 @@
-import { and, asc, count, eq, gt, inArray, lt } from 'drizzle-orm';
-import { devices, type DeviceStatus } from '~/db/schema';
+import { and, asc, count, eq, gt, inArray, lt, or } from 'drizzle-orm';
+import { devices, printJobs, type DeviceKind, type DeviceStatus } from '~/db/schema';
 import type { Ctx } from '~/server/context';
 import type { Db } from '~/server/db';
 import { AppError, notFound } from '~/server/errors';
@@ -70,15 +70,26 @@ export async function listPending(ctx: Ctx): Promise<Device[]> {
   return ctx.db
     .select()
     .from(devices)
-    .where(and(eq(devices.tenantId, ctx.tenantId), eq(devices.status, 'pending'), gt(devices.createdAt, new Date(Date.now() - PENDING_TTL_MS))))
+    .where(
+      and(
+        eq(devices.tenantId, ctx.tenantId),
+        eq(devices.status, 'pending'),
+        // Printers wait until staff act (they call in every few seconds); kiosk requests expire.
+        or(eq(devices.kind, 'printer'), gt(devices.createdAt, new Date(Date.now() - PENDING_TTL_MS))),
+      ),
+    )
     .orderBy(asc(devices.createdAt));
 }
 
 export async function listKiosks(ctx: Ctx, brandId: string): Promise<Device[]> {
+  return listDevices(ctx, brandId, 'kiosk');
+}
+
+export async function listDevices(ctx: Ctx, brandId: string, kind: DeviceKind): Promise<Device[]> {
   return ctx.db
     .select()
     .from(devices)
-    .where(and(eq(devices.tenantId, ctx.tenantId), eq(devices.brandId, brandId), eq(devices.kind, 'kiosk')))
+    .where(and(eq(devices.tenantId, ctx.tenantId), eq(devices.brandId, brandId), eq(devices.kind, kind), inArray(devices.status, ['active', 'offline'])))
     .orderBy(asc(devices.name));
 }
 
@@ -92,7 +103,7 @@ async function getDevice(ctx: Ctx, id: string): Promise<Device> {
 export async function acceptDevice(ctx: Ctx, id: string, brandId: string) {
   const d = await getDevice(ctx, id);
   if (d.status !== 'pending') throw new AppError('That kiosk has already been dealt with.', 'conflict');
-  if (d.createdAt.getTime() < Date.now() - PENDING_TTL_MS) throw new AppError('That request has expired. Ask the kiosk to try again.', 'conflict');
+  if (d.kind === 'kiosk' && d.createdAt.getTime() < Date.now() - PENDING_TTL_MS) throw new AppError('That request has expired. Ask the kiosk to try again.', 'conflict');
   await ctx.db.update(devices).set({ status: 'active', brandId, pairingCode: null, pairedAt: new Date() }).where(eq(devices.id, id));
   await announce(ctx, brandId);
 }
@@ -105,10 +116,11 @@ export async function rejectDevice(ctx: Ctx, id: string) {
   await announce(ctx, null);
 }
 
-/** Remove a kiosk: the tablet's key stops working and it is back at setup. */
+/** Remove a kiosk or printer: the tablet's key stops working and it is back at setup. */
 export async function removeDevice(ctx: Ctx, id: string) {
   const d = await getDevice(ctx, id);
-  await ctx.db.delete(devices).where(eq(devices.id, id));
+  // A printer's jobs go with it (its queue means nothing without it).
+  await ctx.db.batch([ctx.db.delete(printJobs).where(eq(printJobs.deviceId, id)), ctx.db.delete(devices).where(eq(devices.id, id))]);
   await announce(ctx, d.brandId);
 }
 
@@ -135,7 +147,7 @@ export async function touchDevice(db: Db, d: Device) {
 export async function expirePendingDevices(db: Db): Promise<number> {
   const gone = await db
     .delete(devices)
-    .where(and(inArray(devices.status, ['pending', 'rejected']), lt(devices.createdAt, new Date(Date.now() - PENDING_TTL_MS))))
+    .where(and(eq(devices.kind, 'kiosk'), inArray(devices.status, ['pending', 'rejected']), lt(devices.createdAt, new Date(Date.now() - PENDING_TTL_MS))))
     .returning({ id: devices.id });
   return gone.length;
 }

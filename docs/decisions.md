@@ -278,3 +278,22 @@ KDS screens are devices too). Card machines will pair to a kiosk from this same 
 the KDS with the "Staff meal" reason. Refunding a cash order that hasn't been collected cancels the cash due rather
 than paying anything out, and the order stays on the KDS until its status closes, since it is still made. Default
 refund reasons include "Staff meal".
+
+### D33. Card machines and printers are providers, not plugins; Star CloudPRNT spoken directly
+Plugins (D12) are optional per-truck extras that are skipped when they fail. Payments and printing are the
+order itself, so they can't work that way. Instead core defines a small interface for each and **providers**
+implement it, in `src/providers/<area>/<provider>/`. Core builds what to print as a printer-independent
+`PrintDocument` (text, rows, rules, QR, buzzer, cut: `src/providers/printers/document.ts`); a printer provider
+lays it out for the paper width and encodes it. Adding another printer make, or later another payment provider,
+means adding a provider, not changing the kiosk, KDS or orders.
+
+The first printer provider is **Star CloudPRNT**, in TypeScript with no SDK (Star has none for Workers): the printer
+polls `POST /api/cloudprnt/<printer key>`, fetches the job with `GET` (StarPRNT command bytes, UTF-8, or plain text
+if that's all it accepts), and confirms with `DELETE`. Jobs live in `print_jobs` as documents and are rendered when
+fetched, using the model the printer reports (58 mm mC-Print2 = 32 columns, 80 mm = 48). The printer key is a
+per-business secret in the address, so stray printers can't reach a business. A printer we haven't seen **joins
+like a kiosk (D32)**: it becomes a pending device and prints a slip with a 4-digit code, and staff accept it from the
+KDS bell. The KDS Devices panel shows each printer's model, status (paper out and similar raise a KDS
+notification), jobs waiting, and Test print / Clear queue / Take offline / Rename / Remove; tickets get Reprint.
+New orders print on the brand's active printers when the KDS `autoPrint` setting is on; printing failures are
+logged and never block an order. Unconfirmed jobs are offered again, up to 3 times.

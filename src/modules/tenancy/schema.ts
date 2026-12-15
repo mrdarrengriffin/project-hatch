@@ -6,6 +6,8 @@ export const tenants = sqliteTable('tenants', {
   id: id(),
   slug: text('slug').notNull().unique(),
   name: text('name').notNull(),
+  /** Secret in the address the business's printers poll (CloudPRNT, D33); made on first use. */
+  printerKey: text('printer_key'),
   createdAt: createdAt(),
 });
 
