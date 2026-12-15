@@ -267,7 +267,9 @@ new tablet opening `/kiosk` is sent to `/kiosk/setup`: staff type a name and it 
 match code; it gets a long-lived key in an httpOnly cookie (only its SHA-256 hash is stored). Staff **accept** it
 from the KDS bell, which puts it on that KDS's brand; nothing can be changed on the kiosk itself. The KDS's
 **Devices** panel renames kiosks, takes them offline (the kiosk shows "please order at the window") or brings them
-back, removes them, and shows online/last seen (kiosks check in every 30 s via `/api/device`). Join requests expire
+back, removes them, and shows online/last seen (kiosks check in every 30 s via `/api/device`). The KDS shows the code in large digits and asks staff to confirm it matches the tablet before accepting.
+**Rejecting** marks the tablet rejected: it shows "Not accepted" and stops asking until someone taps Ask again on it.
+Join requests expire
 after 30 minutes and at most 5 can wait per business, so a customer can't flood the KDS. Checkout only works from
 an active kiosk and takes the brand from the device (no more `?brand=` on the kiosk; the KDS still uses it until
 KDS screens are devices too). Card machines will pair to a kiosk from this same panel when Square lands.
