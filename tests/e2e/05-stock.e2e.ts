@@ -27,8 +27,6 @@ test('50 patties: 10 singles leave 40, 5 doubles leave 30, and 0 sells out the b
   await expect(tile(page, 'Crispy Chicken')).toBeEnabled();
   await expectNoReload(page);
 
-  // Stock is per truck: the pizza truck doesn't track patties.
-  expect((await (await admin.request.get('/admin/stock?brand=pizza')).text()).includes('value="0" placeholder="not tracked" aria-label="Beef patties count"')).toBe(false);
 
   // Each sale is in the ledger.
   await admin.goto('/admin/stock');

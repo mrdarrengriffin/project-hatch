@@ -7,6 +7,8 @@ import { decryptSecret, encryptSecret, signValue, verifyValue } from '~/server/c
 import { authorizeUrl, listLocations, obtainToken, refreshAccess, revokeToken, SquareError, type SquareLocation, type Tokens } from '~/providers/payments/square/api';
 import { squareApp, tokenKey, type SquareApp, type SquareEnvironment } from '~/providers/payments/square/config';
 import { getBrand } from '~/modules/tenancy/service';
+import { getSettings } from '~/modules/settings/service';
+import { paymentSettings } from '~/modules/settings/groups';
 
 /**
  * Each brand's own Square account (D34). The business connects it with Square's OAuth ("Connect Square"); Hatch
@@ -48,8 +50,20 @@ function appFor(environment: SquareEnvironment): SquareApp {
   return app;
 }
 
+/** The environment the business's Square mode setting points at. */
+export async function activeEnvironment(ctx: Ctx): Promise<SquareEnvironment> {
+  return (await getSettings(ctx, paymentSettings)).squareMode === 'test' ? 'sandbox' : 'production';
+}
+
+async function connectionRow(ctx: Ctx, brandId: string, environment: SquareEnvironment) {
+  return ctx.db.query.paymentConnections.findFirst({
+    where: and(eq(paymentConnections.tenantId, ctx.tenantId), eq(paymentConnections.brandId, brandId), eq(paymentConnections.environment, environment)),
+  });
+}
+
+/** The connection in use now (live or test, per the business's Square mode). */
 export async function getConnection(ctx: Ctx, brandId: string): Promise<ConnectionView | null> {
-  const c = await ctx.db.query.paymentConnections.findFirst({ where: and(eq(paymentConnections.tenantId, ctx.tenantId), eq(paymentConnections.brandId, brandId)) });
+  const c = await connectionRow(ctx, brandId, await activeEnvironment(ctx));
   return c ? view(c) : null;
 }
 
@@ -98,7 +112,7 @@ async function save(db: Db, tenantId: string, brandId: string, environment: Squa
     connectedBy: userId,
     refreshedAt: new Date(),
   };
-  await db.insert(paymentConnections).values(values).onConflictDoUpdate({ target: paymentConnections.brandId, set: values });
+  await db.insert(paymentConnections).values(values).onConflictDoUpdate({ target: [paymentConnections.brandId, paymentConnections.environment], set: values });
 }
 
 /**
@@ -139,8 +153,11 @@ export async function connectSandboxToken(ctx: Ctx, brandId: string, accessToken
 
 /** The brand's Square app, a working access token and its location; refreshes the token first if it's due. */
 export async function squareAccess(ctx: Ctx, brandId: string): Promise<{ app: SquareApp; token: string; locationId: string; connection: Connection }> {
-  const c = await ctx.db.query.paymentConnections.findFirst({ where: and(eq(paymentConnections.tenantId, ctx.tenantId), eq(paymentConnections.brandId, brandId)) });
-  if (!c || c.status !== 'connected') throw new AppError('This brand is not connected to Square. Connect it in Admin → Settings → Square.', 'conflict');
+  const environment = await activeEnvironment(ctx);
+  const c = await connectionRow(ctx, brandId, environment);
+  if (!c || c.status !== 'connected') {
+    throw new AppError(`Square ${environment === 'sandbox' ? 'test mode ' : ''}isn't connected. Connect it in Admin → Settings → Square.`, 'conflict');
+  }
   if (!c.locationId) throw new AppError('Choose which Square location this brand uses (Admin → Settings → Square).', 'conflict');
   const app = appFor(c.environment);
   const due = c.refreshToken && (!c.refreshedAt || Date.now() - c.refreshedAt.getTime() > REFRESH_AFTER_MS);
@@ -184,25 +201,25 @@ export async function refreshDueConnections(db: Db): Promise<number> {
 }
 
 /** Locations on the brand's Square account, for the owner to choose from. */
-export async function connectionLocations(ctx: Ctx, brandId: string): Promise<SquareLocation[]> {
-  const c = await ctx.db.query.paymentConnections.findFirst({ where: and(eq(paymentConnections.tenantId, ctx.tenantId), eq(paymentConnections.brandId, brandId)) });
+export async function connectionLocations(ctx: Ctx, brandId: string, environment: SquareEnvironment): Promise<SquareLocation[]> {
+  const c = await connectionRow(ctx, brandId, environment);
   if (!c || c.status !== 'connected') return [];
   const token = await decryptSecret(c.accessToken, key());
   return (await listLocations(appFor(c.environment), token)).filter((l) => l.status === 'ACTIVE');
 }
 
-export async function chooseLocation(ctx: Ctx, brandId: string, locationId: string) {
-  const loc = (await connectionLocations(ctx, brandId)).find((l) => l.id === locationId);
+export async function chooseLocation(ctx: Ctx, brandId: string, environment: SquareEnvironment, locationId: string) {
+  const loc = (await connectionLocations(ctx, brandId, environment)).find((l) => l.id === locationId);
   if (!loc) throw new AppError('That location is not on this Square account.');
   await ctx.db
     .update(paymentConnections)
     .set({ locationId: loc.id, locationName: loc.name })
-    .where(and(eq(paymentConnections.tenantId, ctx.tenantId), eq(paymentConnections.brandId, brandId)));
+    .where(and(eq(paymentConnections.tenantId, ctx.tenantId), eq(paymentConnections.brandId, brandId), eq(paymentConnections.environment, environment)));
 }
 
 /** Disconnect: tell Square to drop Hatch's access (best effort), then forget the tokens. */
-export async function disconnect(ctx: Ctx, brandId: string) {
-  const c = await ctx.db.query.paymentConnections.findFirst({ where: and(eq(paymentConnections.tenantId, ctx.tenantId), eq(paymentConnections.brandId, brandId)) });
+export async function disconnect(ctx: Ctx, brandId: string, environment: SquareEnvironment) {
+  const c = await connectionRow(ctx, brandId, environment);
   if (!c) return;
   if (c.refreshToken) {
     try {

@@ -35,10 +35,10 @@ test('a declined payment can be retried from the basket', async ({ page }) => {
 });
 
 test('a cash order goes to the kitchen pinned until the cash is collected', async ({ page, browser }) => {
-  // Cash is off by default: the owner turns it on for the burger brand only.
+  // Cash is off by default: the owner turns it on.
   const owner = await ownerPage(browser);
-  await owner.goto('/admin/settings/kiosk?for=burgers');
-  await owner.getByLabel('Accept cash').selectOption('yes');
+  await owner.goto('/admin/settings/kiosk');
+  await owner.getByLabel('Accept cash').check();
   await owner.getByRole('button', { name: 'Save kiosk settings' }).click();
   await expect(owner.getByRole('status')).toHaveText('Saved.');
 

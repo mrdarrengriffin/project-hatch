@@ -37,12 +37,11 @@ export async function getBrand(ctx: Ctx, id: string): Promise<Brand> {
 }
 
 /**
- * The brand a screen is for: by slug (`?brand=` until devices are paired), else the account's first brand.
+ * The business's brand. One per business for now (D35): the model keeps brands so several can come back later.
  * Paired kiosks and KDS screens will take it from their device record instead.
  */
-export async function resolveBrand(ctx: Ctx, slug?: string | null): Promise<Brand> {
-  const all = await listBrands(ctx);
-  const brand = (slug && all.find((b) => b.slug === slug)) || all[0];
+export async function currentBrand(ctx: Ctx): Promise<Brand> {
+  const brand = (await listBrands(ctx))[0];
   if (!brand) throw notFound('Brand');
   return brand;
 }

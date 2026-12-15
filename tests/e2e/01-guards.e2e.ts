@@ -16,8 +16,7 @@ test('owners get the admin and KDS; staff get the KDS but not the admin', async 
   const owner = await ownerPage(browser);
   await owner.goto('/admin');
   await expect(owner.getByRole('heading', { name: 'Today' })).toBeVisible();
-  await expect(owner.getByRole('heading', { name: 'Demo Burgers' })).toBeVisible();
-  await expect(owner.getByRole('heading', { name: 'Demo Pizza' })).toBeVisible();
+  await expect(owner.getByText(/orders · £/)).toBeVisible();
   await openKds(owner);
 
   const staff = await staffPage(browser);

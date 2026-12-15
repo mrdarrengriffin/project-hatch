@@ -1,5 +1,5 @@
 import { expect, test as setup, type Browser } from '@playwright/test';
-import { DEMO_PASSWORD, KIOSK_PIZZA_STATE, KIOSK_STATE, OWNER_STATE, STAFF_STATE } from './helpers';
+import { DEMO_PASSWORD, KIOSK_STATE, OWNER_STATE, STAFF_STATE } from './helpers';
 
 async function signIn(page: import('@playwright/test').Page, email: string) {
   await page.goto('/login');
@@ -20,8 +20,8 @@ for (const [email, state] of [
   });
 }
 
-/** A tablet asks to join as a kiosk and staff accept it on that brand's KDS (D32). Saves the tablet's cookie. */
-async function enrolKiosk(browser: Browser, name: string, brand: string, path: string) {
+/** A tablet asks to join as a kiosk and staff accept it on the KDS (D32). Saves the tablet's cookie. */
+async function enrolKiosk(browser: Browser, name: string, path: string) {
   const tablet = await (await browser.newContext()).newPage();
   await tablet.goto('/kiosk');
   await expect(tablet).toHaveURL(/\/kiosk\/setup$/);
@@ -30,7 +30,7 @@ async function enrolKiosk(browser: Browser, name: string, brand: string, path: s
   const code = (await tablet.locator('[data-code]').innerText()).trim();
 
   const kds = await (await browser.newContext({ storageState: STAFF_STATE })).newPage();
-  await kds.goto(`/kds?brand=${brand}`);
+  await kds.goto('/kds');
   await kds.locator('[data-tap]').click();
   await kds.getByRole('button', { name: 'Notifications' }).click();
   await kds.locator('.kj', { has: kds.getByLabel(`Code ${code}`) }).getByRole('button', { name: 'Accept' }).click();
@@ -39,7 +39,6 @@ async function enrolKiosk(browser: Browser, name: string, brand: string, path: s
   await tablet.context().storageState({ path });
 }
 
-setup('enrol the burger and pizza kiosks', async ({ browser }) => {
-  await enrolKiosk(browser, 'E2E burger kiosk', 'burgers', KIOSK_STATE);
-  await enrolKiosk(browser, 'E2E pizza kiosk', 'pizza', KIOSK_PIZZA_STATE);
+setup('enrol a kiosk', async ({ browser }) => {
+  await enrolKiosk(browser, 'E2E kiosk', KIOSK_STATE);
 });

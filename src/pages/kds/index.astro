@@ -4,14 +4,14 @@ import '~/styles/kds.css';
 import Screen from '~/layouts/Screen.astro';
 import { ctxFrom } from '~/server/context';
 import { MANAGER_ROLES } from '~/server/auth/guard';
-import { resolveBrand } from '~/modules/tenancy/service';
+import { currentBrand } from '~/modules/tenancy/service';
 
 /**
- * The kitchen display for one brand (`?brand=` until devices are paired). Design: docs/decisions.md D31.
+ * The kitchen display. Design: docs/decisions.md D31.
  * Everything on it comes from /api/kds/orders and is redrawn on each live event.
  */
 const { user } = Astro.locals;
-const brand = await resolveBrand(ctxFrom(Astro.locals), Astro.url.searchParams.get('brand'));
+const brand = await currentBrand(ctxFrom(Astro.locals));
 const isManager = !!user && MANAGER_ROLES.includes(user.role);
 ---
 
@@ -108,7 +108,7 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
   // ---------- Loading ----------
   let hideTimer = 0;
   async function reload() {
-    const res = await fetch(`/api/kds/orders?brand=${encodeURIComponent(brand)}`, { cache: 'no-store' }).catch(() => null);
+    const res = await fetch(`/api/kds/orders`, { cache: 'no-store' }).catch(() => null);
     if (res?.status === 401) return void (location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`);
     if (!res?.ok) return;
     const first = ui.data === null;
@@ -217,8 +217,8 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
       <p class="km-title">Service</p>
       ${autoPrintItem()}
       <button class="km-item" data-toggle="devices">Devices<span class="km-hint">${ui.data?.devices.kiosks.length ?? 0} kiosks · ${ui.data?.devices.printers.length ?? 0} printers</span></button>
-      <a class="km-item" href="/kds/stock?brand=${encodeURIComponent(brand)}">Sold out & stock</a>
-      ${isManager ? `<a class="km-item" href="/admin/reports?brand=${encodeURIComponent(brand)}">Reports</a><a class="km-item" href="/admin">Admin</a>` : ''}
+      <a class="km-item" href="/kds/stock">Sold out & stock</a>
+      ${isManager ? `<a class="km-item" href="/admin/reports">Reports</a><a class="km-item" href="/admin">Admin</a>` : ''}
       <button class="km-item" data-do="reload">Reload</button>
       <p class="km-title">${esc(root.dataset.user ?? '')}</p>
       <form method="post" action="/logout"><button class="km-item">Sign out</button></form>

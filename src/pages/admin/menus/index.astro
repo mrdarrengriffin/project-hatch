@@ -4,7 +4,7 @@ import AdminShell from '~/components/AdminShell.astro';
 import { afterActions, noteFrom } from '~/server/admin/forms';
 import { ctxFrom } from '~/server/context';
 import { listMenus } from '~/modules/catalogue/service';
-import { resolveBrand } from '~/modules/tenancy/service';
+import { currentBrand } from '~/modules/tenancy/service';
 
 /** A brand's menus: what it sells, in what order. Locations can pick one; otherwise the default is shown. */
 const { redirect, problem } = afterActions(Astro, [
@@ -13,7 +13,7 @@ const { redirect, problem } = afterActions(Astro, [
 if (redirect) return Astro.redirect(redirect);
 
 const ctx = ctxFrom(Astro.locals);
-const brand = await resolveBrand(ctx, Astro.url.searchParams.get('brand'));
+const brand = await currentBrand(ctx);
 const menus = await listMenus(ctx, brand.id);
 ---
 
@@ -26,7 +26,7 @@ const menus = await listMenus(ctx, brand.id);
         <tbody>
           {menus.map((m) => (
             <tr>
-              <td><a href={`/admin/menus/${m.id}?brand=${brand.slug}`}><strong>{m.name}</strong></a></td>
+              <td><a href={`/admin/menus/${m.id}`}><strong>{m.name}</strong></a></td>
               <td>{m.isDefault && <span class="pill">Default</span>}</td>
             </tr>
           ))}

@@ -17,7 +17,7 @@ const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', day: 
 ---
 
 <AdminShell title={`End of day · ${brand.name}`}>
-  <p class="no-print"><a href={`/admin/reports?brand=${brand.slug}`}>← Reports</a> · <button type="button" class="btn small" onclick="print()">Print</button></p>
+  <p class="no-print"><a href={`/admin/reports`}>← Reports</a> · <button type="button" class="btn small" onclick="print()">Print</button></p>
   <section class="panel">
     <p>
       <strong>{session.businessDate}</strong>{location && ` · ${location}`} · opened {time.format(session.openedAt)}

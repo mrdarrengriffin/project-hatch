@@ -8,7 +8,7 @@ import { listKitchenOrders, listRecentFailedOrders, listStatuses } from '~/modul
 import { orderingState } from '~/modules/sessions/service';
 import { getSettings } from '~/modules/settings/service';
 import { kdsSettings, orderingSettings } from '~/modules/settings/groups';
-import { listLocations, resolveBrand } from '~/modules/tenancy/service';
+import { listLocations, currentBrand } from '~/modules/tenancy/service';
 import { isOnline, listDevices, listKiosks, listPending } from '~/modules/devices/service';
 import { printerKey, waitingJobs } from '~/modules/printing/service';
 import { statusProblem } from '~/providers/printers/star/cloudprnt';
@@ -30,7 +30,7 @@ export interface KdsNotification {
  */
 export const GET: APIRoute = async ({ locals, url }) => {
   const ctx = ctxFrom(locals);
-  const brand = await resolveBrand(ctx, url.searchParams.get('brand'));
+  const brand = await currentBrand(ctx);
   const ordering = await orderingState(ctx, brand.id);
   const chain = { brandId: brand.id, locationId: ordering.session?.locationId };
   const [kds, orderingCfg, statuses, reasons, locations, stock, failed, pending, kiosks, printers, key] = await Promise.all([

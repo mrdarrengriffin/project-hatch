@@ -36,6 +36,13 @@
       "when": 1797363397808,
       "tag": "0004_payment_connections",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797365236549,
+      "tag": "0005_connections_per_environment",
+      "breakpoints": true
     }
   ]
 }

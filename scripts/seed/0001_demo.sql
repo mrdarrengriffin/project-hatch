@@ -1,11 +1,10 @@
 -- Made-up demo data for local development. Never put real client data here.
--- One account running two brands (trucks) that share a catalogue: "Demo Burgers" and "Demo Pizza".
+-- One business with one brand (D35), "Demo Burgers", selling burgers, pizza, sides and drinks.
 -- Dev sign-in: owner@demo.test / demo-password (owner), staff@demo.test / demo-password (staff).
 INSERT INTO tenants (id, slug, name) VALUES ('t_demo', 'demo', 'Demo Street Food');
 
 INSERT INTO brands (id, tenant_id, slug, name, receipt_header, receipt_footer, vat_number, sort) VALUES
-  ('b_burgers', 't_demo', 'burgers', 'Demo Burgers', 'Demo Burgers', 'Thanks for visiting!', 'GB000000000', 1),
-  ('b_pizza',   't_demo', 'pizza',   'Demo Pizza',   'Demo Pizza',   'See you next time!',   NULL,          2);
+  ('b_burgers', 't_demo', 'burgers', 'Demo Burgers', 'Demo Burgers', 'Thanks for visiting!', 'GB000000000', 1);
 
 INSERT INTO users (id, tenant_id, email, name, role, password_hash) VALUES
   ('u_owner', 't_demo', 'owner@demo.test', 'Olive Owner', 'owner', 'pbkdf2-sha256$100000$Z7ucmf/42odU7yzFdZMwkw==$+FXsJEE4/j/4ORZiJcu15qqgoWKH/+WHsOhE9LEWhYc='),
@@ -114,17 +113,13 @@ INSERT INTO item_modifier_overrides (tenant_id, item_id, modifier_id, price_penc
   ('t_demo', 'i_halloumi', 'm_avocado', NULL, NULL, 1);
 
 INSERT INTO menus (id, tenant_id, brand_id, name, is_default) VALUES
-  ('mn_burgers', 't_demo', 'b_burgers', 'Main menu', 1),
-  ('mn_pizza',   't_demo', 'b_pizza',   'Main menu', 1);
+  ('mn_burgers', 't_demo', 'b_burgers', 'Main menu', 1);
 
 INSERT INTO menu_sections (id, tenant_id, menu_id, name, sort) VALUES
   ('ms_b_burgers', 't_demo', 'mn_burgers', 'Burgers', 1),
   ('ms_b_pizza',   't_demo', 'mn_burgers', 'Pizza',   2),
   ('ms_b_sides',   't_demo', 'mn_burgers', 'Sides',   3),
-  ('ms_b_drinks',  't_demo', 'mn_burgers', 'Drinks',  4),
-  ('ms_p_pizza',   't_demo', 'mn_pizza',   'Pizza',   1),
-  ('ms_p_sides',   't_demo', 'mn_pizza',   'Sides',   2),
-  ('ms_p_drinks',  't_demo', 'mn_pizza',   'Drinks',  3);
+  ('ms_b_drinks',  't_demo', 'mn_burgers', 'Drinks',  4);
 
 INSERT INTO menu_items (tenant_id, section_id, item_id, sort) VALUES
   ('t_demo', 'ms_b_burgers', 'i_classic',   1),
@@ -137,17 +132,11 @@ INSERT INTO menu_items (tenant_id, section_id, item_id, sort) VALUES
   ('t_demo', 'ms_b_sides',   'i_rings',     3),
   ('t_demo', 'ms_b_drinks',  'i_cola',      1),
   ('t_demo', 'ms_b_drinks',  'i_lemon',     2),
-  ('t_demo', 'ms_b_drinks',  'i_water',     3),
-  ('t_demo', 'ms_p_pizza',   'i_margh',     1),
-  ('t_demo', 'ms_p_pizza',   'i_pepperoni', 2),
-  ('t_demo', 'ms_p_sides',   'i_fries',     1),
-  ('t_demo', 'ms_p_drinks',  'i_cola',      1),
-  ('t_demo', 'ms_p_drinks',  'i_water',     2);
+  ('t_demo', 'ms_b_drinks',  'i_water',     3);
 
 INSERT INTO sold_out (tenant_id, brand_id, target, target_id, set_by, set_at) VALUES
   ('t_demo', 'b_burgers', 'item',     'i_rings',   'u_staff', 0),
-  ('t_demo', 'b_burgers', 'modifier', 'm_avocado', 'u_staff', 0),
-  ('t_demo', 'b_pizza',   'modifier', 'm_stuffed', 'u_staff', 0);
+  ('t_demo', 'b_burgers', 'modifier', 'm_avocado', 'u_staff', 0);
 
 -- Ingredients (made-up costs per unit). With 50 patties: 10 single burgers leave 40; 5 doubles leave 30.
 INSERT INTO ingredients (id, tenant_id, name, unit, unit_cost_pence, low_stock_at) VALUES
@@ -179,16 +168,14 @@ INSERT INTO modifier_recipes (tenant_id, modifier_id, ingredient_id, qty) VALUES
   ('t_demo', 'm_d_lemon', 'g_lemon',  1),
   ('t_demo', 'm_d_water', 'g_water',  1);
 
--- Stock is per truck. The pizza truck doesn't track patties or buns.
+-- Stock levels (made-up).
 INSERT INTO stock_levels (tenant_id, brand_id, ingredient_id, quantity) VALUES
   ('t_demo', 'b_burgers', 'g_patty',  50),
   ('t_demo', 'b_burgers', 'g_bun',    60),
   ('t_demo', 'b_burgers', 'g_cheese', 100),
   ('t_demo', 'b_burgers', 'g_cola',   24),
   ('t_demo', 'b_burgers', 'g_lemon',  24),
-  ('t_demo', 'b_burgers', 'g_water',  24),
-  ('t_demo', 'b_pizza',   'g_cola',   24),
-  ('t_demo', 'b_pizza',   'g_water',  24);
+  ('t_demo', 'b_burgers', 'g_water',  24);
 
 INSERT INTO order_statuses (id, tenant_id, name, colour, sort, alerting, closed) VALUES
   ('s_new',       't_demo', 'New',              '#f59e0b', 1, 1, 0),

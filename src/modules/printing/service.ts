@@ -235,10 +235,10 @@ export async function removeReceiptLogo(ctx: Ctx, brandId: string | null) {
   await ctx.db.delete(receiptLogos).where(and(eq(receiptLogos.tenantId, ctx.tenantId), brandId ? eq(receiptLogos.brandId, brandId) : isNull(receiptLogos.brandId)));
 }
 
-/** Staff switch auto-printing on or off for a brand from its KDS (kept with the brand's other KDS settings). */
+/** Staff switch auto-printing on or off from the KDS (the business's KDS setting, also in the admin). */
 export async function setAutoPrint(ctx: Ctx, brandId: string, on: boolean) {
   await getBrand(ctx, brandId);
-  const current = await getOverrides(ctx, kdsSettings, 'brand', brandId);
-  await saveOverrides(ctx, kdsSettings, 'brand', brandId, { ...current, autoPrint: on });
+  const current = await getOverrides(ctx, kdsSettings, 'account', ctx.tenantId);
+  await saveOverrides(ctx, kdsSettings, 'account', ctx.tenantId, { ...current, autoPrint: on });
   await notifyTruck(ctx.tenantId, { type: 'menu.changed' });
 }

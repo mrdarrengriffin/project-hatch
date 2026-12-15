@@ -318,3 +318,14 @@ and, next, webhooks (matched to a business by merchant id). **Test mode** is a b
 test seller dashboard open. Sandbox has no real card machines; kiosks pair to Square's test device ids instead.
 Plain `fetch`, Square-Version pinned (`2026-11-18`). Providers that need per-business API keys instead of OAuth
 would keep them the same way (encrypted, per brand), entered on their settings screen.
+
+### D35. One brand per business for now
+Several brands per business (D2's "a business runs trucks under different names, sharing a catalogue") added a
+brand switcher, `?brand=` addresses and per-brand settings to every screen, for a case no current client needs yet.
+For now every business has exactly one brand, created with it, and all multi-brand controls are gone: no brand
+switcher in the admin or KDS, no `?brand=` links, settings are business-wide (with locations and devices where they
+apply), one receipt logo and one Square connection per business. `currentBrand(ctx)` returns the business's brand.
+The data model keeps `brand_id` everywhere (orders, menus, stock, devices, payments), so bringing several brands back
+later is a UI change, not a migration. A business that really is two trucks with two Square accounts would be two
+businesses until then. Square connections are unique per brand and environment, so a business can hold a live and a
+test-mode (sandbox) connection and switch between them.

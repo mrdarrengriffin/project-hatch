@@ -2,8 +2,6 @@
 import 'bootstrap/dist/css/bootstrap.min.css';
 import Base from '~/layouts/Base.astro';
 import type { FormProblem } from '~/server/admin/forms';
-import { ctxFrom } from '~/server/context';
-import { listBrands } from '~/modules/tenancy/service';
 
 /**
  * Frame for the back office: sidebar, title, a flash note and any form problem. Styling is Bootstrap's CSS
@@ -40,10 +38,6 @@ const sections: { label?: string; links: { href: string; label: string; match?: 
     ],
   },
 ];
-// Brand switcher: pages that work per brand read `?brand=`; links keep it.
-const brands = await listBrands(ctxFrom(Astro.locals));
-const brandSlug = Astro.url.searchParams.get('brand') ?? brands[0]?.slug ?? '';
-const withBrand = (href: string) => (brands.length > 1 ? `${href}?brand=${brandSlug}` : href);
 const current = (l: { href: string; match?: (p: string) => boolean }) => (l.match ? l.match(path) : path.startsWith(l.href));
 ---
 
@@ -51,16 +45,6 @@ const current = (l: { href: string; match?: (p: string) => boolean }) => (l.matc
   <div class="admin">
     <aside class="sidebar bg-body-tertiary border-end">
       <div class="fw-semibold fs-5 mb-2">{tenant.name}</div>
-      {
-        brands.length > 1 && (
-          <form method="get" class="mb-3">
-            <label class="form-label small text-body-secondary mb-1" for="brand-switch">Brand</label>
-            <select id="brand-switch" name="brand" class="form-select form-select-sm" onchange="this.form.submit()">
-              {brands.map((b) => <option value={b.slug} selected={b.slug === brandSlug}>{b.name}</option>)}
-            </select>
-          </form>
-        )
-      }
       <nav aria-label="Admin" class="flex-grow-1">
         {
           sections.map((s) => (
@@ -69,7 +53,7 @@ const current = (l: { href: string; match?: (p: string) => boolean }) => (l.matc
               <ul class="nav nav-pills flex-column">
                 {s.links.map((l) => (
                   <li class="nav-item">
-                    <a href={withBrand(l.href)} class:list={['nav-link py-1', { active: current(l) }]} aria-current={current(l) ? 'page' : undefined}>
+                    <a href={l.href} class:list={['nav-link py-1', { active: current(l) }]} aria-current={current(l) ? 'page' : undefined}>
                       {l.label}
                     </a>
                   </li>

@@ -11,7 +11,7 @@ import { listStock } from '~/modules/inventory/service';
 import { orderingState } from '~/modules/sessions/service';
 import { getSettings } from '~/modules/settings/service';
 import { orderingSettings } from '~/modules/settings/groups';
-import { resolveBrand } from '~/modules/tenancy/service';
+import { currentBrand } from '~/modules/tenancy/service';
 
 /** Staff "sold out" switches and stock counts for one brand's truck. */
 let problem = null;
@@ -23,7 +23,7 @@ for (const action of [actions.stock.setSoldOut, actions.stock.setCounts]) {
 
 const ctx = ctxFrom(Astro.locals);
 const { user } = Astro.locals;
-const brand = await resolveBrand(ctx, Astro.url.searchParams.get('brand'));
+const brand = await currentBrand(ctx);
 const ordering = await orderingState(ctx, brand.id);
 const cfg = await getSettings(ctx, orderingSettings, { brandId: brand.id, locationId: ordering.session?.locationId });
 const [menu, switches, stock] = await Promise.all([loadBrandMenu(ctx, brand.id, cfg.menuId), listSoldOut(ctx, brand.id), listStock(ctx, brand.id)]);
@@ -39,8 +39,8 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
     <header>
       <h1>Sold out · {brand.name}</h1>
       <nav>
-        <a class="btn" href={`/kds?brand=${brand.slug}`}>← Kitchen display</a>
-        {isManager && <a class="btn" href={`/admin/stock?brand=${brand.slug}`}>Stock admin</a>}
+        <a class="btn" href={`/kds`}>← Kitchen display</a>
+        {isManager && <a class="btn" href={`/admin/stock`}>Stock admin</a>}
       </nav>
     </header>
     <p class="hint">Tap to switch. Kiosks update straight away; sold-out items can't be checked out.</p>

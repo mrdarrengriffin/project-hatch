@@ -5,11 +5,11 @@ import { ctxFrom } from '~/server/context';
 import { businessDate } from '~/server/time';
 import { formatPence } from '~/modules/catalogue/pricing/price-basket';
 import { buildReport, listSessions } from '~/modules/reports/service';
-import { listLocations, resolveBrand } from '~/modules/tenancy/service';
+import { listLocations, currentBrand } from '~/modules/tenancy/service';
 
 /** Sales for any date range, and the list of trading sessions (each with its end-of-day report). */
 const ctx = ctxFrom(Astro.locals);
-const brand = await resolveBrand(ctx, Astro.url.searchParams.get('brand'));
+const brand = await currentBrand(ctx);
 const today = businessDate();
 const date = (k: string) => {
   const v = Astro.url.searchParams.get(k);
@@ -20,7 +20,7 @@ const to = date('to') < from ? from : date('to');
 const [summary, sessions, locations] = await Promise.all([buildReport(ctx, { brandId: brand.id, from, to }), listSessions(ctx, brand.id), listLocations(ctx)]);
 const where = (id: string | null) => locations.find((l) => l.id === id)?.name ?? '–';
 const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit' });
-const csv = `/api/reports/items.csv?brand=${brand.slug}&from=${from}&to=${to}`;
+const csv = `/api/reports/items.csv?from=${from}&to=${to}`;
 ---
 
 <AdminShell title={`Reports · ${brand.name}`}>
@@ -44,7 +44,7 @@ const csv = `/api/reports/items.csv?brand=${brand.slug}&from=${from}&to=${to}`;
         <tbody>
           {sessions.map((s) => (
             <tr>
-              <td><a href={`/admin/reports/${s.id}?brand=${brand.slug}`}>{s.businessDate}</a></td>
+              <td><a href={`/admin/reports/${s.id}`}>{s.businessDate}</a></td>
               <td>{where(s.locationId)}</td>
               <td>{time.format(s.openedAt)}</td>
               <td>{s.closedAt ? time.format(s.closedAt) : <span class="pill">{s.state}</span>}</td>

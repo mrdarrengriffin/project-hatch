@@ -7,7 +7,7 @@ import { listOrders } from '~/modules/orders/service';
 import { orderingState } from '~/modules/sessions/service';
 import { listBrands, listLocations } from '~/modules/tenancy/service';
 
-/** Today at a glance, per brand. */
+/** Today at a glance. */
 const ctx = ctxFrom(Astro.locals);
 const today = businessDate();
 const [brands, locations] = await Promise.all([listBrands(ctx), listLocations(ctx)]);
@@ -32,7 +32,6 @@ const label = { open: 'Open', paused: 'Paused', closed: 'Closed' } as const;
   {
     cards.map((c) => (
       <section class="panel">
-        <h2>{c.brand.name}</h2>
         <p>
           <strong>{label[c.state.state]}</strong>
           {c.location && <span class="muted"> at {c.location}</span>}
@@ -42,7 +41,7 @@ const label = { open: 'Open', paused: 'Paused', closed: 'Closed' } as const;
           {c.count} orders · {formatPence(c.takings)} taken
           {c.cashDue > 0 && <strong> · {formatPence(c.cashDue)} cash to collect</strong>}
         </p>
-        <p><a href={`/admin/orders?brand=${c.brand.slug}`}>Orders</a> · <a href={`/kds?brand=${c.brand.slug}`}>Kitchen display</a> · <a href={`/kiosk?brand=${c.brand.slug}`}>Kiosk</a></p>
+        <p><a href="/admin/orders">Orders</a> · <a href="/kds">Kitchen display</a> · <a href="/kiosk">Kiosk</a></p>
       </section>
     ))
   }

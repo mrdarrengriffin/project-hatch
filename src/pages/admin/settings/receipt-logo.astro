@@ -2,19 +2,15 @@
 import AdminShell from '~/components/AdminShell.astro';
 import { ctxFrom } from '~/server/context';
 import { SETTINGS_GROUPS } from '~/modules/settings/groups';
-import { ownReceiptLogo, receiptLogo } from '~/modules/printing/service';
-import { listBrands } from '~/modules/tenancy/service';
+import { ownReceiptLogo } from '~/modules/printing/service';
 
 /**
- * The logo printed on receipts (D33), for the whole business or one brand. The browser turns the uploaded image
+ * The logo printed on receipts (D33). The browser turns the uploaded image
  * into black and white for the printer (dithered for photos and shading, or sharp for line art) at both paper
  * widths, and shows exactly what will print. Where it prints is set by "Logo top" / "Logo bottom" in Printing.
  */
 const ctx = ctxFrom(Astro.locals);
-const brands = await listBrands(ctx);
-const brand = brands.find((b) => b.slug === Astro.url.searchParams.get('for')) ?? null;
-const own = await ownReceiptLogo(ctx, brand?.id ?? null);
-const inherited = brand && !own ? await receiptLogo(ctx, null) : null;
+const own = await ownReceiptLogo(ctx, null);
 ---
 
 <AdminShell title="Receipt logo">
@@ -25,16 +21,11 @@ const inherited = brand && !own ? await receiptLogo(ctx, null) : null;
     <a class="btn btn-sm btn-outline-secondary" href="/admin/settings/square">Square</a>
   </nav>
 
-  <nav class="d-flex flex-wrap gap-2 align-items-center">
-    <span class="muted">Logo for:</span>
-    <a class:list={['btn btn-sm', !brand ? 'btn-dark' : 'btn-outline-secondary']} href="/admin/settings/receipt-logo">Whole business</a>
-    {brands.map((b) => <a class:list={['btn btn-sm', brand?.id === b.id ? 'btn-dark' : 'btn-outline-secondary']} href={`/admin/settings/receipt-logo?for=${b.slug}`}>{b.name}</a>)}
-  </nav>
 
-  <section class="panel" data-logo data-brand={brand?.id ?? ''} data-current={own ? JSON.stringify(own.wide) : inherited ? JSON.stringify(inherited.wide) : ''}>
+  <section class="panel" data-logo data-brand="" data-current={own ? JSON.stringify(own.wide) : ''}>
     <p class="muted">
-      {brand ? (own ? `${brand.name} has its own logo.` : inherited ? `${brand.name} uses the business logo. Upload one to give it its own.` : `${brand.name} has no logo yet.`) : own ? 'The business logo, used by every brand without its own.' : 'No logo yet.'}
-      {' '}Receipts print it when <a href={`/admin/settings/printing${brand ? `?for=${brand.slug}` : ''}`}>Logo top or Logo bottom</a> is on.
+      {own ? 'Your receipt logo.' : 'No logo yet.'}
+      {' '}Receipts print it when <a href="/admin/settings/printing">Logo top or Logo bottom</a> is on.
     </p>
 
     <label>
@@ -52,7 +43,7 @@ const inherited = brand && !own ? await receiptLogo(ctx, null) : null;
 
     <p class="d-flex gap-2">
       <button class="btn btn-primary" data-save disabled>Save logo</button>
-      {own && <button class="btn btn-outline-danger" data-remove>Remove {brand ? `${brand.name}'s` : 'the business'} logo</button>}
+      {own && <button class="btn btn-outline-danger" data-remove>Remove logo</button>}
     </p>
     <p class="muted" data-status role="status"></p>
   </section>

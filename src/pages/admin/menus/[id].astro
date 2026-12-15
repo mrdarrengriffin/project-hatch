@@ -25,7 +25,7 @@ const name = new Map(items.map((i) => [i.id, i.name]));
 ---
 
 <AdminShell title={`${menu.name} · ${brand.name}`} note={noteFrom(Astro.url)} problem={problem}>
-  <p><a href={`/admin/menus?brand=${brand.slug}`}>← {brand.name} menus</a></p>
+  <p><a href={`/admin/menus`}>← {brand.name} menus</a></p>
 
   <form method="post" action={actions.menu.saveMenu} class="panel row">
     <input type="hidden" name="id" value={menu.id} />

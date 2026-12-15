@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { addToBasket, expectNoReload, markNoReload, openKds, openKiosk, ownerPage, pizzaKioskPage, staffPage, tile } from './helpers';
+import { addToBasket, expectNoReload, markNoReload, openKds, openKiosk, ownerPage, staffPage, tile } from './helpers';
 
 test('price and sold-out changes reach an open kiosk without a reload', async ({ browser, page }) => {
   await openKiosk(page);
@@ -32,11 +32,6 @@ test('price and sold-out changes reach an open kiosk without a reload', async ({
   await expect(page.locator('[data-notice]')).toContainText('no longer available');
   await expect(page.locator('[data-total]')).toHaveText('£0.00');
   await expectNoReload(page);
-
-  // The other truck still sells it.
-  const pizza = await pizzaKioskPage(browser);
-  await openKiosk(pizza);
-  await expect(tile(pizza, 'Margherita')).toBeEnabled();
 
   // Back on for the next tests.
   await sw.click();

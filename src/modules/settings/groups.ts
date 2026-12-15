@@ -23,7 +23,7 @@ export const businessSettings = defineGroup({
 export const orderingSettings = defineGroup({
   id: 'ordering',
   label: 'Ordering',
-  scopes: ['account', 'brand', 'location'],
+  scopes: ['account', 'location'],
   schema: z.object({
     busyStatus: z.enum(['quiet', 'normal', 'busy']).default('normal'),
     busyMessage: text(120, ''),
@@ -38,7 +38,7 @@ export const orderingSettings = defineGroup({
 export const kioskSettings = defineGroup({
   id: 'kiosk',
   label: 'Kiosk',
-  scopes: ['account', 'brand', 'device'],
+  scopes: ['account', 'device'],
   schema: z.object({
     splash: z.boolean().default(true),
     splashLogo: z.enum(['brand', 'custom', 'none']).default('brand'),
@@ -64,7 +64,7 @@ export const kioskSettings = defineGroup({
 export const kdsSettings = defineGroup({
   id: 'kds',
   label: 'Kitchen display',
-  scopes: ['account', 'brand', 'device'],
+  scopes: ['account', 'device'],
   schema: z.object({
     sounds: z.boolean().default(true),
     showPrices: z.boolean().default(false),
@@ -81,8 +81,10 @@ export const kdsSettings = defineGroup({
 export const paymentSettings = defineGroup({
   id: 'payments',
   label: 'Payments',
-  scopes: ['account', 'brand', 'location'],
+  scopes: ['account', 'location'],
   schema: z.object({
+    /** Which Square connection is used (D34): test mode is Square's sandbox, nobody is charged. Business-wide. */
+    squareMode: z.enum(['live', 'test']).default('live'),
     terminalTipping: z.boolean().default(false),
     terminalReceiptPrompt: z.boolean().default(false),
     cashAccepted: z.boolean().default(true),
@@ -92,7 +94,7 @@ export const paymentSettings = defineGroup({
 export const printingSettings = defineGroup({
   id: 'printing',
   label: 'Printing',
-  scopes: ['account', 'brand', 'device'],
+  scopes: ['account', 'device'],
   schema: z.object({
     copies: z.number().int().min(1).max(5).default(1),
     headerTitle: text(30, 'ORDER'),
@@ -110,7 +112,7 @@ export const printingSettings = defineGroup({
 export const stockSettings = defineGroup({
   id: 'stock',
   label: 'Stock',
-  scopes: ['account', 'brand'],
+  scopes: ['account'],
   schema: z.object({
     clearSoldOutAtClose: z.boolean().default(true),
     lowStockOnKds: z.boolean().default(true),

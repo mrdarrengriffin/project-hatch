@@ -8,7 +8,7 @@ import { penceToInput } from '~/modules/catalogue/inputs';
 import { listIngredients, listMovements, listStock } from '~/modules/inventory/service';
 import { formatQuantity } from '~/modules/inventory/stock';
 import { listReasons } from '~/modules/orders/adjustments';
-import { resolveBrand } from '~/modules/tenancy/service';
+import { currentBrand } from '~/modules/tenancy/service';
 
 const ctx = ctxFrom(Astro.locals);
 const { redirect, problem } = afterActions(Astro, [
@@ -19,7 +19,7 @@ const { redirect, problem } = afterActions(Astro, [
 ]);
 if (redirect) return Astro.redirect(redirect);
 
-const brand = await resolveBrand(ctx, Astro.url.searchParams.get('brand'));
+const brand = await currentBrand(ctx);
 const [ingredients, stock, moves, waste] = await Promise.all([listIngredients(ctx), listStock(ctx, brand.id), listMovements(ctx, brand.id, 50), listReasons(ctx, 'waste')]);
 const isOwner = Astro.locals.user?.role === 'owner' || Astro.locals.user?.role === 'platform';
 const kindLabel: Record<string, string> = {

@@ -22,7 +22,7 @@ test('closing with a cash count gives an end-of-day report with the cash-up, and
   await expect(kds.locator('[data-ordering-state]')).toHaveText('Closed');
 
   const owner = await ownerPage(browser);
-  await owner.goto('/admin/reports?brand=burgers');
+  await owner.goto('/admin/reports');
   await expect(owner.getByRole('heading', { name: 'Takings' })).toBeVisible();
   await owner.locator('section', { hasText: 'End of day' }).locator('tbody a').first().click();
   const cashUp = owner.locator('section', { has: owner.getByRole('heading', { name: 'Cash-up' }) });
@@ -32,7 +32,7 @@ test('closing with a cash count gives an end-of-day report with the cash-up, and
   await expect(owner.locator('section', { has: owner.getByRole('heading', { name: 'By payment type' }) })).toContainText('Cash');
   await expect(owner.locator('section', { has: owner.getByRole('heading', { name: 'Items' }) })).toContainText('Water');
 
-  const csv = await owner.request.get('/api/reports/items.csv?brand=burgers');
+  const csv = await owner.request.get('/api/reports/items.csv');
   expect(csv.headers()['content-type']).toContain('text/csv');
   const body = await csv.text();
   expect(body.startsWith('Item,Category,Quantity,Sales (£),Cost (£),Margin (£)')).toBe(true);
