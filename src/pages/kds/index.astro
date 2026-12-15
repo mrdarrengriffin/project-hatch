@@ -384,8 +384,9 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
       .filter((s) => s.name !== o.statusName)
       .map((s) => `<button class="kp-item" data-set="${s.id}"><i style="--s:${s.colour}"></i>${esc(s.name)}</button>`)
       .join('')}
-      <p class="km-title">Void (not made)</p>${reasons('void', 'danger')}
-      ${o.paymentState === 'comped' || o.paymentState === 'refunded' ? '' : `<p class="km-title">Refund (money back, or cash not taken)</p>${reasons('refund', '')}<p class="km-title">Comp (given free)</p>${reasons('comp', '')}`}`;
+      ${o.paymentState === 'refunded' ? '<p class="km-title">Refunded in full</p><button class="kp-item" data-remove-order>Remove from kitchen</button>' : ''}
+      ${o.paymentState === 'refunded' ? '' : `<p class="km-title">Cancel order (not made)</p><p class="kp-hint">Money back to the card, or cash due cancelled. Leaves the kitchen.</p>${reasons('void', 'danger')}`}
+      ${o.paymentState === 'comped' || o.paymentState === 'refunded' ? '' : `<p class="km-title">Refund (keep the order)</p><p class="kp-hint">Money back, but the order is still made or kept: staff meal, unhappy customer.</p>${reasons('refund', '')}<p class="km-title">Free (comp)</p><p class="kp-hint">Given free. Any money taken goes back.</p>${reasons('comp', '')}`}`;
     pop.hidden = false;
     const t = ticket.getBoundingClientRect();
     const sc = root.getBoundingClientRect();
@@ -497,7 +498,8 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
     if (d.collect) return run(() => actions.kds.collectCash({ orderId: d.collect! }), 'Cash collected');
     if (d.set) return closePop(), run(() => actions.kds.setStatus({ orderId, statusId: d.set! }));
     if (d.reprint !== undefined) return closePop(), run(() => actions.kds.reprint({ orderId }), 'Sent to the printer');
-    if (d.void) return closePop(), run(() => actions.kds.void({ orderId, reasonId: d.void! }), 'Order voided');
+    if (d.removeOrder !== undefined) return closePop(), run(() => actions.kds.removeFromKitchen({ orderId }), 'Removed from the kitchen');
+    if (d.void) return closePop(), run(() => actions.kds.void({ orderId, reasonId: d.void! }), 'Order cancelled');
     if (d.comp) return closePop(), run(() => actions.kds.comp({ orderId, reasonId: d.comp! }), 'Order comped');
     if (d.refund) return closePop(), run(() => actions.kds.refund({ orderId, reasonId: d.refund! }), 'Order refunded');
     switch (d.do) {

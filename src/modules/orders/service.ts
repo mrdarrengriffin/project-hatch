@@ -215,8 +215,19 @@ async function changeStatus(ctx: Ctx, order: Order, statusId: string) {
 async function kitchenOrder(ctx: Ctx, orderId: string): Promise<Order> {
   const order = await getOrder(ctx, orderId);
   if (!order) throw notFound('Order');
-  if (!PLACED_STATES.includes(order.paymentState)) throw new AppError('That order is not in the kitchen.', 'conflict');
+  if (![...PLACED_STATES, 'refunded'].includes(order.paymentState)) throw new AppError('That order is not in the kitchen.', 'conflict');
   return order;
+}
+
+/** "Remove from kitchen": the order's done here (e.g. refunded but kept, already handed over). Moves it to the first closed status. */
+export async function removeFromKitchen(ctx: Ctx, orderId: string) {
+  const order = await kitchenOrder(ctx, orderId);
+  const closed = (await listStatuses(ctx)).find((s) => s.closed);
+  if (!closed) throw new AppError('Add a status that ends an order (e.g. Collected) in the admin first.', 'conflict');
+  if (order.statusId !== closed.id) await changeStatus(ctx, order, closed.id);
+  // Gone now, not after the KDS's usual linger for closed orders: that window counts from the status change.
+  await ctx.db.update(orders).set({ statusChangedAt: new Date(0) }).where(eq(orders.id, order.id));
+  await notifyTruck(ctx.tenantId, { type: 'order.changed', brandId: order.brandId, orderId: order.id });
 }
 
 /** KDS tap: move to the next status by sort. */

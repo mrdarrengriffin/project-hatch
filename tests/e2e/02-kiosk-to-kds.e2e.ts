@@ -112,3 +112,24 @@ test('a customer can cancel at the card machine and gets their basket back', asy
   await pay.getByRole('button', { name: 'Back to my order' }).click();
   await expect(page.locator('[data-lines]')).toContainText('Cola');
 });
+
+test('a refunded order that was kept can be removed from the kitchen; cancelling it again says what to do', async ({ page, browser }) => {
+  const number = await (async () => {
+    await openKiosk(page);
+    return orderAtKiosk(page, 'Water');
+  })();
+  const kds = await staffPage(browser);
+  await openKds(kds);
+  const t = ticket(kds, number);
+  await t.getByRole('button', { name: 'More actions' }).click();
+  const pop = kds.locator('[data-pop]');
+  await expect(pop).toContainText('Refund (keep the order)');
+  await pop.getByRole('button', { name: 'Unsatisfied customer' }).click();
+  await expect(ticketStatus(t)).toContainText('Refunded');
+
+  // Fully refunded: no second cancel or refund, just "Remove from kitchen".
+  await t.getByRole('button', { name: 'More actions' }).click();
+  await expect(pop).not.toContainText('Cancel order (not made)');
+  await pop.getByRole('button', { name: 'Remove from kitchen' }).click();
+  await expect(t).toHaveCount(0, { timeout: 15_000 });
+});

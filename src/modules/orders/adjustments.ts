@@ -4,7 +4,7 @@ import type { Ctx } from '~/server/context';
 import { AppError, notFound } from '~/server/errors';
 import { restockOrder } from '~/modules/inventory/service';
 import { notifyTruck } from '~/modules/live/notify';
-import { refundableAmount, refundPayments } from '~/modules/payments/service';
+import { prepareRefunds, refundableAmount, saveRefunds } from '~/modules/payments/service';
 import { eventValues, getOrder, placeOrder, PLACED_STATES, type Order } from './service';
 
 export type Reason = typeof reasons.$inferSelect;
@@ -65,6 +65,9 @@ async function finish(ctx: Ctx, order: Order, paymentState: Order['paymentState'
 async function placedOrder(ctx: Ctx, orderId: string): Promise<Order> {
   const order = await getOrder(ctx, orderId);
   if (!order) throw notFound('Order');
+  // Say what to do instead of a dead end (D38).
+  if (order.paymentState === 'refunded') throw new AppError('Already refunded in full. Use “Remove from kitchen” to take it off the screen.', 'conflict');
+  if (order.paymentState === 'voided') throw new AppError('That order was already cancelled.', 'conflict');
   if (!PLACED_STATES.includes(order.paymentState)) throw new AppError('That order can’t be changed any more.', 'conflict');
   return order;
 }
@@ -77,9 +80,9 @@ export async function voidOrder(ctx: Ctx, input: AdjustmentInput) {
   const order = await placedOrder(ctx, input.orderId);
   const reason = await reasonFor(ctx, 'void', input.reasonId);
   const restock = input.restock ?? true;
-  const amount = await refundableAmount(ctx, order.id);
-  const adjustmentId = await record(ctx, order, 'void', reason, order.totalPence, input, restock);
-  await refundPayments(ctx, order.id, amount, adjustmentId);
+  // Money back first (Square refuses: nothing is recorded), then the record.
+  const prepared = await prepareRefunds(ctx, order.id, await refundableAmount(ctx, order.id), reason.label);
+  await saveRefunds(ctx, prepared, await record(ctx, order, 'void', reason, order.totalPence, input, restock));
   await finish(ctx, order, 'voided', restock, 'void_restock', true);
 }
 
@@ -96,9 +99,9 @@ export async function refundOrder(ctx: Ctx, input: AdjustmentInput & { amountPen
   const amount = input.amountPence ?? refundable;
   if (amount <= 0 || amount > refundable) throw new AppError(`You can refund up to £${(refundable / 100).toFixed(2)}.`);
   const restock = input.restock ?? false;
-  const adjustmentId = await record(ctx, order, 'refund', reason, amount, input, restock);
-  // Pending cash is cancelled inside refundPayments; only money actually taken goes back.
-  await refundPayments(ctx, order.id, cashDue ? 0 : amount, adjustmentId);
+  // Pending cash is just cancelled; only money actually taken goes back, card refunds through Square first.
+  const prepared = await prepareRefunds(ctx, order.id, cashDue ? 0 : amount, reason.label);
+  await saveRefunds(ctx, prepared, await record(ctx, order, 'refund', reason, amount, input, restock));
   await finish(ctx, order, amount === refundable ? 'refunded' : 'part_refunded', restock, 'refund_restock', false);
 }
 
@@ -106,9 +109,8 @@ export async function refundOrder(ctx: Ctx, input: AdjustmentInput & { amountPen
 export async function compOrder(ctx: Ctx, input: AdjustmentInput) {
   const order = await placedOrder(ctx, input.orderId);
   const reason = await reasonFor(ctx, 'comp', input.reasonId);
-  const amount = await refundableAmount(ctx, order.id);
-  const adjustmentId = await record(ctx, order, 'comp', reason, order.totalPence, input, false);
-  await refundPayments(ctx, order.id, amount, adjustmentId);
+  const prepared = await prepareRefunds(ctx, order.id, await refundableAmount(ctx, order.id), reason.label);
+  await saveRefunds(ctx, prepared, await record(ctx, order, 'comp', reason, order.totalPence, input, false));
   await finish(ctx, order, 'comped', false, 'refund_restock', false);
 }
 

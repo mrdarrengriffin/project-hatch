@@ -12,7 +12,7 @@ import { clearSoldOut } from '~/modules/catalogue/service';
 import { getBrand } from '~/modules/tenancy/service';
 import { DEVICE_COOKIE, deviceByToken } from '~/modules/devices/service';
 import { compOrder, refundOrder, voidOrder } from './adjustments';
-import { advanceStatus, createOrder, getOrder, setStatus, toggleLineDone } from './service';
+import { advanceStatus, createOrder, getOrder, removeFromKitchen, setStatus, toggleLineDone } from './service';
 import { statusInput } from './inputs';
 import { deleteStatus, moveStatus, saveStatus } from './statuses';
 
@@ -96,6 +96,10 @@ export const kioskPaymentActions = {
 };
 
 export const kdsActions = {
+  removeFromKitchen: defineAction({
+    input: z.object({ orderId: z.string().min(1) }),
+    handler: guarded(STAFF_ROLES, ({ orderId }, ctx) => removeFromKitchen(ctx, orderId)),
+  }),
   /** Tap on a ticket: move the order to its next status. */
   advance: defineAction({
     input: z.object({ orderId: id }),

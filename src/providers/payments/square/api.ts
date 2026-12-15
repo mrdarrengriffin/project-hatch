@@ -179,3 +179,25 @@ export interface SquarePayment {
 export async function getPayment(app: SquareApp, token: string, id: string): Promise<SquarePayment> {
   return (await call<{ payment: SquarePayment }>(app, `/v2/payments/${encodeURIComponent(id)}`, { token })).payment;
 }
+
+// ---------- Refunds ----------
+
+export interface SquareRefund {
+  id: string;
+  /** PENDING until the card network confirms; COMPLETED; or FAILED / REJECTED. */
+  status: 'PENDING' | 'COMPLETED' | 'FAILED' | 'REJECTED';
+  payment_id?: string;
+}
+
+/** Money back to the card a payment was taken on (partial refunds allowed, up to a year after). */
+export async function refundPayment(
+  app: SquareApp,
+  token: string,
+  r: { idempotencyKey: string; paymentId: string; amountPence: number; currency: string; reason: string },
+): Promise<SquareRefund> {
+  const res = await call<{ refund: SquareRefund }>(app, '/v2/refunds', {
+    token,
+    body: { idempotency_key: r.idempotencyKey, payment_id: r.paymentId, amount_money: { amount: r.amountPence, currency: r.currency }, reason: r.reason.slice(0, 192) },
+  });
+  return res.refund;
+}

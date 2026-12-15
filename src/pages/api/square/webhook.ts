@@ -3,7 +3,7 @@ import { getDb } from '~/server/db';
 import { hmacBase64, safeEqual } from '~/server/crypto';
 import { squareApp } from '~/providers/payments/square/config';
 import { markRevoked, tenantById } from '~/modules/payments/connections';
-import { paymentByCheckout, settleCheckout } from '~/modules/payments/service';
+import { paymentByCheckout, refundUpdated, settleCheckout } from '~/modules/payments/service';
 import type { TerminalCheckout } from '~/providers/payments/square/api';
 import { ctxForTenant } from '~/server/context';
 import { devicePaired } from '~/modules/payments/terminals';
@@ -62,11 +62,17 @@ export const POST: APIRoute = async ({ request, url }) => {
       if (payment && tenant && checkout) await settleCheckout(ctxForTenant(db, tenant), payment, checkout);
       break;
     }
+    case 'refund.updated': {
+      const refund = event.data?.object?.refund as { id?: string; status?: string } | undefined;
+      const where = refund?.id && refund.status ? await refundUpdated(db, refund.id, refund.status) : null;
+      if (where) await notifyTruck(where.tenantId, { type: 'order.changed', brandId: where.brandId, orderId: '' });
+      break;
+    }
     case 'oauth.authorization.revoked':
       if (event.merchant_id) await markRevoked(db, event.merchant_id);
       break;
     default:
-      // Refunds settle when they're made (next step); others aren't used.
+      // Other events aren't used.
       console.log('square: webhook', event.type, event.event_id);
   }
   return new Response('OK');

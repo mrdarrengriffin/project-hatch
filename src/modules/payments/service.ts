@@ -7,7 +7,7 @@ import { notifyTruck } from '~/modules/live/notify';
 import { eventValues, getOrder, markOrderFailed, placeOrder, type Order } from '~/modules/orders/service';
 import { getSettings } from '~/modules/settings/service';
 import { paymentSettings } from '~/modules/settings/groups';
-import { cancelTerminalCheckout, createTerminalCheckout, getPayment, getTerminalCheckout, SquareError, type TerminalCheckout as SquareCheckout } from '~/providers/payments/square/api';
+import { cancelTerminalCheckout, createTerminalCheckout, getPayment, getTerminalCheckout, refundPayment, SquareError, type TerminalCheckout as SquareCheckout } from '~/providers/payments/square/api';
 import { squareAccess } from './connections';
 import { activeTerminal } from './terminals';
 
@@ -174,16 +174,21 @@ export async function listPayments(ctx: Ctx, orderId: string): Promise<Payment[]
   return ctx.db.select().from(payments).where(and(eq(payments.tenantId, ctx.tenantId), eq(payments.orderId, orderId)));
 }
 
+/** Refunds worked out and, for card payments, already accepted by Square: saved once the adjustment exists. */
+export interface PreparedRefunds {
+  cancelCash: string[];
+  rows: { id: string; paymentId: string; amountPence: number; state: 'pending' | 'completed'; squareRefundId: string | null }[];
+}
+
 /**
- * Give `amountPence` back across the order's completed payments (card first, as Square would, then cash).
- * Cash still pending is cancelled instead. Simulated card refunds complete at once; Square's will complete by
- * webhook. Returns the refunded amount.
+ * Give `amountPence` back across the order's completed payments (card first, as Square would, then cash); cash
+ * still pending is cancelled instead. Card refunds go to Square **first**, so if Square refuses nothing is recorded
+ * and staff see Square's reason (D38). Square's PENDING refunds complete by the `refund.updated` webhook. Only the
+ * simulator's own payments are refunded without Square: Hatch never records a card refund that didn't happen.
  */
-export async function refundPayments(ctx: Ctx, orderId: string, amountPence: number, adjustmentId: string): Promise<number> {
+export async function prepareRefunds(ctx: Ctx, orderId: string, amountPence: number, reason: string): Promise<PreparedRefunds> {
   const pays = await listPayments(ctx, orderId);
-  for (const p of pays.filter((p) => p.state === 'pending' && p.tender === 'cash')) {
-    await ctx.db.update(payments).set({ state: 'cancelled' }).where(eq(payments.id, p.id));
-  }
+  const prepared: PreparedRefunds = { cancelCash: pays.filter((p) => p.state === 'pending' && p.tender === 'cash').map((p) => p.id), rows: [] };
   const refunded = await refundsFor(ctx, pays.map((p) => p.id));
   let left = amountPence;
   const done = pays.filter((p) => p.state === 'completed').sort((a, b) => (a.tender === 'cash' ? 1 : 0) - (b.tender === 'cash' ? 1 : 0));
@@ -192,14 +197,42 @@ export async function refundPayments(ctx: Ctx, orderId: string, amountPence: num
     const already = refunded.filter((r) => r.paymentId === p.id && r.state !== 'failed').reduce((s, r) => s + r.amountPence, 0);
     const take = Math.min(left, p.amountPence - already);
     if (take <= 0) continue;
-    if (p.tender !== 'cash' && paymentsMode() !== 'simulated') {
-      // Square refund (POST /v2/refunds) goes here; it completes by webhook.
-      throw new Error('Square refunds are not implemented yet');
+    const id = crypto.randomUUID();
+    if (p.tender === 'cash' || p.squareCheckoutId?.startsWith('sim_')) {
+      prepared.rows.push({ id, paymentId: p.id, amountPence: take, state: 'completed', squareRefundId: null });
+    } else if (p.squarePaymentId) {
+      const { app, token, currency } = await squareAccess(ctx, p.brandId);
+      let r;
+      try {
+        // The refund row's id as the idempotency key: retrying never refunds twice.
+        r = await refundPayment(app, token, { idempotencyKey: id, paymentId: p.squarePaymentId, amountPence: take, currency, reason });
+      } catch (e) {
+        throw new AppError(e instanceof SquareError ? `Square didn't refund it: ${e.message}` : "Couldn't reach Square, so nothing was refunded. Please try again.", 'conflict');
+      }
+      if (r.status === 'FAILED' || r.status === 'REJECTED') throw new AppError(`Square ${r.status === 'REJECTED' ? 'rejected' : "couldn't complete"} the refund, so nothing was refunded.`, 'conflict');
+      prepared.rows.push({ id, paymentId: p.id, amountPence: take, state: r.status === 'COMPLETED' ? 'completed' : 'pending', squareRefundId: r.id });
+    } else {
+      throw new AppError('This card payment has no Square record, so Hatch can’t refund it. Refund it in Square.', 'conflict');
     }
-    await ctx.db.insert(refunds).values({ tenantId: ctx.tenantId, paymentId: p.id, adjustmentId, amountPence: take, state: 'completed' });
     left -= take;
   }
-  return amountPence - left;
+  return prepared;
+}
+
+/** Save prepared refunds against their adjustment. */
+export async function saveRefunds(ctx: Ctx, prepared: PreparedRefunds, adjustmentId: string) {
+  for (const id of prepared.cancelCash) await ctx.db.update(payments).set({ state: 'cancelled' }).where(eq(payments.id, id));
+  if (prepared.rows.length) await ctx.db.insert(refunds).values(prepared.rows.map((r) => ({ ...r, tenantId: ctx.tenantId, adjustmentId })));
+}
+
+/** Webhook `refund.updated` (platform route): a Square refund completed or failed. */
+export async function refundUpdated(db: Ctx['db'], squareRefundId: string, status: string): Promise<{ tenantId: string; brandId: string } | null> {
+  const state = status === 'COMPLETED' ? 'completed' : status === 'FAILED' || status === 'REJECTED' ? 'failed' : null;
+  if (!state) return null;
+  const [row] = await db.update(refunds).set({ state }).where(eq(refunds.squareRefundId, squareRefundId)).returning();
+  if (!row) return null;
+  const pay = await db.query.payments.findFirst({ where: eq(payments.id, row.paymentId) });
+  return pay ? { tenantId: row.tenantId, brandId: pay.brandId } : null;
 }
 
 async function refundsFor(ctx: Ctx, paymentIds: string[]) {

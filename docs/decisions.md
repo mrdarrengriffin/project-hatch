@@ -352,3 +352,14 @@ a backup for a slow or lost webhook on a weak connection, the kiosk's status che
 4 seconds per payment. The kiosk's Cancel cancels on the Terminal; if the customer has already paid, Square completes
 it instead and it's kept. Without a paired card machine, card isn't offered (simulated payments remain for development
 and tests).
+
+### D38. Refunds go to Square first; the KDS ticket menu says what each choice does
+Card refunds (from a void, refund or comp) are sent to Square **before** Hatch records anything: if Square refuses,
+nothing is saved and staff see Square's reason. Square's PENDING refunds complete by the signed `refund.updated`
+webhook. Hatch never records a card refund that didn't happen: only the simulator's own payments are refunded without
+Square, and a card payment with no Square record is refused with "refund it in Square". The ticket menu groups the
+choices with a line on what each does: **Cancel order (not made)** (money back, leaves the kitchen; a void),
+**Refund (keep the order)** (money back, still made or kept: staff meal, unhappy customer), **Free (comp)**. A fully
+refunded order shows **Remove from kitchen** instead of a dead end, and can still change status; trying to cancel or
+refund it again explains what to do. (A refund doesn't stop an order: the legacy KDS removed every refunded order
+from the screen whatever the reason, which lost staff meals and kept-but-refunded orders.)
