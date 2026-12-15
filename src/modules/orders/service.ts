@@ -302,7 +302,19 @@ export async function getOrderDetail(ctx: Ctx, orderId: string) {
     ctx.db.select().from(adjustments).where(and(eq(adjustments.tenantId, ctx.tenantId), eq(adjustments.orderId, orderId))).orderBy(asc(adjustments.at)),
     ctx.db.select().from(orderEvents).where(and(eq(orderEvents.tenantId, ctx.tenantId), eq(orderEvents.orderId, orderId))).orderBy(asc(orderEvents.at), asc(orderEvents.id)),
   ]);
-  return { ...ticket, payments: pays, adjustments: adjs, events };
+  const refundRows = pays.length ? await ctx.db.select().from(refunds).where(and(eq(refunds.tenantId, ctx.tenantId), inArray(refunds.paymentId, pays.map((p) => p.id)))).orderBy(asc(refunds.createdAt)) : [];
+  return { ...ticket, payments: pays, refunds: refundRows, adjustments: adjs, events };
+}
+
+/** Of these orders, the ones with a card refund Square hasn't completed yet (admin and KDS show "Refund pending"). */
+export async function ordersWithPendingRefunds(ctx: Ctx, orderIds: string[]): Promise<Set<string>> {
+  if (!orderIds.length) return new Set();
+  const rows = await ctx.db
+    .select({ orderId: payments.orderId })
+    .from(refunds)
+    .innerJoin(payments, eq(payments.id, refunds.paymentId))
+    .where(and(eq(refunds.tenantId, ctx.tenantId), eq(refunds.state, 'pending'), inArray(payments.orderId, orderIds)));
+  return new Set(rows.map((r) => r.orderId));
 }
 
 /** Card payments that failed recently (the KDS notifies staff: the customer may still be waiting). */

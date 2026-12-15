@@ -94,7 +94,7 @@ test('a staff meal is a cash order refunded on the KDS as "Staff meal"; an accid
   await owner.goto('/admin/orders?state=refunded');
   await owner.getByRole('link', { name: String(meal), exact: true }).first().click();
   const money = owner.locator('section', { has: owner.getByRole('heading', { name: 'Payments' }) });
-  await expect(money).toContainText('refund');
+  await expect(money).toContainText('Refund');
   await expect(money).toContainText('Staff meal');
   await owner.goto('/admin/orders?state=voided');
   await owner.getByRole('link', { name: String(oops), exact: true }).first().click();

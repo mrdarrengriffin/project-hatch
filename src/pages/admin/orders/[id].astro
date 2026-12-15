@@ -21,7 +21,15 @@ if (redirect) return Astro.redirect(redirect);
 
 const detail = await getOrderDetail(ctx, Astro.params.id!);
 if (!detail) return new Response('Order not found', { status: 404 });
-const { order, status, lines, payments, adjustments, events } = detail;
+const { order, status, lines, payments, refunds, adjustments, events } = detail;
+const refundPending = refunds.some((r) => r.state === 'pending');
+/** A card refund with no Square record and not the simulator's: recorded in Hatch only (before D38). */
+const hatchOnly = (r: (typeof refunds)[number]) => {
+  const p = payments.find((x) => x.id === r.paymentId);
+  return !!p && p.tender !== 'cash' && !r.squareRefundId && !p.squareCheckoutId?.startsWith('sim_');
+};
+const refundLabel = (r: (typeof refunds)[number]) =>
+  r.state === 'pending' ? 'pending at Square' : r.state === 'failed' ? 'failed at Square: money not returned' : hatchOnly(r) ? 'recorded in Hatch only, not sent to Square: refund it in Square' : 'completed';
 const [reasons, refundable, statuses] = await Promise.all([listReasons(ctx), refundableAmount(ctx, order.id), listStatuses(ctx)]);
 const open = PLACED_STATES.includes(order.paymentState);
 const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -34,7 +42,7 @@ const byKind = (k: string) => reasons.filter((r) => r.kind === k);
 
   <section class="panel">
     <p>
-      <strong>{order.paymentState.replace('_', ' ')}</strong>
+      <strong>{order.paymentState.replace('_', ' ')}{refundPending && ' · pending at Square'}</strong>{' '}
       {status && <span class="pill" style={`background:${status.colour};color:#fff`}>{status.name}</span>}
       <span class="muted"> · {order.channel} · {order.businessDate}{order.customerName && ` · ${order.customerName}`}</span>
     </p>
@@ -68,11 +76,17 @@ const byKind = (k: string) => reasons.filter((r) => r.kind === k);
     {payments.length === 0 && <p class="muted">None{order.paymentState === 'comped' ? ' (comped)' : ''}.</p>}
     {payments.map((p) => <p>{tender[p.tender]} · {formatPence(p.amountPence)}{p.tipPence ? ` + ${formatPence(p.tipPence)} tip` : ''} · {p.state}</p>)}
     {
-      adjustments.map((a) => (
-        <p>
-          <strong>{a.kind}</strong> · {formatPence(a.amountPence)} · {a.reasonLabel}{a.note && ` · ${a.note}`}{a.restock ? ' · stock put back' : ''}
-        </p>
-      ))
+      adjustments.map((a) => {
+        // The money that went back for this adjustment, and where it stands with Square.
+        const back = refunds.filter((r) => r.adjustmentId === a.id);
+        const kind = { void: 'Cancelled', refund: 'Refund', comp: 'Free (comp)' }[a.kind] ?? a.kind;
+        return (
+          <p class:list={[{ 'text-danger': back.some((r) => r.state === 'failed' || hatchOnly(r)) }]}>
+            <strong>{kind}</strong> · {formatPence(a.amountPence)} · {a.reasonLabel}{a.note && ` · ${a.note}`}{a.restock ? ' · stock put back' : ''}
+            {back.map((r) => ` · ${formatPence(r.amountPence)} back: ${refundLabel(r)}`)}
+          </p>
+        );
+      })
     }
   </section>
 
