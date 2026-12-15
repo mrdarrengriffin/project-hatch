@@ -11,6 +11,7 @@ import { getSettings } from '~/modules/settings/service';
 import { kioskSettings, orderingSettings, paymentSettings } from '~/modules/settings/groups';
 import { getBrand, getLocation } from '~/modules/tenancy/service';
 import { DEVICE_COOKIE, deviceByToken, touchDevice } from '~/modules/devices/service';
+import { activeTerminal } from '~/modules/payments/terminals';
 import type { MenuData } from '~/client/basket';
 
 /**
@@ -39,6 +40,13 @@ const [menu, location] = await Promise.all([
 const simulated = paymentsMode() === 'simulated';
 const open = ordering.state === 'open';
 const acceptCash = kiosk.acceptCash && pay.cashAccepted;
+// Card needs this kiosk's card machine (D36), or the simulator in development. Without one, say so instead of offering it.
+const cardReady = kiosk.acceptCard && (simulated || !!(await activeTerminal(ctx, device.id)));
+const payNote = kiosk.acceptCard && !cardReady
+  ? acceptCash
+    ? "Card payments aren't available on this kiosk right now. Please pay cash at the window."
+    : "This kiosk can't take payments right now. Please order at the window."
+  : null;
 const banner =
   ordering.state === 'paused' ? orderingCfg.pauseMessage : ordering.state === 'closed' ? orderingCfg.closedMessage : null;
 const busy = orderingCfg.busyStatus === 'busy' ? orderingCfg.busyMessage || 'We are busy right now: orders may take a little longer.' : null;
@@ -89,7 +97,7 @@ const splashHeading = kiosk.splashHeading || brand.name;
 ---
 
 <Base title={`${brand.name} · Order here`} device>
-  <div class="kiosk" data-simulated={simulated ? '' : undefined}>
+  <div class="kiosk" data-simulated={simulated ? '' : undefined} data-card-ready={cardReady ? 'yes' : 'no'}>
     <header class="top">
       <h1>{brand.name}{location && <small class="where"> · {location.name}</small>}</h1>
       <nav class="cats">
@@ -144,7 +152,8 @@ const splashHeading = kiosk.splashHeading || brand.name;
       <p class="notice" data-notice role="status" hidden></p>
       <div class="total"><span>Total</span><span class="price" data-total>£0.00</span></div>
       {kiosk.askCustomerName && <input class="name-input" data-customer-name maxlength="40" placeholder="Your name (optional)" aria-label="Your name" />}
-      {kiosk.acceptCard && <button class="btn btn-primary" data-checkout="card" disabled>Pay by card</button>}
+      {payNote && <p class="pay-note" data-pay-note>{payNote}</p>}
+      {cardReady && <button class="btn btn-primary" data-checkout="card" disabled>Pay by card</button>}
       {acceptCash && <button class="btn" data-checkout="cash" disabled>Pay cash at the window</button>}
       <button class="btn clear" data-clear hidden>Start again</button>
     </aside>
@@ -424,6 +433,8 @@ const splashHeading = kiosk.splashHeading || brand.name;
     $('.cats').innerHTML = doc.querySelector('.cats')?.innerHTML ?? '';
     $('[data-banner]').innerHTML = doc.querySelector('[data-banner]')?.innerHTML ?? '';
     $('#menu-data').textContent = fresh;
+    // A card machine was paired or unpaired: the payment buttons change, so reload once nobody is mid-order.
+    if ((doc.querySelector('.kiosk') as HTMLElement | null)?.dataset.cardReady !== $('.kiosk').dataset.cardReady) reloadWhenIdle();
     menu = JSON.parse(fresh);
     const dropped = basket.setMenu(menu);
     renderBasket();
@@ -532,7 +543,14 @@ const splashHeading = kiosk.splashHeading || brand.name;
     polling = window.setTimeout(poll, 1500);
   }
 
+  let reloadPending = false;
+  function reloadWhenIdle() {
+    if (basket.lines.length === 0 && !payDialog.open && !productDialog.open) return location.reload();
+    reloadPending = true;
+  }
+
   function resetKiosk() {
+    if (reloadPending) return location.reload();
     window.clearTimeout(polling);
     if (payDialog.open) payDialog.close();
     if (productDialog.open) productDialog.close('cancel');
@@ -665,6 +683,7 @@ const splashHeading = kiosk.splashHeading || brand.name;
   .lines :global(small) { display: block; color: var(--muted); }
   .lines :global(.remove) { width: 40px; height: 40px; border-radius: 50%; background: var(--bg); font-size: 1.3rem; }
   .empty { color: var(--muted); flex: 1; }
+  .pay-note { margin: 0; padding: .7rem .9rem; border-radius: 12px; background: #fee2e2; color: #7f1d1d; font-weight: 600; }
   .notice { background: #fef3c7; color: #78350f; padding: .7rem .9rem; border-radius: 12px; font-weight: 600; }
   .total { display: flex; justify-content: space-between; font-size: 1.4rem; font-weight: 800; padding-top: .5rem; }
   .basket .btn-primary { min-height: 72px; font-size: 1.4rem; }

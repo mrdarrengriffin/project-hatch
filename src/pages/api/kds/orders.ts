@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { ctxFrom } from '~/server/context';
+import { paymentsMode } from '~/server/config';
 import type { TicketData } from '~/client/kds/ticket';
 import { listStock } from '~/modules/inventory/service';
 import { formatQuantity } from '~/modules/inventory/stock';
@@ -91,6 +92,12 @@ export const GET: APIRoute = async ({ locals, url }) => {
       title: `Failed payment · ${clock(f.createdAt)}`,
       text: `${CHANNELS[f.channel] ?? f.channel} card payment of £${(f.totalPence / 100).toFixed(2)} didn't go through (order not sent)`,
     })),
+    // Kiosks with no card machine in the current mode can't take card payments (D36).
+    ...(paymentsMode() === 'simulated'
+      ? []
+      : kiosks
+          .filter((k) => k.status === 'active' && terminals.get(k.id)?.status !== 'active')
+          .map((k) => ({ id: `no-terminal-${k.id}-${mode}`, kind: 'warn' as const, title: `Kiosk · ${k.name}`, text: 'No card machine paired: this kiosk can only take cash. Pair one in Devices.' }))),
     // Printer problems the printer reports itself (paper out, cover open), while it's in use.
     ...printers
       .filter((p) => p.status === 'active' && statusProblem(p.info?.status))
