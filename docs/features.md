@@ -49,3 +49,4 @@ current code, which is being restructured (`docs/research-plan.md`).
 | Order tracker | Later | Plugin `order-tracker` | Customer status page updated live |
 | Platform fees (`app_fee_money`) per channel | Later | Plugin `billing` | |
 | Monthly minimum top-up invoice | Later | Plugin `billing` | Cron + Square Invoices |
+| AI menu image enhancement | Later | Plugin `menu-images` | Optional paid add-on: tidy up product photos (lighting, background, crop) so they look appealing and match the kiosk's style. Staff approve each result before it replaces the original. Charged separately from platform fees, only for businesses that opt in. Likely Cloudflare Workers AI; needs a decision first |
