@@ -562,7 +562,8 @@ const icon = {
   .screen .lb { min-width: 0; }
   .screen [data-bar] { position: relative; z-index: 4; }
   .screen.is-closed .board { opacity: .5; }
-  .board { display: flex; flex-direction: column; flex-wrap: wrap; align-content: flex-start; gap: var(--space-3); overflow-x: auto; min-height: 0; }
+  /* Padding keeps the pulsing / selected outline (drawn 3px outside a ticket) inside the scrolling box, which clips. */
+  .board { display: flex; flex-direction: column; flex-wrap: wrap; align-content: flex-start; gap: var(--space-3); overflow-x: auto; min-height: 0; padding: 6px; }
   .none { color: var(--night-ink-2); font-size: var(--text-lg); padding: var(--space-6); }
   .lb-btn.on { background: var(--night-ink) !important; color: var(--ink) !important; }
   .lb-state.closed { background: rgb(225 29 72 / .2); color: #fb7185; }
