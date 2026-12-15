@@ -142,7 +142,7 @@ host port **4380**. Bare `localhost` serves the `demo` tenant in dev; `<slug>.lo
 
 ## Working rules
 - **Git:** commits and PRs carry only the user as author: no Claude co-author trailers, no "Generated with"
-  footers. Work on a branch; commit when asked.
+  footers. Work on `main` and push after each commit (the owner asked for this, 2026-12-15).
 - Keep docs current as you go: a decision goes in `docs/decisions.md`, a feature's status in `docs/features.md`,
   and this file only gets pointers and the hard rules.
 - Licence is AGPL-3.0; anything hosted-service-specific (e.g. platform billing) belongs in a plugin, not core.
