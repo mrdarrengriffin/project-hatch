@@ -156,6 +156,7 @@ const icon = {
     <div class="screen" data-screen>
       <div data-bar></div>
       <div class="board" data-board set:html={render('comfortable')} />
+      <div class="shade" data-shade hidden></div>
       <div class="pop" data-pop hidden></div>
       <div class="toast" data-toast hidden></div>
       <div class="tap" data-tap><p>Tap anywhere to continue</p><small>Lets the KDS play sounds</small></div>
@@ -200,6 +201,7 @@ const icon = {
       { id: 2, kind: 'bad', title: 'Failed payment · 12:16', text: 'Kiosk card payment declined (order not sent)' },
     ],
     nextNumber: 42,
+    selected: null as string | null,
     updated: new Date(),
   };
 
@@ -335,6 +337,9 @@ const icon = {
           .join('')
       : `<p class="none">${state.filter === 'All' ? 'No open orders.' : `No ${esc(state.filter)} orders.`}</p>`;
     screen.classList.toggle('is-closed', state.ordering === 'closed');
+    const sel = state.selected && board.querySelector<HTMLElement>(`[data-order="${state.selected}"]`);
+    if (sel) sel.classList.add('kt--selected');
+    else if (state.selected) closePop();
   }
 
   function draw() {
@@ -378,9 +383,20 @@ const icon = {
     toast(why);
   }
 
-  function openPop(anchor: HTMLElement, o: TicketData) {
-    const r = anchor.getBoundingClientRect();
-    const s = screen.getBoundingClientRect();
+  function closePop() {
+    state.selected = null;
+    pop.hidden = true;
+    $('[data-shade]').hidden = true;
+    board.querySelectorAll('.kt--selected').forEach((el) => el.classList.remove('kt--selected'));
+  }
+
+  /** Like the legacy KDS: the menu opens beside the ticket (right if it fits, else left), level with its top. */
+  function openPop(o: TicketData) {
+    closePop();
+    const ticket = board.querySelector<HTMLElement>(`[data-order="${o.id}"]`)!;
+    state.selected = o.id;
+    ticket.classList.add('kt--selected');
+    $('[data-shade]').hidden = false;
     pop.innerHTML = `<p class="mt">Order ${o.number} · set status</p>${STATUSES.filter((x) => x.name !== o.statusName)
       .map((x) => `<button class="pi" data-set="${esc(x.name)}" data-id="${o.id}"><i style="--s:${x.colour}"></i>${esc(x.name)}</button>`)
       .join('')}
@@ -388,10 +404,15 @@ const icon = {
       <p class="mt">Comp (given free)</p>${REASONS.comp.map((r) => `<button class="pi" data-comp="${esc(r)}" data-id="${o.id}">${esc(r)}</button>`).join('')}
       <button class="pi" data-do="reprint" data-id="${o.id}">Reprint receipt</button>`;
     pop.hidden = false;
-    const left = Math.min(r.left - s.left, s.width - 260);
-    const top = Math.min(r.bottom - s.top + 6, s.height - pop.offsetHeight - 10);
-    pop.style.left = `${Math.max(10, left - 200)}px`;
-    pop.style.top = `${Math.max(10, top)}px`;
+    const t = ticket.getBoundingClientRect();
+    const sc = screen.getBoundingClientRect();
+    const gap = 10;
+    const width = pop.offsetWidth;
+    const right = t.right - sc.left + gap;
+    const left = right + width <= sc.width - gap ? right : t.left - sc.left - gap - width;
+    const top = Math.min(t.top - sc.top, sc.height - pop.offsetHeight - gap);
+    pop.style.left = `${Math.max(gap, left)}px`;
+    pop.style.top = `${Math.max(gap, top)}px`;
   }
 
   screen.addEventListener('click', (e) => {
@@ -401,9 +422,8 @@ const icon = {
       beep();
       return;
     }
+    if (t.closest('[data-shade]')) return closePop();
     const btn = t.closest<HTMLElement>('button, a, [data-line]');
-    // Clicking anywhere else closes open panels.
-    if (!btn || (!btn.closest('[data-pop]') && !btn.dataset.more)) pop.hidden = true;
     if (!btn) {
       if (!t.closest('.dd')) {
         state.menu = state.notes = false;
@@ -428,18 +448,19 @@ const icon = {
       find(d.collect).paymentState = 'paid';
       toast('Cash collected');
     } else if (d.more) {
-      openPop(btn, find(d.more));
+      if (state.selected === d.more) closePop();
+      else openPop(find(d.more));
       return;
     } else if (d.set) {
       setStatus(find(d.id!), d.set);
-      pop.hidden = true;
+      closePop();
     } else if (d.void) {
       closeOrder(find(d.id!), `Order ${find(d.id!).number} voided: ${d.void}`);
-      pop.hidden = true;
+      closePop();
     } else if (d.comp) {
       Object.assign(find(d.id!), { paymentState: 'comped' });
       toast(`Order ${find(d.id!).number} comped: ${d.comp}`);
-      pop.hidden = true;
+      closePop();
     } else if (d.do) {
       const act = d.do;
       if (act === 'pause') (state.ordering = 'paused'), (state.pausedUntil = Date.now() + 10 * 60_000), toast('Ordering paused for 10 minutes');
@@ -451,7 +472,7 @@ const icon = {
       else if (act === 'eod') toast('Printing end of day report…');
       else if (act === 'clearq') toast('Print queue cleared');
       else if (act === 'stock') toast('Opens Sold out & stock');
-      else if (act === 'reprint') (pop.hidden = true), toast('Reprinting receipt…');
+      else if (act === 'reprint') closePop(), toast('Reprinting receipt…');
     }
     draw();
   });
@@ -573,6 +594,9 @@ const icon = {
   .note button { border: 0; background: none; color: var(--night-ink-2); font-size: var(--text-xl); line-height: 1; cursor: pointer; }
   .empty { padding: var(--space-3) var(--space-4); color: var(--night-ink-2); }
   /* The ticket's action menu: light, as the legacy floating order menu was. */
+  .shade { position: absolute; inset: 0; z-index: 4; background: rgb(0 0 0 / .65); }
+  .shade[hidden] { display: none; }
+  .kt.kt--selected { position: relative; z-index: 5; box-shadow: 0 0 0 3px #fff; animation: none; }
   .pop { position: absolute; z-index: 6; width: 260px; max-height: 560px; overflow-y: auto; background: #f7f7f7; color: var(--ink); border-radius: var(--radius-md); padding: var(--space-2) 0; box-shadow: var(--shadow-2); }
   .pop .mt { color: var(--ink-3); }
   .pi { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 44px; padding: 0 var(--space-4); border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
