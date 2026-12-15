@@ -28,7 +28,7 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
 
 <script>
   import { actions } from 'astro:actions';
-  import { elapsed, ticketHtml, urgency, type TicketData } from '~/client/kds/ticket';
+  import { elapsed, ticketHtml, urgency, waited, type TicketData } from '~/client/kds/ticket';
 
   interface Status { id: string; name: string; colour: string; closed: boolean; alerting: boolean }
   interface Data {
@@ -563,6 +563,7 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
     board.querySelectorAll<HTMLElement>('.kt-timer').forEach((el) => {
       const placed = Number(el.dataset.placed) || null;
       el.textContent = elapsed(placed, t);
+      el.title = waited(placed, t);
       el.className = `kt-timer kt-timer--${urgency(placed, t)}`;
     });
     const ago = document.querySelector<HTMLElement>('[data-ago]');

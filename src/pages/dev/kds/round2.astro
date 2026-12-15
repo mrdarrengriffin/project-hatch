@@ -166,7 +166,7 @@ const icon = {
 </Concepts>
 
 <script>
-  import { elapsed, ticketHtml, urgency, type TicketData } from '~/client/kds/ticket';
+  import { elapsed, ticketHtml, urgency, waited, type TicketData } from '~/client/kds/ticket';
 
   // ---------- Demo state (browser only) ----------
   const data = JSON.parse(document.getElementById('orders')!.textContent!) as { orders: TicketData[]; now: number };
@@ -503,6 +503,7 @@ const icon = {
     board.querySelectorAll<HTMLElement>('.kt-timer').forEach((el) => {
       const placed = Number(el.dataset.placed) || null;
       el.textContent = elapsed(placed, t);
+      el.title = waited(placed, t);
       el.className = `kt-timer kt-timer--${urgency(placed, t)}`;
     });
     if (state.ordering === 'paused' && Date.now() >= state.pausedUntil) {

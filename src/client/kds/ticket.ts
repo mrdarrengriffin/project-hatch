@@ -53,11 +53,34 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 const money = (p: number) => `£${(p / 100).toFixed(2)}`;
 const clock = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' });
 
-/** "07:42" since the order was placed. */
+const pad = (n: number) => String(n).padStart(2, '0');
+const waitedSeconds = (placedAt: number, now: number) => Math.max(0, Math.floor((now - placedAt) / 1000));
+
+/**
+ * Time since the order was placed, short enough for the ticket: "07:42" (minutes and seconds) under an hour, then
+ * "1h 07m" (seconds stop mattering), then "2d 03h".
+ */
 export function elapsed(placedAt: number | null, now: number): string {
   if (!placedAt) return '--:--';
-  const s = Math.max(0, Math.floor((now - placedAt) / 1000));
-  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  const s = waitedSeconds(placedAt, now);
+  const m = Math.floor(s / 60);
+  const h = Math.floor(m / 60);
+  if (h >= 24) return `${Math.floor(h / 24)}d ${pad(h % 24)}h`;
+  if (h >= 1) return `${h}h ${pad(m % 60)}m`;
+  return `${pad(m)}:${pad(s % 60)}`;
+}
+
+/** The same wait in words, for the timer's tooltip and screen readers: "Waiting 1 hour 7 minutes". */
+export function waited(placedAt: number | null, now: number): string {
+  if (!placedAt) return 'Not placed yet';
+  const s = waitedSeconds(placedAt, now);
+  const part = (n: number, unit: string) => (n ? `${n} ${unit}${n === 1 ? '' : 's'}` : '');
+  const d = Math.floor(s / 86400);
+  const h = Math.floor(s / 3600) % 24;
+  const m = Math.floor(s / 60) % 60;
+  // Seconds only matter in the first hour.
+  const parts = d || h ? [part(d, 'day'), part(h, 'hour'), part(m, 'minute')] : [part(m, 'minute'), part(s % 60, 'second')];
+  return `Waiting ${parts.filter(Boolean).join(' ') || 'under a second'}`;
 }
 
 export function urgency(placedAt: number | null, now: number, warnAfter = 5, lateAfter = 10): 'ok' | 'warn' | 'late' {
@@ -110,14 +133,14 @@ export function ticketHtml(t: TicketData, o: TicketOptions): string {
   const header = compact
     ? `<header class="kt-head">
         <strong class="kt-num">${t.number ?? '—'}</strong><span class="kt-name">${esc(t.customerName)}</span>
-        <span class="kt-timer kt-timer--${u}" data-placed="${t.placedAt ?? ''}">${elapsed(t.placedAt, o.now)}</span>
+        <span class="kt-timer kt-timer--${u}" data-placed="${t.placedAt ?? ''}" title="${waited(t.placedAt, o.now)}">${elapsed(t.placedAt, o.now)}</span>
       </header>
       <p class="kt-chips"><span class="kt-chip" style="--s:${t.statusColour}">${esc(t.statusName)}</span>${
         cash ? `<span class="kt-chip kt-chip--cash">${paymentLabel(t)}</span>` : t.paymentState === 'comped' ? '<span class="kt-chip kt-chip--comp">Comp</span>' : ''
       }<span class="kt-channel">${esc(t.channel)}${t.collectAt ? ` · ${esc(t.collectAt)}` : ''}</span></p>`
     : `<header class="kt-head">
         <div class="kt-who"><strong>${who}</strong><small>${esc(t.statusName)} · ${paymentLabel(t)}</small></div>
-        <div class="kt-clock"><span class="kt-timer kt-timer--${u}" data-placed="${t.placedAt ?? ''}">${elapsed(t.placedAt, o.now)}</span><small>${t.placedAt ? clock(t.placedAt) : ''}</small></div>
+        <div class="kt-clock"><span class="kt-timer kt-timer--${u}" data-placed="${t.placedAt ?? ''}" title="${waited(t.placedAt, o.now)}">${elapsed(t.placedAt, o.now)}</span><small>${t.placedAt ? clock(t.placedAt) : ''}</small></div>
       </header>`;
 
   const collect = cash

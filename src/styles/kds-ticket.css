@@ -26,7 +26,7 @@
 .kt-who strong { font-size: var(--text-lg); line-height: 1.25; }
 .kt-who small, .kt-clock small { font-size: var(--text-xs); opacity: .9; }
 .kt-clock { display: grid; justify-items: end; gap: 2px; flex: none; }
-.kt-timer { font-family: var(--font-mono); font-weight: var(--weight-bold); padding: 2px var(--space-2); border-radius: var(--radius-pill); background: rgb(255 255 255 / .92); color: var(--green); height: fit-content; }
+.kt-timer { white-space: nowrap; font-family: var(--font-mono); font-weight: var(--weight-bold); padding: 2px var(--space-2); border-radius: var(--radius-pill); background: rgb(255 255 255 / .92); color: var(--green); height: fit-content; }
 .kt-timer--warn { color: #b45309; }
 .kt-timer--late { background: var(--ink); color: #fff; }
 
