@@ -144,13 +144,12 @@ const icon = {
   <section class="concept">
     <header>
       <span class="tag wide">Preview</span><h2>The whole screen, working</h2>
-      <p class="idea">A working demo (in the browser only, nothing saved): open the menu and the bell, filter with the tabs, pause / resume / close / open ordering, move orders on, collect cash, tick items, and use ••• on a ticket for any status, void or comp. “Simulate new order” adds one. Switch the bar between T1, T2 and T3.</p>
+      <p class="idea">The chosen layout: T2's bar, with Pause and Close to the left of the ordering badge, over the wrapping board. A working demo (in the browser only, nothing saved): open the menu and the bell, filter with the tabs, pause / resume / close / open ordering, move orders on, collect cash, tick items, and use ••• on a ticket for any status, void or comp. “Simulate new order” adds one. The Tabs switch is the new KDS setting (Admin → Settings → Kitchen display).</p>
     </header>
     <div class="switches">
-      <span>Bar:</span>
-      <label><input type="radio" name="bar" value="t1" checked /> T1</label>
-      <label><input type="radio" name="bar" value="t2" /> T2</label>
-      <label><input type="radio" name="bar" value="t3" /> T3</label>
+      <span>Tabs (KDS setting):</span>
+      <label><input type="radio" name="tabs" value="channel" checked /> Order type</label>
+      <label><input type="radio" name="tabs" value="status" /> Order status</label>
       <button class="sim" data-sim>Simulate new order</button>
     </div>
     <div class="screen" data-screen>
@@ -184,7 +183,7 @@ const icon = {
 
   const state = {
     orders: data.orders,
-    bar: 't1' as 't1' | 't2' | 't3',
+    tabs: 'channel' as 'channel' | 'status',
     filter: 'All',
     menu: false,
     notes: false,
@@ -226,7 +225,7 @@ const icon = {
     const f = state.filter;
     return live()
       .filter((o) =>
-        f === 'All' ? true : state.bar === 't3' ? o.statusName === f || (f === 'Ready' && o.statusName === 'Ready to collect') : o.channel === f,
+        f === 'All' ? true : state.tabs === 'status' ? o.statusName === f || (f === 'Ready' && o.statusName === 'Ready to collect') : o.channel === f,
       )
       .sort((a, b) => rank(a) - rank(b) || (a.placedAt ?? 0) - (b.placedAt ?? 0));
   }
@@ -245,7 +244,8 @@ const icon = {
 
   function orderingButtons() {
     if (state.ordering === 'paused') return '<button class="lb-text solid" data-do="resume">Resume</button>';
-    if (state.ordering === 'closed') return '<button class="lb-text go" data-do="open">Open ordering</button>';
+    if (state.ordering === 'closed')
+      return `<select class="lb-select" data-location aria-label="Location">${LOCATIONS.map((l) => `<option ${l === state.location ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select><button class="lb-text go" data-do="open">Open ordering</button>`;
     return state.confirmClose
       ? '<button class="lb-text danger" data-do="close-yes">Confirm close</button><button class="lb-text" data-do="close-no">Keep open</button>'
       : '<button class="lb-text" data-do="pause">Pause</button><button class="lb-text" data-do="close">Close</button>';
@@ -255,7 +255,7 @@ const icon = {
     const all = live().filter((o) => !o.closed);
     const count = (f: (o: TicketData) => boolean) => all.filter(f).length;
     const items =
-      state.bar === 't3'
+      state.tabs === 'status'
         ? [
             { key: 'All', label: 'All', n: all.length },
             ...STATUSES.filter((s) => !s.closed).map((s) => ({ key: s.name === 'Ready to collect' ? 'Ready' : s.name, label: s.name === 'Ready to collect' ? 'Ready' : s.name, n: count((o) => o.statusName === s.name), dot: s.colour })),
@@ -276,12 +276,12 @@ const icon = {
     barEl.innerHTML = `<div class="lb">
       <div class="lb-left">
         <button class="lb-btn${state.menu ? ' on' : ''}" data-toggle="menu" aria-label="Menu">${svg(ICON.menu)}</button>
+        ${orderingButtons()}
         ${stateLabel()}
-        ${state.bar === 't2' ? orderingButtons() : ''}
       </div>
       ${tabs()}
       <div class="lb-right">
-        ${state.bar === 't2' ? `<span class="lb-clock">${clock}</span>` : ''}
+        <span class="lb-clock">${clock}</span>
         <button class="lb-btn lb-bell${state.notes ? ' on' : ''}" data-toggle="notes" aria-label="Notifications">${svg(ICON.bell)}${n ? `<i>${n}</i>` : ''}</button>
       </div>
     </div>
@@ -292,23 +292,8 @@ const icon = {
   const switchLabel: Record<string, string> = { sounds: 'Sounds', prices: 'Show prices', compact: 'Compact tickets', autoReceipts: 'Automatic receipts' };
 
   function menuHtml() {
-    const ordering =
-      state.bar === 't2'
-        ? ''
-        : `<p class="mt">Ordering</p>${
-            state.ordering === 'open'
-              ? `<button class="mi" data-do="pause">Pause ordering (10 min)</button>${
-                  state.confirmClose
-                    ? '<button class="mi danger" data-do="close-yes">Tap again to close ordering</button>'
-                    : '<button class="mi" data-do="close">Close ordering</button>'
-                }`
-              : state.ordering === 'paused'
-                ? '<button class="mi" data-do="resume">Resume ordering</button>'
-                : `<label class="mi">Location <select data-location>${LOCATIONS.map((l) => `<option ${l === state.location ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label><button class="mi" data-do="open">Open ordering</button>`
-          }`;
     return `<div class="lb-menu dd dd-left">
       <p class="mt">Display</p>${sw('sounds', state.sounds)}${sw('prices', state.prices)}${sw('compact', state.compact)}
-      ${ordering}
       <button class="mi" data-do="stock">Sold out & stock</button>
       <p class="mt">Printing</p>${sw('autoReceipts', state.autoReceipts)}
       <button class="mi" data-do="eod">Print end of day report</button>
@@ -482,9 +467,9 @@ const icon = {
     if (t.matches('[data-location]')) state.location = t.value;
   });
 
-  document.querySelectorAll<HTMLInputElement>('input[name="bar"]').forEach((r) =>
+  document.querySelectorAll<HTMLInputElement>('input[name="tabs"]').forEach((r) =>
     r.addEventListener('change', () => {
-      state.bar = r.value as 't1' | 't2' | 't3';
+      state.tabs = r.value as 'channel' | 'status';
       state.filter = 'All';
       state.menu = state.notes = false;
       draw();
@@ -535,19 +520,20 @@ const icon = {
   svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
   /* Legacy bar, refined: three sections on near-black. */
-  .lb { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: var(--space-4); padding: var(--space-2) var(--space-3); background: #0d0d0d; color: var(--night-ink); border-radius: var(--radius-md); min-width: 1100px; }
+  .lb { display: grid; grid-template-columns: max-content 1fr max-content; align-items: center; gap: var(--space-4); padding: var(--space-2) var(--space-3); background: #0d0d0d; color: var(--night-ink); border-radius: var(--radius-md); min-width: 1100px; }
   .lb-left, .lb-right { display: flex; align-items: center; gap: var(--space-2); }
   .lb-right { justify-content: flex-end; }
   .lb-btn { position: relative; width: var(--tap); height: var(--tap); display: grid; place-items: center; border: 0; border-radius: var(--radius-md); background: #2d2d2d; color: var(--night-ink); }
   .lb-bell i { position: absolute; top: 5px; right: 5px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: var(--radius-pill); background: var(--red); font-style: normal; font-size: var(--text-xs); font-weight: var(--weight-bold); display: grid; place-items: center; }
-  .lb-state { display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); border-radius: var(--radius-pill); font-weight: var(--weight-bold); font-size: var(--text-sm); }
+  .lb-state { white-space: nowrap; display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); border-radius: var(--radius-pill); font-weight: var(--weight-bold); font-size: var(--text-sm); }
   .lb-state i { width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
   .lb-state.open { background: rgb(22 163 74 / .18); color: #4ade80; }
   .lb-state.paused { background: rgb(245 158 11 / .2); color: #fbbf24; }
-  .lb-text { min-height: var(--tap); padding: 0 var(--space-4); border: 0; border-radius: var(--radius-md); background: #2d2d2d; color: var(--night-ink); font-weight: var(--weight-medium); }
+  .lb-text { white-space: nowrap; min-height: var(--tap); padding: 0 var(--space-4); border: 0; border-radius: var(--radius-md); background: #2d2d2d; color: var(--night-ink); font-weight: var(--weight-medium); }
   .lb-text.solid { background: var(--amber); color: var(--ink); font-weight: var(--weight-bold); }
+  .lb-select { min-height: var(--tap); padding: 0 var(--space-3); border-radius: var(--radius-md); border: 0; background: #2d2d2d; color: var(--night-ink); font: inherit; }
   .lb-clock { font-family: var(--font-mono); font-size: var(--text-lg); color: var(--night-ink-2); }
-  .lb-tabs { display: flex; gap: var(--space-1); padding: var(--space-1); background: #000; border-radius: var(--radius-md); }
+  .lb-tabs { justify-self: center; display: flex; gap: var(--space-1); padding: var(--space-1); background: #000; border-radius: var(--radius-md); }
   .lb-tabs a { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 40px; padding: 0 var(--space-5); border-radius: var(--radius-sm); color: var(--night-ink-2); font-weight: var(--weight-medium); }
   .lb-tabs a.on { background: #2d2d2d; color: var(--night-ink); }
   .lb-tabs b { font-size: var(--text-sm); background: rgb(255 255 255 / .12); padding: 0 var(--space-2); border-radius: var(--radius-pill); }

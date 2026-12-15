@@ -68,6 +68,10 @@ export const kdsSettings = defineGroup({
   schema: z.object({
     sounds: z.boolean().default(true),
     showPrices: z.boolean().default(false),
+    /** What the tabs along the top filter by: order type (kiosk, click & collect) or order status. */
+    tabs: z.enum(['channel', 'status']).default('channel'),
+    /** Compact tickets (A3 density) by default; staff can still switch on the screen. */
+    compactTickets: z.boolean().default(false),
     /** Seconds a closed order stays visible before dropping off. */
     hideClosedAfterSeconds: seconds(3600, 60),
     autoPrint: z.boolean().default(true),

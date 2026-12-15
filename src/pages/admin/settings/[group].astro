@@ -3,7 +3,7 @@ import { actions } from 'astro:actions';
 import AdminShell from '~/components/AdminShell.astro';
 import { afterActions, noteFrom } from '~/server/admin/forms';
 import { ctxFrom } from '~/server/context';
-import { fieldsOf } from '~/modules/settings/form';
+import { fieldsOf, OPTION_LABELS } from '~/modules/settings/form';
 import { SETTINGS_GROUPS } from '~/modules/settings/groups';
 import { getOverrides, getSettings } from '~/modules/settings/service';
 import { listBrands } from '~/modules/tenancy/service';
@@ -75,8 +75,8 @@ const show = (v: unknown) => (v === null || v === undefined ? '' : String(v));
             <label>
               {f.label}
               <select name={f.key}>
-                {!base && <option value="inherit" selected={own === undefined}>Same as business ({show(parent)})</option>}
-                {f.input.options.map((o) => <option value={o} selected={base ? values[f.key] === o : own === o}>{o}</option>)}
+                {!base && <option value="inherit" selected={own === undefined}>Same as business ({OPTION_LABELS[show(parent)] ?? show(parent)})</option>}
+                {f.input.options.map((o) => <option value={o} selected={base ? values[f.key] === o : own === o}>{OPTION_LABELS[o] ?? o}</option>)}
               </select>
             </label>
           );
