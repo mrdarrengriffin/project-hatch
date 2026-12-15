@@ -1,7 +1,7 @@
 import { defineAction } from 'astro:actions';
 import { z } from 'astro/zod';
 import { guarded, OWNER_ROLES, STAFF_ROLES } from '~/server/actions';
-import { clearQueue, removeReceiptLogo, reprintOrder, saveReceiptLogo, testPrint } from './service';
+import { clearQueue, removeReceiptLogo, reprintOrder, saveReceiptLogo, setAutoPrint, testPrint } from './service';
 
 const id = z.string().min(1);
 
@@ -14,6 +14,10 @@ export const kdsPrintActions = {
   clearPrintQueue: defineAction({
     input: z.object({ id }),
     handler: guarded(STAFF_ROLES, ({ id }, ctx) => clearQueue(ctx, id)),
+  }),
+  setAutoPrint: defineAction({
+    input: z.object({ brandId: id, on: z.boolean() }),
+    handler: guarded(STAFF_ROLES, ({ brandId, on }, ctx) => setAutoPrint(ctx, brandId, on)),
   }),
   reprint: defineAction({
     input: z.object({ orderId: id }),

@@ -80,6 +80,18 @@ test('a printer joins through the KDS, prints a test slip and new orders, and re
   expect(receipt).toContain('1 x Cola');
   expect(receipt).toContain('Paid by card');
 
+  // Staff switch auto-print off from the KDS menu: the next order doesn't print. Then back on.
+  const autoPrint = kds.getByRole('switch', { name: /Auto-print new orders/ });
+  await kds.locator('[data-toggle="menu"]').click();
+  await expect(autoPrint).toHaveAttribute('aria-checked', 'true');
+  await autoPrint.click();
+  await expect(autoPrint).toHaveAttribute('aria-checked', 'false');
+  await orderAtKiosk(page, 'Cola');
+  expect((await printer.poll()).jobReady).toBe(false);
+  await autoPrint.click();
+  await expect(autoPrint).toHaveAttribute('aria-checked', 'true');
+  await kds.keyboard.press('Escape');
+
   // Paper out shows on the KDS.
   await printer.poll('410 Paper Empty');
   await kds.getByRole('button', { name: 'Notifications' }).click();

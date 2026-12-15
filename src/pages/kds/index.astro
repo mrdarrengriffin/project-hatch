@@ -33,7 +33,7 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
   interface Status { id: string; name: string; colour: string; closed: boolean; alerting: boolean }
   interface Data {
     brand: { id: string; name: string; slug: string };
-    settings: { sounds: boolean; showPrices: boolean; tabs: 'channel' | 'status'; compactTickets: boolean; pauseMinutes: number };
+    settings: { sounds: boolean; showPrices: boolean; tabs: 'channel' | 'status'; compactTickets: boolean; pauseMinutes: number; autoPrint: boolean };
     ordering: { state: 'open' | 'paused' | 'closed'; pausedUntil: number | null; locationId: string | null };
     locations: { id: string; name: string }[];
     statuses: Status[];
@@ -203,12 +203,20 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
   const switchItem = (key: 'sounds' | 'prices' | 'compact', label: string) =>
     `<button class="km-item" data-switch="${key}" role="switch" aria-checked="${ui[key]}">${label}<span class="km-switch${ui[key] ? ' on' : ''}"></span></button>`;
 
+  /** Saved for the whole brand (printing happens on the server), unlike the display switches above it. */
+  function autoPrintItem() {
+    const on = !!ui.data?.settings.autoPrint;
+    const none = !ui.data?.devices.printers.some((p) => p.status === 'active');
+    return `<button class="km-item" data-auto-print="${!on}" role="switch" aria-checked="${on}">Auto-print new orders${none ? '<span class="km-hint">no printer</span>' : ''}<span class="km-switch${on ? ' on' : ''}"></span></button>`;
+  }
+
   function menuHtml() {
     return `<div class="km km-left">
       <p class="km-title">Display</p>
       ${switchItem('sounds', 'Sounds')}${switchItem('prices', 'Show prices')}${switchItem('compact', 'Compact tickets')}
       <p class="km-title">Service</p>
-      <button class="km-item" data-toggle="devices">Devices<span class="km-hint">${ui.data?.devices.kiosks.length ?? 0} kiosks</span></button>
+      ${autoPrintItem()}
+      <button class="km-item" data-toggle="devices">Devices<span class="km-hint">${ui.data?.devices.kiosks.length ?? 0} kiosks · ${ui.data?.devices.printers.length ?? 0} printers</span></button>
       <a class="km-item" href="/kds/stock?brand=${encodeURIComponent(brand)}">Sold out & stock</a>
       ${isManager ? `<a class="km-item" href="/admin/reports?brand=${encodeURIComponent(brand)}">Reports</a><a class="km-item" href="/admin">Admin</a>` : ''}
       <button class="km-item" data-do="reload">Reload</button>
@@ -449,6 +457,10 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
       return toast('Address copied');
     }
     if (d.filter) return (ui.filter = d.filter), draw();
+    if (d.autoPrint) {
+      const on = d.autoPrint === 'true';
+      return run(() => actions.kds.setAutoPrint({ brandId, on }), on ? 'New orders will print' : 'Auto-print off');
+    }
     if (d.switch) {
       const k = d.switch as 'sounds' | 'prices' | 'compact';
       ui[k] = !ui[k];

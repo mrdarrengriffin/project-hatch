@@ -8,7 +8,7 @@ import { getBrand } from '~/modules/tenancy/service';
 import { MAX_PENDING, touchDevice, type Device } from '~/modules/devices/service';
 import { notifyTruck } from '~/modules/live/notify';
 import { getTicket } from '~/modules/orders/service';
-import { getSettings } from '~/modules/settings/service';
+import { getOverrides, getSettings, saveOverrides } from '~/modules/settings/service';
 import { kdsSettings, printingSettings } from '~/modules/settings/groups';
 import { claimSlip, orderReceipt, testSlip } from './receipt';
 
@@ -233,4 +233,12 @@ export async function saveReceiptLogo(ctx: Ctx, brandId: string | null, logo: Re
 
 export async function removeReceiptLogo(ctx: Ctx, brandId: string | null) {
   await ctx.db.delete(receiptLogos).where(and(eq(receiptLogos.tenantId, ctx.tenantId), brandId ? eq(receiptLogos.brandId, brandId) : isNull(receiptLogos.brandId)));
+}
+
+/** Staff switch auto-printing on or off for a brand from its KDS (kept with the brand's other KDS settings). */
+export async function setAutoPrint(ctx: Ctx, brandId: string, on: boolean) {
+  await getBrand(ctx, brandId);
+  const current = await getOverrides(ctx, kdsSettings, 'brand', brandId);
+  await saveOverrides(ctx, kdsSettings, 'brand', brandId, { ...current, autoPrint: on });
+  await notifyTruck(ctx.tenantId, { type: 'menu.changed' });
 }
