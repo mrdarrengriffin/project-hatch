@@ -43,6 +43,13 @@
       "when": 1797365236549,
       "tag": "0005_connections_per_environment",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797366734409,
+      "tag": "0006_terminals",
+      "breakpoints": true
     }
   ]
 }

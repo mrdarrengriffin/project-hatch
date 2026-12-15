@@ -1,0 +1,1 @@
+ALTER TABLE `devices` ADD `kiosk_id` text;

@@ -329,3 +329,15 @@ The data model keeps `brand_id` everywhere (orders, menus, stock, devices, payme
 later is a UI change, not a migration. A business that really is two trucks with two Square accounts would be two
 businesses until then. Square connections are unique per brand and environment, so a business can hold a live and a
 test-mode (sandbox) connection and switch between them.
+
+### D36. Card machines pair to a kiosk from the KDS
+A Square Terminal is a device (kind `terminal`) linked to one kiosk (`kiosk_id`), paired from the KDS Devices panel.
+Live: Hatch creates a Square device code (Devices API, `TERMINAL_API`) and shows it; staff choose "Sign in with device
+code" on the Terminal and type it (codes last 5 minutes). Square's `device.code.paired` webhook marks it paired, and
+the KDS also checks the code every few seconds while it's showing, so a slow webhook doesn't matter. Only codes made
+this way put a Terminal in Terminal API mode; a Terminal signed in with the seller's own login is ordinary Square POS.
+Test mode: Square's sandbox has no Devices API or real hardware, so a kiosk picks one of Square's simulated card
+machines (approves, 20% tip, customer cancels, times out, never picked up). Each kiosk can keep a live and a test card
+machine; the business's Square mode decides which is used. Webhooks arrive at `auth.<domain>/api/square/webhook`
+and are trusted only with a valid `x-square-hmacsha256-signature` (HMAC-SHA256 of the notification URL plus the raw
+body, with the live or sandbox subscription key).

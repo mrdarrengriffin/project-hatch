@@ -86,3 +86,31 @@ export async function listLocations(app: SquareApp, token: string): Promise<Squa
 }
 
 export { call as squareCall };
+
+// ---------- Devices: pairing a Square Terminal (Terminal API mode) ----------
+
+export interface DeviceCode {
+  id: string;
+  /** What staff type on the Terminal ("Sign in with device code"). */
+  code: string;
+  name?: string;
+  location_id?: string;
+  /** Pair before this time (codes last 5 minutes). */
+  pair_by?: string;
+  status: 'UNKNOWN' | 'UNPAIRED' | 'PAIRED' | 'EXPIRED';
+  /** Set once the Terminal has signed in with the code. */
+  device_id?: string;
+}
+
+/** A code for a Square Terminal to sign in with; only codes made this way can take Terminal API checkouts. */
+export async function createDeviceCode(app: SquareApp, token: string, locationId: string, name: string, idempotencyKey: string): Promise<DeviceCode> {
+  const res = await call<{ device_code: DeviceCode }>(app, '/v2/devices/codes', {
+    token,
+    body: { idempotency_key: idempotencyKey, device_code: { name, product_type: 'TERMINAL_API', location_id: locationId } },
+  });
+  return res.device_code;
+}
+
+export async function getDeviceCode(app: SquareApp, token: string, id: string): Promise<DeviceCode> {
+  return (await call<{ device_code: DeviceCode }>(app, `/v2/devices/codes/${encodeURIComponent(id)}`, { token })).device_code;
+}

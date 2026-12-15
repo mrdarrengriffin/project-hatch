@@ -11,6 +11,9 @@ import { kdsSettings, orderingSettings } from '~/modules/settings/groups';
 import { listLocations, currentBrand } from '~/modules/tenancy/service';
 import { isOnline, listDevices, listKiosks, listPending } from '~/modules/devices/service';
 import { printerKey, waitingJobs } from '~/modules/printing/service';
+import { activeEnvironment } from '~/modules/payments/connections';
+import { terminalsByKiosk } from '~/modules/payments/terminals';
+import { TEST_DEVICES } from '~/providers/payments/square/test-devices';
 import { statusProblem } from '~/providers/printers/star/cloudprnt';
 
 const CHANNELS: Record<string, string> = { kiosk: 'Kiosk', qr: 'Click & Collect', web: 'Click & Collect', staff: 'Staff' };
@@ -47,6 +50,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
     printerKey(ctx),
   ]);
   const queued = await waitingJobs(ctx, printers.map((p) => p.id));
+  const [terminals, mode] = await Promise.all([terminalsByKiosk(ctx), activeEnvironment(ctx)]);
   const tickets = await listKitchenOrders(ctx, brand.id, kds.hideClosedAfterSeconds);
 
   const orders: TicketData[] = tickets.map(({ order, status, lines }) => ({
@@ -115,13 +119,19 @@ export const GET: APIRoute = async ({ locals, url }) => {
       notifications,
       devices: {
         pending: pending.map((d) => ({ id: d.id, kind: d.kind, name: d.name, code: d.pairingCode })),
+        // Card machines follow the business's Square mode (D36): real Terminals live, simulated ones in test mode.
+        squareMode: mode === 'sandbox' ? 'test' : 'live',
+        testDevices: mode === 'sandbox' ? TEST_DEVICES.map((t) => ({ id: t.id, name: t.name })) : [],
         kiosks: kiosks.map((d) => ({
           id: d.id,
           name: d.name,
           status: d.status,
           online: isOnline(d),
           lastSeenAt: d.lastSeenAt?.getTime() ?? null,
-          terminal: d.terminalId ? { id: d.terminalId } : null,
+          terminal: (() => {
+            const t = terminals.get(d.id);
+            return t ? { name: t.name, paired: t.status === 'active', code: t.pairingCode, pairBy: t.info?.pairBy ?? null } : null;
+          })(),
         })),
         printers: printers.map((d) => ({
           id: d.id,

@@ -1,6 +1,14 @@
 import { index, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { createdAt, id, tenantId, timestamp } from '../../db/columns';
 import type { PrinterInfo } from '../../providers/printers/star/cloudprnt';
+
+/** A Square Terminal paired to a kiosk (D36). Test-mode ones are Square's simulated card machines. */
+export interface TerminalInfo {
+  environment?: 'production' | 'sandbox';
+  /** Square's device code while pairing; it expires at `pairBy`. */
+  deviceCodeId?: string;
+  pairBy?: string;
+}
 import { brands, tenants } from '../tenancy/schema';
 
 export type DeviceKind = 'kiosk' | 'kds' | 'printer' | 'terminal';
@@ -32,8 +40,10 @@ export const devices = sqliteTable(
     /** A kiosk's card terminal and printer; a KDS's printer. */
     terminalId: text('terminal_id'),
     printerId: text('printer_id'),
-    /** What a printer reports about itself: model, formats, last status (D33). */
-    info: text('info', { mode: 'json' }).$type<PrinterInfo>(),
+    /** What a printer reports about itself (D33), or a card machine's Square details (D36). */
+    info: text('info', { mode: 'json' }).$type<PrinterInfo & TerminalInfo>(),
+    /** A card machine's kiosk (D36). */
+    kioskId: text('kiosk_id'),
     pairedAt: timestamp('paired_at'),
     lastSeenAt: timestamp('last_seen_at'),
     createdAt: createdAt(),

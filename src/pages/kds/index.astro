@@ -41,7 +41,9 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
     notifications: { id: string; kind: 'warn' | 'bad'; title: string; text: string }[];
     devices: {
       pending: { id: string; kind: string; name: string; code: string | null }[];
-      kiosks: { id: string; name: string; status: 'active' | 'offline'; online: boolean; lastSeenAt: number | null; terminal: { id: string } | null }[];
+      kiosks: { id: string; name: string; status: 'active' | 'offline'; online: boolean; lastSeenAt: number | null; terminal: { name: string; paired: boolean; code: string | null; pairBy: string | null } | null }[];
+      squareMode: 'live' | 'test';
+      testDevices: { id: string; name: string }[];
       printers: { id: string; name: string; status: 'active' | 'offline'; online: boolean; lastSeenAt: number | null; model: string | null; problem: string | null; queued: number }[];
       printerUrl: string;
     };
@@ -245,6 +247,25 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
   }
 
   /** Devices: this truck's kiosks, managed from here (D32). */
+  /** A kiosk's card machine (D36): paired, showing its code while pairing, or ways to pair. */
+  function terminalHtml(d: Data, k: Data['devices']['kiosks'][number]) {
+    const t = k.terminal;
+    if (d.devices.squareMode === 'test') {
+      const options = d.devices.testDevices.map((x) => `<option value="${x.id}"${t?.name === x.name ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
+      return `<div class="kd-term"><span class="kd-test">TEST MODE</span> Card machine:
+        <select class="kb-field" data-test-terminal="${k.id}" aria-label="Test card machine for ${esc(k.name)}"><option value="">Choose…</option>${options}</select></div>`;
+    }
+    if (t?.paired) return `<p class="kd-term">Card machine: <strong>${esc(t.name)}</strong> <button class="kb-text" data-unpair="${k.id}">Unpair</button></p>`;
+    if (t?.code)
+      return `<div class="kd-pair" data-pairing="${k.id}">
+        <p>On the Square Terminal choose <strong>Sign in with device code</strong> and enter:</p>
+        <p class="kd-code" aria-label="Device code ${esc(t.code)}">${esc(t.code)}</p>
+        <p class="kd-term">Waiting for the Terminal${t.pairBy ? ` · code works until ${new Date(t.pairBy).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : ''}</p>
+        <div class="kd-actions"><button class="kb-text" data-pair-terminal="${k.id}">New code</button><button class="kb-text" data-unpair="${k.id}">Cancel</button></div>
+      </div>`;
+    return `<p class="kd-term">Card machine: not paired <button class="kb-text go" data-pair-terminal="${k.id}">Pair card machine</button></p>`;
+  }
+
   function devicesHtml(d: Data) {
     const ago = (ms: number | null) => {
       if (!ms) return 'never';
@@ -265,7 +286,7 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
             : `<strong>${esc(k.name)}</strong>`;
         return `<div class="kd" data-kiosk="${k.id}">
           <div class="kd-head">${name}<small>${state}</small></div>
-          <p class="kd-term">Card machine: ${k.terminal ? 'paired' : 'not paired'} <span class="km-hint">(pairing arrives with Square)</span></p>
+          ${terminalHtml(d, k)}
           <div class="kd-actions">
             <button class="kb-text" data-online="${k.id}" data-value="${k.status === 'offline'}">${k.status === 'offline' ? 'Bring online' : 'Take offline'}</button>
             ${ui.renaming === k.id ? '' : `<button class="kb-text" data-rename="${k.id}">Rename</button>`}
@@ -450,6 +471,8 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
     }
     if (d.remove) return (ui.confirmRemove = d.remove), draw();
     if (d.removeYes) return (ui.confirmRemove = null), run(() => actions.kds.removeDevice({ id: d.removeYes! }), 'Removed');
+    if (d.pairTerminal) return run(() => actions.kds.pairTerminal({ kioskId: d.pairTerminal! }), 'Enter the code on the Terminal');
+    if (d.unpair) return run(() => actions.kds.unpairTerminal({ kioskId: d.unpair! }), 'Card machine unpaired');
     if (d.testPrint) return run(() => actions.kds.testPrint({ id: d.testPrint! }), 'Test print sent');
     if (d.clearQueue) return run(() => actions.kds.clearPrintQueue({ id: d.clearQueue! }), 'Print queue cleared');
     if (d.copyUrl) {
@@ -515,6 +538,21 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
     const ago = s < 5 ? 'just now' : s < 60 ? `${s}s ago` : s < 3600 ? `${Math.floor(s / 60)} min ago` : `${Math.floor(s / 3600)} h ago`;
     return ui.conn === 'live' ? `checked ${ago}` : `last live ${ago}`;
   }
+
+  root.addEventListener('change', (e) => {
+    const sel = (e.target as HTMLElement).closest('[data-test-terminal]') as HTMLSelectElement | null;
+    if (sel?.value) void run(() => actions.kds.pairTestTerminal({ kioskId: sel.dataset.testTerminal!, testDeviceId: sel.value }), 'Test card machine set');
+  });
+
+  // While a pairing code is showing, ask Square every few seconds in case its "paired" notification is slow.
+  window.setInterval(async () => {
+    const waiting = ui.devices ? [...document.querySelectorAll<HTMLElement>('[data-pairing]')] : [];
+    for (const el of waiting) {
+      const { data: state } = await actions.kds.checkPairing({ kioskId: el.dataset.pairing! });
+      if (state === 'paired') toast('Card machine paired'), await reload();
+      if (state === 'expired') toast('That code expired: tap New code');
+    }
+  }, 4000);
 
   // ---------- Live connection with backoff ----------
   let retry = 0;

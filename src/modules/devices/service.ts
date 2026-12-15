@@ -74,6 +74,8 @@ export async function listPending(ctx: Ctx): Promise<Device[]> {
       and(
         eq(devices.tenantId, ctx.tenantId),
         eq(devices.status, 'pending'),
+        // Kiosks and printers ask to join; a card machine waiting for its code is shown on its kiosk instead.
+        inArray(devices.kind, ['kiosk', 'printer']),
         // Printers wait until staff act (they call in every few seconds); kiosk requests expire.
         or(eq(devices.kind, 'printer'), gt(devices.createdAt, new Date(Date.now() - PENDING_TTL_MS))),
       ),
@@ -120,7 +122,12 @@ export async function rejectDevice(ctx: Ctx, id: string) {
 export async function removeDevice(ctx: Ctx, id: string) {
   const d = await getDevice(ctx, id);
   // A printer's jobs go with it (its queue means nothing without it).
-  await ctx.db.batch([ctx.db.delete(printJobs).where(eq(printJobs.deviceId, id)), ctx.db.delete(devices).where(eq(devices.id, id))]);
+  // Its card machines go too (D36).
+  await ctx.db.batch([
+    ctx.db.delete(printJobs).where(eq(printJobs.deviceId, id)),
+    ctx.db.delete(devices).where(and(eq(devices.tenantId, ctx.tenantId), eq(devices.kioskId, id))),
+    ctx.db.delete(devices).where(eq(devices.id, id)),
+  ]);
   await announce(ctx, d.brandId);
 }
 
