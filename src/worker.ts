@@ -6,6 +6,7 @@ import { redeemKdsTicket } from '~/modules/live/ticket';
 import { expireStaleOpenOrders } from '~/modules/orders/service';
 import { closeStaleSessions } from '~/modules/sessions/service';
 import { expirePendingDevices } from '~/modules/devices/service';
+import { refreshDueConnections } from '~/modules/payments/connections';
 import { DEV_FALLBACK_TENANT } from '~/server/config';
 import { findTenantBySlug, tenantSlugFromHost } from '~/modules/tenancy/service';
 
@@ -43,6 +44,10 @@ const worker: ExportedHandler<Env> = {
           if (count) console.log(`Closed ${count} sessions left open`);
         }),
         expirePendingDevices(db),
+        // Square tokens last 30 days; refresh weekly so they never lapse (D34).
+        refreshDueConnections(db).then((count) => {
+          if (count) console.log(`Refreshed ${count} Square connections`);
+        }),
         purgeOldLoginFailures(db),
       ]),
     );

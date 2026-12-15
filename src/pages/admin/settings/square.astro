@@ -1,0 +1,124 @@
+---
+import AdminShell from '~/components/AdminShell.astro';
+import { ctxFrom } from '~/server/context';
+import { SETTINGS_GROUPS } from '~/modules/settings/groups';
+import { connectionLocations, listConnections } from '~/modules/payments/connections';
+import { availableEnvironments, missingConfig } from '~/providers/payments/square/config';
+import { listBrands } from '~/modules/tenancy/service';
+
+/**
+ * Square, per brand (D34): each brand connects its own Square account, so card payments go straight to it. Live
+ * connects by OAuth; test mode (Square sandbox, no real money) by OAuth or a pasted sandbox token.
+ */
+const ctx = ctxFrom(Astro.locals);
+const [brands, connections] = await Promise.all([listBrands(ctx), listConnections(ctx)]);
+const envs = availableEnvironments();
+const notSetUp = envs.length === 0 ? missingConfig('production') : [];
+const rows = await Promise.all(
+  brands.map(async (b) => {
+    const c = connections.find((x) => x.brandId === b.id) ?? null;
+    const locations = c?.status === 'connected' ? await connectionLocations(ctx, b.id).catch(() => []) : [];
+    return { brand: b, c, locations };
+  }),
+);
+const error = Astro.url.searchParams.get('error');
+const connected = Astro.url.searchParams.has('connected');
+---
+
+<AdminShell title="Square" note={connected ? 'Square connected.' : undefined} problem={error ? { message: error, fields: {} } : null}>
+  <nav class="d-flex flex-wrap gap-2">
+    {SETTINGS_GROUPS.map((g) => <a class="btn btn-sm btn-outline-secondary" href={`/admin/settings/${g.id}`}>{g.label}</a>)}
+    <a class="btn btn-sm btn-outline-secondary" href="/admin/settings/statuses">Order statuses</a>
+    <a class="btn btn-sm btn-outline-secondary" href="/admin/settings/receipt-logo">Receipt logo</a>
+    <a class="btn btn-sm btn-primary" href="/admin/settings/square">Square</a>
+  </nav>
+
+  <p class="muted">
+    Each brand connects its own Square account: card payments on its card machines go straight to that account, and
+    Hatch never holds the money. Connecting sends you to Square to log in and approve Hatch; you can disconnect any time
+    here or from your Square dashboard.
+  </p>
+
+  {notSetUp.length > 0 && <p class="alert alert-warning">Square isn't set up on this server yet (missing: {notSetUp.join(', ')}).</p>}
+
+  {
+    rows.map(({ brand, c, locations }) => (
+      <section class="panel" data-brand={brand.id}>
+        <h2 class="h5">{brand.name}</h2>
+        {!c && <p>Not connected.</p>}
+        {c && (
+          <>
+            <p>
+              {c.status === 'connected' ? (
+                <strong class="text-success">Connected</strong>
+              ) : (
+                <strong class="text-danger">{c.status === 'revoked' ? 'Disconnected by Square' : 'Problem'}</strong>
+              )}
+              {c.environment === 'sandbox' && <span class="badge text-bg-warning ms-2">Test mode: no real money</span>}
+              {c.businessName && <span class="muted"> · {c.businessName}</span>}
+              {c.locationName && <span class="muted"> · {c.locationName}</span>}
+            </p>
+            {c.lastError && <p class="text-danger">{c.lastError}</p>}
+            {c.status === 'connected' && locations.length > 1 && (
+              <label>
+                Square location for this brand
+                <select data-location>
+                  {!c.locationId && <option value="">Choose a location…</option>}
+                  {locations.map((l) => <option value={l.id} selected={l.id === c.locationId}>{l.name}</option>)}
+                </select>
+              </label>
+            )}
+            {c.status === 'connected' && !c.locationId && locations.length === 0 && <p class="text-danger">This Square account has no active locations.</p>}
+          </>
+        )}
+        <p class="d-flex flex-wrap gap-2">
+          {envs.includes('production') && (
+            <a class="btn btn-primary" href={`/admin/settings/square/connect?brand=${brand.id}&env=production`}>{c ? 'Reconnect Square' : 'Connect Square'}</a>
+          )}
+          {envs.includes('sandbox') && (
+            <a class="btn btn-outline-secondary" href={`/admin/settings/square/connect?brand=${brand.id}&env=sandbox`}>Connect test mode (sandbox)</a>
+          )}
+          {c && <button class="btn btn-outline-danger" data-disconnect>Disconnect</button>}
+        </p>
+        {envs.includes('sandbox') && (
+          <details>
+            <summary>Test mode with a sandbox access token</summary>
+            <p class="muted">
+              Square's sandbox login only works with its test seller dashboard open. Instead, copy the sandbox access token from
+              your app on developer.squareup.com (Credentials, Sandbox) and paste it here.
+            </p>
+            <p class="d-flex gap-2">
+              <input class="form-control" type="password" autocomplete="off" placeholder="Sandbox access token" data-token aria-label="Sandbox access token" />
+              <button class="btn btn-outline-secondary" data-save-token>Connect</button>
+            </p>
+          </details>
+        )}
+        <p class="muted" role="status" data-status></p>
+      </section>
+    ))
+  }
+</AdminShell>
+
+<script>
+  import { actions } from 'astro:actions';
+
+  document.querySelectorAll<HTMLElement>('[data-brand]').forEach((section) => {
+    const brandId = section.dataset.brand!;
+    const status = section.querySelector('[data-status]') as HTMLElement;
+    const done = (error?: { message: string }) => (error ? (status.textContent = error.message) : location.reload());
+    const select = section.querySelector('[data-location]') as HTMLSelectElement | null;
+    select?.addEventListener('change', async () => {
+      const locationId = select.value;
+      if (locationId) done((await actions.settings.squareLocation({ brandId, locationId })).error);
+    });
+    section.querySelector('[data-disconnect]')?.addEventListener('click', async () => {
+      status.textContent = 'Disconnecting…';
+      done((await actions.settings.squareDisconnect({ brandId })).error);
+    });
+    section.querySelector('[data-save-token]')?.addEventListener('click', async () => {
+      const token = (section.querySelector('[data-token]') as HTMLInputElement).value;
+      status.textContent = 'Checking with Square…';
+      done((await actions.settings.squareSandboxToken({ brandId, token })).error);
+    });
+  });
+</script>

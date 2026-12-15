@@ -22,6 +22,7 @@ const inherited = brand && !own ? await receiptLogo(ctx, null) : null;
     {SETTINGS_GROUPS.map((g) => <a class="btn btn-sm btn-outline-secondary" href={`/admin/settings/${g.id}`}>{g.label}</a>)}
     <a class="btn btn-sm btn-outline-secondary" href="/admin/settings/statuses">Order statuses</a>
     <a class="btn btn-sm btn-primary" href="/admin/settings/receipt-logo">Receipt logo</a>
+    <a class="btn btn-sm btn-outline-secondary" href="/admin/settings/square">Square</a>
   </nav>
 
   <nav class="d-flex flex-wrap gap-2 align-items-center">

@@ -23,6 +23,8 @@ const statuses = await listStatuses(ctxFrom(Astro.locals));
   <nav class="d-flex flex-wrap gap-2">
     {SETTINGS_GROUPS.map((g) => <a class="btn btn-sm btn-outline-secondary" href={`/admin/settings/${g.id}`}>{g.label}</a>)}
     <a class="btn btn-sm btn-primary" href="/admin/settings/statuses">Order statuses</a>
+    <a class="btn btn-sm btn-outline-secondary" href="/admin/settings/receipt-logo">Receipt logo</a>
+    <a class="btn btn-sm btn-outline-secondary" href="/admin/settings/square">Square</a>
   </nav>
 
   <section class="panel">

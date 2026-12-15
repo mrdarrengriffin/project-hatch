@@ -300,3 +300,21 @@ logged and never block an order. Unconfirmed jobs are offered again, up to 3 tim
 headers (StarPRNT has no buzzer command; needs printer firmware 3.5+). Receipt logos are uploaded in the admin and
 turned into black-and-white bitmaps in the browser (no image library on the server), stored at 58 mm and 80 mm
 widths, and printed as raster images. The full capability reference is `docs/printing.md`.
+
+### D34. Each brand connects its own Square account (OAuth); Hatch's Square app is platform config
+Money goes from a business's card machines straight into **its own** Square account, so each brand connects its
+account to Hatch with Square's OAuth code flow ("Connect Square", Admin → Settings → Square). Hatch's Square app
+(registered once on Square's developer dashboard) only identifies Hatch: its application id, secret and webhook
+signature key are operator secrets (Worker secrets; `.dev.vars` locally), never per-business settings, because they
+are shared by every business and a leak would affect all of them. What belongs to a business lives with the brand:
+its tokens, encrypted with AES-GCM under `SQUARE_TOKEN_KEY`, in `payment_connections`, plus its chosen location.
+Hatch asks only for `MERCHANT_PROFILE_READ PAYMENTS_READ PAYMENTS_WRITE DEVICE_CREDENTIAL_MANAGEMENT DEVICES_READ`.
+Tokens last 30 days and are refreshed weekly by the cron; a revoked connection shows "Disconnected by Square".
+
+Square returns every owner to one registered address, so the platform host `auth.<domain>` (reserved; never a
+business) serves only `/api/square/*`: the OAuth return (the signed, 15-minute `state` names the business and brand)
+and, next, webhooks (matched to a business by merchant id). **Test mode** is a brand connected to Square's sandbox
+(separate sandbox app credentials): by OAuth, or by pasting a sandbox access token, since sandbox OAuth needs the
+test seller dashboard open. Sandbox has no real card machines; kiosks pair to Square's test device ids instead.
+Plain `fetch`, Square-Version pinned (`2026-11-18`). Providers that need per-business API keys instead of OAuth
+would keep them the same way (encrypted, per brand), entered on their settings screen.

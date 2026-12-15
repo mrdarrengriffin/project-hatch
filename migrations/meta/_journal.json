@@ -29,6 +29,13 @@
       "when": 1797357138654,
       "tag": "0003_receipt_logos",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797363397808,
+      "tag": "0004_payment_connections",
+      "breakpoints": true
     }
   ]
 }

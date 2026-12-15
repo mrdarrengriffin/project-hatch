@@ -4,6 +4,7 @@ import { adminOrderActions, kdsActions, orderActions, statusActions } from '~/mo
 import { settingsActions } from '~/modules/settings/actions';
 import { deviceActions, kdsDeviceActions } from '~/modules/devices/actions';
 import { kdsPrintActions, receiptLogoActions } from '~/modules/printing/actions';
+import { squareSettingsActions } from '~/modules/payments/connection-actions';
 
 /**
  * Astro's action registry: each module defines its own actions; this only names them. The namespace sets the
@@ -18,5 +19,5 @@ export const server = {
   menu: { ...catalogueActions, ...recipeActions },
   inventory: inventoryActions,
   stock: { ...soldOutActions, ...countActions },
-  settings: { ...settingsActions, ...statusActions, ...receiptLogoActions },
+  settings: { ...settingsActions, ...statusActions, ...receiptLogoActions, ...squareSettingsActions },
 };

@@ -37,6 +37,7 @@ const show = (v: unknown) => (v === null || v === undefined ? '' : String(v));
     {SETTINGS_GROUPS.map((g) => <a class:list={['btn btn-sm', g.id === group.id ? 'btn-primary' : 'btn-outline-secondary']} href={`/admin/settings/${g.id}`}>{g.label}</a>)}
     <a class="btn btn-sm btn-outline-secondary" href="/admin/settings/statuses">Order statuses</a>
     <a class="btn btn-sm btn-outline-secondary" href="/admin/settings/receipt-logo">Receipt logo</a>
+    <a class="btn btn-sm btn-outline-secondary" href="/admin/settings/square">Square</a>
   </nav>
 
   {

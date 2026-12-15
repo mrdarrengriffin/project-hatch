@@ -1,13 +1,18 @@
 import { defineMiddleware } from 'astro:middleware';
 import { loadSessionUser } from '~/server/auth/auth';
 import { canAccess, isApiPath, requiredRoles } from '~/server/auth/guard';
-import { DEV_FALLBACK_TENANT } from '~/server/config';
+import { DEV_FALLBACK_TENANT, PLATFORM_SLUG } from '~/server/config';
 import { getDb } from '~/server/db';
 import { findTenantBySlug, tenantSlugFromHost } from '~/modules/tenancy/service';
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const db = getDb();
   const slug = tenantSlugFromHost(context.url.hostname, DEV_FALLBACK_TENANT);
+  // The platform host (`auth.<domain>`) isn't a business: it only serves Square's OAuth return and webhooks, which
+  // find their business themselves (signed state, merchant id). Nothing else is served there.
+  if (slug === PLATFORM_SLUG) {
+    return context.url.pathname.startsWith('/api/square/') ? next() : new Response('Not found', { status: 404 });
+  }
   const tenant = slug ? await findTenantBySlug(db, slug) : null;
   if (!tenant) return new Response('Unknown truck', { status: 404 });
   context.locals.tenant = tenant;

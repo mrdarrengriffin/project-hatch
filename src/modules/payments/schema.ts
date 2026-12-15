@@ -1,4 +1,4 @@
-import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { createdAt, id, tenantId, timestamp } from '../../db/columns';
 import { adjustments, orders } from '../orders/schema';
 import { brands, tenants } from '../tenancy/schema';
@@ -45,4 +45,35 @@ export const refunds = sqliteTable(
     createdAt: createdAt(),
   },
   (t) => [index('refunds_payment_idx').on(t.paymentId)],
+);
+
+export type ConnectionStatus = 'connected' | 'revoked' | 'error';
+
+/**
+ * A brand's connection to its own payment account (D34): today Square, by OAuth. Tokens are encrypted with the
+ * server's key (never stored readable). `environment` sandbox = test mode, no real money.
+ */
+export const paymentConnections = sqliteTable(
+  'payment_connections',
+  {
+    id: id(),
+    tenantId: tenantId().references(() => tenants.id),
+    brandId: text('brand_id').notNull().references(() => brands.id),
+    provider: text('provider').$type<'square'>().notNull(),
+    environment: text('environment').$type<'production' | 'sandbox'>().notNull(),
+    merchantId: text('merchant_id').notNull(),
+    businessName: text('business_name').notNull().default(''),
+    locationId: text('location_id'),
+    locationName: text('location_name'),
+    accessToken: text('access_token').notNull(),
+    /** Null for a sandbox token pasted from the developer dashboard (no refresh). */
+    refreshToken: text('refresh_token'),
+    expiresAt: timestamp('expires_at'),
+    status: text('status').$type<ConnectionStatus>().notNull().default('connected'),
+    lastError: text('last_error'),
+    connectedBy: text('connected_by'),
+    createdAt: createdAt(),
+    refreshedAt: timestamp('refreshed_at'),
+  },
+  (t) => [uniqueIndex('payment_connections_brand_idx').on(t.brandId), index('payment_connections_merchant_idx').on(t.provider, t.merchantId)],
 );
