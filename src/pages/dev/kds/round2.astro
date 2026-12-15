@@ -143,67 +143,372 @@ const icon = {
   <!-- Whole screen -->
   <section class="concept">
     <header>
-      <span class="tag wide">Preview</span><h2>The whole screen</h2>
-      <p class="idea">T1's bar over the wrapping board, with the real A2 ticket (the same code the KDS will use). Switch Compact and Prices to see both densities; timers tick live. Tickets fill each column top to bottom, then wrap to the next column; scroll sideways for more.</p>
+      <span class="tag wide">Preview</span><h2>The whole screen, working</h2>
+      <p class="idea">A working demo (in the browser only, nothing saved): open the menu and the bell, filter with the tabs, pause / resume / close / open ordering, move orders on, collect cash, tick items, and use ••• on a ticket for any status, void or comp. “Simulate new order” adds one. Switch the bar between T1, T2 and T3.</p>
     </header>
     <div class="switches">
-      <label><input type="checkbox" data-density /> Compact</label>
-      <label><input type="checkbox" data-prices /> Show prices</label>
+      <span>Bar:</span>
+      <label><input type="radio" name="bar" value="t1" checked /> T1</label>
+      <label><input type="radio" name="bar" value="t2" /> T2</label>
+      <label><input type="radio" name="bar" value="t3" /> T3</label>
+      <button class="sim" data-sim>Simulate new order</button>
     </div>
-    <div class="screen">
-      <div class="lb">
-        <div class="lb-left">
-          <button class="lb-btn" aria-label="Menu"><svg viewBox="0 0 24 24"><path d={icon.menu} /></svg></button>
-          <span class="lb-state open"><i></i>Open · Market Square</span>
-        </div>
-        <nav class="lb-tabs"><a class="on">All <b>{orders.length}</b></a><a>Kiosk <b>6</b></a><a>Click & Collect <b>3</b></a></nav>
-        <div class="lb-right"><button class="lb-btn lb-bell" aria-label="Notifications"><svg viewBox="0 0 24 24"><path d={icon.bell} /></svg><i>2</i></button></div>
-      </div>
+    <div class="screen" data-screen>
+      <div data-bar></div>
       <div class="board" data-board set:html={render('comfortable')} />
+      <div class="pop" data-pop hidden></div>
+      <div class="toast" data-toast hidden></div>
+      <div class="tap" data-tap><p>Tap anywhere to continue</p><small>Lets the KDS play sounds</small></div>
     </div>
   </section>
 
-  <script type="application/json" id="orders" set:html={JSON.stringify({ orders, next, now })} />
+  <script type="application/json" id="orders" set:html={JSON.stringify({ orders, now })} />
 </Concepts>
 
 <script>
   import { elapsed, ticketHtml, urgency, type TicketData } from '~/client/kds/ticket';
 
-  const { orders, next, now: renderedAt } = JSON.parse(document.getElementById('orders')!.textContent!) as {
-    orders: TicketData[];
-    next: Record<string, string | null>;
-    now: number;
+  // ---------- Demo state (browser only) ----------
+  const data = JSON.parse(document.getElementById('orders')!.textContent!) as { orders: TicketData[]; now: number };
+  const offset = Date.now() - data.now; // keep the demo ages as rendered
+  const now = () => Date.now() - offset;
+  const STATUSES = [
+    { name: 'New', colour: '#f59e0b', alerting: true, closed: false },
+    { name: 'Preparing', colour: '#e11d48', alerting: false, closed: false },
+    { name: 'Ready to collect', colour: '#16a34a', alerting: false, closed: false },
+    { name: 'Collected', colour: '#0f172a', alerting: false, closed: true },
+  ];
+  const REASONS = { void: ['Accidental order', 'Customer cancelled', 'Cash not paid'], comp: ['Staff meal', 'Complimentary'] };
+  const LOCATIONS = ['Market Square', 'Business Park'];
+
+  const state = {
+    orders: data.orders,
+    bar: 't1' as 't1' | 't2' | 't3',
+    filter: 'All',
+    menu: false,
+    notes: false,
+    ordering: 'open' as 'open' | 'paused' | 'closed',
+    pausedUntil: 0,
+    confirmClose: false,
+    location: LOCATIONS[0]!,
+    sounds: true,
+    prices: false,
+    compact: false,
+    autoReceipts: true,
+    notifications: [
+      { id: 1, kind: 'warn', title: 'Low stock · 12:20', text: '4 beef patties left' },
+      { id: 2, kind: 'bad', title: 'Failed payment · 12:16', text: 'Kiosk card payment declined (order not sent)' },
+    ],
+    nextNumber: 42,
+    updated: new Date(),
   };
-  // Keep the demo's ages as they were when the page was rendered.
-  const offset = Date.now() - renderedAt;
-  const board = document.querySelector<HTMLElement>('[data-board]')!;
-  const density = document.querySelector<HTMLInputElement>('[data-density]')!;
-  const prices = document.querySelector<HTMLInputElement>('[data-prices]')!;
+
+  const $ = <T = HTMLElement,>(sel: string) => document.querySelector(sel) as T;
+  const screen = $('[data-screen]');
+  const barEl = $('[data-bar]');
+  const board = $('[data-board]');
+  const pop = $('[data-pop]');
+  const toastEl = $('[data-toast]');
+  const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const svg = (d: string) => `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
+  const ICON = {
+    menu: 'M4 6h16M4 12h16M4 18h16',
+    bell: 'M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0',
+  };
+
+  const statusOf = (o: TicketData) => STATUSES.find((s) => s.name === o.statusName)!;
+  const nextOf = (o: TicketData) => STATUSES[STATUSES.indexOf(statusOf(o)) + 1]?.name ?? null;
+  const live = () => state.orders.filter((o) => !o.closed || (o as TicketData & { closedAt?: number }).closedAt! > Date.now() - 5000);
+
+  function filtered() {
+    const f = state.filter;
+    return live()
+      .filter((o) =>
+        f === 'All' ? true : state.bar === 't3' ? o.statusName === f || (f === 'Ready' && o.statusName === 'Ready to collect') : o.channel === f,
+      )
+      .sort((a, b) => rank(a) - rank(b) || (a.placedAt ?? 0) - (b.placedAt ?? 0));
+  }
+  // Cash to collect first, then alerting statuses, then oldest; closed last.
+  const rank = (o: TicketData) => (o.closed ? 3 : o.paymentState === 'awaiting_cash' ? 0 : o.alerting ? 1 : 2);
+
+  // ---------- Rendering ----------
+  function stateLabel() {
+    if (state.ordering === 'paused') {
+      const left = Math.max(0, Math.ceil((state.pausedUntil - Date.now()) / 60000));
+      return `<span class="lb-state paused"><i></i>Paused · back in ${left} min</span>`;
+    }
+    if (state.ordering === 'closed') return '<span class="lb-state closed"><i></i>Closed</span>';
+    return `<span class="lb-state open"><i></i>Open · ${esc(state.location)}</span>`;
+  }
+
+  function orderingButtons() {
+    if (state.ordering === 'paused') return '<button class="lb-text solid" data-do="resume">Resume</button>';
+    if (state.ordering === 'closed') return '<button class="lb-text go" data-do="open">Open ordering</button>';
+    return state.confirmClose
+      ? '<button class="lb-text danger" data-do="close-yes">Confirm close</button><button class="lb-text" data-do="close-no">Keep open</button>'
+      : '<button class="lb-text" data-do="pause">Pause</button><button class="lb-text" data-do="close">Close</button>';
+  }
+
+  function tabs() {
+    const all = live().filter((o) => !o.closed);
+    const count = (f: (o: TicketData) => boolean) => all.filter(f).length;
+    const items =
+      state.bar === 't3'
+        ? [
+            { key: 'All', label: 'All', n: all.length },
+            ...STATUSES.filter((s) => !s.closed).map((s) => ({ key: s.name === 'Ready to collect' ? 'Ready' : s.name, label: s.name === 'Ready to collect' ? 'Ready' : s.name, n: count((o) => o.statusName === s.name), dot: s.colour })),
+          ]
+        : [
+            { key: 'All', label: 'All', n: all.length },
+            { key: 'Kiosk', label: 'Kiosk', n: count((o) => o.channel === 'Kiosk') },
+            { key: 'Click & Collect', label: 'Click & Collect', n: count((o) => o.channel === 'Click & Collect') },
+          ];
+    return `<nav class="lb-tabs">${items
+      .map((t) => `<a class="${state.filter === t.key ? 'on' : ''}" data-filter="${esc(t.key)}">${'dot' in t && t.dot ? `<i style="--s:${t.dot}"></i>` : ''}${esc(t.label)} <b>${t.n}</b></a>`)
+      .join('')}</nav>`;
+  }
+
+  function drawBar() {
+    const n = state.notifications.length;
+    const clock = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    barEl.innerHTML = `<div class="lb">
+      <div class="lb-left">
+        <button class="lb-btn${state.menu ? ' on' : ''}" data-toggle="menu" aria-label="Menu">${svg(ICON.menu)}</button>
+        ${stateLabel()}
+        ${state.bar === 't2' ? orderingButtons() : ''}
+      </div>
+      ${tabs()}
+      <div class="lb-right">
+        ${state.bar === 't2' ? `<span class="lb-clock">${clock}</span>` : ''}
+        <button class="lb-btn lb-bell${state.notes ? ' on' : ''}" data-toggle="notes" aria-label="Notifications">${svg(ICON.bell)}${n ? `<i>${n}</i>` : ''}</button>
+      </div>
+    </div>
+    ${state.menu ? menuHtml() : ''}${state.notes ? notesHtml() : ''}`;
+  }
+
+  const sw = (key: string, on: boolean) => `<button class="mi" data-switch="${key}">${esc(switchLabel[key]!)}<span class="sw${on ? ' on' : ''}"></span></button>`;
+  const switchLabel: Record<string, string> = { sounds: 'Sounds', prices: 'Show prices', compact: 'Compact tickets', autoReceipts: 'Automatic receipts' };
+
+  function menuHtml() {
+    const ordering =
+      state.bar === 't2'
+        ? ''
+        : `<p class="mt">Ordering</p>${
+            state.ordering === 'open'
+              ? `<button class="mi" data-do="pause">Pause ordering (10 min)</button>${
+                  state.confirmClose
+                    ? '<button class="mi danger" data-do="close-yes">Tap again to close ordering</button>'
+                    : '<button class="mi" data-do="close">Close ordering</button>'
+                }`
+              : state.ordering === 'paused'
+                ? '<button class="mi" data-do="resume">Resume ordering</button>'
+                : `<label class="mi">Location <select data-location>${LOCATIONS.map((l) => `<option ${l === state.location ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label><button class="mi" data-do="open">Open ordering</button>`
+          }`;
+    return `<div class="lb-menu dd dd-left">
+      <p class="mt">Display</p>${sw('sounds', state.sounds)}${sw('prices', state.prices)}${sw('compact', state.compact)}
+      ${ordering}
+      <button class="mi" data-do="stock">Sold out & stock</button>
+      <p class="mt">Printing</p>${sw('autoReceipts', state.autoReceipts)}
+      <button class="mi" data-do="eod">Print end of day report</button>
+      <button class="mi" data-do="clearq">Clear print queue</button>
+      <p class="mf">Last updated ${state.updated.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} · Live</p>
+    </div>`;
+  }
+
+  function notesHtml() {
+    return `<div class="lb-menu notes dd dd-right"><p class="mt">Notifications</p>${
+      state.notifications.length
+        ? state.notifications
+            .map((n) => `<div class="note ${n.kind}"><div><small>${esc(n.title)}</small><p>${esc(n.text)}</p></div><button data-dismiss="${n.id}" aria-label="Dismiss">×</button></div>`)
+            .join('')
+        : '<p class="empty">All clear.</p>'
+    }</div>`;
+  }
+
+  function drawBoard() {
+    const list = filtered();
+    board.innerHTML = list.length
+      ? list
+          .map((o) =>
+            ticketHtml(o, { density: state.compact ? 'compact' : 'comfortable', showPrices: state.prices, now: now(), nextStatus: o.closed ? null : (nextOf(o)?.replace(' to collect', '') ?? null) }),
+          )
+          .join('')
+      : `<p class="none">${state.filter === 'All' ? 'No open orders.' : `No ${esc(state.filter)} orders.`}</p>`;
+    screen.classList.toggle('is-closed', state.ordering === 'closed');
+  }
 
   function draw() {
-    const opts = { density: density.checked ? ('compact' as const) : ('comfortable' as const), showPrices: prices.checked, now: Date.now() - offset };
-    board.innerHTML = orders.map((o) => ticketHtml(o, { ...opts, nextStatus: next[o.statusName] ?? null })).join('');
+    state.updated = new Date();
+    drawBar();
+    drawBoard();
   }
-  density.addEventListener('change', draw);
-  prices.addEventListener('change', draw);
-  // Tap a line to tick it (demo only: no server).
-  board.addEventListener('click', (e) => {
-    const line = (e.target as HTMLElement).closest<HTMLElement>('[data-line]');
-    if (!line) return;
-    for (const o of orders) for (const l of o.lines) if (l.id === line.dataset.line) l.done = !l.done;
+
+  let toastTimer = 0;
+  function toast(text: string) {
+    toastEl.textContent = text;
+    toastEl.hidden = false;
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => (toastEl.hidden = true), 2500);
+  }
+
+  function beep() {
+    if (!state.sounds) return;
+    try {
+      const ctx = new AudioContext();
+      const osc = ctx.createOscillator();
+      osc.frequency.value = 880;
+      osc.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.2);
+    } catch {
+      // No audio until the screen has been tapped.
+    }
+  }
+
+  // ---------- Actions ----------
+  const find = (id: string) => state.orders.find((o) => o.id === id)!;
+  function setStatus(o: TicketData, name: string) {
+    const s = STATUSES.find((x) => x.name === name)!;
+    Object.assign(o, { statusName: s.name, statusColour: s.colour, alerting: s.alerting, closed: s.closed });
+    if (s.closed) (o as TicketData & { closedAt?: number }).closedAt = Date.now();
+  }
+  function closeOrder(o: TicketData, why: string) {
+    Object.assign(o, { closed: true, alerting: false });
+    (o as TicketData & { closedAt?: number }).closedAt = Date.now() - 5000; // gone at once
+    toast(why);
+  }
+
+  function openPop(anchor: HTMLElement, o: TicketData) {
+    const r = anchor.getBoundingClientRect();
+    const s = screen.getBoundingClientRect();
+    pop.innerHTML = `<p class="mt">Order ${o.number} · set status</p>${STATUSES.filter((x) => x.name !== o.statusName)
+      .map((x) => `<button class="pi" data-set="${esc(x.name)}" data-id="${o.id}"><i style="--s:${x.colour}"></i>${esc(x.name)}</button>`)
+      .join('')}
+      <p class="mt">Void (not made)</p>${REASONS.void.map((r) => `<button class="pi danger" data-void="${esc(r)}" data-id="${o.id}">${esc(r)}</button>`).join('')}
+      <p class="mt">Comp (given free)</p>${REASONS.comp.map((r) => `<button class="pi" data-comp="${esc(r)}" data-id="${o.id}">${esc(r)}</button>`).join('')}
+      <button class="pi" data-do="reprint" data-id="${o.id}">Reprint receipt</button>`;
+    pop.hidden = false;
+    const left = Math.min(r.left - s.left, s.width - 260);
+    const top = Math.min(r.bottom - s.top + 6, s.height - pop.offsetHeight - 10);
+    pop.style.left = `${Math.max(10, left - 200)}px`;
+    pop.style.top = `${Math.max(10, top)}px`;
+  }
+
+  screen.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest('[data-tap]')) {
+      $('[data-tap]').hidden = true;
+      beep();
+      return;
+    }
+    const btn = t.closest<HTMLElement>('button, a, [data-line]');
+    // Clicking anywhere else closes open panels.
+    if (!btn || (!btn.closest('[data-pop]') && !btn.dataset.more)) pop.hidden = true;
+    if (!btn) {
+      if (!t.closest('.dd')) {
+        state.menu = state.notes = false;
+        drawBar();
+      }
+      return;
+    }
+    const d = btn.dataset;
+    if (d.toggle === 'menu') (state.menu = !state.menu), (state.notes = false);
+    else if (d.toggle === 'notes') (state.notes = !state.notes), (state.menu = false);
+    else if (d.filter) state.filter = d.filter;
+    else if (d.switch) (state as unknown as Record<string, boolean>)[d.switch] = !(state as unknown as Record<string, boolean>)[d.switch];
+    else if (d.dismiss) state.notifications = state.notifications.filter((n) => n.id !== Number(d.dismiss));
+    else if (d.line) {
+      for (const o of state.orders) for (const l of o.lines) if (l.id === d.line) l.done = !l.done;
+    } else if (d.advance) {
+      const o = find(d.advance);
+      const n = nextOf(o);
+      if (n) setStatus(o, n);
+      window.setTimeout(draw, 5100); // collected orders drop off after 5 s
+    } else if (d.collect) {
+      find(d.collect).paymentState = 'paid';
+      toast('Cash collected');
+    } else if (d.more) {
+      openPop(btn, find(d.more));
+      return;
+    } else if (d.set) {
+      setStatus(find(d.id!), d.set);
+      pop.hidden = true;
+    } else if (d.void) {
+      closeOrder(find(d.id!), `Order ${find(d.id!).number} voided: ${d.void}`);
+      pop.hidden = true;
+    } else if (d.comp) {
+      Object.assign(find(d.id!), { paymentState: 'comped' });
+      toast(`Order ${find(d.id!).number} comped: ${d.comp}`);
+      pop.hidden = true;
+    } else if (d.do) {
+      const act = d.do;
+      if (act === 'pause') (state.ordering = 'paused'), (state.pausedUntil = Date.now() + 10 * 60_000), toast('Ordering paused for 10 minutes');
+      else if (act === 'resume') (state.ordering = 'open'), toast('Ordering resumed');
+      else if (act === 'close') state.confirmClose = true;
+      else if (act === 'close-no') state.confirmClose = false;
+      else if (act === 'close-yes') (state.ordering = 'closed'), (state.confirmClose = false), toast('Ordering closed. End of day report printing…');
+      else if (act === 'open') (state.ordering = 'open'), toast(`Ordering open at ${state.location}`);
+      else if (act === 'eod') toast('Printing end of day report…');
+      else if (act === 'clearq') toast('Print queue cleared');
+      else if (act === 'stock') toast('Opens Sold out & stock');
+      else if (act === 'reprint') (pop.hidden = true), toast('Reprinting receipt…');
+    }
     draw();
   });
-  setInterval(() => {
-    const t = Date.now() - offset;
+
+  screen.addEventListener('change', (e) => {
+    const t = e.target as HTMLSelectElement;
+    if (t.matches('[data-location]')) state.location = t.value;
+  });
+
+  document.querySelectorAll<HTMLInputElement>('input[name="bar"]').forEach((r) =>
+    r.addEventListener('change', () => {
+      state.bar = r.value as 't1' | 't2' | 't3';
+      state.filter = 'All';
+      state.menu = state.notes = false;
+      draw();
+    }),
+  );
+
+  $('[data-sim]').addEventListener('click', () => {
+    const template = data.orders[Math.floor(Math.random() * 4)]!;
+    const n = state.nextNumber++;
+    state.orders.push({
+      ...structuredClone(template),
+      id: `sim${n}`,
+      number: n,
+      customerName: ['Ali', 'Beth', 'Chris', 'Dee'][n % 4]!,
+      statusName: 'New',
+      statusColour: '#f59e0b',
+      alerting: true,
+      closed: false,
+      paymentState: n % 3 === 0 ? 'awaiting_cash' : 'paid',
+      placedAt: now(),
+      lines: template.lines.map((l) => ({ ...l, done: false, id: `${l.id}-${n}` })),
+    });
+    beep();
+    toast(`New order ${n}`);
+    draw();
+  });
+
+  // Timers tick every second; the pause counts down.
+  window.setInterval(() => {
+    const t = now();
     board.querySelectorAll<HTMLElement>('.kt-timer').forEach((el) => {
       const placed = Number(el.dataset.placed) || null;
       el.textContent = elapsed(placed, t);
       el.className = `kt-timer kt-timer--${urgency(placed, t)}`;
     });
+    if (state.ordering === 'paused' && Date.now() >= state.pausedUntil) {
+      state.ordering = 'open';
+      draw();
+    }
   }, 1000);
+
+  draw();
 </script>
 
-<style>
+<style is:global>
   .tag.wide { width: auto; padding: 0 var(--space-3); }
   .stage { display: grid; gap: var(--space-4); }
   svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -242,10 +547,41 @@ const icon = {
   .note.bad { border-left-color: var(--red); }
   .note small { color: var(--night-ink-2); font-size: var(--text-xs); }
 
-  .switches { display: flex; gap: var(--space-6); font-weight: var(--weight-medium); }
+  /* Working preview */
+  .switches { display: flex; align-items: center; gap: var(--space-5); font-weight: var(--weight-medium); }
   .switches input { width: 18px; height: 18px; vertical-align: middle; accent-color: var(--ink); }
-  .screen { display: grid; grid-template-rows: auto 1fr; gap: var(--space-3); height: 800px; padding: var(--space-3); background: #000; border-radius: var(--radius-lg); overflow: hidden; }
+  .sim { margin-left: auto; min-height: 40px; padding: 0 var(--space-4); border: 0; border-radius: var(--radius-md); background: var(--ink); color: #fff; font-weight: var(--weight-bold); }
+  .screen { position: relative; display: grid; grid-template-rows: auto 1fr; gap: var(--space-3); height: 800px; padding: var(--space-3); background: #000; border-radius: var(--radius-lg); overflow: hidden; }
   .screen .lb { min-width: 0; }
-  /* The legacy board: tickets fill a column top to bottom, then wrap to the next; scroll sideways for more. */
+  .screen [data-bar] { position: relative; z-index: 4; }
+  .screen.is-closed .board { opacity: .5; }
   .board { display: flex; flex-direction: column; flex-wrap: wrap; align-content: flex-start; gap: var(--space-3); overflow-x: auto; min-height: 0; }
+  .none { color: var(--night-ink-2); font-size: var(--text-lg); padding: var(--space-6); }
+  .lb-btn.on { background: var(--night-ink) !important; color: var(--ink) !important; }
+  .lb-state.closed { background: rgb(225 29 72 / .2); color: #fb7185; }
+  .lb-text.go { background: var(--green); color: #fff; font-weight: var(--weight-bold); }
+  .lb-text.danger { background: var(--red); color: #fff; font-weight: var(--weight-bold); }
+  .lb-tabs a { cursor: pointer; }
+  .dd { position: absolute; top: calc(100% + 8px); z-index: 5; box-shadow: var(--shadow-2); }
+  .dd-left { left: 0; }
+  .dd-right { right: 0; }
+  .lb-menu button.mi, .lb-menu label.mi { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .lb-menu .mi:hover { background: rgb(255 255 255 / .06); }
+  .lb-menu .mi.danger { color: #fb7185; font-weight: var(--weight-bold); }
+  .lb-menu select { font: inherit; border-radius: var(--radius-sm); padding: 2px var(--space-2); }
+  .note { display: flex; gap: var(--space-2); align-items: start; justify-content: space-between; }
+  .note button { border: 0; background: none; color: var(--night-ink-2); font-size: var(--text-xl); line-height: 1; cursor: pointer; }
+  .empty { padding: var(--space-3) var(--space-4); color: var(--night-ink-2); }
+  /* The ticket's action menu: light, as the legacy floating order menu was. */
+  .pop { position: absolute; z-index: 6; width: 260px; max-height: 560px; overflow-y: auto; background: #f7f7f7; color: var(--ink); border-radius: var(--radius-md); padding: var(--space-2) 0; box-shadow: var(--shadow-2); }
+  .pop .mt { color: var(--ink-3); }
+  .pi { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 44px; padding: 0 var(--space-4); border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+  .pi:hover { background: rgb(0 0 0 / .06); }
+  .pi i { width: 10px; height: 10px; border-radius: 50%; background: var(--s); }
+  .pi.danger { color: var(--red); }
+  .toast { position: absolute; left: 50%; bottom: var(--space-5); transform: translateX(-50%); z-index: 7; padding: var(--space-3) var(--space-5); border-radius: var(--radius-pill); background: var(--night-ink); color: var(--ink); font-weight: var(--weight-bold); box-shadow: var(--shadow-2); }
+  .tap { position: absolute; inset: 0; z-index: 8; display: grid; place-content: center; text-align: center; gap: var(--space-2); background: rgb(0 0 0 / .85); color: var(--night-ink); cursor: pointer; }
+  .tap p { font-size: var(--text-2xl); font-weight: var(--weight-bold); }
+  .tap small { color: var(--night-ink-2); }
+  .tap[hidden] { display: none; }
 </style>
