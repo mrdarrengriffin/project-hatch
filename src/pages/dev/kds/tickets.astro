@@ -1,5 +1,6 @@
 ---
 import Concepts from './_Concepts.astro';
+import LegacyTickets from './_LegacyTickets.astro';
 import { money, TICKETS, urgency } from './_data';
 
 if (!import.meta.env.DEV) return new Response(null, { status: 404 });
@@ -10,8 +11,11 @@ const steps = ['New', 'Preparing', 'Ready to collect'];
 
 <Concepts
   title="1 · The order ticket"
-  intro="The same four orders in each concept: a new cash order (#41), a QR order with a note (#40), a staff comp (#39), and an order running late with two items ticked off (#38). Tell me what to keep from each."
+  intro="The same four orders in each concept: a new cash order (#41), a QR order with a note (#40), a staff comp (#39), and an order running late with two items ticked off (#38). A1–A4 are your current KDS card modernised; A–E are new directions. Tell me what to keep from each."
 >
+  <!-- A1-A4: the legacy KDS card, modernised -->
+  <LegacyTickets tickets={show} />
+
   <!-- A: the Figma ticket -->
   <section class="concept">
     <header>

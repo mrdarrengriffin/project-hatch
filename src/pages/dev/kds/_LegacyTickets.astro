@@ -1,0 +1,232 @@
+---
+import { money, urgency, type DemoTicket } from './_data';
+
+/**
+ * A1-A4: the legacy KDS order card (woocommerce-kds + the Vue KDS), modernised. Same anatomy: status-coloured
+ * header with "number – name", time and status; light item panel with "qty x" and extras grouped under their
+ * list heading; footer with channel and total. Alerting (New) orders get a soft pulsing outline.
+ */
+interface Props {
+  tickets: DemoTicket[];
+}
+const { tickets } = Astro.props;
+const nextOf: Record<string, string> = { New: 'Start preparing', Preparing: 'Ready to collect', 'Ready to collect': 'Collected' };
+const channelLabel = (t: DemoTicket) => (t.channel === 'QR' ? 'Click & Collect' : t.channel === 'Staff' ? 'Staff' : 'Kiosk');
+const channelText = (t: DemoTicket) => (t.collect ? `Collection at ${t.collect}` : t.channel === 'Staff' ? 'Comp · staff meal' : 'Eat now');
+const head = (t: DemoTicket) => (t.payment === 'cash_due' ? 'var(--amber)' : t.statusColour);
+const alerting = (t: DemoTicket) => t.status === 'New';
+---
+
+<!-- A1 -->
+<section class="concept">
+  <header>
+    <span class="tag wide">A1</span><h2>Legacy, refined</h2>
+    <p class="idea">Your current KDS card, kept almost exactly: “41 – Sam” and the time ordered in the status-coloured header, the status underneath in small caps, extras grouped under their list name, channel and total in the footer. Modern type and spacing, a softer pulsing outline for New orders instead of the hard flash, and a clear tick for finished items.</p>
+  </header>
+  <div class="stage row">
+    {tickets.map((t) => (
+      <article class:list={['a1', { alert: alerting(t) }]}>
+        <header style={`--s:${head(t)}`}>
+          <strong>{t.number} – {t.name}</strong>
+          <span>{t.placed}</span>
+          <small>{t.payment === 'cash_due' ? `Cash due · ${t.status}` : t.status}</small>
+        </header>
+        <div class="items">
+          {t.lines.map((l) => (
+            <div class:list={['item', { done: l.done }]}>
+              <span class="qty">{l.qty} x</span>
+              <div>
+                <strong>{l.name}</strong>
+                {l.groups?.map((g) => (
+                  <div class="extra"><p class="eh">{g.heading}</p>{g.lines.map((x) => <p class="el">{x}</p>)}</div>
+                ))}
+              </div>
+              {l.done && <span class="tick" aria-label="Done">✓</span>}
+            </div>
+          ))}
+        </div>
+        <footer>
+          <div><p class="fh">{channelLabel(t)}</p><p>{channelText(t)}</p></div>
+          <div class="right"><p class="fh">Total</p><p>{money(t.totalPence)}</p></div>
+        </footer>
+      </article>
+    ))}
+  </div>
+</section>
+
+<!-- A2 -->
+<section class="concept">
+  <header>
+    <span class="tag wide">A2</span><h2>Legacy with a live timer</h2>
+    <p class="idea">The same card, but the header's right side is a running timer (green, then amber, then red) with the time ordered beneath it, and the Vue KDS's zebra rows so long orders are easy to follow. Line prices shown, as when “show prices” is on. Payment and total sit in the header, as in the Vue version.</p>
+  </header>
+  <div class="stage row">
+    {tickets.map((t) => (
+      <article class:list={['a2', { alert: alerting(t) }]}>
+        <header style={`--s:${head(t)}`}>
+          <div class="who"><strong>{t.number} – {t.name}</strong><small>{t.status} · {t.payment === 'cash_due' ? 'Cash due' : t.payment === 'comped' ? 'Comp' : 'Paid'} {money(t.totalPence)}</small></div>
+          <div class="clock"><span class:list={['timer', urgency(t.minutes)]}>{String(t.minutes).padStart(2, '0')}:00</span><small>{t.placed}</small></div>
+        </header>
+        <div class="items">
+          {t.lines.map((l) => (
+            <div class:list={['item', { done: l.done }]}>
+              <span class="qty">{l.qty} x</span>
+              <div>
+                <strong>{l.name}</strong>
+                {l.groups?.map((g) => <p class="el"><span class="eh">{g.heading}:</span> {g.lines.join(', ')}</p>)}
+              </div>
+              <span class="price">{l.pricePence ? money(l.pricePence) : ''}</span>
+            </div>
+          ))}
+        </div>
+        <footer><span>{channelLabel(t)}</span><span>{t.collect ? `Collect ${t.collect}` : ''}</span></footer>
+      </article>
+    ))}
+  </div>
+</section>
+
+<!-- A3 -->
+<section class="concept">
+  <header>
+    <span class="tag wide">A3</span><h2>Legacy, compact</h2>
+    <p class="idea">The Vue KDS's denser column style for busy services: a one-line header (number, name, time), the status as a small chip, extras on one line under each item, and no footer: channel and total move into the header. More orders fit on the screen; double-tap still moves an order on.</p>
+  </header>
+  <div class="stage row">
+    {tickets.map((t) => (
+      <article class:list={['a3', { alert: alerting(t) }]} style={`--s:${head(t)}`}>
+        <header>
+          <strong>{t.number}</strong><span class="nm">{t.name}</span><span class="tm">{t.placed}</span>
+        </header>
+        <p class="meta">
+          <span class="chip">{t.status}</span>
+          {t.payment === 'cash_due' && <span class="chip cash">Cash {money(t.totalPence)}</span>}
+          {t.payment === 'comped' && <span class="chip comp">Comp</span>}
+          <span class="ch">{channelLabel(t)}</span>
+        </p>
+        <div class="items">
+          {t.lines.map((l) => (
+            <div class:list={['item', { done: l.done }]}>
+              <span class="qty">{l.qty}</span>
+              <div><strong>{l.name}</strong>{l.groups && <p class="el">{l.groups.map((g) => g.lines.join(', ')).join(' · ')}</p>}</div>
+            </div>
+          ))}
+        </div>
+      </article>
+    ))}
+  </div>
+</section>
+
+<!-- A4 -->
+<section class="concept">
+  <header>
+    <span class="tag wide">A4</span><h2>Legacy with actions</h2>
+    <p class="idea">The refined legacy card (A1) with the things staff do most built in: a cash band under the header with a Collect button, a tap-to-tick circle on every item, and a footer that becomes the next-step button, with a “more” button beside it for any status, void or comp.</p>
+  </header>
+  <div class="stage row">
+    {tickets.map((t) => (
+      <article class:list={['a1', 'a4', { alert: alerting(t) }]}>
+        <header style={`--s:${t.statusColour}`}>
+          <strong>{t.number} – {t.name}</strong>
+          <span>{t.placed}</span>
+          <small>{t.status} · {channelLabel(t)}{t.collect ? ` · collect ${t.collect}` : ''}</small>
+        </header>
+        {t.payment === 'cash_due' && <div class="band"><span>Cash due <b>{money(t.totalPence)}</b></span><button>Collected</button></div>}
+        {t.payment === 'comped' && <div class="band comp"><span>Comp · staff meal</span></div>}
+        <div class="items">
+          {t.lines.map((l) => (
+            <div class:list={['item', { done: l.done }]}>
+              <span class:list={['check', { on: l.done }]}>{l.done ? '✓' : ''}</span>
+              <div>
+                <strong><span class="q">{l.qty} x</span> {l.name}</strong>
+                {l.groups?.map((g) => (
+                  <div class="extra"><p class="eh">{g.heading}</p>{g.lines.map((x) => <p class="el">{x}</p>)}</div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+        <footer class="act">
+          <button class="next" style={`--s:${t.statusColour}`}>{nextOf[t.status]} →</button>
+          <button class="more" aria-label="More actions">•••</button>
+        </footer>
+      </article>
+    ))}
+  </div>
+</section>
+
+<style>
+  .tag.wide { width: auto; padding: 0 var(--space-3); }
+  .row { display: flex; gap: var(--space-4); align-items: flex-start; }
+  p { margin: 0; }
+  @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 3px rgb(255 255 255 / .95); } 50% { box-shadow: 0 0 0 3px rgb(255 255 255 / .15); } }
+  .alert { animation: pulse 1.4s ease-in-out infinite; }
+  .done { opacity: .45; }
+  .done strong { text-decoration: line-through; }
+
+  /* A1 */
+  .a1 { width: 300px; flex: none; border-radius: var(--radius-md); overflow: hidden; background: #f5f5f5; color: var(--ink); }
+  .a1 > header { display: grid; grid-template-columns: 1fr auto; gap: var(--space-1) var(--space-3); padding: var(--space-3) var(--space-4); background: var(--s); color: #fff; }
+  .a1 > header strong { font-size: var(--text-lg); }
+  .a1 > header span { font-weight: var(--weight-bold); font-size: var(--text-lg); font-variant-numeric: tabular-nums; }
+  .a1 > header small { grid-column: 1 / -1; font-size: var(--text-xs); font-weight: var(--weight-bold); text-transform: uppercase; letter-spacing: .06em; opacity: .85; }
+  .a1 .items { padding: var(--space-3) var(--space-4); display: grid; gap: var(--space-4); }
+  .a1 .item { display: grid; grid-template-columns: 40px 1fr auto; align-items: start; }
+  .a1 .qty { color: var(--ink-3); font-weight: var(--weight-bold); }
+  .a1 .item strong { font-weight: var(--weight-bold); }
+  .a1 .extra { margin-top: var(--space-2); }
+  .eh { color: var(--ink-3); font-size: var(--text-sm); font-weight: var(--weight-bold); }
+  .a1 .el { font-size: var(--text-sm); margin-left: var(--space-4); }
+  .tick { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--green); color: #fff; font-size: var(--text-sm); }
+  .a1 footer { display: flex; justify-content: space-between; padding: var(--space-3) var(--space-4); background: var(--paper); border-top: 1px solid var(--line); font-size: var(--text-sm); }
+  .fh { color: var(--ink-3); font-weight: var(--weight-bold); }
+  .right { text-align: right; }
+
+  /* A2 */
+  .a2 { width: 300px; flex: none; border-radius: var(--radius-md); overflow: hidden; background: var(--paper); }
+  .a2 header { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); background: var(--s); color: #fff; }
+  .a2 .who { display: grid; }
+  .a2 .who strong { font-size: var(--text-lg); }
+  .a2 .who small, .a2 .clock small { font-size: var(--text-xs); opacity: .9; }
+  .a2 .clock { display: grid; justify-items: end; gap: 2px; }
+  .timer { font-family: var(--font-mono); font-weight: var(--weight-bold); padding: 2px var(--space-2); border-radius: var(--radius-pill); background: rgb(255 255 255 / .9); color: var(--green); }
+  .timer.warn { color: #b45309; }
+  .timer.late { background: var(--ink); color: #fff; }
+  .a2 .item { display: grid; grid-template-columns: 40px 1fr auto; padding: var(--space-3) var(--space-4); }
+  .a2 .item:nth-child(odd) { background: #f5f5f5; }
+  .a2 .item:nth-child(even) { background: #ececec; }
+  .a2 .qty { color: var(--ink-3); font-weight: var(--weight-bold); }
+  .a2 .el { font-size: var(--text-sm); }
+  .a2 .el .eh { font-size: var(--text-sm); }
+  .a2 .price { color: var(--ink-3); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+  .a2 footer { display: flex; justify-content: space-between; padding: var(--space-2) var(--space-4); font-size: var(--text-sm); color: var(--ink-3); }
+
+  /* A3 */
+  .a3 { width: 250px; flex: none; border-radius: var(--radius-sm); overflow: hidden; background: #f5f5f5; border-top: 6px solid var(--s); }
+  .a3 header { display: flex; gap: var(--space-2); align-items: baseline; padding: var(--space-2) var(--space-3) 0; }
+  .a3 header strong { font-size: var(--text-xl); font-weight: var(--weight-black); }
+  .a3 .nm { font-weight: var(--weight-bold); flex: 1; }
+  .a3 .tm { font-variant-numeric: tabular-nums; color: var(--ink-3); }
+  .a3 .meta { display: flex; flex-wrap: wrap; gap: var(--space-1); align-items: center; padding: var(--space-1) var(--space-3) var(--space-2); }
+  .chip { font-size: var(--text-xs); font-weight: var(--weight-bold); padding: 1px var(--space-2); border-radius: var(--radius-pill); background: var(--s); color: #fff; }
+  .chip.cash { background: var(--ink); color: var(--amber); }
+  .chip.comp { background: var(--violet); }
+  .a3 .ch { font-size: var(--text-xs); color: var(--ink-3); margin-left: auto; }
+  .a3 .item { display: grid; grid-template-columns: 26px 1fr; padding: var(--space-2) var(--space-3); font-size: var(--text-sm); }
+  .a3 .item:nth-child(even) { background: #ececec; }
+  .a3 .qty { font-weight: var(--weight-bold); color: var(--ink-3); }
+  .a3 .el { color: var(--ink-3); font-size: var(--text-xs); }
+
+  /* A4 */
+  .band { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); background: var(--amber); font-size: var(--text-sm); }
+  .band button { min-height: 36px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-sm); background: var(--ink); color: #fff; font-weight: var(--weight-bold); }
+  .band.comp { background: var(--violet-soft); color: var(--violet); font-weight: var(--weight-bold); }
+  .a4 .item { grid-template-columns: 36px 1fr; }
+  .check { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #c4c4c8; display: grid; place-items: center; color: #fff; font-size: var(--text-sm); }
+  .check.on { background: var(--green); border-color: var(--green); }
+  .a4 .q { color: var(--ink-3); }
+  .a4 .extra { margin-left: 0; }
+  .a4 .el { margin-left: var(--space-3); }
+  .act { display: grid !important; grid-template-columns: 1fr auto; gap: var(--space-2); padding: var(--space-3) !important; }
+  .next { min-height: var(--tap); border: 0; border-radius: var(--radius-md); background: var(--s); color: #fff; font-weight: var(--weight-bold); font-size: var(--text-md); }
+  .more { min-height: var(--tap); width: var(--tap); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--paper); font-weight: var(--weight-black); letter-spacing: 1px; }
+</style>
