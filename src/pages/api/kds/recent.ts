@@ -3,6 +3,7 @@ import { ctxFrom } from '~/server/context';
 import { currentBrand } from '~/modules/tenancy/service';
 import { recentSession } from '~/modules/sessions/service';
 import { listSessionOrders } from '~/modules/orders/service';
+import { syncPendingRefunds } from '~/modules/payments/service';
 
 const CHANNELS: Record<string, string> = { kiosk: 'Kiosk', qr: 'QR', web: 'Online', staff: 'Staff' };
 
@@ -14,7 +15,10 @@ export const GET: APIRoute = async ({ locals }) => {
   const ctx = ctxFrom(locals);
   const brand = await currentBrand(ctx);
   const session = await recentSession(ctx, brand.id);
-  const rows = session ? await listSessionOrders(ctx, session.id) : [];
+  let rows = session ? await listSessionOrders(ctx, session.id) : [];
+  // Pending card refunds: check with Square in case its notification was missed, then show the fresh state.
+  const pending = rows.filter((r) => r.refundPending).map((r) => r.order.id);
+  if (pending.length && session && (await syncPendingRefunds(ctx, pending))) rows = await listSessionOrders(ctx, session.id);
   return Response.json(
     {
       session: session ? { openedAt: session.openedAt.getTime(), closedAt: session.closedAt?.getTime() ?? null, state: session.state } : null,

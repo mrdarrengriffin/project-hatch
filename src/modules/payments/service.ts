@@ -1,13 +1,13 @@
-import { and, eq, inArray } from 'drizzle-orm';
-import { orderEvents, orders, payments, refunds } from '~/db/schema';
-import type { Ctx } from '~/server/context';
+import { and, eq, inArray, lt } from 'drizzle-orm';
+import { orderEvents, orders, payments, refunds, tenants } from '~/db/schema';
+import { ctxForTenant, type Ctx } from '~/server/context';
 import { AppError, notFound } from '~/server/errors';
 import { paymentsMode } from '~/server/config';
 import { notifyTruck } from '~/modules/live/notify';
 import { eventValues, getOrder, markOrderFailed, placeOrder, type Order } from '~/modules/orders/service';
 import { getSettings } from '~/modules/settings/service';
 import { paymentSettings } from '~/modules/settings/groups';
-import { cancelTerminalCheckout, createTerminalCheckout, getPayment, getTerminalCheckout, refundPayment, SquareError, type TerminalCheckout as SquareCheckout } from '~/providers/payments/square/api';
+import { cancelTerminalCheckout, createTerminalCheckout, getPayment, getRefund, getTerminalCheckout, refundPayment, SquareError, type TerminalCheckout as SquareCheckout } from '~/providers/payments/square/api';
 import { squareAccess } from './connections';
 import { activeTerminal } from './terminals';
 
@@ -248,4 +248,37 @@ export async function refundableAmount(ctx: Ctx, orderId: string): Promise<numbe
   const ids = new Set(pays.map((p) => p.id));
   const back = refunded.filter((r) => ids.has(r.paymentId) && r.state !== 'failed').reduce((s, r) => s + r.amountPence, 0);
   return pays.reduce((s, p) => s + p.amountPence, 0) - back;
+}
+
+/**
+ * Backup for Square's `refund.updated` webhook (D38): ask Square about card refunds still pending after a few
+ * seconds. Run when the KDS's Recent orders loads (for its orders) and by the cron (for everything).
+ */
+export async function syncPendingRefunds(ctx: Ctx, orderIds?: string[]): Promise<number> {
+  const conditions = [eq(refunds.tenantId, ctx.tenantId), eq(refunds.state, 'pending'), lt(refunds.createdAt, new Date(Date.now() - 5000))];
+  const rows = await ctx.db.select({ refund: refunds, payment: payments }).from(refunds).innerJoin(payments, eq(payments.id, refunds.paymentId)).where(and(...conditions));
+  let changed = 0;
+  for (const { refund, payment } of rows) {
+    if (!refund.squareRefundId || (orderIds && !orderIds.includes(payment.orderId))) continue;
+    try {
+      const { app, token } = await squareAccess(ctx, payment.brandId);
+      const r = await getRefund(app, token, refund.squareRefundId);
+      if (await refundUpdated(ctx.db, r.id, r.status)) changed++;
+      else console.log('square: refund still', r.status, refund.id);
+    } catch (err) {
+      console.error('square: refund check failed', refund.id, err);
+    }
+  }
+  return changed;
+}
+
+/** Cron: every business's card refunds still pending after a minute (missed or slow webhooks). */
+export async function syncAllPendingRefunds(db: Ctx['db']): Promise<number> {
+  const due = await db.selectDistinct({ tenantId: refunds.tenantId }).from(refunds).where(and(eq(refunds.state, 'pending'), lt(refunds.createdAt, new Date(Date.now() - 60_000))));
+  let n = 0;
+  for (const { tenantId } of due) {
+    const tenant = await db.query.tenants.findFirst({ where: eq(tenants.id, tenantId) });
+    if (tenant) n += await syncPendingRefunds(ctxForTenant(db, tenant));
+  }
+  return n;
 }

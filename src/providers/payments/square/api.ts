@@ -201,3 +201,7 @@ export async function refundPayment(
   });
   return res.refund;
 }
+
+export async function getRefund(app: SquareApp, token: string, id: string): Promise<SquareRefund> {
+  return (await call<{ refund: SquareRefund }>(app, `/v2/refunds/${encodeURIComponent(id)}`, { token })).refund;
+}
