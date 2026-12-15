@@ -23,7 +23,7 @@ current code, which is being restructured (`docs/research-plan.md`).
 | Locations (pitches), opening hours, closures | MVP | Core | Weekly hours (split sessions), closing days, current location, products per location |
 | Square Terminal payments | MVP | Core | Device pairing, checkout, webhook result; optional tipping |
 | Cash payments | MVP | Core | Built: to the kitchen at once, pinned on the KDS until collected |
-| Custom order statuses | MVP | Core | Built: per account, with alerting / closed flags. Admin page to do |
+| Custom order statuses | MVP | Core | Built: per account, with alerting / closed flags; managed under Settings → Order statuses; set from the KDS or the admin order page |
 | Kitchen display (KDS) | MVP | Core | Built: live, item ticks, set status, sound/prices toggles, closed orders drop off after a delay |
 | Void / refund / comp with preset reasons | MVP | Core | Built: void/comp on the KDS, all three in the admin, staff comps at checkout, restock choice. Reasons admin page to do |
 | Star CloudPRNT receipt printing | MVP | Core | Auto-print toggle, reprint from KDS, clear queue |

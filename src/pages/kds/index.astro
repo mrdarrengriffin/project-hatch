@@ -308,7 +308,8 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
       }
       // Events for the account's other brands are ignored.
       if (event.brandId && event.brandId !== brandId) return;
-      if (event.type === 'order.changed' || event.type === 'ordering.changed') reload();
+      // menu.changed too: the status list or a reason may have changed.
+      if (event.type === 'order.changed' || event.type === 'ordering.changed' || event.type === 'menu.changed') reload();
       if (event.type === 'stock.low' && event.items?.length) showLowStock(event.items);
     });
     ws.addEventListener('close', () => {

@@ -1,6 +1,6 @@
 import { defineAction } from 'astro:actions';
 import { z } from 'astro/zod';
-import { guarded, MANAGER_ROLES, requireRole, STAFF_ROLES } from '~/server/actions';
+import { guarded, MANAGER_ROLES, OWNER_ROLES, requireRole, STAFF_ROLES } from '~/server/actions';
 import { AppError } from '~/server/errors';
 import { loadBrandMenu } from '~/modules/catalogue/menu';
 import { MAX_LINE_QUANTITY, priceBasket, PricingError } from '~/modules/catalogue/pricing/price-basket';
@@ -12,6 +12,8 @@ import { clearSoldOut } from '~/modules/catalogue/service';
 import { getBrand, resolveBrand } from '~/modules/tenancy/service';
 import { compAtCheckout, compOrder, refundOrder, voidOrder } from './adjustments';
 import { advanceStatus, createOrder, setStatus, toggleLineDone } from './service';
+import { statusInput } from './inputs';
+import { deleteStatus, moveStatus, saveStatus } from './statuses';
 
 const basketLine = z.object({
   variationId: z.string().min(1),
@@ -147,6 +149,11 @@ export const kdsActions = {
 
 /** Back-office order actions: managers and owners. */
 export const adminOrderActions = {
+  setStatus: defineAction({
+    accept: 'form',
+    input: z.object({ orderId: id, statusId: id }),
+    handler: guarded(MANAGER_ROLES, ({ orderId, statusId }, ctx) => setStatus(ctx, orderId, statusId)),
+  }),
   refund: defineAction({
     accept: 'form',
     input: z.object({
@@ -172,5 +179,24 @@ export const adminOrderActions = {
     accept: 'form',
     input: z.object({ orderId: id }),
     handler: guarded(MANAGER_ROLES, ({ orderId }, ctx) => collectCash(ctx, orderId)),
+  }),
+};
+
+/** The order status list: owners, from Settings. */
+export const statusActions = {
+  saveStatus: defineAction({
+    accept: 'form',
+    input: statusInput,
+    handler: guarded(OWNER_ROLES, async (input, ctx) => ({ id: await saveStatus(ctx, input) })),
+  }),
+  moveStatus: defineAction({
+    accept: 'form',
+    input: z.object({ id, direction: z.enum(['up', 'down']) }),
+    handler: guarded(OWNER_ROLES, ({ id, direction }, ctx) => moveStatus(ctx, id, direction)),
+  }),
+  deleteStatus: defineAction({
+    accept: 'form',
+    input: z.object({ id }),
+    handler: guarded(OWNER_ROLES, ({ id }, ctx) => deleteStatus(ctx, id)),
   }),
 };

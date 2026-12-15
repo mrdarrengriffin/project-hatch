@@ -33,7 +33,7 @@ browser (D30). Float on Open and cash count on Close from the KDS.
 1. **Devices (step 8):** pairing codes, device tokens for kiosks and KDS screens (replacing `?brand=`), device
    settings (KDS sounds/prices become device settings), last seen.
 2. **Staff management:** add, disable, reset; brand access; roles including manager.
-3. **Admin for the remaining lists:** locations (hours, closures), order statuses, reasons, tax rates, brands.
+3. **Admin for the remaining lists:** locations (hours, closures), reasons, tax rates, brands. (Order statuses: done.)
 4. **Printing (step 9):** CloudPRNT queue, receipts, auto-print, reprint, clear queue, end-of-day print.
 5. **Square (step 10):** OAuth per brand, Terminal checkouts (tips, receipt prompt), webhooks, refunds.
 6. **Legacy importer (step 11):** WooCommerce products, extras and costs into the catalogue.

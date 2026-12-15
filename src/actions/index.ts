@@ -1,6 +1,6 @@
 import { catalogueActions, soldOutActions } from '~/modules/catalogue/actions';
 import { countActions, inventoryActions, recipeActions } from '~/modules/inventory/actions';
-import { adminOrderActions, kdsActions, orderActions } from '~/modules/orders/actions';
+import { adminOrderActions, kdsActions, orderActions, statusActions } from '~/modules/orders/actions';
 import { settingsActions } from '~/modules/settings/actions';
 
 /**
@@ -15,5 +15,5 @@ export const server = {
   menu: { ...catalogueActions, ...recipeActions },
   inventory: inventoryActions,
   stock: { ...soldOutActions, ...countActions },
-  settings: settingsActions,
+  settings: { ...settingsActions, ...statusActions },
 };

@@ -6,7 +6,7 @@ import { ctxFrom } from '~/server/context';
 import { ALLERGENS } from '~/modules/catalogue/labels';
 import { formatPence } from '~/modules/catalogue/pricing/price-basket';
 import { listReasons } from '~/modules/orders/adjustments';
-import { getOrderDetail, PLACED_STATES } from '~/modules/orders/service';
+import { getOrderDetail, listStatuses, PLACED_STATES } from '~/modules/orders/service';
 import { refundableAmount } from '~/modules/payments/service';
 
 const ctx = ctxFrom(Astro.locals);
@@ -15,13 +15,14 @@ const { redirect, problem } = afterActions(Astro, [
   [actions.orders.void, 'done'],
   [actions.orders.comp, 'done'],
   [actions.orders.collectCash, 'done'],
+  [actions.orders.setStatus, 'saved'],
 ]);
 if (redirect) return Astro.redirect(redirect);
 
 const detail = await getOrderDetail(ctx, Astro.params.id!);
 if (!detail) return new Response('Order not found', { status: 404 });
 const { order, status, lines, payments, adjustments, events } = detail;
-const [reasons, refundable] = await Promise.all([listReasons(ctx), refundableAmount(ctx, order.id)]);
+const [reasons, refundable, statuses] = await Promise.all([listReasons(ctx), refundableAmount(ctx, order.id), listStatuses(ctx)]);
 const open = PLACED_STATES.includes(order.paymentState);
 const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 const tender: Record<string, string> = { card_terminal: 'Card (terminal)', card_online: 'Card (online)', cash: 'Cash' };
@@ -79,6 +80,14 @@ const byKind = (k: string) => reasons.filter((r) => r.kind === k);
     open && (
       <section class="panel">
         <h2>Actions</h2>
+        <form method="post" action={actions.orders.setStatus} class="row">
+          <input type="hidden" name="orderId" value={order.id} />
+          <label>
+            Status
+            <select name="statusId">{statuses.map((s) => <option value={s.id} selected={s.id === order.statusId}>{s.name}</option>)}</select>
+          </label>
+          <button class="btn">Set status</button>
+        </form>
         {order.paymentState === 'awaiting_cash' && (
           <form method="post" action={actions.orders.collectCash}>
             <input type="hidden" name="orderId" value={order.id} />
