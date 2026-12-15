@@ -286,18 +286,25 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
     toastTimer = window.setTimeout(() => (toastEl.hidden = true), 3000);
   }
 
-  function beep() {
-    if (!ui.sounds) return;
+  // Browsers only allow sound after a touch: "Tap anywhere to continue" unlocks this, silently.
+  let audio: AudioContext | null = null;
+  function unlockAudio() {
     try {
-      const ctx = new AudioContext();
-      const osc = ctx.createOscillator();
-      osc.frequency.value = 880;
-      osc.connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.25);
+      audio ??= new AudioContext();
+      void audio.resume();
     } catch {
-      // No audio until the screen has been tapped once.
+      // No Web Audio: the KDS just stays silent.
     }
+  }
+
+  /** New-order beep, on the audio unlocked by the first tap. */
+  function beep() {
+    if (!ui.sounds || !audio || audio.state !== 'running') return;
+    const osc = audio.createOscillator();
+    osc.frequency.value = 880;
+    osc.connect(audio.destination);
+    osc.start();
+    osc.stop(audio.currentTime + 0.25);
   }
 
   /** Run an action, show any error, and reload (the broadcast reloads every other screen too). */
@@ -312,7 +319,7 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
     const t = e.target as HTMLElement;
     if (t.closest('[data-tap]')) {
       $('[data-tap]').hidden = true;
-      beep();
+      unlockAudio();
       return;
     }
     if (t.closest('[data-shade]')) return closePop();
