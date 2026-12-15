@@ -26,11 +26,17 @@ input.kb-field { width: 9.5rem; }
 .kb-tabs button.on { background: #2d2d2d; color: var(--night-ink); }
 .kb-tabs b { font-size: var(--text-sm); background: rgb(255 255 255 / .12); padding: 0 var(--space-2); border-radius: var(--radius-pill); }
 .kb-tabs i { width: 9px; height: 9px; border-radius: 50%; background: var(--s); }
-.kb-clock { font-family: var(--font-mono); font-size: var(--text-lg); color: var(--night-ink-2); }
-.kb-conn { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-xs); color: var(--night-ink-2); }
+/* Right: connection (with when it was last live) | clock, bell. */
+.kb-right { gap: var(--space-3); }
+.kb-status { display: grid; justify-items: end; gap: 2px; line-height: 1.1; white-space: nowrap; }
+.kb-conn { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); font-weight: var(--weight-bold); }
 .kb-conn::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--night-ink-2); }
-.kb-conn[data-conn='live']::before { background: var(--green); }
-.kb-conn[data-conn='offline']::before { background: var(--red); }
+.kb-status[data-conn='live'] .kb-conn { color: #4ade80; }
+.kb-status[data-conn='live'] .kb-conn::before { background: var(--green); box-shadow: 0 0 0 3px rgb(22 163 74 / .25); }
+.kb-status[data-conn='offline'] .kb-conn { color: #fb7185; }
+.kb-status[data-conn='offline'] .kb-conn::before { background: var(--red); }
+.kb-status small { font-size: var(--text-xs); color: var(--night-ink-2); font-variant-numeric: tabular-nums; }
+.kb-clock { padding: 0 var(--space-3); border-left: 1px solid var(--night-line); font-family: var(--font-mono); font-size: var(--text-xl); font-weight: var(--weight-medium); color: var(--night-ink); }
 
 /* Menu and notifications drop down from the bar. */
 .km { position: absolute; top: calc(100% + 8px); z-index: 5; width: 290px; max-height: calc(100dvh - 120px); overflow-y: auto; background: #2d2d2d; border-radius: var(--radius-md); padding: var(--space-2) 0; box-shadow: var(--shadow-2); }

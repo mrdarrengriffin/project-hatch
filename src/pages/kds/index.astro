@@ -97,6 +97,8 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
     prices: false,
     compact: false,
     conn: 'connecting' as 'connecting' | 'live' | 'offline',
+    /** Epoch ms the server was last heard from (socket open, any message, ping reply). */
+    lastLive: 0,
     updated: new Date(),
     known: new Set<string>(),
   };
@@ -188,7 +190,7 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
         .map((t) => `<button class="${ui.filter === t.key ? 'on' : ''}" data-filter="${esc(t.key)}">${t.dot ? `<i style="--s:${t.dot}"></i>` : ''}${esc(t.label)} <b>${t.n}</b></button>`)
         .join('')}</nav>
       <div class="kb-right">
-        <span class="kb-conn" data-conn="${ui.conn}">${ui.conn === 'live' ? 'Live' : ui.conn === 'offline' ? 'Offline' : 'Connecting…'}</span>
+        <span class="kb-status" data-conn="${ui.conn}"><span class="kb-conn">${ui.conn === 'live' ? 'Live' : ui.conn === 'offline' ? 'Offline' : 'Connecting…'}</span><small data-ago>${liveAgo()}</small></span>
         <span class="kb-clock">${clock}</span>
         <button class="kb-btn kb-bell${ui.notes ? ' on' : ''}" data-toggle="notes" aria-label="Notifications" aria-expanded="${ui.notes}">${svg(ICON.bell)}${notes.length + d.devices.pending.length ? `<i>${notes.length + d.devices.pending.length}</i>` : ''}</button>
       </div>
@@ -452,6 +454,14 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
     }
   });
 
+  /** "12s ago" since the server was last heard from (live) or since it dropped (offline). */
+  function liveAgo(): string {
+    if (!ui.lastLive) return ui.conn === 'live' ? 'just now' : 'not yet live';
+    const s = Math.max(0, Math.round((Date.now() - ui.lastLive) / 1000));
+    const ago = s < 5 ? 'just now' : s < 60 ? `${s}s ago` : s < 3600 ? `${Math.floor(s / 60)} min ago` : `${Math.floor(s / 3600)} h ago`;
+    return ui.conn === 'live' ? `checked ${ago}` : `last live ${ago}`;
+  }
+
   // ---------- Live connection with backoff ----------
   let retry = 0;
   let ping = 0;
@@ -468,11 +478,13 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
     const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/kds/ws?ticket=${ticket}`);
     ws.addEventListener('open', () => {
       retry = 0;
+      ui.lastLive = Date.now();
       setConn('live');
       reload();
-      ping = window.setInterval(() => ws.readyState === WebSocket.OPEN && ws.send('ping'), 25_000);
+      ping = window.setInterval(() => ws.readyState === WebSocket.OPEN && ws.send('ping'), 15_000);
     });
     ws.addEventListener('message', (e) => {
+      ui.lastLive = Date.now();
       if (e.data === 'pong') return;
       let event: { type?: string; brandId?: string } = {};
       try {
@@ -499,6 +511,8 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
       el.textContent = elapsed(placed, t);
       el.className = `kt-timer kt-timer--${urgency(placed, t)}`;
     });
+    const ago = document.querySelector<HTMLElement>('[data-ago]');
+    if (ago) ago.textContent = liveAgo();
   }, 1000);
   window.setInterval(() => {
     if (!ui.data) return;
