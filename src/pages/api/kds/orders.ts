@@ -28,7 +28,7 @@ export interface KdsNotification {
  * state, reasons, settings and notifications. Loaded on every (re)connect and after each event, so the screen is
  * always the server's truth.
  */
-export const GET: APIRoute = async ({ locals, url, request }) => {
+export const GET: APIRoute = async ({ locals, url }) => {
   const ctx = ctxFrom(locals);
   const brand = await resolveBrand(ctx, url.searchParams.get('brand'));
   const ordering = await orderingState(ctx, brand.id);
@@ -135,7 +135,7 @@ export const GET: APIRoute = async ({ locals, url, request }) => {
         })),
         // Where printers are pointed (CloudPRNT). On a phone or laptop address staff swap the host for one the
         // printer can reach.
-        printerUrl: `${new URL(request.url).origin}/api/cloudprnt/${key}`,
+        printerUrl: `${url.origin}/api/cloudprnt/${key}`,
       },
       orders,
     },
