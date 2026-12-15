@@ -135,6 +135,8 @@ host port **4380**. Bare `localhost` serves the `demo` tenant in dev; `<slug>.lo
 - `docs/features.md`: parity list from the legacy system + new features, MVP vs later.
 - `docs/roadmap.md`: phases.
 - `docs/plugins.md`: plugin model, extension points, rules, examples.
+- `docs/printing.md`: what the Star CloudPRNT printers can do (fonts, widths, images, codes, accessories) and how Hatch
+  uses them; the reference for receipt design.
 - `docs/hosting-model.md`: AGPL-3.0 + paid hosted service, self-hosting.
 
 ## Working rules

@@ -102,6 +102,8 @@ export const printingSettings = defineGroup({
     buzzerEnd: z.number().int().min(0).max(5).default(0),
     printSku: z.boolean().default(false),
     printNotes: z.boolean().default(true),
+    /** Open the cash drawer (on the printer's drawer port) when a cash order's receipt prints. */
+    openCashDrawer: z.boolean().default(false),
   }),
 });
 

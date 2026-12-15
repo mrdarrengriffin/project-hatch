@@ -296,4 +296,7 @@ like a kiosk (D32)**: it becomes a pending device and prints a slip with a 4-dig
 KDS bell. The KDS Devices panel shows each printer's model, status (paper out and similar raise a KDS
 notification), jobs waiting, and Test print / Clear queue / Take offline / Rename / Remove; tickets get Reprint.
 New orders print on the brand's active printers when the KDS `autoPrint` setting is on; printing failures are
-logged and never block an order. Unconfirmed jobs are offered again, up to 3 times.
+logged and never block an order. Unconfirmed jobs are offered again, up to 3 times. Beeps and the cash drawer use CloudPRNT job
+headers (StarPRNT has no buzzer command; needs printer firmware 3.5+). Receipt logos are uploaded in the admin and
+turned into black-and-white bitmaps in the browser (no image library on the server), stored at 58 mm and 80 mm
+widths, and printed as raster images. The full capability reference is `docs/printing.md`.

@@ -1,8 +1,8 @@
-import { and, asc, count, eq, inArray } from 'drizzle-orm';
-import { devices, printJobs, tenants } from '~/db/schema';
+import { and, asc, count, eq, inArray, isNull } from 'drizzle-orm';
+import { devices, printJobs, receiptLogos, tenants } from '~/db/schema';
 import type { Ctx } from '~/server/context';
 import { AppError, notFound } from '~/server/errors';
-import type { PrintDocument } from '~/providers/printers/document';
+import { rowBytes, type Bitmap, type PrintDocument } from '~/providers/printers/document';
 import { columnsFor, updateInfo, type Poll, type PrinterInfo } from '~/providers/printers/star/cloudprnt';
 import { getBrand } from '~/modules/tenancy/service';
 import { MAX_PENDING, touchDevice, type Device } from '~/modules/devices/service';
@@ -110,7 +110,7 @@ export async function finishJob(ctx: Ctx, device: Device, token: string | null, 
     ? await ctx.db.query.printJobs.findFirst({ where: and(eq(printJobs.id, token), eq(printJobs.deviceId, device.id)) })
     : await ctx.db.query.printJobs.findFirst({ where: and(eq(printJobs.deviceId, device.id), eq(printJobs.state, 'sent')), orderBy: asc(printJobs.createdAt) });
   if (!job || job.state !== 'sent') return;
-  const ok = result.startsWith('2');
+  const ok = result.startsWith('2') || result === 'OK';
   const state = ok ? 'printed' : job.attempts >= MAX_ATTEMPTS ? 'failed' : 'queued';
   await ctx.db.update(printJobs).set({ state, result, printedAt: ok ? new Date() : null }).where(eq(printJobs.id, job.id));
 }
@@ -139,7 +139,7 @@ async function receiptFor(ctx: Ctx, orderId: string, device?: Device): Promise<{
       totalPence: order.totalPence,
       lines: lines.map((l) => ({ quantity: l.quantity, name: l.variationName ? `${l.itemName} (${l.variationName})` : l.itemName, linePence: l.linePence, modifiers: l.modifiers })),
     },
-    { ...printing, showPrices: kds.showPrices },
+    { ...printing, showPrices: kds.showPrices, logo: printing.logoTop || printing.logoBottom ? await receiptLogo(ctx, order.brandId) : null },
   );
   return { doc, brandId: order.brandId };
 }
@@ -174,7 +174,8 @@ export async function testPrint(ctx: Ctx, deviceId: string) {
   const device = await ctx.db.query.devices.findFirst({ where: and(eq(devices.tenantId, ctx.tenantId), eq(devices.id, deviceId), eq(devices.kind, 'printer')) });
   if (!device?.brandId) throw notFound('Printer');
   const brand = await getBrand(ctx, device.brandId);
-  await queue(ctx, device, 'test', testSlip(device.name, brand.name, device.info?.clientType ?? 'Star CloudPRNT', columnsFor(device.info)));
+  const logo = await receiptLogo(ctx, device.brandId);
+  await queue(ctx, device, 'test', testSlip(device.name, brand.name, device.info?.clientType ?? 'Star CloudPRNT', columnsFor(device.info), logo));
 }
 
 /** Jobs still waiting per printer, for the KDS. */
@@ -197,3 +198,39 @@ export async function clearQueue(ctx: Ctx, deviceId: string) {
 }
 
 export type { PrinterInfo };
+
+// ---------- Receipt logos ----------
+
+export type ReceiptLogo = { wide: Bitmap; narrow: Bitmap };
+
+/** A brand's own logo, else the business's; null when neither is set. */
+export async function receiptLogo(ctx: Ctx, brandId: string | null): Promise<ReceiptLogo | null> {
+  const rows = await ctx.db.query.receiptLogos.findMany({ where: eq(receiptLogos.tenantId, ctx.tenantId) });
+  const row = rows.find((r) => brandId && r.brandId === brandId) ?? rows.find((r) => r.brandId === null);
+  return row ? { wide: row.wide, narrow: row.narrow } : null;
+}
+
+/** The logo set at exactly this level (business when brandId is null), for the admin page. */
+export async function ownReceiptLogo(ctx: Ctx, brandId: string | null): Promise<ReceiptLogo | null> {
+  const row = await ctx.db.query.receiptLogos.findFirst({
+    where: and(eq(receiptLogos.tenantId, ctx.tenantId), brandId ? eq(receiptLogos.brandId, brandId) : isNull(receiptLogos.brandId)),
+  });
+  return row ? { wide: row.wide, narrow: row.narrow } : null;
+}
+
+function checkBitmap(b: Bitmap, width: number) {
+  const bytes = atob(b.data).length;
+  if (b.width !== width || b.height < 1 || b.height > 400 || bytes !== rowBytes(b.width) * b.height) throw new AppError('That logo could not be read. Please try another image.');
+}
+
+export async function saveReceiptLogo(ctx: Ctx, brandId: string | null, logo: ReceiptLogo) {
+  checkBitmap(logo.narrow, 384);
+  checkBitmap(logo.wide, 576);
+  if (brandId) await getBrand(ctx, brandId);
+  await removeReceiptLogo(ctx, brandId);
+  await ctx.db.insert(receiptLogos).values({ tenantId: ctx.tenantId, brandId, narrow: logo.narrow, wide: logo.wide });
+}
+
+export async function removeReceiptLogo(ctx: Ctx, brandId: string | null) {
+  await ctx.db.delete(receiptLogos).where(and(eq(receiptLogos.tenantId, ctx.tenantId), brandId ? eq(receiptLogos.brandId, brandId) : isNull(receiptLogos.brandId)));
+}

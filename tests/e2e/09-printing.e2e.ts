@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
-import { openKds, openKiosk, orderAtKiosk, staffPage } from './helpers';
+import { openKds, openKiosk, orderAtKiosk, ownerPage, staffPage } from './helpers';
 
 /** Plays a Star CloudPRNT printer: poll, fetch the job, report it printed (D33). */
 class FakePrinter {
@@ -55,7 +55,22 @@ test('a printer joins through the KDS, prints a test slip and new orders, and re
   const row = kds.locator('[data-printer]');
   await expect(row).toContainText('Star mC-Print2');
   await row.getByRole('button', { name: 'Test print' }).click();
-  expect(await printer.print()).toContain('Printer test');
+  // A raster image starts with ESC GS S 1 and 48 bytes a row on 58 mm paper.
+  const RASTER = '\x1b\x1dS\x01\x30\x00';
+  const images = (job: string) => job.split(RASTER).length - 1;
+  const slip1 = await printer.print();
+  expect(slip1).toContain('Printer test');
+  expect(images(slip1)).toBe(1); // the test pattern
+
+  // The owner uploads a receipt logo (converted to black and white in the browser); the test slip prints it too.
+  const owner = await ownerPage(browser);
+  await owner.goto('/admin/settings/receipt-logo');
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="80"><rect width="300" height="80" fill="#fff"/><rect x="10" y="10" width="280" height="60" fill="#000"/></svg>';
+  await owner.locator('[data-file]').setInputFiles({ name: 'logo.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(svg) });
+  await owner.getByRole('button', { name: 'Save logo' }).click();
+  await expect(owner.getByText('Saved.')).toBeVisible();
+  await row.getByRole('button', { name: 'Test print' }).click();
+  expect(images(await printer.print())).toBe(2);
 
   // A new order prints by itself, laid out for the 58 mm paper.
   await openKiosk(page);

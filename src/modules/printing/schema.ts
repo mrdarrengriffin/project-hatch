@@ -1,8 +1,8 @@
-import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { createdAt, id, tenantId, timestamp } from '../../db/columns';
-import type { PrintDocument } from '../../providers/printers/document';
+import type { Bitmap, PrintDocument } from '../../providers/printers/document';
 import { devices } from '../devices/schema';
-import { tenants } from '../tenancy/schema';
+import { brands, tenants } from '../tenancy/schema';
 
 export type PrintJobKind = 'receipt' | 'test' | 'claim';
 /** `queued` → `sent` (the printer fetched it) → `printed`; `failed` after 3 attempts; `cancelled` by staff. */
@@ -29,4 +29,22 @@ export const printJobs = sqliteTable(
     printedAt: timestamp('printed_at'),
   },
   (t) => [index('print_jobs_device_idx').on(t.deviceId, t.state)],
+);
+
+/**
+ * The logo printed on receipts: the business's, or a brand's own (D33). Converted to black and white in the browser
+ * when uploaded, at both paper widths (384 dots for 58 mm, 576 for 80 mm) so each prints sharp.
+ */
+export const receiptLogos = sqliteTable(
+  'receipt_logos',
+  {
+    id: id(),
+    tenantId: tenantId().references(() => tenants.id),
+    /** Null: the whole business's logo. */
+    brandId: text('brand_id').references(() => brands.id),
+    narrow: text('narrow', { mode: 'json' }).$type<Bitmap>().notNull(),
+    wide: text('wide', { mode: 'json' }).$type<Bitmap>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('receipt_logos_brand_idx').on(t.tenantId, t.brandId)],
 );

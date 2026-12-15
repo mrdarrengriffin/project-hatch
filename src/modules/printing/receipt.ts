@@ -1,4 +1,4 @@
-import type { Block, PrintDocument } from '~/providers/printers/document';
+import { toBitmap, type Bitmap, type Block, type PrintDocument } from '~/providers/printers/document';
 
 /**
  * Receipt layouts as printer-independent documents (D33). Pure, so tests and a future receipt editor can preview
@@ -26,6 +26,11 @@ export interface ReceiptOptions {
   /** Beeps when the receipt starts and when it's cut; 0 for none. */
   buzzerStart: number;
   buzzerEnd: number;
+  /** Open the cash drawer when a cash order prints. */
+  openCashDrawer?: boolean;
+  logoTop?: boolean;
+  logoBottom?: boolean;
+  logo?: { wide: Bitmap; narrow: Bitmap } | null;
 }
 
 const money = (p: number) => `£${(p / 100).toFixed(2)}`;
@@ -40,7 +45,9 @@ function paidBy(o: ReceiptOrder): Block {
 }
 
 export function orderReceipt(o: ReceiptOrder, opt: ReceiptOptions): PrintDocument {
+  const logo: Block | null = opt.logo ? { type: 'image', image: opt.logo.wide, narrow: opt.logo.narrow } : null;
   const one: Block[] = [
+    ...(logo && opt.logoTop ? [logo, { type: 'feed' } as Block] : []),
     { type: 'text', text: `${opt.headerTitle} ${o.number ?? ''}`.trim(), align: 'center', bold: true, size: 3 },
     ...(o.customerName ? [{ type: 'text', text: o.customerName, align: 'center', bold: true, size: 2 } as Block] : []),
     { type: 'text', text: `${o.brandName} · ${o.channel}${o.placedAt ? ` · ${when(o.placedAt)}` : ''}`, align: 'center' },
@@ -54,17 +61,19 @@ export function orderReceipt(o: ReceiptOrder, opt: ReceiptOptions): PrintDocumen
   one.push({ type: 'rule' });
   if (opt.printNotes && o.note) one.push({ type: 'text', text: `Note: ${o.note}`, bold: true }, { type: 'rule' });
   if (opt.showPrices) one.push({ type: 'row', left: 'TOTAL', right: money(o.totalPence), bold: true, size: 2 });
-  one.push(paidBy(o), { type: 'feed', lines: 2 }, { type: 'cut' });
+  one.push(paidBy(o));
+  if (logo && opt.logoBottom) one.push({ type: 'feed' }, logo);
+  one.push({ type: 'feed', lines: 2 }, { type: 'cut' });
 
   const blocks: Block[] = [];
   if (opt.buzzerStart) blocks.push({ type: 'buzzer', times: opt.buzzerStart });
   for (let i = 0; i < Math.max(1, opt.copies); i++) blocks.push(...one);
   if (opt.buzzerEnd) blocks.push({ type: 'buzzer', times: opt.buzzerEnd });
-  return { blocks };
+  return { blocks, openDrawer: !!opt.openCashDrawer && o.paymentState === 'awaiting_cash' };
 }
 
 /** Printed when staff tap Test print on the KDS: everything a receipt can use, to check the printer and paper. */
-export function testSlip(printerName: string, brandName: string, model: string, columns: number): PrintDocument {
+export function testSlip(printerName: string, brandName: string, model: string, columns: number, logo?: { wide: Bitmap; narrow: Bitmap } | null): PrintDocument {
   const heading = (text: string): Block[] => [{ type: 'feed' }, { type: 'text', text, bold: true, underline: true }];
   return {
     blocks: [
@@ -117,13 +126,42 @@ export function testSlip(printerName: string, brandName: string, model: string, 
       ...heading('Barcode (Code 128)'),
       { type: 'barcode', data: 'HATCH-0042', height: 64 },
 
+      ...heading('Small text (font B)'),
+      { type: 'text', text: 'A smaller font fits half as many characters again on a line: good for allergen notes, terms or a footer.', small: true },
+
+      ...heading('Picture'),
+      { type: 'image', image: testPattern() },
+      ...(logo
+        ? ([{ type: 'feed' }, { type: 'image', image: logo.wide, narrow: logo.narrow }, { type: 'text', text: 'Your receipt logo', small: true, align: 'center' }] as Block[])
+        : ([{ type: 'text', text: 'Upload a receipt logo in the admin (Settings, Receipt logo) and it prints here.', small: true, align: 'center' }] as Block[])),
+
+      ...heading('PDF417 code'),
+      { type: 'pdf417', data: 'HATCH ORDER 42 PAID 20.50' },
+
       ...heading('Buzzer and cut'),
-      { type: 'text', text: 'It beeped once at the start and beeps twice after this cut.' },
+      { type: 'text', text: 'With a buzzer fitted it beeps once at the start and twice at the end. A cash drawer on the drawer port can open on cash orders (printing settings).' },
       { type: 'feed', lines: 2 },
       { type: 'cut' },
       { type: 'buzzer', times: 2 },
     ],
   };
+}
+
+/**
+ * A picture to check image printing: a frame, diagonal stripes, a grey ramp (dithered, so it shows as dots) and a
+ * solid circle. 576 dots wide; narrower paper scales it down.
+ */
+function testPattern(): Bitmap {
+  const w = 576;
+  const h = 120;
+  // 4x4 ordered dither thresholds for the grey ramp.
+  const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  return toBitmap(w, h, (x, y) => {
+    if (x < 4 || y < 4 || x >= w - 4 || y >= h - 4) return true;
+    if (x < 180) return (x + y) % 24 < 8;
+    if (x < 400) return ((x - 180) / 220) * 16 > bayer[(y % 4) * 4 + (x % 4)]!;
+    return (x - 488) ** 2 + (y - 60) ** 2 < 44 ** 2;
+  });
 }
 
 /** Printed once when a new printer first calls in, so staff can match it on the KDS (like a kiosk's code). */

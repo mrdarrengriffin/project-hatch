@@ -37,8 +37,8 @@ export const GET: APIRoute = async ({ locals, params, url }) => {
   }
   const job = await takeJob(ctx, printer, url.searchParams.get('token'));
   if (!job) return new Response(null, { status: 404 });
-  const { contentType, body } = renderJob(job.document, printer.info, url.searchParams.get('type'));
-  return new Response(body as Uint8Array<ArrayBuffer>, { headers: { 'Content-Type': contentType, 'Cache-Control': 'no-store' } });
+  const { contentType, body, headers } = renderJob(job.document, printer.info, url.searchParams.get('type'));
+  return new Response(body as Uint8Array<ArrayBuffer>, { headers: { ...headers, 'Content-Type': contentType, 'Cache-Control': 'no-store' } });
 };
 
 export const DELETE: APIRoute = async ({ locals, params, url }) => {

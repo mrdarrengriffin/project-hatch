@@ -8,7 +8,7 @@ export type Align = 'left' | 'center' | 'right';
 
 export type Block =
   /** A paragraph, wrapped to the paper width. `size` 2 or 3 prints double/triple width and height. */
-  | { type: 'text'; text: string; align?: Align; bold?: boolean; underline?: boolean; size?: 1 | 2 | 3; invert?: boolean }
+  | { type: 'text'; text: string; align?: Align; bold?: boolean; underline?: boolean; size?: 1 | 2 | 3; invert?: boolean; small?: boolean }
   /** Left text and right text on one line ("2 x Burger ........ £9.00"); the left side wraps if it's long. */
   | { type: 'row'; left: string; right: string; bold?: boolean; size?: 1 | 2 }
   /** A full-width line of `char` (default "-"). */
@@ -17,12 +17,60 @@ export type Block =
   | { type: 'qr'; data: string; cellSize?: number }
   /** A Code 128 barcode with its text printed underneath. */
   | { type: 'barcode'; data: string; height?: number }
+  /** A PDF417 2D barcode (holds more than a QR code at the same width; some scanners prefer it). */
+  | { type: 'pdf417'; data: string }
+  /** A black-and-white picture (logo), centred; scaled down if wider than the paper. */
+  | { type: 'image'; image: Bitmap; narrow?: Bitmap }
   /** Sound the printer's buzzer (or an external one), `times` beeps. */
   | { type: 'buzzer'; times?: number }
   | { type: 'cut' };
 
 export interface PrintDocument {
   blocks: Block[];
+  /** Open the cash drawer when the job prints (cash orders). */
+  openDrawer?: boolean;
+}
+
+/**
+ * A 1-bit picture: rows of bits, 1 = black, most significant bit leftmost, each row padded to whole bytes,
+ * base64 encoded. Made in the browser from an uploaded logo (canvas) or generated (test patterns).
+ */
+export interface Bitmap {
+  width: number;
+  height: number;
+  data: string;
+}
+
+/** Bytes per row of a bitmap. */
+export const rowBytes = (width: number) => Math.ceil(width / 8);
+
+export function bitmapBytes(b: Bitmap): Uint8Array {
+  return Uint8Array.from(atob(b.data), (c) => c.charCodeAt(0));
+}
+
+export function toBitmap(width: number, height: number, black: (x: number, y: number) => boolean): Bitmap {
+  const rb = rowBytes(width);
+  const bytes = new Uint8Array(rb * height);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (black(x, y)) bytes[y * rb + (x >> 3)]! |= 0x80 >> (x & 7);
+  let s = '';
+  for (const b of bytes) s += String.fromCharCode(b);
+  return { width, height, data: btoa(s) };
+}
+
+/** Fit a bitmap to `maxWidth` dots (nearest neighbour, keeping the shape), centred on a `maxWidth`-wide canvas. */
+export function fitBitmap(b: Bitmap, maxWidth: number): Bitmap {
+  const src = bitmapBytes(b);
+  const srb = rowBytes(b.width);
+  const scale = Math.min(1, maxWidth / b.width);
+  const w = Math.max(1, Math.round(b.width * scale));
+  const h = Math.max(1, Math.round(b.height * scale));
+  const left = Math.floor((maxWidth - w) / 2);
+  return toBitmap(maxWidth, h, (x, y) => {
+    const sx = Math.floor((x - left) / scale);
+    if (x < left || sx >= b.width) return false;
+    const sy = Math.min(b.height - 1, Math.floor(y / scale));
+    return (src[sy * srb + (sx >> 3)]! & (0x80 >> (sx & 7))) !== 0;
+  });
 }
 
 /** Word-wrap to `width` characters, breaking long words. */

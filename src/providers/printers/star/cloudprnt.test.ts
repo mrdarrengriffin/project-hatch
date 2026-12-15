@@ -93,3 +93,26 @@ describe('order receipt', () => {
     expect(doc.blocks[0]).toEqual({ type: 'buzzer', times: 2 });
   });
 });
+
+describe('images, small text, PDF417 and job headers', () => {
+  it('sends a raster image scaled to the paper, in ESC GS S bands', async () => {
+    const { toBitmap } = await import('../document');
+    const wide = toBitmap(576, 10, (x) => x < 288);
+    const out = hex(renderStarPrnt({ blocks: [{ type: 'image', image: wide }] }, 32));
+    // 384 dots = 48 bytes a row; 10 rows scale to 7.
+    expect(out).toContain('1b1d5301' + '3000' + '0700' + '00');
+  });
+  it('switches to font B for small text and back', () => {
+    const out = hex(renderStarPrnt({ blocks: [{ type: 'text', text: 'tiny', small: true }] }, 32));
+    expect(out).toContain('1b1e4601');
+    expect(out).toContain('1b1e4600');
+  });
+  it('prints PDF417 with its data length', () => {
+    expect(hex(renderStarPrnt({ blocks: [{ type: 'pdf417', data: 'ab' }] }, 32))).toContain('1b1d78440200' + '6162' + '1b1d7850');
+  });
+  it('rings the buzzer and opens the drawer through CloudPRNT headers', () => {
+    const job = renderJob({ blocks: [{ type: 'buzzer', times: 1 }, { type: 'text', text: 'x' }, { type: 'cut' }, { type: 'buzzer', times: 5 }], openDrawer: true }, { clientType: 'Star mC-Print2' }, null);
+    expect(job.headers).toEqual({ 'X-Star-Buzzerstartpattern': '1', 'X-Star-Buzzerendpattern': '3', 'X-Star-CashDrawer': 'end', 'X-Star-UseDeviceCommand': 'true' });
+    expect(renderJob({ blocks: [{ type: 'text', text: 'x' }] }, null, null).headers).toEqual({});
+  });
+});

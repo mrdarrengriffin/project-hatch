@@ -2,6 +2,8 @@ import { expect, test } from '@playwright/test';
 import { openKds, openKiosk, staffPage } from './helpers';
 
 test('a new tablet waits for the KDS; staff accept, rename and take it offline; rejected ones start again', async ({ browser, page }) => {
+  // A long walk through every device state; slower when the whole suite runs.
+  test.setTimeout(90_000);
   // A brand-new tablet can't take orders: it asks to join and waits.
   // A clean context: by default contexts here carry the enrolled kiosk's cookie.
   const tablet = await (await browser.newContext({ storageState: { cookies: [], origins: [] } })).newPage();

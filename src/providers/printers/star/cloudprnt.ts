@@ -70,11 +70,32 @@ export function columnsFor(info: PrinterInfo | null): number {
   return /mC-Print2/i.test(info?.clientType ?? '') ? 32 : 48;
 }
 
-/** The job body in the media type the printer asked for (StarPRNT unless it asked for plain text). */
-export function renderJob(doc: PrintDocument, info: PrinterInfo | null, type: string | null): { contentType: string; body: Uint8Array } {
+/**
+ * Beeps and the cash drawer go in CloudPRNT job headers (StarPRNT itself has no buzzer command). A buzzer block
+ * before anything printed rings at the start, any later one at the end; 1-3 beeps.
+ */
+export function jobHeaders(doc: PrintDocument): Record<string, string> {
+  const h: Record<string, string> = {};
+  const first = doc.blocks.findIndex((b) => b.type !== 'buzzer');
+  doc.blocks.forEach((b, i) => {
+    if (b.type !== 'buzzer') return;
+    const times = String(Math.min(3, Math.max(1, b.times ?? 1)));
+    if (first === -1 || i < first) h['X-Star-Buzzerstartpattern'] = times;
+    else h['X-Star-Buzzerendpattern'] = times;
+  });
+  if (doc.openDrawer) h['X-Star-CashDrawer'] = 'end';
+  // Lets StarPRNT jobs use these headers (firmware 3.5+); our job data never contains its own buzzer or drawer
+  // commands, so nothing runs twice.
+  if (Object.keys(h).length) h['X-Star-UseDeviceCommand'] = 'true';
+  return h;
+}
+
+/** The job body in the media type the printer asked for (StarPRNT unless it asked for plain text), with headers. */
+export function renderJob(doc: PrintDocument, info: PrinterInfo | null, type: string | null): { contentType: string; body: Uint8Array; headers: Record<string, string> } {
   const columns = columnsFor(info);
-  if (type === 'text/plain') return { contentType: 'text/plain; charset=utf-8', body: renderText(doc, columns) };
-  return { contentType: STARPRNT, body: renderStarPrnt(doc, columns) };
+  const headers = jobHeaders(doc);
+  if (type?.startsWith('text/plain')) return { contentType: 'text/plain; charset=utf-8', body: renderText(doc, columns), headers };
+  return { contentType: STARPRNT, body: renderStarPrnt(doc, columns), headers };
 }
 
 /** A human label for a printer status, or null when all is well. */
