@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { addToBasket, expectNoReload, markNoReload, openKiosk, ownerPage, staffPage, tile } from './helpers';
+import { addToBasket, expectNoReload, markNoReload, openKds, openKiosk, ownerPage, staffPage, tile } from './helpers';
 
 test('price and sold-out changes reach an open kiosk without a reload', async ({ browser, page }) => {
   await openKiosk(page);
@@ -47,21 +47,20 @@ test('the KDS pauses, resumes and closes ordering, and the kiosk follows live', 
   await openKiosk(page);
   await markNoReload(page);
   const kds = await staffPage(browser);
-  await kds.goto('/kds');
-  await expect(kds.getByText('Live')).toBeVisible();
+  await openKds(kds);
 
-  await kds.getByRole('button', { name: /^Pause/ }).click();
-  await expect(kds.locator('[data-ordering-state]')).toHaveText('Ordering paused');
+  await kds.getByRole('button', { name: 'Pause', exact: true }).click();
+  await expect(kds.locator('[data-ordering-state]')).toContainText('Paused');
   await expect(page.locator('[data-banner]')).toContainText('catch up');
   await expect(tile(page, 'Cola')).toBeDisabled();
 
-  await kds.getByRole('button', { name: 'Resume ordering' }).click();
-  await expect(kds.locator('[data-ordering-state]')).toHaveText('Ordering open');
+  await kds.getByRole('button', { name: 'Resume', exact: true }).click();
+  await expect(kds.locator('[data-ordering-state]')).toContainText('Open');
   await expect(tile(page, 'Cola')).toBeEnabled();
 
-  await kds.getByRole('button', { name: 'Close ordering' }).click();
+  await kds.getByRole('button', { name: 'Close', exact: true }).click();
   await kds.getByRole('button', { name: 'Confirm close' }).click();
-  await expect(kds.locator('[data-ordering-state]')).toHaveText('Ordering closed');
+  await expect(kds.locator('[data-ordering-state]')).toHaveText('Closed');
   await expect(page.locator('[data-banner]')).toContainText('not taking orders');
   await expect(tile(page, 'Cola')).toBeDisabled();
   await expectNoReload(page);
@@ -69,6 +68,6 @@ test('the KDS pauses, resumes and closes ordering, and the kiosk follows live', 
   // Open again at a chosen location.
   await kds.getByLabel('Location').selectOption({ label: 'Market Square' });
   await kds.getByRole('button', { name: 'Open ordering' }).click();
-  await expect(kds.locator('[data-ordering-detail]')).toHaveText('at Market Square');
+  await expect(kds.locator('[data-ordering-state]')).toHaveText('Open · Market Square');
   await expect(tile(page, 'Cola')).toBeEnabled();
 });

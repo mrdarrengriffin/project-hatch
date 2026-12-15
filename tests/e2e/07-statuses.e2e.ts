@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openKiosk, orderAtKiosk, ownerPage, staffPage, ticket } from './helpers';
+import { openKds, openKiosk, orderAtKiosk, ownerPage, staffPage, ticket, ticketStatus } from './helpers';
 
 test('the owner adds a Cooking status, moves it into place, and sets an order to it from the admin', async ({ page, browser }) => {
   const owner = await ownerPage(browser);
@@ -18,8 +18,7 @@ test('the owner adds a Cooking status, moves it into place, and sets an order to
   await expect(owner.getByRole('alert')).toContainText('stays for their history');
 
   const kds = await staffPage(browser);
-  await kds.goto('/kds');
-  await expect(kds.getByText('Live')).toBeVisible();
+  await openKds(kds);
   await openKiosk(page);
   const number = await orderAtKiosk(page, 'Cola');
 
@@ -33,5 +32,5 @@ test('the owner adds a Cooking status, moves it into place, and sets an order to
   await owner.getByLabel('Status').selectOption({ label: 'Ready to collect' });
   await owner.getByRole('button', { name: 'Set status' }).click();
   await expect(owner.getByRole('status')).toHaveText('Saved.');
-  await expect(ticket(kds, number).locator('.status')).toHaveText('Ready to collect');
+  await expect(ticketStatus(ticket(kds, number))).toContainText('Ready to collect');
 });

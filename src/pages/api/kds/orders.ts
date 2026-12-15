@@ -1,33 +1,97 @@
 import type { APIRoute } from 'astro';
 import { ctxFrom } from '~/server/context';
+import type { TicketData } from '~/client/kds/ticket';
+import { listStock } from '~/modules/inventory/service';
+import { formatQuantity } from '~/modules/inventory/stock';
 import { listReasons } from '~/modules/orders/adjustments';
-import { listKitchenOrders, listStatuses } from '~/modules/orders/service';
+import { listKitchenOrders, listRecentFailedOrders, listStatuses } from '~/modules/orders/service';
 import { orderingState } from '~/modules/sessions/service';
 import { getSettings } from '~/modules/settings/service';
 import { kdsSettings, orderingSettings } from '~/modules/settings/groups';
 import { listLocations, resolveBrand } from '~/modules/tenancy/service';
 
+const CHANNELS: Record<string, string> = { kiosk: 'Kiosk', qr: 'Click & Collect', web: 'Click & Collect', staff: 'Staff' };
+const clock = (d: Date) => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' });
+
+export interface KdsNotification {
+  id: string;
+  kind: 'warn' | 'bad';
+  title: string;
+  text: string;
+}
+
 /**
- * Everything one brand's KDS shows: tickets, statuses, ordering state, reasons and settings. Loaded on every
- * (re)connect and after each event, so the screen is always the server's truth.
+ * Everything one brand's KDS shows: tickets (in `TicketData`'s shape, for `ticketHtml`), statuses, ordering
+ * state, reasons, settings and notifications. Loaded on every (re)connect and after each event, so the screen is
+ * always the server's truth.
  */
 export const GET: APIRoute = async ({ locals, url }) => {
   const ctx = ctxFrom(locals);
   const brand = await resolveBrand(ctx, url.searchParams.get('brand'));
   const ordering = await orderingState(ctx, brand.id);
   const chain = { brandId: brand.id, locationId: ordering.session?.locationId };
-  const [kds, orderingCfg, statuses, reasons, locations] = await Promise.all([
+  const [kds, orderingCfg, statuses, reasons, locations, stock, failed] = await Promise.all([
     getSettings(ctx, kdsSettings, chain),
     getSettings(ctx, orderingSettings, chain),
     listStatuses(ctx),
     listReasons(ctx),
     listLocations(ctx, { activeOnly: true }),
+    listStock(ctx, brand.id),
+    listRecentFailedOrders(ctx, brand.id, Date.now() - 60 * 60_000),
   ]);
   const tickets = await listKitchenOrders(ctx, brand.id, kds.hideClosedAfterSeconds);
+
+  const orders: TicketData[] = tickets.map(({ order, status, lines }) => ({
+    id: order.id,
+    number: order.number,
+    customerName: order.customerName,
+    channel: CHANNELS[order.channel] ?? order.channel,
+    statusName: status?.name ?? 'New',
+    statusColour: status?.colour ?? '#64748b',
+    alerting: !!status?.alerting,
+    closed: !!status?.closed,
+    paymentState: order.paymentState,
+    totalPence: order.totalPence,
+    placedAt: order.placedAt?.getTime() ?? null,
+    collectAt: null,
+    lines: lines.map((l) => ({
+      id: l.id,
+      name: l.variationName ? `${l.itemName} (${l.variationName})` : l.itemName,
+      quantity: l.quantity,
+      done: !!l.doneAt,
+      pricePence: l.linePence,
+      modifiers: l.modifiers.map((m) => ({ list: m.listName, name: m.name })),
+    })),
+  }));
+
+  const notifications: KdsNotification[] = [
+    ...stock
+      .filter((s) => s.quantity !== null && s.lowStockAt !== null && s.quantity <= s.lowStockAt)
+      .map((s) => ({
+        id: `stock-${s.ingredientId}-${s.quantity}`,
+        kind: 'warn' as const,
+        title: s.quantity! <= 0 ? 'Out of stock' : 'Low stock',
+        text: `${formatQuantity(Math.max(0, s.quantity!), s.unit)} ${s.name.toLowerCase()} left`,
+      })),
+    ...failed.map((f) => ({
+      id: `failed-${f.id}`,
+      kind: 'bad' as const,
+      title: `Failed payment · ${clock(f.createdAt)}`,
+      text: `${CHANNELS[f.channel] ?? f.channel} card payment of £${(f.totalPence / 100).toFixed(2)} didn't go through (order not sent)`,
+    })),
+  ];
+
   return Response.json(
     {
-      brand: { id: brand.id, name: brand.name },
-      settings: { sounds: kds.sounds, showPrices: kds.showPrices, pauseMinutes: orderingCfg.pauseMinutes },
+      brand: { id: brand.id, name: brand.name, slug: brand.slug },
+      settings: {
+        sounds: kds.sounds,
+        showPrices: kds.showPrices,
+        tabs: kds.tabs,
+        compactTickets: kds.compactTickets,
+        autoPrint: kds.autoPrint,
+        pauseMinutes: orderingCfg.pauseMinutes,
+      },
       ordering: {
         state: ordering.state,
         pausedUntil: ordering.pausedUntil?.getTime() ?? null,
@@ -36,23 +100,8 @@ export const GET: APIRoute = async ({ locals, url }) => {
       locations: locations.map((l) => ({ id: l.id, name: l.name })),
       statuses: statuses.map((s) => ({ id: s.id, name: s.name, colour: s.colour, closed: s.closed, alerting: s.alerting })),
       reasons: reasons.filter((r) => r.kind === 'void' || r.kind === 'comp').map((r) => ({ id: r.id, kind: r.kind, label: r.label })),
-      orders: tickets.map(({ order, lines }) => ({
-        id: order.id,
-        number: order.number,
-        statusId: order.statusId,
-        paymentState: order.paymentState,
-        totalPence: order.totalPence,
-        customerName: order.customerName,
-        placedAt: order.placedAt?.getTime() ?? null,
-        lines: lines.map((l) => ({
-          id: l.id,
-          name: l.variationName ? `${l.itemName} (${l.variationName})` : l.itemName,
-          quantity: l.quantity,
-          done: !!l.doneAt,
-          modifiers: l.modifiers.map((m) => m.name),
-          allergens: l.allergens,
-        })),
-      })),
+      notifications,
+      orders,
     },
     { headers: { 'Cache-Control': 'no-store' } },
   );

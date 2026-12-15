@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ownerPage, staffPage } from './helpers';
+import { openKds, ownerPage, staffPage } from './helpers';
 
 test('signed out, the KDS and admin send you to sign in', async ({ page }) => {
   await page.goto('/kds');
@@ -18,12 +18,10 @@ test('owners get the admin and KDS; staff get the KDS but not the admin', async 
   await expect(owner.getByRole('heading', { name: 'Today' })).toBeVisible();
   await expect(owner.getByRole('heading', { name: 'Demo Burgers' })).toBeVisible();
   await expect(owner.getByRole('heading', { name: 'Demo Pizza' })).toBeVisible();
-  await owner.goto('/kds');
-  await expect(owner.getByText('Live')).toBeVisible();
+  await openKds(owner);
 
   const staff = await staffPage(browser);
-  await staff.goto('/kds');
-  await expect(staff.getByText('Live')).toBeVisible();
+  await openKds(staff);
   const admin = await staff.request.get('/admin');
   expect(admin.status()).toBe(403);
 });

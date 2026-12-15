@@ -1,108 +1,67 @@
 ---
-import Base from '~/layouts/Base.astro';
+import '~/styles/kds-ticket.css';
+import '~/styles/kds.css';
+import Screen from '~/layouts/Screen.astro';
 import { ctxFrom } from '~/server/context';
 import { MANAGER_ROLES } from '~/server/auth/guard';
 import { resolveBrand } from '~/modules/tenancy/service';
 
-/** The kitchen display for one brand (`?brand=` until devices are paired). Everything loads from /api/kds/orders. */
+/**
+ * The kitchen display for one brand (`?brand=` until devices are paired). Design: docs/decisions.md D31.
+ * Everything on it comes from /api/kds/orders and is redrawn on each live event.
+ */
 const { user } = Astro.locals;
 const brand = await resolveBrand(ctxFrom(Astro.locals), Astro.url.searchParams.get('brand'));
 const isManager = !!user && MANAGER_ROLES.includes(user.role);
 ---
 
-<Base title={`KDS · ${brand.name}`} device>
-  <div class="kds" data-brand={brand.slug} data-brand-id={brand.id}>
-    <header>
-      <h1>{brand.name} · Kitchen</h1>
-      <div class="who">
-        <span class="conn" data-conn="connecting">Connecting…</span>
-        <button class="toggle" data-toggle="sounds" aria-pressed="true">Sound</button>
-        <button class="toggle" data-toggle="prices" aria-pressed="false">Prices</button>
-        <a class="stock-link" href={`/kds/stock?brand=${brand.slug}`}>Sold out</a>
-        {isManager && <a class="stock-link" href="/admin">Admin</a>}
-        <span>{user?.name}</span>
-        <form method="post" action="/logout"><button class="signout">Sign out</button></form>
-      </div>
-    </header>
-
-    <section class="ordering" data-ordering>
-      <strong data-ordering-state>…</strong>
-      <span data-ordering-detail></span>
-      <span class="spacer"></span>
-      <span data-when="closed">
-        <select data-location aria-label="Location"></select>
-        <input class="money" data-float inputmode="decimal" placeholder="Float £" aria-label="Cash float (£)" />
-        <button class="btn go" data-open>Open ordering</button>
-      </span>
-      <span data-when="open">
-        <button class="btn" data-pause>Pause</button>
-        <button class="btn" data-close>Close ordering</button>
-        <input class="money" data-counted inputmode="decimal" placeholder="Cash counted £" aria-label="Cash counted (£)" hidden />
-        <button class="btn danger" data-close-confirm hidden>Confirm close</button>
-      </span>
-      <span data-when="paused">
-        <button class="btn go" data-resume>Resume ordering</button>
-      </span>
-    </section>
-
-    <p class="low-stock" data-low-stock role="alert" hidden>
-      <span data-low-text></span>
-      <a href={`/kds/stock?brand=${brand.slug}`}>Stock</a>
-      <button data-low-dismiss aria-label="Dismiss">×</button>
-    </p>
-    <main class="board" data-board>
-      <p class="none" data-none hidden>No open orders.</p>
-    </main>
+<Screen title={`KDS · ${brand.name}`}>
+  <div class="kds" data-brand={brand.slug} data-brand-id={brand.id} data-manager={isManager ? '' : undefined} data-user={user?.name ?? ''}>
+    <div class="kb-wrap" data-bar></div>
+    <main class="kds-board" data-board></main>
+    <div class="kds-shade" data-shade hidden></div>
+    <div class="kp" data-pop hidden></div>
+    <div class="kds-toast" data-toast role="status" hidden></div>
+    <div class="kds-tap" data-tap><p>Tap anywhere to continue</p><small>Lets the kitchen display play sounds</small></div>
   </div>
-</Base>
+</Screen>
 
 <script>
   import { actions } from 'astro:actions';
+  import { elapsed, ticketHtml, urgency, type TicketData } from '~/client/kds/ticket';
 
-  interface KdsStatus { id: string; name: string; colour: string; closed: boolean; alerting: boolean }
-  interface KdsLine { id: string; name: string; quantity: number; done: boolean; modifiers: string[]; allergens: string[] }
-  interface KdsOrder {
-    id: string;
-    number: number | null;
-    statusId: string | null;
-    paymentState: string;
-    totalPence: number;
-    customerName: string;
-    placedAt: number | null;
-    lines: KdsLine[];
-  }
-  interface KdsData {
-    settings: { sounds: boolean; showPrices: boolean; pauseMinutes: number };
+  interface Status { id: string; name: string; colour: string; closed: boolean; alerting: boolean }
+  interface Data {
+    brand: { id: string; name: string; slug: string };
+    settings: { sounds: boolean; showPrices: boolean; tabs: 'channel' | 'status'; compactTickets: boolean; pauseMinutes: number };
     ordering: { state: 'open' | 'paused' | 'closed'; pausedUntil: number | null; locationId: string | null };
     locations: { id: string; name: string }[];
-    statuses: KdsStatus[];
+    statuses: Status[];
     reasons: { id: string; kind: 'void' | 'comp'; label: string }[];
-    orders: KdsOrder[];
+    notifications: { id: string; kind: 'warn' | 'bad'; title: string; text: string }[];
+    orders: TicketData[];
   }
 
-  const root = document.querySelector<HTMLElement>('.kds')!;
+  const $ = <T = HTMLElement,>(sel: string) => document.querySelector(sel) as T;
+  const root = $('.kds');
   const brand = root.dataset.brand!;
   const brandId = root.dataset.brandId!;
-  const board = document.querySelector<HTMLElement>('[data-board]')!;
-  const none = document.querySelector<HTMLElement>('[data-none]')!;
-  const conn = document.querySelector<HTMLElement>('.conn')!;
-  const $ = <T = HTMLElement,>(sel: string) => document.querySelector(sel) as T;
-  let data: KdsData | null = null;
-  let known = new Set<string>();
-  let lastLocation: string | null = null;
-  let hideTimer: number | undefined;
-  let confirmingClose = false;
-
+  const isManager = root.dataset.manager !== undefined;
+  const barEl = $('[data-bar]');
+  const board = $('[data-board]');
+  const pop = $('[data-pop]');
+  const shade = $('[data-shade]');
+  const toastEl = $('[data-toast]');
   const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const svg = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+  const ICON = { menu: 'M4 6h16M4 12h16M4 18h16', bell: 'M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0' };
   /** "12.50" / "£12.50" → 1250; blank or invalid → null. */
   const pence = (v: string) => {
-    const n = Number(v.replace(/[£,s]/g, ''));
+    const n = Number(v.replace(/[£,\s]/g, ''));
     return v.trim() && Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : null;
   };
-  const fmt = (p: number) => `£${(p / 100).toFixed(2)}`;
-  const age = (ms: number | null) => (ms ? `${Math.max(0, Math.floor((Date.now() - ms) / 60000))} min` : '');
 
-  // Sound and price toggles are this screen's own (device settings arrive with device pairing).
+  // This screen's own switches (device settings arrive with pairing); defaults come from the KDS settings.
   const pref = (k: string, d: boolean) => {
     try {
       const v = localStorage.getItem(`hatch:kds:${k}`);
@@ -111,15 +70,224 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
       return d;
     }
   };
-  const toggles = { sounds: true, prices: false };
+  const savePref = (k: string, v: boolean) => {
+    try {
+      localStorage.setItem(`hatch:kds:${k}`, v ? '1' : '0');
+    } catch {
+      // Private mode: the switch just doesn't persist.
+    }
+  };
 
-  function setConn(state: 'connecting' | 'live' | 'offline') {
-    conn.dataset.conn = state;
-    conn.textContent = { connecting: 'Connecting…', live: 'Live', offline: 'Offline, retrying…' }[state];
+  const ui = {
+    data: null as Data | null,
+    filter: 'All',
+    menu: false,
+    notes: false,
+    confirmClose: false,
+    selected: null as string | null,
+    dismissed: new Set<string>(),
+    sounds: true,
+    prices: false,
+    compact: false,
+    conn: 'connecting' as 'connecting' | 'live' | 'offline',
+    updated: new Date(),
+    known: new Set<string>(),
+  };
+
+  // ---------- Loading ----------
+  let hideTimer = 0;
+  async function reload() {
+    const res = await fetch(`/api/kds/orders?brand=${encodeURIComponent(brand)}`, { cache: 'no-store' }).catch(() => null);
+    if (res?.status === 401) return void (location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`);
+    if (!res?.ok) return;
+    const first = ui.data === null;
+    ui.data = (await res.json()) as Data;
+    if (first) {
+      ui.sounds = pref('sounds', ui.data.settings.sounds);
+      ui.prices = pref('prices', ui.data.settings.showPrices);
+      ui.compact = pref('compact', ui.data.settings.compactTickets);
+    }
+    const fresh = ui.data.orders.filter((o) => ui.known.size > 0 && !ui.known.has(o.id));
+    if (fresh.length) beep();
+    ui.known = new Set(ui.data.orders.map((o) => o.id));
+    ui.updated = new Date();
+    draw();
+    // Closed orders linger for the hide delay; reload once they're due to drop off.
+    window.clearTimeout(hideTimer);
+    if (ui.data.orders.some((o) => o.closed)) hideTimer = window.setTimeout(reload, 15_000);
+  }
+
+  // ---------- Bar ----------
+  function orderingButtons(d: Data) {
+    const o = d.ordering;
+    if (o.state === 'paused') return '<button class="kb-text solid" data-do="resume">Resume</button>';
+    if (o.state === 'closed') {
+      const last = o.locationId ?? d.locations[0]?.id ?? '';
+      return `<select class="kb-field" data-location aria-label="Location"><option value="">No location</option>${d.locations
+        .map((l) => `<option value="${l.id}" ${l.id === last ? 'selected' : ''}>${esc(l.name)}</option>`)
+        .join('')}</select><input class="kb-field" data-float inputmode="decimal" placeholder="Float £" aria-label="Cash float (£)"><button class="kb-text go" data-do="open">Open ordering</button>`;
+    }
+    return ui.confirmClose
+      ? '<input class="kb-field" data-counted inputmode="decimal" placeholder="Cash counted £" aria-label="Cash counted (£)"><button class="kb-text danger" data-do="close-yes">Confirm close</button><button class="kb-text" data-do="close-no">Keep open</button>'
+      : '<button class="kb-text" data-do="pause">Pause</button><button class="kb-text" data-do="close">Close</button>';
+  }
+
+  function stateBadge(d: Data) {
+    const o = d.ordering;
+    if (o.state === 'paused') {
+      const left = o.pausedUntil ? Math.max(1, Math.ceil((o.pausedUntil - Date.now()) / 60000)) : null;
+      return `<span class="kb-state paused" data-ordering-state><i></i>Paused${left ? ` · back in ${left} min` : ''}</span>`;
+    }
+    if (o.state === 'closed') return '<span class="kb-state closed" data-ordering-state><i></i>Closed</span>';
+    const where = d.locations.find((l) => l.id === o.locationId)?.name;
+    return `<span class="kb-state open" data-ordering-state><i></i>Open${where ? ` · ${esc(where)}` : ''}</span>`;
+  }
+
+  const live = (d: Data) => d.orders.filter((o) => !o.closed);
+  function tabItems(d: Data) {
+    const all = live(d);
+    if (d.settings.tabs === 'status') {
+      return [
+        { key: 'All', label: 'All', n: all.length, dot: '' },
+        ...d.statuses.filter((s) => !s.closed).map((s) => ({ key: s.name, label: s.name.replace(/ to collect$/, ''), n: all.filter((o) => o.statusName === s.name).length, dot: s.colour })),
+      ];
+    }
+    const channels = [...new Set(['Kiosk', 'Click & Collect', ...all.map((o) => o.channel)])];
+    return [{ key: 'All', label: 'All', n: all.length, dot: '' }, ...channels.map((c) => ({ key: c, label: c, n: all.filter((o) => o.channel === c).length, dot: '' }))];
+  }
+
+  function drawBar(d: Data) {
+    // Keep anything half-typed (float, counted cash, location) across a live redraw.
+    const typed = ['[data-float]', '[data-counted]', '[data-location]'].map((sel) => [sel, barEl.querySelector<HTMLInputElement>(sel)?.value] as const);
+    paintBar(d);
+    for (const [sel, value] of typed) {
+      const el = barEl.querySelector<HTMLInputElement>(sel);
+      if (el && value !== undefined) el.value = value;
+    }
+  }
+
+  function paintBar(d: Data) {
+    const notes = d.notifications.filter((n) => !ui.dismissed.has(n.id));
+    const clock = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    const tabs = tabItems(d);
+    if (!tabs.some((t) => t.key === ui.filter)) ui.filter = 'All';
+    barEl.innerHTML = `<div class="kb">
+      <div class="kb-left">
+        <button class="kb-btn${ui.menu ? ' on' : ''}" data-toggle="menu" aria-label="Menu" aria-expanded="${ui.menu}">${svg(ICON.menu)}</button>
+        ${orderingButtons(d)}
+        ${stateBadge(d)}
+      </div>
+      <nav class="kb-tabs" aria-label="Filter orders">${tabs
+        .map((t) => `<button class="${ui.filter === t.key ? 'on' : ''}" data-filter="${esc(t.key)}">${t.dot ? `<i style="--s:${t.dot}"></i>` : ''}${esc(t.label)} <b>${t.n}</b></button>`)
+        .join('')}</nav>
+      <div class="kb-right">
+        <span class="kb-conn" data-conn="${ui.conn}">${ui.conn === 'live' ? 'Live' : ui.conn === 'offline' ? 'Offline' : 'Connecting…'}</span>
+        <span class="kb-clock">${clock}</span>
+        <button class="kb-btn kb-bell${ui.notes ? ' on' : ''}" data-toggle="notes" aria-label="Notifications" aria-expanded="${ui.notes}">${svg(ICON.bell)}${notes.length ? `<i>${notes.length}</i>` : ''}</button>
+      </div>
+    </div>
+    ${ui.menu ? menuHtml() : ''}${ui.notes ? notesHtml(notes) : ''}`;
+  }
+
+  const switchItem = (key: 'sounds' | 'prices' | 'compact', label: string) =>
+    `<button class="km-item" data-switch="${key}" role="switch" aria-checked="${ui[key]}">${label}<span class="km-switch${ui[key] ? ' on' : ''}"></span></button>`;
+
+  function menuHtml() {
+    return `<div class="km km-left">
+      <p class="km-title">Display</p>
+      ${switchItem('sounds', 'Sounds')}${switchItem('prices', 'Show prices')}${switchItem('compact', 'Compact tickets')}
+      <p class="km-title">Service</p>
+      <a class="km-item" href="/kds/stock?brand=${encodeURIComponent(brand)}">Sold out & stock</a>
+      ${isManager ? `<a class="km-item" href="/admin/reports?brand=${encodeURIComponent(brand)}">Reports</a><a class="km-item" href="/admin">Admin</a>` : ''}
+      <button class="km-item" data-do="reload">Reload</button>
+      <p class="km-title">${esc(root.dataset.user ?? '')}</p>
+      <form method="post" action="/logout"><button class="km-item">Sign out</button></form>
+      <p class="km-foot">Last updated ${ui.updated.toLocaleTimeString('en-GB')} · ${ui.conn === 'live' ? 'Live' : 'Offline'}</p>
+    </div>`;
+  }
+
+  function notesHtml(notes: Data['notifications']) {
+    return `<div class="km km-right"><p class="km-title">Notifications</p>${
+      notes.length
+        ? notes.map((n) => `<div class="kn ${n.kind}"><div><small>${esc(n.title)}</small><p>${esc(n.text)}</p></div><button data-dismiss="${esc(n.id)}" aria-label="Dismiss">×</button></div>`).join('')
+        : '<p class="kn-empty">All clear.</p>'
+    }</div>`;
+  }
+
+  // ---------- Board ----------
+  const nextStatus = (d: Data, o: TicketData) => {
+    const i = d.statuses.findIndex((s) => s.name === o.statusName);
+    return d.statuses[i + 1]?.name.replace(/ to collect$/, '') ?? null;
+  };
+
+  function drawBoard(d: Data) {
+    const f = ui.filter;
+    const shown = d.orders.filter((o) => f === 'All' || (d.settings.tabs === 'status' ? o.statusName === f : o.channel === f));
+    const now = Date.now();
+    board.innerHTML = shown.length
+      ? shown
+          .map((o) => ticketHtml(o, { density: ui.compact ? 'compact' : 'comfortable', showPrices: ui.prices, now, nextStatus: o.closed ? null : nextStatus(d, o) }))
+          .join('')
+      : `<p class="kds-none">${f === 'All' ? 'No open orders.' : `No ${esc(f)} orders.`}</p>`;
+    root.classList.toggle('is-closed', d.ordering.state === 'closed');
+    const sel = ui.selected && board.querySelector<HTMLElement>(`[data-order="${ui.selected}"]`);
+    if (sel) sel.classList.add('kt--selected');
+    else if (ui.selected) closePop();
+  }
+
+  function draw() {
+    if (!ui.data) return;
+    drawBar(ui.data);
+    drawBoard(ui.data);
+  }
+
+  // ---------- Ticket menu (•••) ----------
+  function closePop() {
+    ui.selected = null;
+    pop.hidden = true;
+    shade.hidden = true;
+    board.querySelectorAll('.kt--selected').forEach((el) => el.classList.remove('kt--selected'));
+  }
+
+  /** As on the legacy KDS: beside the ticket (right if it fits, else left), level with its top, the rest dimmed. */
+  function openPop(id: string) {
+    const d = ui.data!;
+    const o = d.orders.find((x) => x.id === id);
+    const ticket = board.querySelector<HTMLElement>(`[data-order="${id}"]`);
+    if (!o || !ticket) return;
+    closePop();
+    ui.selected = id;
+    ticket.classList.add('kt--selected');
+    shade.hidden = false;
+    const reasons = (kind: 'void' | 'comp', cls: string) =>
+      d.reasons.filter((r) => r.kind === kind).map((r) => `<button class="kp-item ${cls}" data-${kind}="${r.id}">${esc(r.label)}</button>`).join('');
+    pop.innerHTML = `<p class="km-title">Order ${o.number ?? ''} · set status</p>${d.statuses
+      .filter((s) => s.name !== o.statusName)
+      .map((s) => `<button class="kp-item" data-set="${s.id}"><i style="--s:${s.colour}"></i>${esc(s.name)}</button>`)
+      .join('')}
+      <p class="km-title">Void (not made)</p>${reasons('void', 'danger')}
+      ${o.paymentState === 'comped' ? '' : `<p class="km-title">Comp (given free)</p>${reasons('comp', '')}`}`;
+    pop.hidden = false;
+    const t = ticket.getBoundingClientRect();
+    const sc = root.getBoundingClientRect();
+    const gap = 10;
+    const right = t.right - sc.left + gap;
+    const left = right + pop.offsetWidth <= sc.width - gap ? right : t.left - sc.left - gap - pop.offsetWidth;
+    pop.style.left = `${Math.max(gap, left)}px`;
+    pop.style.top = `${Math.max(gap, Math.min(t.top - sc.top, sc.height - pop.offsetHeight - gap))}px`;
+  }
+
+  // ---------- Actions ----------
+  let toastTimer = 0;
+  function toast(text: string) {
+    toastEl.textContent = text;
+    toastEl.hidden = false;
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => (toastEl.hidden = true), 3000);
   }
 
   function beep() {
-    if (!toggles.sounds) return;
+    if (!ui.sounds) return;
     try {
       const ctx = new AudioContext();
       const osc = ctx.createOscillator();
@@ -132,164 +300,90 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
     }
   }
 
-  /** Always rebuild from the server: a dropped socket can never lose an order. */
-  async function reload() {
-    const res = await fetch(`/api/kds/orders?brand=${encodeURIComponent(brand)}`, { cache: 'no-store' });
-    if (res.status === 401) return void (location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`);
-    if (!res.ok) return;
-    const first = data === null;
-    data = (await res.json()) as KdsData;
-    if (first) {
-      toggles.sounds = pref('sounds', data.settings.sounds);
-      toggles.prices = pref('prices', data.settings.showPrices);
-      renderToggles();
-    }
-    const fresh = new Set(data.orders.filter((o) => known.size > 0 && !known.has(o.id)).map((o) => o.id));
-    if (fresh.size) beep();
-    known = new Set(data.orders.map((o) => o.id));
-    renderOrdering();
-    render(fresh);
-    // Closed orders linger for the hide delay; reload once they're due to drop off.
-    window.clearTimeout(hideTimer);
-    if (data.orders.some((o) => data!.statuses.find((s) => s.id === o.statusId)?.closed)) hideTimer = window.setTimeout(reload, 15_000);
-  }
-
-  function renderToggles() {
-    document.querySelectorAll<HTMLButtonElement>('[data-toggle]').forEach((b) => {
-      b.setAttribute('aria-pressed', String(toggles[b.dataset.toggle as 'sounds' | 'prices']));
-    });
-  }
-
-  function renderOrdering() {
-    if (!data) return;
-    const { ordering, locations } = data;
-    const bar = $('[data-ordering]');
-    bar.dataset.state = ordering.state;
-    const where = locations.find((l) => l.id === ordering.locationId)?.name;
-    $('[data-ordering-state]').textContent = { open: 'Ordering open', paused: 'Ordering paused', closed: 'Ordering closed' }[ordering.state];
-    $('[data-ordering-detail]').textContent =
-      ordering.state === 'paused' && ordering.pausedUntil
-        ? `until ${new Date(ordering.pausedUntil).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
-        : where
-          ? `at ${where}`
-          : '';
-    if (ordering.locationId) lastLocation = ordering.locationId;
-    const select = $<HTMLSelectElement>('[data-location]');
-    select.innerHTML = `<option value="">No location</option>` + locations.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join('');
-    select.value = lastLocation ?? locations[0]?.id ?? '';
-    $('[data-pause]').textContent = `Pause ${data.settings.pauseMinutes} min`;
-    // Staff part-way through closing keep the confirm step, whatever else redraws the bar.
-    if (ordering.state !== 'open') confirmingClose = false;
-    $('[data-close-confirm]').hidden = !confirmingClose;
-    $('[data-counted]').hidden = !confirmingClose;
-    $('[data-close]').hidden = confirmingClose;
-  }
-
-  function ticketHtml(o: KdsOrder, fresh: boolean) {
-    const statuses = data!.statuses;
-    const status = statuses.find((s) => s.id === o.statusId);
-    const next = statuses[statuses.findIndex((s) => s.id === o.statusId) + 1];
-    const cashDue = o.paymentState === 'awaiting_cash';
-    const reasons = (kind: string) => data!.reasons.filter((r) => r.kind === kind).map((r) => `<option value="${r.id}">${esc(r.label)}</option>`).join('');
-    return `<article class="ticket${fresh ? ' fresh' : ''}${status?.alerting ? ' alerting' : ''}${cashDue ? ' cash' : ''}${status?.closed ? ' closed' : ''}"
-        style="--status:${status?.colour ?? '#64748b'}" data-order="${o.id}">
-      <header><span class="num">#${o.number ?? '—'}</span><span class="age" data-placed="${o.placedAt ?? ''}">${age(o.placedAt)}</span></header>
-      ${cashDue ? `<button class="btn collect" data-collect="${o.id}">Collect ${fmt(o.totalPence)} cash</button>` : ''}
-      ${o.paymentState === 'comped' ? '<p class="tag-comp">Comp</p>' : ''}
-      <p class="status">${esc(status?.name ?? 'New')}${o.customerName ? ` · ${esc(o.customerName)}` : ''}${toggles.prices ? ` · ${fmt(o.totalPence)}` : ''}</p>
-      <ul>${o.lines
-        .map(
-          (l) => `<li class="${l.done ? 'done' : ''}"><button class="line" data-line="${l.id}" aria-pressed="${l.done}">
-            <strong>${l.quantity}×</strong> ${esc(l.name)}${l.modifiers.length ? `<small>${l.modifiers.map(esc).join(' · ')}</small>` : ''}
-          </button></li>`,
-        )
-        .join('')}</ul>
-      ${next ? `<button class="btn advance" data-advance="${o.id}">${esc(next.name)} →</button>` : ''}
-      <details class="more">
-        <summary>More</summary>
-        <div class="statuses">${statuses
-          .filter((s) => s.id !== o.statusId)
-          .map((s) => `<button class="btn small" data-set-status="${s.id}" style="--status:${s.colour}">${esc(s.name)}</button>`)
-          .join('')}</div>
-        <div class="adjust"><select data-reason="void" aria-label="Void reason">${reasons('void')}</select><button class="btn small danger" data-void="${o.id}">Void</button></div>
-        <div class="adjust"><select data-reason="comp" aria-label="Comp reason">${reasons('comp')}</select><button class="btn small" data-comp="${o.id}">Comp</button></div>
-      </details>
-    </article>`;
-  }
-
-  function render(fresh: Set<string>) {
-    const orders = data!.orders;
-    none.hidden = orders.length > 0;
-    const open = new Set([...board.querySelectorAll<HTMLDetailsElement>('details.more[open]')].map((d) => d.closest<HTMLElement>('[data-order]')!.dataset.order));
-    board.querySelectorAll('.ticket').forEach((t) => t.remove());
-    board.insertAdjacentHTML('beforeend', orders.map((o) => ticketHtml(o, fresh.has(o.id))).join(''));
-    for (const id of open) board.querySelector<HTMLDetailsElement>(`[data-order="${id}"] details.more`)?.setAttribute('open', '');
-  }
-
-  async function run(btn: HTMLButtonElement, call: () => Promise<{ error?: { message: string } }>) {
-    btn.disabled = true;
+  /** Run an action, show any error, and reload (the broadcast reloads every other screen too). */
+  async function run(call: () => Promise<{ error?: { message: string } }>, done?: string) {
     const { error } = await call();
-    btn.disabled = false;
-    if (error) alert(error.message);
-    // The broadcast reloads this screen and every other; reload here too in case the socket is down.
-    reload();
+    if (error) toast(error.message);
+    else if (done) toast(done);
+    await reload();
   }
 
-  board.addEventListener('click', (e) => {
+  root.addEventListener('click', async (e) => {
     const t = e.target as HTMLElement;
-    const btn = t.closest<HTMLButtonElement>('button');
-    if (!btn) return;
-    const orderId = btn.closest<HTMLElement>('[data-order]')?.dataset.order ?? '';
-    const reasonOf = (kind: string) => (btn.closest('.adjust')!.querySelector(`[data-reason="${kind}"]`) as unknown as HTMLSelectElement).value;
-    if (btn.dataset.advance) return run(btn, () => actions.kds.advance({ orderId }));
-    if (btn.dataset.collect) return run(btn, () => actions.kds.collectCash({ orderId }));
-    if (btn.dataset.line) return run(btn, () => actions.kds.toggleLine({ lineId: btn.dataset.line! }));
-    if (btn.dataset.setStatus) return run(btn, () => actions.kds.setStatus({ orderId, statusId: btn.dataset.setStatus! }));
-    if (btn.dataset.void) return run(btn, () => actions.kds.void({ orderId, reasonId: reasonOf('void') }));
-    if (btn.dataset.comp) return run(btn, () => actions.kds.comp({ orderId, reasonId: reasonOf('comp') }));
-  });
-
-  // ---- Ordering controls
-  $('[data-open]').addEventListener('click', (e) =>
-    run(e.currentTarget as HTMLButtonElement, () => actions.kds.openOrdering({ brandId, locationId: $<HTMLSelectElement>('[data-location]').value || null, floatPence: pence($<HTMLInputElement>('[data-float]').value) ?? 0 })),
-  );
-  $('[data-pause]').addEventListener('click', (e) =>
-    run(e.currentTarget as HTMLButtonElement, () => actions.kds.pauseOrdering({ brandId, minutes: data?.settings.pauseMinutes ?? 10 })),
-  );
-  $('[data-resume]').addEventListener('click', (e) => run(e.currentTarget as HTMLButtonElement, () => actions.kds.resumeOrdering({ brandId })));
-  $('[data-close]').addEventListener('click', () => {
-    confirmingClose = true;
-    $('[data-close]').hidden = true;
-    $('[data-close-confirm]').hidden = false;
-    $('[data-counted]').hidden = false;
-  });
-  $('[data-close-confirm]').addEventListener('click', (e) => run(e.currentTarget as HTMLButtonElement, () => actions.kds.closeOrdering({ brandId, countedCashPence: pence($<HTMLInputElement>('[data-counted]').value) })));
-
-  document.querySelectorAll<HTMLButtonElement>('[data-toggle]').forEach((b) =>
-    b.addEventListener('click', () => {
-      const k = b.dataset.toggle as 'sounds' | 'prices';
-      toggles[k] = !toggles[k];
-      try {
-        localStorage.setItem(`hatch:kds:${k}`, toggles[k] ? '1' : '0');
-      } catch {
-        // Private mode: the toggle just doesn't persist.
+    if (t.closest('[data-tap]')) {
+      $('[data-tap]').hidden = true;
+      beep();
+      return;
+    }
+    if (t.closest('[data-shade]')) return closePop();
+    const btn = t.closest<HTMLElement>('button');
+    if (!btn) {
+      if (!t.closest('.km, select, input') && (ui.menu || ui.notes)) (ui.menu = ui.notes = false), draw();
+      return;
+    }
+    const d = btn.dataset;
+    const data = ui.data!;
+    const orderId = btn.closest<HTMLElement>('[data-order]')?.dataset.order ?? ui.selected ?? '';
+    if (d.toggle === 'menu') return (ui.menu = !ui.menu), (ui.notes = false), draw();
+    if (d.toggle === 'notes') return (ui.notes = !ui.notes), (ui.menu = false), draw();
+    if (d.filter) return (ui.filter = d.filter), draw();
+    if (d.switch) {
+      const k = d.switch as 'sounds' | 'prices' | 'compact';
+      ui[k] = !ui[k];
+      savePref(k, ui[k]);
+      return draw();
+    }
+    if (d.dismiss) return ui.dismissed.add(d.dismiss), draw();
+    if (d.more) return ui.selected === d.more ? closePop() : openPop(d.more);
+    if (d.line) return run(() => actions.kds.toggleLine({ lineId: d.line! }));
+    if (d.advance) return run(() => actions.kds.advance({ orderId: d.advance! }));
+    if (d.collect) return run(() => actions.kds.collectCash({ orderId: d.collect! }), 'Cash collected');
+    if (d.set) return closePop(), run(() => actions.kds.setStatus({ orderId, statusId: d.set! }));
+    if (d.void) return closePop(), run(() => actions.kds.void({ orderId, reasonId: d.void! }), 'Order voided');
+    if (d.comp) return closePop(), run(() => actions.kds.comp({ orderId, reasonId: d.comp! }), 'Order comped');
+    switch (d.do) {
+      case 'pause':
+        return run(() => actions.kds.pauseOrdering({ brandId, minutes: data.settings.pauseMinutes }), `Ordering paused for ${data.settings.pauseMinutes} minutes`);
+      case 'resume':
+        return run(() => actions.kds.resumeOrdering({ brandId }), 'Ordering resumed');
+      case 'close':
+        ui.confirmClose = true;
+        drawBar(data);
+        return $<HTMLInputElement>('[data-counted]')?.focus();
+      case 'close-no':
+        return (ui.confirmClose = false), drawBar(data);
+      case 'close-yes': {
+        const countedCashPence = pence($<HTMLInputElement>('[data-counted]')?.value ?? '');
+        ui.confirmClose = false;
+        return run(() => actions.kds.closeOrdering({ brandId, countedCashPence }), 'Ordering closed');
       }
-      renderToggles();
-      if (data) render(new Set());
-    }),
-  );
+      case 'open':
+        return run(
+          () =>
+            actions.kds.openOrdering({
+              brandId,
+              locationId: $<HTMLSelectElement>('[data-location]')?.value || null,
+              floatPence: pence($<HTMLInputElement>('[data-float]')?.value ?? '') ?? 0,
+            }),
+          'Ordering open',
+        );
+      case 'reload':
+        return (ui.menu = false), reload();
+    }
+  });
 
-  // ---- Live connection with backoff
+  // ---------- Live connection with backoff ----------
   let retry = 0;
-  let ping: number | undefined;
+  let ping = 0;
+  function setConn(state: typeof ui.conn) {
+    ui.conn = state;
+    if (ui.data && !ui.confirmClose) drawBar(ui.data);
+  }
   async function connect() {
     setConn('connecting');
     // The socket bypasses the session, so swap the session for a one-time ticket first.
     const res = await fetch('/api/kds/ticket', { method: 'POST' }).catch(() => null);
-    if (res?.status === 401) {
-      location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`;
-      return;
-    }
+    if (res?.status === 401) return void (location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`);
     const ticket = res?.ok ? ((await res.json()) as { ticket: string }).ticket : '';
     const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/kds/ws?ticket=${ticket}`);
     ws.addEventListener('open', () => {
@@ -300,118 +394,38 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
     });
     ws.addEventListener('message', (e) => {
       if (e.data === 'pong') return;
-      let event: { type?: string; brandId?: string; items?: { name: string; quantity: number; unit: string }[] } = {};
+      let event: { type?: string; brandId?: string } = {};
       try {
         event = JSON.parse(e.data);
       } catch {
         return;
       }
-      // Events for the account's other brands are ignored.
+      // Events for the account's other brands are ignored; menu changes may be statuses or reasons.
       if (event.brandId && event.brandId !== brandId) return;
-      // menu.changed too: the status list or a reason may have changed.
-      if (event.type === 'order.changed' || event.type === 'ordering.changed' || event.type === 'menu.changed') reload();
-      if (event.type === 'stock.low' && event.items?.length) showLowStock(event.items);
+      if (event.type === 'order.changed' || event.type === 'ordering.changed' || event.type === 'menu.changed' || event.type === 'stock.low') reload();
     });
     ws.addEventListener('close', () => {
       window.clearInterval(ping);
       setConn('offline');
-      const delay = Math.min(30_000, 1000 * 2 ** retry++) + Math.random() * 500;
-      window.setTimeout(connect, delay);
+      window.setTimeout(connect, Math.min(30_000, 1000 * 2 ** retry++) + Math.random() * 500);
     });
   }
 
-  // ---- Low-stock warnings: stay up until dismissed.
-  const lowEl = $('[data-low-stock]');
-  function showLowStock(items: { name: string; quantity: number; unit: string }[]) {
-    const text = items.map((i) => `${i.name}: ${Math.max(0, i.quantity)}${i.unit === 'each' ? '' : ` ${i.unit}`} left`).join(' · ');
-    lowEl.querySelector('[data-low-text]')!.textContent = `Running low: ${text}`;
-    lowEl.hidden = false;
-  }
-  lowEl.querySelector('[data-low-dismiss]')!.addEventListener('click', () => (lowEl.hidden = true));
-
-  // Tick ages every 30s.
+  // Timers tick every second; the clock and pause countdown every 30.
   window.setInterval(() => {
-    board.querySelectorAll<HTMLElement>('.age').forEach((a) => (a.textContent = age(Number(a.dataset.placed) || null)));
+    const t = Date.now();
+    board.querySelectorAll<HTMLElement>('.kt-timer').forEach((el) => {
+      const placed = Number(el.dataset.placed) || null;
+      el.textContent = elapsed(placed, t);
+      el.className = `kt-timer kt-timer--${urgency(placed, t)}`;
+    });
+  }, 1000);
+  window.setInterval(() => {
+    if (!ui.data) return;
+    if (ui.data.ordering.state === 'paused' && ui.data.ordering.pausedUntil && Date.now() >= ui.data.ordering.pausedUntil) reload();
+    else if (!ui.confirmClose && !ui.menu && !ui.notes) drawBar(ui.data);
   }, 30_000);
 
   reload();
   connect();
 </script>
-
-<style>
-  .kds { min-height: 100dvh; background: #1c1917; color: #fafaf9; }
-  .kds > header {
-    display: flex; justify-content: space-between; align-items: center;
-    padding: 1rem 1.5rem; border-bottom: 1px solid #292524;
-  }
-  .kds h1 { font-size: 1.3rem; }
-  .who { display: flex; align-items: center; gap: .75rem; color: #d6d3d1; }
-  .signout { color: #d6d3d1; text-decoration: underline; min-height: 44px; }
-  .stock-link {
-    color: #fafaf9; text-decoration: none; font-weight: 700; padding: .55rem .9rem; border-radius: 10px;
-    background: #44403c;
-  }
-  .conn { font-size: .9rem; padding: .35rem .8rem; border-radius: 999px; background: #44403c; }
-  .conn[data-conn='live'] { background: var(--ok); }
-  .conn[data-conn='offline'] { background: var(--bad); }
-  .low-stock {
-    display: flex; gap: 1rem; align-items: center; margin: 1rem 1.25rem 0; padding: .8rem 1rem;
-    border-radius: var(--radius); background: #d97706; color: #fff; font-weight: 700; font-size: 1.1rem;
-  }
-  .low-stock span { flex: 1; }
-  .low-stock a { color: #fff; }
-  .low-stock button { color: #fff; font-size: 1.6rem; min-width: 44px; min-height: 44px; }
-  .board {
-    display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-    gap: 1rem; padding: 1.25rem; align-items: start;
-  }
-  .none { color: #a8a29e; font-size: 1.2rem; }
-  .board :global(.ticket) {
-    display: grid; gap: .6rem; padding: 1rem; border-radius: var(--radius);
-    background: #fafaf9; color: var(--ink); border-top: 10px solid var(--status);
-  }
-  .board :global(.ticket.fresh) { animation: flash 1.2s ease-out 2; }
-  @keyframes flash { 50% { box-shadow: 0 0 0 6px var(--accent); } }
-  .board :global(.ticket header) { display: flex; justify-content: space-between; align-items: baseline; }
-  .board :global(.num) { font-size: 2.2rem; font-weight: 900; }
-  .board :global(.age) { color: var(--muted); font-variant-numeric: tabular-nums; }
-  .board :global(.status) { font-weight: 700; color: var(--status); }
-  .board :global(ul) { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; font-size: 1.1rem; }
-  .board :global(small) { display: block; color: var(--muted); font-size: .9rem; }
-  .board :global(.advance) { background: var(--status); color: #fff; width: 100%; }
-  .toggle { padding: .5rem .8rem; border-radius: 10px; background: #292524; color: #a8a29e; font-weight: 700; }
-  .toggle[aria-pressed='true'] { background: #44403c; color: #fafaf9; }
-  .ordering {
-    display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; padding: .75rem 1.5rem;
-    background: #292524; border-bottom: 1px solid #44403c; font-size: 1.05rem;
-  }
-  .ordering .spacer { flex: 1; }
-  .ordering [data-when] { display: none; gap: .5rem; align-items: center; }
-  .ordering[data-state='open'] [data-when='open'],
-  .ordering[data-state='paused'] [data-when='paused'],
-  .ordering[data-state='closed'] [data-when='closed'] { display: flex; }
-  .ordering[data-state='paused'] [data-ordering-state] { color: #fbbf24; }
-  .ordering[data-state='closed'] [data-ordering-state] { color: #f87171; }
-  .ordering[data-state='open'] [data-ordering-state] { color: #4ade80; }
-  .ordering .btn { min-height: 48px; font-size: 1rem; background: #44403c; color: #fafaf9; }
-  .ordering .btn.go { background: var(--ok); }
-  .ordering .btn.danger { background: var(--bad); }
-  .ordering .money { font: inherit; width: 9rem; min-height: 48px; padding: .3rem .6rem; border-radius: 10px; border: 0; }
-  .ordering select { font: inherit; min-height: 48px; padding: .3rem .6rem; border-radius: 10px; }
-  .board :global(.ticket.alerting) { animation: alert 1.6s ease-in-out infinite; }
-  @keyframes alert { 50% { box-shadow: 0 0 0 5px var(--status); } }
-  .board :global(.ticket.cash) { border-top-color: #f59e0b; outline: 4px solid #f59e0b; }
-  .board :global(.ticket.closed) { opacity: .55; }
-  .board :global(.collect) { background: #f59e0b; color: #1c1917; width: 100%; font-size: 1.2rem; }
-  .board :global(.tag-comp) { font-weight: 800; color: #7c3aed; }
-  .board :global(.line) { text-align: left; width: 100%; padding: .2rem 0; }
-  .board :global(li.done .line) { text-decoration: line-through; opacity: .5; }
-  .board :global(.more summary) { cursor: pointer; color: var(--muted); min-height: 36px; display: flex; align-items: center; }
-  .board :global(.more) { display: grid; gap: .5rem; }
-  .board :global(.statuses) { display: flex; flex-wrap: wrap; gap: .4rem; }
-  .board :global(.statuses .btn) { background: var(--status); color: #fff; min-height: 40px; font-size: .95rem; }
-  .board :global(.adjust) { display: grid; grid-template-columns: 1fr auto; gap: .4rem; margin-top: .4rem; }
-  .board :global(.adjust select) { font: inherit; min-height: 40px; border-radius: 8px; padding: 0 .4rem; }
-  .board :global(.adjust .btn) { min-height: 40px; font-size: .95rem; }
-  .board :global(.adjust .danger) { background: var(--bad); color: #fff; }
-</style>

@@ -86,5 +86,16 @@ export async function setStockCount(page: Page, ingredient: string, count: numbe
   await expect(page.getByRole('status')).toHaveText('Saved.');
 }
 
-/** The KDS ticket for an order number. */
-export const ticket = (kds: Page, number: number) => kds.locator('.ticket', { has: kds.locator('.num', { hasText: new RegExp(`^#${number}$`) }) });
+/** Open the KDS (default brand), tap through "Tap anywhere to continue" and wait for the live connection. */
+export async function openKds(kds: Page) {
+  await kds.goto('/kds');
+  await kds.locator('[data-tap]').click();
+  await expect(kds.locator('.kb-conn')).toHaveText('Live');
+}
+
+/** The KDS ticket for an order number (its header reads "41 – Sam"). */
+export const ticket = (kds: Page, number: number) =>
+  kds.locator('.kt', { has: kds.locator('.kt-who strong', { hasText: new RegExp(`^${number}( – |$)`) }) });
+
+/** The ticket's status line ("New · Paid £8.50"). */
+export const ticketStatus = (t: ReturnType<typeof ticket>) => t.locator('.kt-who small');

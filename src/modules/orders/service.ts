@@ -290,3 +290,13 @@ export async function getOrderDetail(ctx: Ctx, orderId: string) {
   ]);
   return { ...ticket, payments: pays, adjustments: adjs, events };
 }
+
+/** Card payments that failed recently (the KDS notifies staff: the customer may still be waiting). */
+export async function listRecentFailedOrders(ctx: Ctx, brandId: string, sinceMs: number) {
+  return ctx.db
+    .select({ id: orders.id, totalPence: orders.totalPence, createdAt: orders.createdAt, channel: orders.channel })
+    .from(orders)
+    .where(and(eq(orders.tenantId, ctx.tenantId), eq(orders.brandId, brandId), eq(orders.paymentState, 'failed'), gte(orders.createdAt, new Date(sinceMs))))
+    .orderBy(desc(orders.createdAt))
+    .limit(10);
+}

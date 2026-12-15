@@ -1,10 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { addToBasket, openKiosk, ownerPage, staffPage, ticket } from './helpers';
+import { addToBasket, openKds, openKiosk, ownerPage, staffPage, ticket } from './helpers';
 
 test('closing with a cash count gives an end-of-day report with the cash-up, and items export as CSV', async ({ page, browser }) => {
   const kds = await staffPage(browser);
-  await kds.goto('/kds');
-  await expect(kds.getByText('Live')).toBeVisible();
+  await openKds(kds);
 
   // A cash sale in today's open session (cash was switched on for the burger brand in 02).
   await openKiosk(page);
@@ -13,14 +12,14 @@ test('closing with a cash count gives an end-of-day report with the cash-up, and
   const pay = page.locator('#pay-dialog');
   await expect(pay.locator('[data-order-number]')).not.toBeEmpty();
   const number = Number(await pay.locator('[data-order-number]').innerText());
-  await ticket(kds, number).getByRole('button', { name: 'Collect £1.00 cash' }).click();
-  await expect(ticket(kds, number)).not.toHaveClass(/cash/);
+  await ticket(kds, number).getByRole('button', { name: 'Collected' }).click();
+  await expect(ticket(kds, number).locator('.kt-cash')).toHaveCount(0);
 
   // Close with £1.50 counted (no float was set when this session opened).
-  await kds.getByRole('button', { name: 'Close ordering' }).click();
+  await kds.getByRole('button', { name: 'Close', exact: true }).click();
   await kds.getByLabel('Cash counted (£)').fill('1.50');
   await kds.getByRole('button', { name: 'Confirm close' }).click();
-  await expect(kds.locator('[data-ordering-state]')).toHaveText('Ordering closed');
+  await expect(kds.locator('[data-ordering-state]')).toHaveText('Closed');
 
   const owner = await ownerPage(browser);
   await owner.goto('/admin/reports?brand=burgers');
@@ -43,5 +42,5 @@ test('closing with a cash count gives an end-of-day report with the cash-up, and
   // Reopen, with a float this time.
   await kds.getByLabel('Cash float (£)').fill('20');
   await kds.getByRole('button', { name: 'Open ordering' }).click();
-  await expect(kds.locator('[data-ordering-state]')).toHaveText('Ordering open');
+  await expect(kds.locator('[data-ordering-state]')).toContainText('Open');
 });

@@ -24,7 +24,7 @@ current code, which is being restructured (`docs/research-plan.md`).
 | Square Terminal payments | MVP | Core | Device pairing, checkout, webhook result; optional tipping |
 | Cash payments | MVP | Core | Built: to the kitchen at once, pinned on the KDS until collected |
 | Custom order statuses | MVP | Core | Built: per account, with alerting / closed flags; managed under Settings → Order statuses; set from the KDS or the admin order page |
-| Kitchen display (KDS) | MVP | Core | Built: live, item ticks, set status, sound/prices toggles, closed orders drop off after a delay |
+| Kitchen display (KDS) | MVP | Core | Built and redesigned (D31): legacy-style ticket with live timer and compact mode, T2 bar, tabs by order type or status, notifications (low stock, failed payments), ticket menu for status / void / comp |
 | Void / refund / comp with preset reasons | MVP | Core | Built: void/comp on the KDS, all three in the admin, staff comps at checkout, restock choice. Reasons admin page to do |
 | Star CloudPRNT receipt printing | MVP | Core | Auto-print toggle, reprint from KDS, clear queue |
 | End-of-day report | MVP | Core | Built on screen and printable from the browser, per trading session with float and counted cash (D30). Receipt-printer version comes with CloudPRNT |

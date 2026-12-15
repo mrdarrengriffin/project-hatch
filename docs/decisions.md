@@ -247,3 +247,16 @@ VAT − cost. Cash still to collect is "outstanding", not sales. The end of day 
 enter the float when opening and the cash counted when closing (both optional), and the report shows expected
 (float + cash taken − cash refunded) against counted. Closing also clears the brand's sold-out switches when the
 stock setting says so. Reports are for managers and owners (`/admin/reports`, `/api/reports/*`).
+
+### D31. The KDS design, made with the owner
+Chosen from concepts on `/dev/kds/*` (dev only): the **ticket** is the legacy KDS card modernised (status-coloured
+header with "number – name", a live timer that turns amber at 5 and red at 10 minutes, time placed, zebra rows,
+extras grouped under their list name, channel and next-step button in the footer), rendered by
+`src/client/kds/ticket.ts` so the KDS and the preview share one implementation, with a **compact** density (the
+legacy Vue KDS's denser card). The **bar** is the legacy three-part bar: menu, Pause/Close (or Resume, or location +
+float + Open) before the ordering badge; tabs in the middle; connection, clock and notifications on the right. The
+tabs filter by **order type or order status**, a KDS setting per business or brand. The **board** is the legacy
+column-wrap (tickets fill a column, then wrap), padded so the pulsing outline isn't clipped. The **ticket menu**
+(•••) opens beside the ticket, level with its top, with everything else dimmed, as on the legacy KDS. Sounds,
+prices and compact are per-screen switches (defaults from the KDS settings) until device settings arrive with
+pairing. Redesigned screens use the `Screen` layout and our own tokens (`src/styles/tokens.css`), not Bootstrap.

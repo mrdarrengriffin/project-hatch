@@ -1,10 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { addToBasket, openKiosk, orderAtKiosk, ownerPage, staffPage, ticket } from './helpers';
+import { addToBasket, openKds, openKiosk, orderAtKiosk, ownerPage, staffPage, ticket, ticketStatus } from './helpers';
 
 test('a card order with a size and an extra is paid, numbered and shows live on the KDS', async ({ page, browser }) => {
   const kds = await staffPage(browser);
-  await kds.goto('/kds');
-  await expect(kds.getByText('Live')).toBeVisible();
+  await openKds(kds);
 
   await openKiosk(page);
   const number = await orderAtKiosk(page, 'Classic Burger', { size: 'Double', choices: ['Bacon'] });
@@ -15,14 +14,14 @@ test('a card order with a size and an extra is paid, numbered and shows live on 
   await expect(t).toBeVisible();
   await expect(t).toContainText('Classic Burger (Double)');
   await expect(t).toContainText('Bacon');
-  await expect(t.locator('.status')).toHaveText('New');
-  await expect(t).toHaveClass(/alerting/);
+  await expect(ticketStatus(t)).toContainText('New');
+  await expect(t).toHaveClass(/kt--alert/);
 
   // Tick an item, then move the order on.
-  await t.locator('.line', { hasText: 'Classic Burger' }).click();
-  await expect(t.locator('li.done')).toHaveCount(1);
+  await t.locator('[data-line]', { hasText: 'Classic Burger' }).click();
+  await expect(t.locator('.kt-line.is-done')).toHaveCount(1);
   await t.getByRole('button', { name: /Preparing/ }).click();
-  await expect(t.locator('.status')).toHaveText('Preparing');
+  await expect(ticketStatus(t)).toContainText('Preparing');
 });
 
 test('a declined payment can be retried from the basket', async ({ page }) => {
@@ -44,8 +43,7 @@ test('a cash order goes to the kitchen pinned until the cash is collected', asyn
   await expect(owner.getByRole('status')).toHaveText('Saved.');
 
   const kds = await staffPage(browser);
-  await kds.goto('/kds');
-  await expect(kds.getByText('Live')).toBeVisible();
+  await openKds(kds);
 
   await openKiosk(page);
   await addToBasket(page, 'Water');
@@ -56,11 +54,11 @@ test('a cash order goes to the kitchen pinned until the cash is collected', asyn
   const number = Number(await pay.locator('[data-order-number]').innerText());
 
   const t = ticket(kds, number);
-  await expect(t).toHaveClass(/cash/);
-  await expect(kds.locator('.ticket').first()).toHaveClass(/cash/); // pinned to the top
-  await t.getByRole('button', { name: 'Collect £1.00 cash' }).click();
-  await expect(t).not.toHaveClass(/cash/);
-  await expect(t.getByRole('button', { name: /Collect/ })).toHaveCount(0);
+  await expect(t.locator('.kt-cash')).toContainText('Collect £1.00 cash');
+  await expect(kds.locator('.kt').first()).toHaveAttribute('data-order', (await t.getAttribute('data-order'))!); // pinned to the top
+  await t.getByRole('button', { name: 'Collected' }).click();
+  await expect(t.locator('.kt-cash')).toHaveCount(0);
+  await expect(ticketStatus(t)).toContainText('Paid £1.00');
 });
 
 test('signed-in staff can comp a meal at the kiosk, and void an order on the KDS with a reason', async ({ browser }) => {
@@ -73,13 +71,12 @@ test('signed-in staff can comp a meal at the kiosk, and void an order on the KDS
   const number = Number(await kiosk.locator('[data-order-number]').innerText());
 
   const kds = await staffPage(browser);
-  await kds.goto('/kds');
+  await openKds(kds);
   const t = ticket(kds, number);
-  await expect(t.locator('.tag-comp')).toHaveText('Comp');
+  await expect(ticketStatus(t)).toContainText('Comp');
 
-  await t.getByText('More').click();
-  await t.getByLabel('Void reason').selectOption({ label: 'Accidental order' });
-  await t.getByRole('button', { name: 'Void' }).click();
+  await t.getByRole('button', { name: 'More actions' }).click();
+  await kds.locator('[data-pop]').getByRole('button', { name: 'Accidental order' }).click();
   await expect(t).toHaveCount(0);
 
   // The audit trail in the admin.
