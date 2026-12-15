@@ -1,0 +1,58 @@
+---
+import AdminShell from '~/components/AdminShell.astro';
+import ReportSummary from '~/components/ReportSummary.astro';
+import { ctxFrom } from '~/server/context';
+import { businessDate } from '~/server/time';
+import { formatPence } from '~/modules/catalogue/pricing/price-basket';
+import { buildReport, listSessions } from '~/modules/reports/service';
+import { listLocations, resolveBrand } from '~/modules/tenancy/service';
+
+/** Sales for any date range, and the list of trading sessions (each with its end-of-day report). */
+const ctx = ctxFrom(Astro.locals);
+const brand = await resolveBrand(ctx, Astro.url.searchParams.get('brand'));
+const today = businessDate();
+const date = (k: string) => {
+  const v = Astro.url.searchParams.get(k);
+  return v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : today;
+};
+const from = date('from');
+const to = date('to') < from ? from : date('to');
+const [summary, sessions, locations] = await Promise.all([buildReport(ctx, { brandId: brand.id, from, to }), listSessions(ctx, brand.id), listLocations(ctx)]);
+const where = (id: string | null) => locations.find((l) => l.id === id)?.name ?? '–';
+const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit' });
+const csv = `/api/reports/items.csv?brand=${brand.slug}&from=${from}&to=${to}`;
+---
+
+<AdminShell title={`Reports · ${brand.name}`}>
+  <form method="get" class="panel row no-print">
+    <input type="hidden" name="brand" value={brand.slug} />
+    <label>From <input type="date" name="from" value={from} /></label>
+    <label>To <input type="date" name="to" value={to} /></label>
+    <button class="btn btn-primary">Show</button>
+    <a class="btn" href={csv}>Items CSV</a>
+    <button type="button" class="btn" onclick="print()">Print</button>
+  </form>
+
+  <p class="muted">{from === to ? from : `${from} to ${to}`}</p>
+  <ReportSummary summary={summary} vatRegistered={!!brand.vatNumber} />
+
+  <section class="panel no-print">
+    <h2>End of day (by trading session)</h2>
+    {sessions.length === 0 ? <p class="muted">No sessions yet.</p> : (
+      <table>
+        <thead><tr><th>Day</th><th>Location</th><th>Opened</th><th>Closed</th><th>Cash counted</th></tr></thead>
+        <tbody>
+          {sessions.map((s) => (
+            <tr>
+              <td><a href={`/admin/reports/${s.id}?brand=${brand.slug}`}>{s.businessDate}</a></td>
+              <td>{where(s.locationId)}</td>
+              <td>{time.format(s.openedAt)}</td>
+              <td>{s.closedAt ? time.format(s.closedAt) : <span class="pill">{s.state}</span>}</td>
+              <td class="price">{s.countedCashPence === null ? '–' : formatPence(s.countedCashPence)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    )}
+  </section>
+</AdminShell>

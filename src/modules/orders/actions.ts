@@ -7,7 +7,8 @@ import { MAX_LINE_QUANTITY, priceBasket, PricingError } from '~/modules/catalogu
 import { collectCash, payByCash, startTerminalPayment } from '~/modules/payments/service';
 import { closeSession, openSession, pauseOrdering, resumeOrdering, sessionForOrder } from '~/modules/sessions/service';
 import { getSettings } from '~/modules/settings/service';
-import { kioskSettings, orderingSettings, paymentSettings } from '~/modules/settings/groups';
+import { kioskSettings, orderingSettings, paymentSettings, stockSettings } from '~/modules/settings/groups';
+import { clearSoldOut } from '~/modules/catalogue/service';
 import { getBrand, resolveBrand } from '~/modules/tenancy/service';
 import { compAtCheckout, compOrder, refundOrder, voidOrder } from './adjustments';
 import { advanceStatus, createOrder, setStatus, toggleLineDone } from './service';
@@ -112,10 +113,10 @@ export const kdsActions = {
   }),
 
   openOrdering: defineAction({
-    input: z.object({ brandId: id, locationId: z.string().nullable() }),
-    handler: guarded(STAFF_ROLES, async ({ brandId, locationId }, ctx) => {
+    input: z.object({ brandId: id, locationId: z.string().nullable(), floatPence: z.number().int().min(0).max(1_000_000).default(0) }),
+    handler: guarded(STAFF_ROLES, async ({ brandId, locationId, floatPence }, ctx) => {
       await getBrand(ctx, brandId);
-      await openSession(ctx, brandId, locationId);
+      await openSession(ctx, brandId, locationId, false, floatPence);
     }),
   }),
   pauseOrdering: defineAction({
@@ -136,7 +137,10 @@ export const kdsActions = {
     input: z.object({ brandId: id, countedCashPence: z.number().int().min(0).nullable().default(null) }),
     handler: guarded(STAFF_ROLES, async ({ brandId, countedCashPence }, ctx) => {
       await getBrand(ctx, brandId);
-      await closeSession(ctx, brandId, countedCashPence);
+      const session = await closeSession(ctx, brandId, countedCashPence);
+      const { clearSoldOutAtClose } = await getSettings(ctx, stockSettings, { brandId, locationId: session.locationId });
+      if (clearSoldOutAtClose) await clearSoldOut(ctx, brandId);
+      return { sessionId: session.id };
     }),
   }),
 };

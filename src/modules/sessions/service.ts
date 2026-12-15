@@ -75,8 +75,8 @@ export async function lastLocationId(ctx: Ctx, brandId: string): Promise<string 
   return (await lastSession(ctx, brandId))?.locationId ?? null;
 }
 
-/** KDS "Open ordering". Re-opening after Close starts a new session. */
-export async function openSession(ctx: Ctx, brandId: string, locationId: string | null, auto = false): Promise<TradingSession> {
+/** KDS "Open ordering", with the cash float in the till. Re-opening after Close starts a new session. */
+export async function openSession(ctx: Ctx, brandId: string, locationId: string | null, auto = false, floatPence = 0): Promise<TradingSession> {
   if (await currentSession(ctx, brandId)) throw new AppError('Ordering is already open.', 'conflict');
   if (locationId) await getLocation(ctx, locationId);
   const [session] = await ctx.db
@@ -88,6 +88,7 @@ export async function openSession(ctx: Ctx, brandId: string, locationId: string 
       businessDate: businessDate(),
       openedAt: new Date(),
       openedBy: auto ? null : (ctx.user?.id ?? null),
+      openingFloatPence: floatPence,
     })
     .returning();
   await logEvent(ctx, session!.id, auto ? 'auto_opened' : 'opened');

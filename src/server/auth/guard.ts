@@ -20,6 +20,7 @@ const RULES: readonly Rule[] = [
   { prefix: '/admin', roles: MANAGERS },
   { prefix: '/kds', roles: STAFF },
   { prefix: '/api/kds', roles: STAFF },
+  { prefix: '/api/reports', roles: MANAGERS },
   { prefix: '/_actions/kds.', roles: STAFF },
   { prefix: '/_actions/stock.', roles: STAFF },
   { prefix: '/_actions/orders.', roles: MANAGERS },

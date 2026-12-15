@@ -31,11 +31,13 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
       <span class="spacer"></span>
       <span data-when="closed">
         <select data-location aria-label="Location"></select>
+        <input class="money" data-float inputmode="decimal" placeholder="Float £" aria-label="Cash float (£)" />
         <button class="btn go" data-open>Open ordering</button>
       </span>
       <span data-when="open">
         <button class="btn" data-pause>Pause</button>
         <button class="btn" data-close>Close ordering</button>
+        <input class="money" data-counted inputmode="decimal" placeholder="Cash counted £" aria-label="Cash counted (£)" hidden />
         <button class="btn danger" data-close-confirm hidden>Confirm close</button>
       </span>
       <span data-when="paused">
@@ -89,8 +91,14 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
   let known = new Set<string>();
   let lastLocation: string | null = null;
   let hideTimer: number | undefined;
+  let confirmingClose = false;
 
   const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  /** "12.50" / "£12.50" → 1250; blank or invalid → null. */
+  const pence = (v: string) => {
+    const n = Number(v.replace(/[£,s]/g, ''));
+    return v.trim() && Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : null;
+  };
   const fmt = (p: number) => `£${(p / 100).toFixed(2)}`;
   const age = (ms: number | null) => (ms ? `${Math.max(0, Math.floor((Date.now() - ms) / 60000))} min` : '');
 
@@ -170,8 +178,11 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
     select.innerHTML = `<option value="">No location</option>` + locations.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join('');
     select.value = lastLocation ?? locations[0]?.id ?? '';
     $('[data-pause]').textContent = `Pause ${data.settings.pauseMinutes} min`;
-    $('[data-close-confirm]').hidden = true;
-    $('[data-close]').hidden = false;
+    // Staff part-way through closing keep the confirm step, whatever else redraws the bar.
+    if (ordering.state !== 'open') confirmingClose = false;
+    $('[data-close-confirm]').hidden = !confirmingClose;
+    $('[data-counted]').hidden = !confirmingClose;
+    $('[data-close]').hidden = confirmingClose;
   }
 
   function ticketHtml(o: KdsOrder, fresh: boolean) {
@@ -240,17 +251,19 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
 
   // ---- Ordering controls
   $('[data-open]').addEventListener('click', (e) =>
-    run(e.currentTarget as HTMLButtonElement, () => actions.kds.openOrdering({ brandId, locationId: $<HTMLSelectElement>('[data-location]').value || null })),
+    run(e.currentTarget as HTMLButtonElement, () => actions.kds.openOrdering({ brandId, locationId: $<HTMLSelectElement>('[data-location]').value || null, floatPence: pence($<HTMLInputElement>('[data-float]').value) ?? 0 })),
   );
   $('[data-pause]').addEventListener('click', (e) =>
     run(e.currentTarget as HTMLButtonElement, () => actions.kds.pauseOrdering({ brandId, minutes: data?.settings.pauseMinutes ?? 10 })),
   );
   $('[data-resume]').addEventListener('click', (e) => run(e.currentTarget as HTMLButtonElement, () => actions.kds.resumeOrdering({ brandId })));
   $('[data-close]').addEventListener('click', () => {
+    confirmingClose = true;
     $('[data-close]').hidden = true;
     $('[data-close-confirm]').hidden = false;
+    $('[data-counted]').hidden = false;
   });
-  $('[data-close-confirm]').addEventListener('click', (e) => run(e.currentTarget as HTMLButtonElement, () => actions.kds.closeOrdering({ brandId, countedCashPence: null })));
+  $('[data-close-confirm]').addEventListener('click', (e) => run(e.currentTarget as HTMLButtonElement, () => actions.kds.closeOrdering({ brandId, countedCashPence: pence($<HTMLInputElement>('[data-counted]').value) })));
 
   document.querySelectorAll<HTMLButtonElement>('[data-toggle]').forEach((b) =>
     b.addEventListener('click', () => {
@@ -382,6 +395,7 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
   .ordering .btn { min-height: 48px; font-size: 1rem; background: #44403c; color: #fafaf9; }
   .ordering .btn.go { background: var(--ok); }
   .ordering .btn.danger { background: var(--bad); }
+  .ordering .money { font: inherit; width: 9rem; min-height: 48px; padding: .3rem .6rem; border-radius: 10px; border: 0; }
   .ordering select { font: inherit; min-height: 48px; padding: .3rem .6rem; border-radius: 10px; }
   .board :global(.ticket.alerting) { animation: alert 1.6s ease-in-out infinite; }
   @keyframes alert { 50% { box-shadow: 0 0 0 5px var(--status); } }

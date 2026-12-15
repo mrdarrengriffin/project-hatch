@@ -1,0 +1,98 @@
+---
+import { formatPence } from '~/modules/catalogue/pricing/price-basket';
+import type { Summary } from '~/modules/reports/summarise';
+
+/** The figures shared by the end-of-day and date-range reports. Plain tables, so they print cleanly. */
+interface Props {
+  summary: Summary;
+  vatRegistered: boolean;
+}
+const { summary: s, vatRegistered } = Astro.props;
+const tenderName: Record<string, string> = { card_terminal: 'Card (terminal)', card_online: 'Card (online)', cash: 'Cash' };
+const kindName: Record<string, string> = { void: 'Void', refund: 'Refund', comp: 'Comp' };
+const pct = (part: number, whole: number) => (whole > 0 ? `${Math.round((part / whole) * 100)}%` : '–');
+---
+
+<section class="panel report">
+  <h2>Takings</h2>
+  <table>
+    <tbody>
+      <tr><th>Orders</th><td class="price">{s.orders} <span class="muted">({s.salesOrders} paid)</span></td></tr>
+      <tr><th>Gross sales</th><td class="price">{formatPence(s.grossPence)}</td></tr>
+      <tr><th>Refunds</th><td class="price">−{formatPence(s.refundsPence)}</td></tr>
+      <tr><th>Net sales</th><td class="price"><strong>{formatPence(s.netPence)}</strong></td></tr>
+      {vatRegistered && <tr><th>VAT included</th><td class="price">{formatPence(s.vatPence)}</td></tr>}
+      <tr><th>Tips (not sales)</th><td class="price">{formatPence(s.tipsPence)}</td></tr>
+      <tr><th>Cost of sales</th><td class="price">{formatPence(s.costOfSalesPence)}</td></tr>
+      <tr><th>Margin{vatRegistered ? ' (after VAT and cost)' : ' (after cost)'}</th><td class="price">{formatPence(s.marginPence)} <span class="muted">{pct(s.marginPence, s.netPence)}</span></td></tr>
+      {s.cashOutstandingPence > 0 && <tr><th>Cash not yet collected</th><td class="price"><strong>{formatPence(s.cashOutstandingPence)}</strong></td></tr>}
+    </tbody>
+  </table>
+</section>
+
+<section class="panel report">
+  <h2>By payment type</h2>
+  {s.tenders.length === 0 ? <p class="muted">No payments.</p> : (
+    <table>
+      <thead><tr><th>Type</th><th>Payments</th><th>Taken</th><th>Refunded</th><th>Tips</th></tr></thead>
+      <tbody>
+        {s.tenders.map((t) => (
+          <tr>
+            <td>{tenderName[t.tender] ?? t.tender}</td>
+            <td>{t.count}</td>
+            <td class="price">{formatPence(t.takenPence)}</td>
+            <td class="price">{t.refundedPence ? `−${formatPence(t.refundedPence)}` : '–'}</td>
+            <td class="price">{t.tipsPence ? formatPence(t.tipsPence) : '–'}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )}
+</section>
+
+<section class="panel report">
+  <h2>Voids, refunds and comps</h2>
+  {s.adjustments.length === 0 ? <p class="muted">None.</p> : (
+    <table>
+      <thead><tr><th>Kind</th><th>Reason</th><th>Count</th><th>Value</th></tr></thead>
+      <tbody>
+        {s.adjustments.map((a) => (
+          <tr><td>{kindName[a.kind] ?? a.kind}</td><td>{a.reason}</td><td>{a.count}</td><td class="price">{formatPence(a.amountPence)}</td></tr>
+        ))}
+      </tbody>
+    </table>
+  )}
+  <p class="muted">Comps given away: {formatPence(s.compsPence)} at menu price, {formatPence(s.compCostPence)} at cost. Voided: {formatPence(s.voidsPence)}.</p>
+</section>
+
+<section class="panel report">
+  <h2>Items</h2>
+  {s.items.length === 0 ? <p class="muted">Nothing sold.</p> : (
+    <table>
+      <thead><tr><th>Item</th><th>Category</th><th>Qty</th><th>Sales</th><th>Cost</th><th>Margin</th></tr></thead>
+      <tbody>
+        {s.items.map((i) => (
+          <tr>
+            <td>{i.name}</td>
+            <td class="muted">{i.category}</td>
+            <td>{i.quantity}</td>
+            <td class="price">{formatPence(i.salesPence)}</td>
+            <td class="price">{i.costPence ? formatPence(i.costPence) : '–'}</td>
+            <td class="price">{i.costPence && i.salesPence ? pct(i.salesPence - i.costPence, i.salesPence) : '–'}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )}
+</section>
+
+<style is:global>
+  .admin .report th { width: 45%; font-weight: 500; }
+  .admin .report thead th { width: auto; }
+  @media print {
+    .admin { display: block; }
+    .admin .sidebar, .admin .no-print, .admin [data-changed] { display: none !important; }
+    .admin .content { padding: 0; max-width: none; }
+    .admin .panel { box-shadow: none; border: 0; padding: 0; break-inside: avoid; }
+  }
+</style>

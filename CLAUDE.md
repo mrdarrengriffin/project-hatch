@@ -6,11 +6,11 @@ orders and reports.
 
 It replaces a legacy system built in 2020-22 on WordPress + WooCommerce (a set of custom plugins, themes and a Vue
 kitchen display, one WordPress site per client). Trucks still run that system daily. Hatch must reach feature
-parity, then clients move across. Status: **rebuilt on the redesigned domain model (`docs/design.md`, steps 1-6
+parity, then clients move across. Status: **rebuilt on the redesigned domain model (`docs/design.md`, steps 1-7
 done); next steps in `docs/roadmap.md`.** Working locally with simulated card payments: brands sharing a
 catalogue (items, sizes, modifier lists, menus), kiosk (card, cash, staff comps), live KDS (ordering open/pause/
-close, cash pinned, void/comp), admin (orders, catalogue, stock per truck, settings). No Square, printing,
-reports or device pairing yet. Dev logins: see the demo seed (`scripts/seed/0001_demo.sql`).
+close, cash pinned, void/comp), admin (orders, catalogue, stock per truck, settings, end-of-day and sales
+reports). No Square, printing or device pairing yet. Dev logins: see the demo seed (`scripts/seed/0001_demo.sql`).
 
 This file is the entry point for any new session. Read it, then only the `docs/` file the task needs.
 

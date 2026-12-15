@@ -1,0 +1,46 @@
+---
+import AdminShell from '~/components/AdminShell.astro';
+import ReportSummary from '~/components/ReportSummary.astro';
+import { ctxFrom } from '~/server/context';
+import { formatPence } from '~/modules/catalogue/pricing/price-basket';
+import { sessionReport } from '~/modules/reports/service';
+import { getBrand, listLocations } from '~/modules/tenancy/service';
+
+/** End-of-day report for one trading session: takings, tenders, voids/refunds/comps, items and the cash-up. */
+const ctx = ctxFrom(Astro.locals);
+const report = await sessionReport(ctx, Astro.params.session!).catch(() => null);
+if (!report) return new Response('Session not found', { status: 404 });
+const { session, summary, cash } = report;
+const [brand, locations] = await Promise.all([getBrand(ctx, session.brandId), listLocations(ctx)]);
+const location = locations.find((l) => l.id === session.locationId)?.name;
+const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+---
+
+<AdminShell title={`End of day · ${brand.name}`}>
+  <p class="no-print"><a href={`/admin/reports?brand=${brand.slug}`}>← Reports</a> · <button type="button" class="btn small" onclick="print()">Print</button></p>
+  <section class="panel">
+    <p>
+      <strong>{session.businessDate}</strong>{location && ` · ${location}`} · opened {time.format(session.openedAt)}
+      {session.closedAt ? ` · closed ${time.format(session.closedAt)}` : ' · still open'}
+    </p>
+  </section>
+
+  <ReportSummary summary={summary} vatRegistered={!!brand.vatNumber} />
+
+  <section class="panel report">
+    <h2>Cash-up</h2>
+    <table>
+      <tbody>
+        <tr><th>Opening float</th><td class="price">{formatPence(cash.floatPence)}</td></tr>
+        <tr><th>Expected in the till</th><td class="price">{formatPence(cash.expectedPence)}</td></tr>
+        <tr><th>Counted</th><td class="price">{cash.countedPence === null ? 'Not counted' : formatPence(cash.countedPence)}</td></tr>
+        {cash.differencePence !== null && (
+          <tr>
+            <th>Difference</th>
+            <td class="price"><strong class:list={{ 'text-danger': cash.differencePence !== 0 }}>{cash.differencePence > 0 ? '+' : ''}{formatPence(cash.differencePence)}</strong></td>
+          </tr>
+        )}
+      </tbody>
+    </table>
+  </section>
+</AdminShell>

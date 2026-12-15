@@ -27,8 +27,8 @@ current code, which is being restructured (`docs/research-plan.md`).
 | Kitchen display (KDS) | MVP | Core | Built: live, item ticks, set status, sound/prices toggles, closed orders drop off after a delay |
 | Void / refund / comp with preset reasons | MVP | Core | Built: void/comp on the KDS, all three in the admin, staff comps at checkout, restock choice. Reasons admin page to do |
 | Star CloudPRNT receipt printing | MVP | Core | Auto-print toggle, reprint from KDS, clear queue |
-| End-of-day report | MVP | Core | Printed and on screen: orders, totals per tender, voids/refunds/comps with reasons, per location |
-| Itemised sales reports | MVP | Core | Date range, per location; CSV + printable |
+| End-of-day report | MVP | Core | Built on screen and printable from the browser, per trading session with float and counted cash (D30). Receipt-printer version comes with CloudPRNT |
+| Itemised sales reports | MVP | Core | Built: any date range per brand, items with cost and margin, CSV export, printable. Per-location filter to do |
 | Order history in admin | MVP | Core | Built: filters, detail, timeline |
 | Staff sign-in and roles | MVP | Core | Built (D19). Staff management page to do |
 | Multi-tenant platform admin | MVP | Core | Create tenants, connect Square, devices |

@@ -237,3 +237,13 @@ closed by the cron at the next business day. Opening hours are only shown to cus
 Dev dependency only. `npx tsc` doesn't read `.astro` files, so page scripts and frontmatter went unchecked;
 `npm run check` (`astro check`) covers them. Page scripts can't use `querySelector<HTMLSelectElement>` style
 generics because the Workers types redefine `Element`; they cast instead.
+
+### D30. Report figures have one definition
+`src/modules/reports/summarise.ts` turns orders, payments, refunds, adjustments and lines into every figure, as
+a pure tested function; the end-of-day page, the date-range page and the CSV all use it. Sales are orders that
+took money (paid, part refunded, refunded); net = gross − completed refunds; VAT is what's inside gross; cost of
+sales counts what was handed over for money, and comps are reported at menu price and at cost; margin = net −
+VAT − cost. Cash still to collect is "outstanding", not sales. The end of day is per trading session: staff
+enter the float when opening and the cash counted when closing (both optional), and the report shows expected
+(float + cash taken − cash refunded) against counted. Closing also clears the brand's sold-out switches when the
+stock setting says so. Reports are for managers and owners (`/admin/reports`, `/api/reports/*`).

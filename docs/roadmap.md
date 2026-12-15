@@ -24,17 +24,19 @@ describe the parts that carried over.
   void orders on the KDS, building an item with sizes and lists onto a menu, live price and sold-out changes,
   pause / resume / close / reopen, the 50 → 40 → 30 patty example and the shared last patties.
 
+## Done: reports, step 7 (2026-12-15)
+End of day per trading session (takings, tenders, tips, voids / refunds / comps by reason, items, cost and
+margin, cash-up against float and counted cash), the same figures for any date range, items CSV, print from the
+browser (D30). Float on Open and cash count on Close from the KDS.
+
 ## Next
-1. **Reports (step 7):** end-of-day per session (orders, totals per tender, tips, voids / refunds / comps with
-   reasons, cash expected vs counted, cost and margin), sales / items / margin / adjustments for any range, CSV
-   and printable. Cash count when closing ordering.
-2. **Devices (step 8):** pairing codes, device tokens for kiosks and KDS screens (replacing `?brand=`), device
+1. **Devices (step 8):** pairing codes, device tokens for kiosks and KDS screens (replacing `?brand=`), device
    settings (KDS sounds/prices become device settings), last seen.
-3. **Staff management:** add, disable, reset; brand access; roles including manager.
-4. **Admin for the remaining lists:** locations (hours, closures), order statuses, reasons, tax rates, brands.
-5. **Printing (step 9):** CloudPRNT queue, receipts, auto-print, reprint, clear queue, end-of-day print.
-6. **Square (step 10):** OAuth per brand, Terminal checkouts (tips, receipt prompt), webhooks, refunds.
-7. **Legacy importer (step 11):** WooCommerce products, extras and costs into the catalogue.
+2. **Staff management:** add, disable, reset; brand access; roles including manager.
+3. **Admin for the remaining lists:** locations (hours, closures), order statuses, reasons, tax rates, brands.
+4. **Printing (step 9):** CloudPRNT queue, receipts, auto-print, reprint, clear queue, end-of-day print.
+5. **Square (step 10):** OAuth per brand, Terminal checkouts (tips, receipt prompt), webhooks, refunds.
+6. **Legacy importer (step 11):** WooCommerce products, extras and costs into the catalogue.
 
 ## Phase 2: Migrate clients
 - Import each client's catalogue and settings; run Hatch alongside the legacy system for a service or two, then

@@ -20,7 +20,7 @@ const path = Astro.url.pathname;
 
 /** Sections from docs/design.md §10; each appears here once its pages exist. */
 const sections: { label?: string; links: { href: string; label: string; match?: (p: string) => boolean }[] }[] = [
-  { links: [{ href: '/admin', label: 'Home', match: (p) => p === '/admin' }, { href: '/admin/orders', label: 'Orders' }] },
+  { links: [{ href: '/admin', label: 'Home', match: (p) => p === '/admin' }, { href: '/admin/orders', label: 'Orders' }, { href: '/admin/reports', label: 'Reports' }] },
   {
     label: 'Catalogue',
     links: [
