@@ -33,7 +33,7 @@ async function enrolKiosk(browser: Browser, name: string, brand: string, path: s
   await kds.goto(`/kds?brand=${brand}`);
   await kds.locator('[data-tap]').click();
   await kds.getByRole('button', { name: 'Notifications' }).click();
-  await kds.locator('.kn.join', { has: kds.getByLabel(`Code ${code}`) }).getByRole('button', { name: 'Accept' }).click();
+  await kds.locator('.kj', { has: kds.getByLabel(`Code ${code}`) }).getByRole('button', { name: 'Accept' }).click();
 
   await expect(tablet).toHaveURL(/\/kiosk$/, { timeout: 10_000 });
   await tablet.context().storageState({ path });

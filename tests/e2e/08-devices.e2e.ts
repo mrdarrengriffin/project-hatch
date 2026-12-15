@@ -18,7 +18,7 @@ test('a new tablet waits for the KDS; staff accept, rename and take it offline; 
   await openKds(kds);
   await expect(kds.getByRole('button', { name: 'Notifications' })).toContainText(/\d/);
   await kds.getByRole('button', { name: 'Notifications' }).click();
-  await kds.locator('.kn.join', { has: kds.getByLabel(`Code ${code}`) }).getByRole('button', { name: 'Accept' }).click();
+  await kds.locator('.kj', { has: kds.getByLabel(`Code ${code}`) }).getByRole('button', { name: 'Accept' }).click();
   await expect(tablet).toHaveURL(/\/kiosk$/, { timeout: 10_000 });
 
   // Managed from the KDS: rename, take offline (the tablet says to order at the window), bring back.
@@ -56,12 +56,12 @@ test('a new tablet waits for the KDS; staff accept, rename and take it offline; 
   await tablet.reload();
   await expect(tablet.locator('[data-code]')).toHaveText(stranger);
   await kds.getByRole('button', { name: 'Notifications' }).click();
-  await kds.locator('.kn.join', { has: kds.getByLabel(`Code ${stranger}`) }).getByRole('button', { name: 'Reject' }).click();
+  await kds.locator('.kj', { has: kds.getByLabel(`Code ${stranger}`) }).getByRole('button', { name: 'Reject' }).click();
   await expect(tablet.getByRole('heading', { name: 'Not accepted' })).toBeVisible({ timeout: 10_000 });
   await tablet.reload();
   await expect(tablet.getByRole('heading', { name: 'Not accepted' })).toBeVisible();
   await kds.getByRole('button', { name: 'Notifications' }).click();
-  await expect(kds.locator('.kn.join')).toHaveCount(0);
+  await expect(kds.locator('.kj')).toHaveCount(0);
   await kds.keyboard.press('Escape');
 
   // The enrolled burger kiosk is unaffected.

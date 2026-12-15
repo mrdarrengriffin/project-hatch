@@ -220,10 +220,9 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
       .map(
         (p) =>
           // The code proves this request is the tablet in front of them, not someone else's phone.
-          `<div class="kn join"><small>Kiosk wants to join</small><p class="kj-name">${esc(p.name)}</p>
-          <p class="kj-code" aria-label="Code ${esc(p.code ?? '')}">${[...(p.code ?? '')].map((c) => `<span>${esc(c)}</span>`).join('')}</p>
-          <p class="kj-ask">Does the kiosk screen show this number?</p>
-          <p class="kn-actions"><button class="kb-text go" data-accept="${p.id}">Yes, it matches – accept</button><button class="kb-text" data-reject="${p.id}">No – reject</button></p></div>`,
+          `<div class="kj"><small>New kiosk</small><p class="kj-name">${esc(p.name)}</p>
+          <div class="kj-check"><span class="kj-code" aria-label="Code ${esc(p.code ?? '')}">${esc(p.code ?? '')}</span><span>Check this matches the number on the kiosk</span></div>
+          <p class="kj-actions"><button class="kb-text" data-reject="${p.id}">Reject</button><button class="kb-text go" data-accept="${p.id}">Accept</button></p></div>`,
       )
       .join('');
     return `<div class="km km-right"><p class="km-title">Notifications</p>${joins}${
