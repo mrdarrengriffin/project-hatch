@@ -6,9 +6,10 @@ export type DeviceKind = 'kiosk' | 'kds' | 'printer' | 'terminal';
 
 /**
  * `pending`: a tablet asked to join and waits for staff to accept it on the KDS. `active`: in use.
- * `offline`: taken offline by staff (the kiosk shows "please order at the window").
+ * `offline`: taken offline by staff (the kiosk shows "please order at the window"). `rejected`: staff said no; the
+ * tablet stops asking until someone starts again on it.
  */
-export type DeviceStatus = 'pending' | 'active' | 'offline';
+export type DeviceStatus = 'pending' | 'active' | 'offline' | 'rejected';
 
 /** Kiosks, KDS screens, printers and card terminals (design §7, D32). */
 export const devices = sqliteTable(

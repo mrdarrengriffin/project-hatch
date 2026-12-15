@@ -219,7 +219,11 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
     const joins = d.devices.pending
       .map(
         (p) =>
-          `<div class="kn join"><div><small>Kiosk wants to join · code <b>${esc(p.code ?? '')}</b></small><p>${esc(p.name)}</p><p class="kn-actions"><button class="kb-text go" data-accept="${p.id}">Accept</button><button class="kb-text" data-reject="${p.id}">Reject</button></p></div></div>`,
+          // The code proves this request is the tablet in front of them, not someone else's phone.
+          `<div class="kn join"><small>Kiosk wants to join</small><p class="kj-name">${esc(p.name)}</p>
+          <p class="kj-code" aria-label="Code ${esc(p.code ?? '')}">${[...(p.code ?? '')].map((c) => `<span>${esc(c)}</span>`).join('')}</p>
+          <p class="kj-ask">Does the kiosk screen show this number?</p>
+          <p class="kn-actions"><button class="kb-text go" data-accept="${p.id}">Yes, it matches – accept</button><button class="kb-text" data-reject="${p.id}">No – reject</button></p></div>`,
       )
       .join('');
     return `<div class="km km-right"><p class="km-title">Notifications</p>${joins}${
@@ -385,7 +389,7 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
     if (d.toggle === 'notes') return (ui.notes = !ui.notes), (ui.menu = ui.devices = false), draw();
     if (d.toggle === 'devices') return (ui.devices = true), (ui.menu = ui.notes = false), draw();
     if (d.accept) return run(() => actions.kds.acceptDevice({ id: d.accept!, brandId }), 'Kiosk accepted');
-    if (d.reject) return run(() => actions.kds.removeDevice({ id: d.reject! }), 'Request rejected');
+    if (d.reject) return run(() => actions.kds.rejectDevice({ id: d.reject! }), 'Request rejected');
     if (d.online) {
       const online = d.value === 'true';
       return run(() => actions.kds.setDeviceOnline({ id: d.online!, online }), online ? 'Kiosk back online' : 'Kiosk taken offline');

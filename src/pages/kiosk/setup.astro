@@ -12,22 +12,33 @@ const ctx = ctxFrom(Astro.locals);
 const result = Astro.getActionResult(actions.requestKiosk);
 const device = await deviceByToken(ctx.db, ctx.tenantId, Astro.cookies.get(DEVICE_COOKIE)?.value);
 if (device?.status === 'active') return Astro.redirect('/kiosk');
-const state = !device ? 'new' : device.status === 'pending' ? 'waiting' : 'offline';
+// Asked to join: show the waiting screen by a fresh GET, so a reload never sends the request again.
+if (result && !result.error) return Astro.redirect('/kiosk/setup');
+const state = !device ? 'new' : device.status === 'pending' ? 'waiting' : device.status;
 ---
 
 <Screen title="Kiosk setup">
   <main class="setup" data-state={state}>
     {
-      state === 'new' && (
+      (state === 'new' || state === 'rejected') && (
         <form method="post" action={actions.requestKiosk} class="card">
-          <h1>Set up this kiosk</h1>
-          <p class="muted">Give it a name staff will recognise. The kitchen display then accepts it.</p>
+          {state === 'rejected' ? (
+            <>
+              <h1>Not accepted</h1>
+              <p class="muted">The kitchen display turned down <strong>{device!.name}</strong>. Ask again only if this is one of your kiosks.</p>
+            </>
+          ) : (
+            <>
+              <h1>Set up this kiosk</h1>
+              <p class="muted">Give it a name staff will recognise. The kitchen display then accepts it.</p>
+            </>
+          )}
           <label>
             Kiosk name
-            <input name="name" required maxlength="40" placeholder="e.g. Kiosk 1 (left)" autocomplete="off" />
+            <input name="name" required maxlength="40" placeholder="e.g. Kiosk 1 (left)" autocomplete="off" value={state === 'rejected' ? device!.name : undefined} />
           </label>
           {result?.error && <p class="error" role="alert">{result.error.message}</p>}
-          <button>Ask to join</button>
+          <button>{state === 'rejected' ? 'Ask again' : 'Ask to join'}</button>
         </form>
       )
     }
@@ -36,7 +47,7 @@ const state = !device ? 'new' : device.status === 'pending' ? 'waiting' : 'offli
         <div class="card">
           <h1>Waiting for the kitchen display</h1>
           <p>
-            On the kitchen display, open the bell and accept <strong>{device!.name}</strong> with code:
+            On the kitchen display, open the bell, check it shows <strong>{device!.name}</strong> with this number, and accept:
           </p>
           <p class="code" data-code>{device!.pairingCode}</p>
           <p class="muted">This screen moves on by itself once it's accepted. Requests expire after 30 minutes.</p>
@@ -57,14 +68,17 @@ const state = !device ? 'new' : device.status === 'pending' ? 'waiting' : 'offli
 <script>
   // Check in every few seconds: move on when accepted or brought online; back to setup when removed.
   const state = document.querySelector<HTMLElement>('.setup')!.dataset.state;
+  // The screen each device status shows; reload when it changes.
+  const screenFor: Record<string, string> = { none: 'new', pending: 'waiting', offline: 'offline', rejected: 'rejected' };
   async function check() {
     const res = await fetch('/api/device', { cache: 'no-store' }).catch(() => null);
     if (!res?.ok) return;
     const { status } = (await res.json()) as { status: string };
     if (status === 'active') location.href = '/kiosk';
-    else if ((status === 'none' && state !== 'new') || (status === 'offline' && state !== 'offline') || (status === 'pending' && state !== 'waiting')) location.reload();
+    else if (screenFor[status] !== state) location.reload();
   }
-  if (state !== 'new') window.setInterval(check, 4000);
+  // Nothing to wait for on a blank or rejected tablet: it only asks when someone taps the button.
+  if (state === 'waiting' || state === 'offline') window.setInterval(check, 4000);
 </script>
 
 <style>

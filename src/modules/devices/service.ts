@@ -1,4 +1,4 @@
-import { and, asc, count, eq, gt, lt } from 'drizzle-orm';
+import { and, asc, count, eq, gt, inArray, lt } from 'drizzle-orm';
 import { devices, type DeviceStatus } from '~/db/schema';
 import type { Ctx } from '~/server/context';
 import type { Db } from '~/server/db';
@@ -97,7 +97,15 @@ export async function acceptDevice(ctx: Ctx, id: string, brandId: string) {
   await announce(ctx, brandId);
 }
 
-/** Reject a request, or remove a kiosk: the tablet's key stops working and it is back at setup. */
+/** Staff say no to a request: the tablet shows it wasn't accepted and stops asking (cleared with old requests). */
+export async function rejectDevice(ctx: Ctx, id: string) {
+  const d = await getDevice(ctx, id);
+  if (d.status !== 'pending') throw new AppError('That kiosk has already been dealt with.', 'conflict');
+  await ctx.db.update(devices).set({ status: 'rejected', pairingCode: null }).where(eq(devices.id, id));
+  await announce(ctx, null);
+}
+
+/** Remove a kiosk: the tablet's key stops working and it is back at setup. */
 export async function removeDevice(ctx: Ctx, id: string) {
   const d = await getDevice(ctx, id);
   await ctx.db.delete(devices).where(eq(devices.id, id));
@@ -106,7 +114,7 @@ export async function removeDevice(ctx: Ctx, id: string) {
 
 export async function setDeviceStatus(ctx: Ctx, id: string, status: Extract<DeviceStatus, 'active' | 'offline'>) {
   const d = await getDevice(ctx, id);
-  if (d.status === 'pending') throw new AppError('Accept the kiosk first.', 'conflict');
+  if (d.status === 'pending' || d.status === 'rejected') throw new AppError('Accept the kiosk first.', 'conflict');
   await ctx.db.update(devices).set({ status }).where(eq(devices.id, id));
   await announce(ctx, d.brandId);
 }
@@ -123,11 +131,11 @@ export async function touchDevice(db: Db, d: Device) {
   await db.update(devices).set({ lastSeenAt: new Date() }).where(eq(devices.id, d.id));
 }
 
-/** Cron: forget join requests nobody accepted. */
+/** Cron: forget join requests nobody accepted, and rejected ones. */
 export async function expirePendingDevices(db: Db): Promise<number> {
   const gone = await db
     .delete(devices)
-    .where(and(eq(devices.status, 'pending'), lt(devices.createdAt, new Date(Date.now() - PENDING_TTL_MS))))
+    .where(and(inArray(devices.status, ['pending', 'rejected']), lt(devices.createdAt, new Date(Date.now() - PENDING_TTL_MS))))
     .returning({ id: devices.id });
   return gone.length;
 }

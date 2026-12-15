@@ -82,5 +82,10 @@ input.kb-field { width: 9.5rem; }
 .kd-term { font-size: var(--text-sm); color: var(--night-ink-2); }
 .kd-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .kd-actions .kb-text, .kn-actions .kb-text { min-height: 40px; font-size: var(--text-sm); }
-.kn.join { border-left-color: var(--blue); }
+.kn.join { display: block; border-left-color: var(--blue); }
+.kj-name { font-size: var(--text-lg); font-weight: 700; }
+.kj-code { display: flex; gap: var(--space-2); justify-content: center; margin: var(--space-3) 0 var(--space-2); }
+.kj-code span { display: grid; place-items: center; width: 3.2rem; height: 4rem; border-radius: var(--radius-sm); background: #111; border: 2px solid var(--blue); font-size: 2.4rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.kj-ask { text-align: center; font-weight: 600; }
+.kn.join .kn-actions { justify-content: center; }
 .kn-actions { display: flex; gap: var(--space-2); margin-top: var(--space-2); }
