@@ -169,3 +169,19 @@ export async function closeStaleSessions(db: Db, today = businessDate()): Promis
 export async function getSession(ctx: Ctx, id: string): Promise<TradingSession | null> {
   return (await ctx.db.query.tradingSessions.findFirst({ where: and(eq(tradingSessions.tenantId, ctx.tenantId), eq(tradingSessions.id, id)) })) ?? null;
 }
+
+/**
+ * The session the KDS's Recent orders shows: the one trading now, else the last one, until the next opens
+ * (complaints just after close, the cash-up). Older orders are in Admin → Orders.
+ */
+export async function recentSession(ctx: Ctx, brandId: string): Promise<TradingSession | null> {
+  const live = await currentSession(ctx, brandId);
+  if (live) return live;
+  const [last] = await ctx.db
+    .select()
+    .from(tradingSessions)
+    .where(and(eq(tradingSessions.tenantId, ctx.tenantId), eq(tradingSessions.brandId, brandId)))
+    .orderBy(desc(tradingSessions.openedAt))
+    .limit(1);
+  return last ?? null;
+}

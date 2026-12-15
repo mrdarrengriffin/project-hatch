@@ -133,3 +133,22 @@ test('a refunded order that was kept can be removed from the kitchen; cancelling
   await pop.getByRole('button', { name: 'Remove from kitchen' }).click();
   await expect(t).toHaveCount(0, { timeout: 15_000 });
 });
+
+test('Recent orders on the KDS finds a collected order by number and refunds it', async ({ page, browser }) => {
+  await openKiosk(page);
+  const number = await orderAtKiosk(page, 'Cola');
+  const kds = await staffPage(browser);
+  await openKds(kds);
+  // Collected (the last status) and gone from the board.
+  const t = ticket(kds, number);
+  await t.getByRole('button', { name: 'More actions' }).click();
+  await kds.locator('[data-pop] [data-set]').last().click();
+  await kds.getByRole('button', { name: 'Recent orders' }).click();
+  await kds.getByLabel('Find an order').fill(String(number));
+  const row = kds.locator('.kr', { has: kds.locator('.kr-row strong', { hasText: new RegExp(`^${number}$`) }) });
+  await expect(row).toHaveCount(1);
+  await row.locator('.kr-row').click();
+  await row.getByRole('button', { name: 'Unsatisfied customer' }).click();
+  await expect(kds.locator('[data-toast]')).toContainText('Order refunded');
+  await expect(row).toContainText('Refunded');
+});

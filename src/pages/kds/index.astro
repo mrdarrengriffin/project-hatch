@@ -62,7 +62,7 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
   const toastEl = $('[data-toast]');
   const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const svg = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
-  const ICON = { menu: 'M4 6h16M4 12h16M4 18h16', bell: 'M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0' };
+  const ICON = { recent: 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2', menu: 'M4 6h16M4 12h16M4 18h16', bell: 'M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0' };
   /** "12.50" / "£12.50" → 1250; blank or invalid → null. */
   const pence = (v: string) => {
     const n = Number(v.replace(/[£,\s]/g, ''));
@@ -92,6 +92,11 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
     menu: false,
     notes: false,
     devices: false,
+    /** Recent orders panel (D39): this session's orders, finished ones included. */
+    recent: false,
+    recentData: null as Recent | null,
+    recentQ: '',
+    recentOpen: null as string | null,
     renaming: null as string | null,
     confirmRemove: null as string | null,
     confirmClose: false,
@@ -124,6 +129,7 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
     if (fresh.length) beep();
     ui.known = new Set(ui.data.orders.map((o) => o.id));
     ui.updated = new Date();
+    if (ui.recent) void loadRecent();
     draw();
     // Closed orders linger for the hide delay; reload once they're due to drop off.
     window.clearTimeout(hideTimer);
@@ -196,10 +202,11 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
       <div class="kb-right">
         <span class="kb-status" data-conn="${ui.conn}"><span class="kb-conn">${ui.conn === 'live' ? 'Live' : ui.conn === 'offline' ? 'Offline' : 'Connecting…'}</span><small data-ago>${liveAgo()}</small></span>
         <span class="kb-clock">${clock}</span>
+        <button class="kb-btn${ui.recent ? ' on' : ''}" data-toggle="recent" aria-label="Recent orders" aria-expanded="${ui.recent}">${svg(ICON.recent)}</button>
         <button class="kb-btn kb-bell${ui.notes ? ' on' : ''}" data-toggle="notes" aria-label="Notifications" aria-expanded="${ui.notes}">${svg(ICON.bell)}${notes.length + d.devices.pending.length ? `<i>${notes.length + d.devices.pending.length}</i>` : ''}</button>
       </div>
     </div>
-    ${ui.menu ? menuHtml() : ''}${ui.notes ? notesHtml(d, notes) : ''}${ui.devices ? devicesHtml(d) : ''}`;
+    ${ui.menu ? menuHtml() : ''}${ui.notes ? notesHtml(d, notes) : ''}${ui.devices ? devicesHtml(d) : ''}${ui.recent ? recentHtml(d) : ''}`;
   }
 
   const switchItem = (key: 'sounds' | 'prices' | 'compact', label: string) =>
@@ -247,6 +254,95 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
   }
 
   /** Devices: this truck's kiosks, managed from here (D32). */
+  // ---------- Recent orders (D39) ----------
+  interface RecentOrder {
+    id: string;
+    number: number | null;
+    customerName: string;
+    channel: string;
+    placedAt: number | null;
+    totalPence: number;
+    paymentState: string;
+    tender: string | null;
+    statusName: string;
+    statusColour: string;
+    closed: boolean;
+    refundPending: boolean;
+  }
+  interface Recent {
+    session: { openedAt: number; closedAt: number | null; state: string } | null;
+    orders: RecentOrder[];
+  }
+
+  async function loadRecent() {
+    const res = await fetch('/api/kds/recent', { cache: 'no-store' }).catch(() => null);
+    if (!res?.ok) return;
+    ui.recentData = (await res.json()) as Recent;
+    if (ui.recent) drawRecentList();
+  }
+
+  const hhmm = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  const gbp = (p: number) => `£${(p / 100).toFixed(2)}`;
+
+  function paidLabel(o: RecentOrder): string {
+    if (o.refundPending) return 'Refund pending';
+    const labels: Record<string, string> = { voided: 'Cancelled', refunded: 'Refunded', part_refunded: 'Part refunded', comped: 'Free', awaiting_cash: 'Cash due' };
+    return labels[o.paymentState] ?? (o.tender === 'cash' ? 'Paid cash' : 'Paid card');
+  }
+
+  /** What staff can still do with a recent order: the ticket menu's choices that apply. */
+  function recentActions(d: Data, o: RecentOrder): string {
+    const reasons = (kind: 'void' | 'comp' | 'refund', cls: string) =>
+      d.reasons.filter((r) => r.kind === kind).map((r) => `<button class="kp-item ${cls}" data-${kind}="${r.id}">${esc(r.label)}</button>`).join('');
+    const live = !['voided', 'refunded', 'comped'].includes(o.paymentState);
+    const parts = [];
+    if (d.devices.printers.some((p) => p.status === 'active')) parts.push('<button class="kp-item" data-reprint>Reprint receipt</button>');
+    if (live && !o.closed) parts.push(`<p class="km-title">Cancel order (not made)</p><p class="kp-hint">Money back, or cash due cancelled. Leaves the kitchen.</p>${reasons('void', 'danger')}`);
+    if (live && o.paymentState !== 'comped') parts.push(`<p class="km-title">Refund (keep the order)</p><p class="kp-hint">Money back to the card, or cash handed back.</p>${reasons('refund', '')}`);
+    if (live) parts.push(`<p class="km-title">Free (comp)</p><p class="kp-hint">Given free. Any money taken goes back.</p>${reasons('comp', '')}`);
+    if (!parts.length) return '<p class="kn-empty">Nothing left to do with this order.</p>';
+    return parts.join('');
+  }
+
+  function recentRows(): string {
+    const data = ui.recentData;
+    if (!data) return '<p class="kn-empty">Loading…</p>';
+    const q = ui.recentQ.trim().toLowerCase();
+    const list = data.orders.filter((o) => !q || String(o.number ?? '').startsWith(q) || o.customerName.toLowerCase().includes(q));
+    if (!list.length) return `<p class="kn-empty">${q ? 'No order matches.' : 'No orders yet this session.'}</p>`;
+    const soon = Date.now() - 30 * 60_000;
+    let html = '';
+    let heading = '';
+    for (const o of list) {
+      const h = (o.placedAt ?? 0) >= soon ? 'Last 30 minutes' : 'Earlier';
+      if (h !== heading) (html += `<p class="km-title">${h}</p>`), (heading = h);
+      const open = ui.recentOpen === o.id;
+      html += `<div class="kr${open ? ' open' : ''}" data-order="${o.id}">
+        <button class="kr-row" data-recent-open="${o.id}" aria-expanded="${open}">
+          <strong>${o.number ?? '—'}</strong><span class="kr-name">${esc(o.customerName || o.channel)}</span>
+          <span class="kr-time">${o.placedAt ? hhmm(o.placedAt) : ''}</span><span class="kr-total">${gbp(o.totalPence)}</span>
+          <span class="kr-state"><i style="--s:${o.statusColour}"></i>${esc(o.statusName)} · ${paidLabel(o)}</span>
+        </button>
+        ${open && ui.data ? `<div class="kr-actions">${recentActions(ui.data, o)}</div>` : ''}
+      </div>`;
+    }
+    return html;
+  }
+
+  function drawRecentList() {
+    const el = document.querySelector<HTMLElement>('[data-recent-list]');
+    if (el) el.innerHTML = recentRows();
+  }
+
+  function recentHtml(d: Data) {
+    const s = ui.recentData?.session;
+    const since = !s ? '' : s.closedAt ? `Last session · closed ${hhmm(s.closedAt)}` : `This session · since ${hhmm(s.openedAt)}`;
+    void d;
+    return `<div class="km km-right km-wide kr-panel"><p class="km-title">Recent orders${since ? ` · ${esc(since)}` : ''}</p>
+      <input class="kb-field kr-search" data-recent-q inputmode="numeric" placeholder="Order number or name" aria-label="Find an order" value="${esc(ui.recentQ)}">
+      <div data-recent-list>${recentRows()}</div></div>`;
+  }
+
   /** A kiosk's card machine (D36): paired, showing its code while pairing, or ways to pair. */
   function terminalHtml(d: Data, k: Data['devices']['kiosks'][number]) {
     const t = k.terminal;
@@ -445,15 +541,23 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
     if (t.closest('[data-shade]')) return closePop();
     const btn = t.closest<HTMLElement>('button');
     if (!btn) {
-      if (!t.closest('.km, select, input') && (ui.menu || ui.notes || ui.devices)) (ui.menu = ui.notes = ui.devices = false), (ui.renaming = ui.confirmRemove = null), draw();
+      if (!t.closest('.km, select, input') && (ui.menu || ui.notes || ui.devices || ui.recent)) (ui.menu = ui.notes = ui.devices = ui.recent = false), (ui.renaming = ui.confirmRemove = null), draw();
       return;
     }
     const d = btn.dataset;
     const data = ui.data!;
     const orderId = btn.closest<HTMLElement>('[data-order]')?.dataset.order ?? ui.selected ?? '';
-    if (d.toggle === 'menu') return (ui.menu = !ui.menu), (ui.notes = ui.devices = false), draw();
-    if (d.toggle === 'notes') return (ui.notes = !ui.notes), (ui.menu = ui.devices = false), draw();
-    if (d.toggle === 'devices') return (ui.devices = true), (ui.menu = ui.notes = false), draw();
+    if (d.toggle === 'menu') return (ui.menu = !ui.menu), (ui.notes = ui.devices = ui.recent = false), draw();
+    if (d.toggle === 'notes') return (ui.notes = !ui.notes), (ui.menu = ui.devices = ui.recent = false), draw();
+    if (d.toggle === 'devices') return (ui.devices = true), (ui.menu = ui.notes = ui.recent = false), draw();
+    if (d.toggle === 'recent') {
+      ui.recent = !ui.recent;
+      ui.menu = ui.notes = ui.devices = false;
+      ui.recentOpen = null;
+      draw();
+      return void (ui.recent && loadRecent());
+    }
+    if (d.recentOpen) return (ui.recentOpen = ui.recentOpen === d.recentOpen ? null : d.recentOpen), drawRecentList();
     if (d.accept) return run(() => actions.kds.acceptDevice({ id: d.accept!, brandId }), 'Accepted');
     if (d.reject) return run(() => actions.kds.rejectDevice({ id: d.reject! }), 'Request rejected');
     if (d.online) {
@@ -540,6 +644,11 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
     const ago = s < 5 ? 'just now' : s < 60 ? `${s}s ago` : s < 3600 ? `${Math.floor(s / 60)} min ago` : `${Math.floor(s / 3600)} h ago`;
     return ui.conn === 'live' ? `checked ${ago}` : `last live ${ago}`;
   }
+
+  root.addEventListener('input', (e) => {
+    const q = (e.target as HTMLElement).closest('[data-recent-q]') as HTMLInputElement | null;
+    if (q) (ui.recentQ = q.value), (ui.recentOpen = null), drawRecentList();
+  });
 
   root.addEventListener('change', (e) => {
     const sel = (e.target as HTMLElement).closest('[data-test-terminal]') as HTMLSelectElement | null;

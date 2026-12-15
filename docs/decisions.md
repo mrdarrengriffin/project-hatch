@@ -363,3 +363,11 @@ choices with a line on what each does: **Cancel order (not made)** (money back, 
 refunded order shows **Remove from kitchen** instead of a dead end, and can still change status; trying to cancel or
 refund it again explains what to do. (A refund doesn't stop an order: the legacy KDS removed every refunded order
 from the screen whatever the reason, which lost staff meals and kept-but-refunded orders.)
+
+### D39. Recent orders on the KDS
+Closed orders leave the board after a minute (KDS setting), so the KDS has a **Recent orders** panel (clock button
+in the bar): every order in the trading session, or the last session until the next one opens, finished ones
+included, newest first with the last 30 minutes at the top, searchable by order number or name. Each order expands to
+the actions that still apply (reprint, refund, comp, and cancel while it isn't closed), so a customer who comes back
+can be refunded at the window without a manager. Older orders are in Admin → Orders. Who may refund is an open
+question (GitHub issue #2).

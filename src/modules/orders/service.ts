@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, lt, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNotNull, lt, or, sql, type SQL } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import {
   adjustments,
@@ -9,6 +9,7 @@ import {
   orders,
   orderStatuses,
   payments,
+  refunds,
   type Channel,
   type OrderEventKind,
   type PaymentState,
@@ -312,4 +313,34 @@ export async function listRecentFailedOrders(ctx: Ctx, brandId: string, sinceMs:
     .where(and(eq(orders.tenantId, ctx.tenantId), eq(orders.brandId, brandId), eq(orders.paymentState, 'failed'), gte(orders.createdAt, new Date(sinceMs))))
     .orderBy(desc(orders.createdAt))
     .limit(10);
+}
+
+export interface RecentOrder {
+  order: Order;
+  status: OrderStatus | null;
+  /** A card refund Square hasn't confirmed yet. */
+  refundPending: boolean;
+  tender: string | null;
+}
+
+/** Every order placed in a trading session, newest first: the KDS's Recent orders (finished ones included). */
+export async function listSessionOrders(ctx: Ctx, sessionId: string): Promise<RecentOrder[]> {
+  const rows = await ctx.db
+    .select({ order: orders, status: orderStatuses })
+    .from(orders)
+    .leftJoin(orderStatuses, eq(orders.statusId, orderStatuses.id))
+    .where(and(eq(orders.tenantId, ctx.tenantId), eq(orders.sessionId, sessionId), isNotNull(orders.placedAt)))
+    .orderBy(desc(orders.placedAt));
+  if (!rows.length) return [];
+  const ids = rows.map((r) => r.order.id);
+  const pays = await ctx.db.select().from(payments).where(and(eq(payments.tenantId, ctx.tenantId), inArray(payments.orderId, ids)));
+  const pending = pays.length
+    ? await ctx.db.select({ paymentId: refunds.paymentId }).from(refunds).where(and(eq(refunds.tenantId, ctx.tenantId), inArray(refunds.paymentId, pays.map((p) => p.id)), eq(refunds.state, 'pending')))
+    : [];
+  const pendingPay = new Set(pending.map((p) => p.paymentId));
+  return rows.map((r) => {
+    const mine = pays.filter((p) => p.orderId === r.order.id);
+    const taken = mine.find((p) => p.state === 'completed') ?? mine[0];
+    return { ...r, refundPending: mine.some((p) => pendingPay.has(p.id)), tender: taken?.tender ?? null };
+  });
 }
