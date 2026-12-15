@@ -1,6 +1,6 @@
 # Hatch design: domain model, admin and server structure
 
-**Status: draft for the owner's review (2026-12-14).** Nothing here is built yet. Inputs: `docs/legacy-audit.md`
+**Status: agreed with the owner and being built (2026-12-14): steps 1-6 of §13 are done; see `docs/roadmap.md`.** Inputs: `docs/legacy-audit.md`
 (what clients use today), the confirmed scope in `docs/research-plan.md`, and Square's catalogue model
 (Items → Variations → Modifier lists, Locations, Devices), which the owner knows.
 

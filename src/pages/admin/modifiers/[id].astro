@@ -1,0 +1,128 @@
+---
+import { actions } from 'astro:actions';
+import AdminShell from '~/components/AdminShell.astro';
+import PhotoInput from '~/components/PhotoInput.astro';
+import RecipeEditor from '~/components/RecipeEditor.astro';
+import { afterActions, noteFrom } from '~/server/admin/forms';
+import { ctxFrom } from '~/server/context';
+import { imageUrl } from '~/server/media/images';
+import { ALLERGENS, type Allergen } from '~/modules/catalogue/labels';
+import { listWarnings, penceToInput } from '~/modules/catalogue/inputs';
+import { formatPence } from '~/modules/catalogue/pricing/price-basket';
+import { getModifierList } from '~/modules/catalogue/service';
+import { listIngredients, recipesFor } from '~/modules/inventory/service';
+
+const ctx = ctxFrom(Astro.locals);
+const { redirect, problem } = afterActions(Astro, [
+  [actions.menu.saveList, 'saved'],
+  [actions.menu.deleteList, 'deleted', () => '/admin/modifiers'],
+  [actions.menu.saveModifier, 'saved'],
+  [actions.menu.moveModifier, null],
+  [actions.menu.archiveModifier, 'archived'],
+  [actions.menu.setRecipeLine, 'saved'],
+  [actions.menu.removeRecipeLine, 'saved'],
+]);
+if (redirect) return Astro.redirect(redirect);
+
+const list = await getModifierList(ctx, Astro.params.id!);
+if (!list) return new Response('List not found', { status: 404 });
+const [ingredients, recipes] = await Promise.all([listIngredients(ctx), recipesFor(ctx, 'modifier', list.modifiers.map((m) => m.id))]);
+const err = problem?.fields ?? {};
+const allergenOptions = Object.entries(ALLERGENS) as [Allergen, string][];
+---
+
+<AdminShell title={list.name} note={noteFrom(Astro.url)} problem={problem}>
+  <p><a href="/admin/modifiers">← All modifier lists</a> · used on {list.itemCount} item{list.itemCount === 1 ? '' : 's'}</p>
+  {listWarnings(list).map((w) => <p class="warn">{w}</p>)}
+
+  <form method="post" action={actions.menu.saveList} class="panel">
+    <input type="hidden" name="id" value={list.id} />
+    <div class="row">
+      <label>Name <input name="name" value={list.name} required maxlength="80" /></label>
+      <label>At least <input name="minSelect" type="number" min="0" max="20" value={list.minSelect} required /></label>
+      <label>At most <input name="maxSelect" type="number" min="1" max="20" value={list.maxSelect} required /></label>
+      <label>
+        Show as
+        <select name="display">
+          <option value="chips" selected={list.display === 'chips'}>Buttons</option>
+          <option value="images" selected={list.display === 'images'}>Photo tiles</option>
+        </select>
+      </label>
+    </div>
+    {err.minSelect && <span class="field-error">{err.minSelect}</span>}
+    <label>Description (shown under the list name) <input name="description" value={list.description} maxlength="200" /></label>
+    <p><button class="btn btn-primary">Save list</button></p>
+  </form>
+
+  <section class="panel">
+    <h2>Options</h2>
+    {
+      list.modifiers.map((m, i) => {
+        const recipe = recipes.get(m.id) ?? [];
+        const mine = new Set(m.allergens);
+        return (
+          <div class="option">
+            <form method="post" action={actions.menu.saveModifier} enctype="multipart/form-data">
+              <input type="hidden" name="id" value={m.id} />
+              <input type="hidden" name="listId" value={list.id} />
+              <div class="row">
+                {imageUrl(m.imageKey) && <img class="thumb" src={imageUrl(m.imageKey)} alt="" />}
+                <label>Name <input name="name" value={m.name} required maxlength="80" /></label>
+                <label>Price (£) <input name="price" value={penceToInput(m.pricePence)} required inputmode="decimal" /></label>
+                <label>Cost (£) <input name="cost" value={m.costPence === null ? '' : penceToInput(m.costPence)} inputmode="decimal" placeholder="from recipe" /></label>
+                <label class="check"><input type="checkbox" name="isDefault" checked={m.isDefault} /> Pre-selected</label>
+              </div>
+              <details>
+                <summary>More: description, allergens, photo</summary>
+                <label>Short description <input name="shortDescription" value={m.shortDescription} maxlength="120" /></label>
+                <fieldset>
+                  <legend>Allergens this option adds</legend>
+                  {allergenOptions.map(([key, label]) => (
+                    <label class="check"><input type="checkbox" name="allergens" value={key} checked={mine.has(key)} /> {label}</label>
+                  ))}
+                </fieldset>
+                <PhotoInput imageKey={m.imageKey} />
+              </details>
+              <p><button class="btn small">Save option</button></p>
+            </form>
+            <details>
+              <summary>Stock it adds or takes away ({recipe.length ? recipe.map((r) => `${r.qty > 0 ? '+' : ''}${r.qty} ${r.name}`).join(', ') : 'none'})</summary>
+              <RecipeEditor target="modifier" targetId={m.id} rows={recipe} ingredients={ingredients} />
+            </details>
+            <div class="row">
+              <form method="post" action={actions.menu.moveModifier} class="inline">
+                <input type="hidden" name="id" value={m.id} />
+                <button class="btn small" name="direction" value="up" disabled={i === 0} aria-label={`Move ${m.name} up`}>↑</button>
+                <button class="btn small" name="direction" value="down" disabled={i === list.modifiers.length - 1} aria-label={`Move ${m.name} down`}>↓</button>
+              </form>
+              <form method="post" action={actions.menu.archiveModifier} class="inline" data-confirm={`Remove ${m.name}?`}>
+                <input type="hidden" name="id" value={m.id} />
+                <button class="btn small danger">Remove</button>
+              </form>
+              <span class="muted">{formatPence(m.pricePence)}</span>
+            </div>
+          </div>
+        );
+      })
+    }
+    <form method="post" action={actions.menu.saveModifier} enctype="multipart/form-data" class="option">
+      <input type="hidden" name="listId" value={list.id} />
+      <div class="row">
+        <label>New option <input name="name" required maxlength="80" placeholder="e.g. Bacon" /></label>
+        <label>Price (£) <input name="price" value="0.00" required inputmode="decimal" /></label>
+        <label class="check"><input type="checkbox" name="isDefault" /> Pre-selected</label>
+      </div>
+      <p><button class="btn">Add option</button></p>
+    </form>
+  </section>
+
+  <form method="post" action={actions.menu.deleteList} class="panel" data-confirm={`Delete ${list.name}? It comes off every item.`}>
+    <input type="hidden" name="id" value={list.id} />
+    <p><button class="btn danger">Delete list</button></p>
+  </form>
+</AdminShell>
+
+<style>
+  .option { border-top: 1px solid var(--bs-border-color); padding-top: .75rem; display: grid; gap: .5rem; }
+  .option input, .option select { margin: 0; }
+</style>

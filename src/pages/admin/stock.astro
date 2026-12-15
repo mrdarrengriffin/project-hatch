@@ -2,92 +2,144 @@
 import { actions } from 'astro:actions';
 import AdminShell from '~/components/AdminShell.astro';
 import StockCounts from '~/components/StockCounts.astro';
-import { formProblem, noteFrom, withNote, type FormProblem, type NoteKey } from '~/server/admin/forms';
-import { getDb } from '~/server/db';
-import { listStockItems } from '~/modules/inventory/service';
+import { afterActions, noteFrom } from '~/server/admin/forms';
+import { ctxFrom } from '~/server/context';
+import { penceToInput } from '~/modules/catalogue/inputs';
+import { listIngredients, listMovements, listStock } from '~/modules/inventory/service';
+import { formatQuantity } from '~/modules/inventory/stock';
+import { listReasons } from '~/modules/orders/adjustments';
+import { resolveBrand } from '~/modules/tenancy/service';
 
-const path = Astro.url.pathname;
-const handled: [Parameters<typeof Astro.getActionResult>[0], NoteKey][] = [
+const ctx = ctxFrom(Astro.locals);
+const { redirect, problem } = afterActions(Astro, [
+  [actions.menu.saveIngredient, 'saved'],
+  [actions.menu.archiveIngredient, 'archived'],
   [actions.stock.setCounts, 'saved'],
-  [actions.menu.saveStockItem, 'saved'],
-  [actions.menu.deleteStockItem, 'deleted'],
-];
-let problem: FormProblem | null = null;
-for (const [action, note] of handled) {
-  const result = Astro.getActionResult(action);
-  if (!result) continue;
-  if (!result.error) return Astro.redirect(withNote(path, note));
-  problem = formProblem(result.error);
-}
-const err = problem?.fields ?? {};
-const items = await listStockItems(getDb(), Astro.locals.tenant.id);
+  [actions.inventory.recordMovement, 'saved'],
+]);
+if (redirect) return Astro.redirect(redirect);
+
+const brand = await resolveBrand(ctx, Astro.url.searchParams.get('brand'));
+const [ingredients, stock, moves, waste] = await Promise.all([listIngredients(ctx), listStock(ctx, brand.id), listMovements(ctx, brand.id, 50), listReasons(ctx, 'waste')]);
+const isOwner = Astro.locals.user?.role === 'owner' || Astro.locals.user?.role === 'platform';
+const kindLabel: Record<string, string> = {
+  sale: 'Sale',
+  void_restock: 'Void (put back)',
+  refund_restock: 'Refund (put back)',
+  delivery: 'Delivery',
+  waste: 'Waste',
+  count: 'Count',
+  adjust: 'Adjustment',
+};
+const costLabel = (unit: string) => (unit === 'each' ? 'each' : unit === 'g' ? 'per kg' : 'per litre');
+const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 ---
 
-<AdminShell title="Stock" note={noteFrom(Astro.url)} problem={problem}>
-  <p class="muted">
-    Track ingredients and stocked goods. Give products and options a recipe (on their edit pages) and they sell
-    out by themselves when an ingredient runs out. Anything without a recipe is unlimited.
-  </p>
-
+<AdminShell title={`Ingredients & stock · ${brand.name}`} note={noteFrom(Astro.url)} problem={problem}>
   <section class="panel">
-    <h2>Counts</h2>
-    {items.length === 0 ? <p class="muted">No stock items yet. Add one below.</p> : <StockCounts items={items} />}
+    <h2>Stock on {brand.name}</h2>
+    <p class="muted">Stock is counted per truck. Leave a count blank if this truck doesn't track it (unlimited).</p>
+    <StockCounts brandId={brand.id} rows={stock} />
   </section>
 
   {
-    items.length > 0 && (
-      <section class="panel">
-        <h2>Items</h2>
+    stock.length > 0 && (
+      <form method="post" action={actions.inventory.recordMovement} class="panel">
+        <h2>Delivery or waste</h2>
+        <input type="hidden" name="brandId" value={brand.id} />
+        <div class="row">
+          <label>
+            Ingredient
+            <select name="ingredientId">{stock.map((s) => <option value={s.ingredientId}>{s.name}</option>)}</select>
+          </label>
+          <label>
+            What happened
+            <select name="kind"><option value="delivery">Delivery (adds)</option><option value="waste">Waste (takes away)</option></select>
+          </label>
+          <label>How many <input name="qty" type="number" min="1" step="1" required /></label>
+          <label>
+            Waste reason
+            <select name="reasonId"><option value="">(not waste)</option>{waste.map((r) => <option value={r.id}>{r.label}</option>)}</select>
+          </label>
+        </div>
+        <label>Note <input name="note" maxlength="200" /></label>
+        <p><button class="btn">Record</button></p>
+      </form>
+    )
+  }
+
+  <section class="panel">
+    <h2>Ingredients</h2>
+    <p class="muted">Shared by every truck. Costs feed item margins when a size has no manual cost.</p>
+    <table>
+      <thead><tr><th>Name</th><th>Unit</th><th>Cost (£)</th><th>Warn at</th><th /></tr></thead>
+      <tbody>
+        {
+          ingredients.map((i) => (
+            <tr>
+              <td colspan="5">
+                <form method="post" action={actions.menu.saveIngredient} class="row">
+                  <input type="hidden" name="id" value={i.id} />
+                  <input name="name" value={i.name} required maxlength="80" aria-label="Name" disabled={!isOwner} />
+                  <select name="unit" aria-label="Unit" disabled={!isOwner}>
+                    {(['each', 'g', 'ml'] as const).map((u) => <option value={u} selected={u === i.unit}>{u}</option>)}
+                  </select>
+                  <input name="unitCost" inputmode="decimal" value={i.unitCostPence === null ? '' : penceToInput(i.unitCostPence)} placeholder={costLabel(i.unit)} aria-label={`Cost ${costLabel(i.unit)}`} disabled={!isOwner} />
+                  <input name="lowStockAt" type="number" min="0" value={i.lowStockAt ?? ''} placeholder="no warning" aria-label="Warn at" disabled={!isOwner} />
+                  {isOwner && <button class="btn small">Save</button>}
+                </form>
+                {isOwner && (
+                  <form method="post" action={actions.menu.archiveIngredient} class="inline" data-confirm={`Archive ${i.name}? It comes off every recipe.`}>
+                    <input type="hidden" name="id" value={i.id} />
+                    <button class="btn small danger">Archive</button>
+                  </form>
+                )}
+              </td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+    {
+      isOwner && (
+        <form method="post" action={actions.menu.saveIngredient} class="row">
+          <label>New ingredient <input name="name" required maxlength="80" placeholder="e.g. Brioche buns" /></label>
+          <label>
+            Unit
+            <select name="unit"><option value="each">each</option><option value="g">g</option><option value="ml">ml</option></select>
+          </label>
+          <label>Cost (£, each / per kg / per litre) <input name="unitCost" inputmode="decimal" /></label>
+          <label>Warn at <input name="lowStockAt" type="number" min="0" /></label>
+          <button class="btn btn-primary">Add</button>
+        </form>
+      )
+    }
+  </section>
+
+  <section class="panel">
+    <h2>Recent movements on {brand.name}</h2>
+    {
+      moves.length === 0 ? (
+        <p class="muted">Nothing yet.</p>
+      ) : (
         <table>
-          <thead><tr><th>Name</th><th>Unit</th><th>Warn at or below</th><th></th></tr></thead>
+          <thead><tr><th>When</th><th>Ingredient</th><th>Change</th><th>What</th></tr></thead>
           <tbody>
-            {items.map((i) => (
+            {moves.map(({ movement: m, name, unit }) => (
               <tr>
-                <td colspan="3">
-                  <form method="post" action={actions.menu.saveStockItem} class="row">
-                    <input type="hidden" name="id" value={i.id} />
-                    <input name="name" value={i.name} required maxlength="80" aria-label="Name" />
-                    <select name="unit" aria-label="Unit">
-                      <option value="each" selected={i.unit === 'each'}>each</option>
-                      <option value="g" selected={i.unit === 'g'}>grams</option>
-                    </select>
-                    <input name="lowStockAt" type="number" min="0" value={i.lowStockAt ?? ''} placeholder="No warning" aria-label="Warn at or below" />
-                    <button class="btn small">Save</button>
-                  </form>
-                </td>
-                <td class="actions">
-                  <form method="post" action={actions.menu.deleteStockItem} data-confirm={`Delete ${i.name}? It is removed from every recipe.`}>
-                    <input type="hidden" name="id" value={i.id} />
-                    <button class="btn small danger">Delete</button>
-                  </form>
+                <td>{time.format(m.at)}</td>
+                <td>{name}</td>
+                <td class="price">{m.delta > 0 ? '+' : ''}{formatQuantity(m.delta, unit)}</td>
+                <td>
+                  {kindLabel[m.kind]}
+                  {m.orderId && <a href={`/admin/orders/${m.orderId}`}> (order)</a>}
+                  {m.note && <span class="muted"> · {m.note}</span>}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
-      </section>
-    )
-  }
-
-  <form method="post" action={actions.menu.saveStockItem} class="panel">
-    <h2>Add a stock item</h2>
-    <div class="row">
-      <label>
-        Name
-        <input name="name" required maxlength="80" placeholder="e.g. Beef patties" />
-        {err.name && <span class="field-error">{err.name}</span>}
-      </label>
-      <label>
-        Unit
-        <select name="unit"><option value="each">each</option><option value="g">grams</option></select>
-      </label>
-      <label>
-        Warn at or below
-        <input name="lowStockAt" type="number" min="0" placeholder="No warning" />
-        {err.lowStockAt && <span class="field-error">{err.lowStockAt}</span>}
-      </label>
-    </div>
-    <p class="muted">New items start at 0: set the count above once it's added.</p>
-    <p><button class="btn btn-primary">Add item</button></p>
-  </form>
+      )
+    }
+  </section>
 </AdminShell>

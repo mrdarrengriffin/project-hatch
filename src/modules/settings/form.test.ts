@@ -1,0 +1,31 @@
+import { describe, expect, it } from 'vitest';
+import { cleanOverrides } from './resolve';
+import { fieldsOf, humanize, readSettingsForm } from './form';
+import { kioskSettings, orderingSettings } from './groups';
+
+const form = (entries: Record<string, string>) => {
+  const f = new FormData();
+  for (const [k, v] of Object.entries(entries)) f.set(k, v);
+  return f;
+};
+
+describe('settings forms', () => {
+  it('reads each field kind from the schema', () => {
+    const kinds = Object.fromEntries(fieldsOf(orderingSettings).map((f) => [f.key, f.input]));
+    expect(kinds.busyStatus).toEqual({ kind: 'enum', options: ['quiet', 'normal', 'busy'] });
+    expect(kinds.pauseMinutes).toEqual({ kind: 'number' });
+    expect(kinds.menuId).toEqual({ kind: 'string', nullable: true });
+    expect(humanize('returnAfterOrderSeconds')).toBe('Return after order seconds');
+  });
+
+  it('at the account scope, posts every field (unchecked = off)', () => {
+    const values = readSettingsForm(kioskSettings, form({ acceptCash: 'on', inactivityMinutes: '3', splashHeading: '' }), true);
+    expect(values).toMatchObject({ acceptCash: true, splash: false, inactivityMinutes: 3, splashHeading: '' });
+    expect(() => cleanOverrides(kioskSettings, values)).not.toThrow();
+  });
+
+  it('at a narrower scope, only overrides what was set', () => {
+    const values = readSettingsForm(kioskSettings, form({ acceptCash: 'yes', splash: 'inherit', inactivityMinutes: '' }), false);
+    expect(values).toEqual({ acceptCash: true });
+  });
+});

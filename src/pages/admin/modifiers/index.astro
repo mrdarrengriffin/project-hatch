@@ -1,0 +1,58 @@
+---
+import { actions } from 'astro:actions';
+import AdminShell from '~/components/AdminShell.astro';
+import { afterActions, noteFrom } from '~/server/admin/forms';
+import { ctxFrom } from '~/server/context';
+import { listWarnings } from '~/modules/catalogue/inputs';
+import { listModifierLists } from '~/modules/catalogue/service';
+
+/** Reusable lists of choices ("Add to burger", "Choose your crust"), attached to items on the item's page. */
+const { redirect, problem } = afterActions(Astro, [
+  [actions.menu.saveList, 'created', (d) => `/admin/modifiers/${(d as { id: string }).id}`],
+]);
+if (redirect) return Astro.redirect(redirect);
+
+const lists = await listModifierLists(ctxFrom(Astro.locals));
+const rule = (l: { minSelect: number; maxSelect: number }) =>
+  l.minSelect === 0 ? `optional, up to ${l.maxSelect}` : l.minSelect === l.maxSelect ? `choose ${l.minSelect}` : `choose ${l.minSelect}–${l.maxSelect}`;
+---
+
+<AdminShell title="Modifier lists" note={noteFrom(Astro.url)} problem={problem}>
+  <section class="panel">
+    {lists.length === 0 ? (
+      <p class="muted">No lists yet.</p>
+    ) : (
+      <table>
+        <thead><tr><th>List</th><th>Rule</th><th>Options</th><th>Items</th></tr></thead>
+        <tbody>
+          {lists.map((l) => (
+            <tr>
+              <td>
+                <a href={`/admin/modifiers/${l.id}`}><strong>{l.name}</strong></a>
+                {listWarnings(l).map((w) => <div class="field-error">{w}</div>)}
+              </td>
+              <td>{rule(l)}</td>
+              <td>{l.modifiers.map((m) => m.name).join(', ')}</td>
+              <td>{l.itemCount}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    )}
+  </section>
+
+  <form method="post" action={actions.menu.saveList} class="panel">
+    <h2>New list</h2>
+    <div class="row">
+      <label>Name <input name="name" required maxlength="80" placeholder="e.g. Choose a sauce" /></label>
+      <label>At least <input name="minSelect" type="number" min="0" max="20" value="0" required /></label>
+      <label>At most <input name="maxSelect" type="number" min="1" max="20" value="1" required /></label>
+      <label>
+        Show as
+        <select name="display"><option value="chips">Buttons</option><option value="images">Photo tiles</option></select>
+      </label>
+    </div>
+    <input type="hidden" name="description" value="" />
+    <p><button class="btn btn-primary">Create list</button></p>
+  </form>
+</AdminShell>

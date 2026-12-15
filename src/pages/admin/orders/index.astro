@@ -1,0 +1,64 @@
+---
+import AdminShell from '~/components/AdminShell.astro';
+import { ctxFrom } from '~/server/context';
+import { businessDate } from '~/server/time';
+import type { PaymentState } from '~/db/schema';
+import { formatPence } from '~/modules/catalogue/pricing/price-basket';
+import { listOrders } from '~/modules/orders/service';
+import { resolveBrand } from '~/modules/tenancy/service';
+
+const ctx = ctxFrom(Astro.locals);
+const brand = await resolveBrand(ctx, Astro.url.searchParams.get('brand'));
+const date = Astro.url.searchParams.get('date') || businessDate();
+const STATES: Record<string, string> = {
+  awaiting_cash: 'Cash due',
+  paid: 'Paid',
+  part_refunded: 'Part refunded',
+  refunded: 'Refunded',
+  voided: 'Voided',
+  comped: 'Comped',
+};
+const stateParam = Astro.url.searchParams.get('state');
+const state = stateParam && stateParam in STATES ? (stateParam as PaymentState) : null;
+const rows = await listOrders(ctx, { brandId: brand.id, date, state });
+const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit' });
+const total = rows.filter((r) => r.order.paymentState === 'paid' || r.order.paymentState === 'part_refunded').reduce((s, r) => s + r.order.totalPence, 0);
+---
+
+<AdminShell title={`Orders · ${brand.name}`}>
+  <form method="get" class="panel row">
+    <input type="hidden" name="brand" value={brand.slug} />
+    <label>Day <input type="date" name="date" value={date} /></label>
+    <label>
+      Payment
+      <select name="state">
+        <option value="">All</option>
+        {Object.entries(STATES).map(([k, label]) => <option value={k} selected={k === state}>{label}</option>)}
+      </select>
+    </label>
+    <button class="btn">Show</button>
+  </form>
+
+  <section class="panel">
+    <p class="muted">{rows.length} orders · {formatPence(total)} paid (before refunds)</p>
+    {
+      rows.length > 0 && (
+        <table>
+          <thead><tr><th>No.</th><th>Time</th><th>Channel</th><th>Status</th><th>Payment</th><th>Total</th></tr></thead>
+          <tbody>
+            {rows.map(({ order, status }) => (
+              <tr>
+                <td><a href={`/admin/orders/${order.id}`}><strong>{order.number ?? '–'}</strong></a></td>
+                <td>{time.format(order.placedAt ?? order.createdAt)}</td>
+                <td>{order.channel}</td>
+                <td>{status && <span class="pill" style={`background:${status.colour};color:#fff`}>{status.name}</span>}</td>
+                <td>{STATES[order.paymentState] ?? order.paymentState}</td>
+                <td class="price">{formatPence(order.totalPence)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )
+    }
+  </section>
+</AdminShell>

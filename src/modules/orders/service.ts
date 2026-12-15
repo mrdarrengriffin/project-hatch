@@ -1,159 +1,292 @@
-import { and, asc, eq, lt, sql } from 'drizzle-orm';
-import { orderCounters, orderStatuses, orders, stockItems, type Channel } from '~/db/schema';
+import { and, asc, desc, eq, gte, inArray, lt, or, sql, type SQL } from 'drizzle-orm';
+import type { BatchItem } from 'drizzle-orm/batch';
+import {
+  adjustments,
+  orderCounters,
+  orderEvents,
+  orderLineModifiers,
+  orderLines,
+  orders,
+  orderStatuses,
+  payments,
+  type Channel,
+  type OrderEventKind,
+  type PaymentState,
+} from '~/db/schema';
+import type { Ctx } from '~/server/context';
 import type { Db } from '~/server/db';
-import { notifyTruck } from '~/modules/live/notify';
-import type { PricedBasket } from '~/modules/catalogue/pricing/types';
-import { crossedLowStock, type StockUse } from '~/modules/inventory/stock';
+import { AppError, notFound } from '~/server/errors';
 import { businessDate } from '~/server/time';
+import type { PricedBasket } from '~/modules/catalogue/pricing/types';
+import { takeOrderStock } from '~/modules/inventory/service';
+import { notifyTruck } from '~/modules/live/notify';
+import type { TradingSession } from '~/modules/sessions/service';
 
 export const MAX_ORDER_NUMBER = 999;
-/** Pending orders older than this are cancelled by the cron job. */
-export const PENDING_TTL_MS = 15 * 60 * 1000;
+/** Orders still awaiting card payment after this long are expired by the cron job. */
+export const OPEN_TTL_MS = 15 * 60 * 1000;
 
 export type Order = typeof orders.$inferSelect;
+export type OrderLine = typeof orderLines.$inferSelect;
+export type OrderStatus = typeof orderStatuses.$inferSelect;
+type Batch = [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]];
 
-export async function createPendingOrder(db: Db, tenantId: string, channel: Channel, basket: PricedBasket) {
-  const [order] = await db
-    .insert(orders)
-    .values({ tenantId, channel, totalPence: basket.totalPence, snapshot: basket })
-    .returning();
-  return order!;
+/** States in which an order is in (or has been through) the kitchen. */
+export const PLACED_STATES: readonly PaymentState[] = ['awaiting_cash', 'paid', 'part_refunded', 'comped'];
+
+export function eventValues(ctx: Ctx, orderId: string, kind: OrderEventKind, data?: Record<string, unknown>, deviceId?: string | null) {
+  return { tenantId: ctx.tenantId, orderId, kind, data: data ?? null, userId: ctx.user?.id ?? null, deviceId: deviceId ?? null, at: new Date() };
 }
 
-export async function getOrder(db: Db, tenantId: string, orderId: string): Promise<Order | null> {
-  return (
-    (await db.query.orders.findFirst({ where: and(eq(orders.tenantId, tenantId), eq(orders.id, orderId)) })) ?? null
-  );
+export interface NewOrder {
+  brandId: string;
+  session: TradingSession;
+  channel: Channel;
+  deviceId?: string | null;
+  customerName?: string;
+  basket: PricedBasket;
 }
 
-/** Allocates the next daily order number (1-999, wrapping) atomically. */
-async function allocateOrderNumber(db: Db, tenantId: string, date: string): Promise<number> {
-  const [row] = await db
+/** Save a priced basket as an `open` order with its lines, ready for payment. */
+export async function createOrder(ctx: Ctx, input: NewOrder): Promise<Order> {
+  const { basket } = input;
+  const orderId = crypto.randomUUID();
+  const writes: BatchItem<'sqlite'>[] = [
+    ctx.db.insert(orders).values({
+      id: orderId,
+      tenantId: ctx.tenantId,
+      brandId: input.brandId,
+      locationId: input.session.locationId,
+      sessionId: input.session.id,
+      channel: input.channel,
+      deviceId: input.deviceId ?? null,
+      customerName: input.customerName ?? '',
+      subtotalPence: basket.subtotalPence,
+      taxPence: basket.taxPence,
+      totalPence: basket.totalPence,
+      costPence: basket.costPence,
+      stockUsed: basket.stockUsed,
+    }),
+  ];
+  basket.lines.forEach((line, i) => {
+    const lineId = crypto.randomUUID();
+    const { modifiers, ...fields } = line;
+    writes.push(ctx.db.insert(orderLines).values({ id: lineId, tenantId: ctx.tenantId, orderId, sort: i, ...fields }));
+    if (modifiers.length) {
+      writes.push(ctx.db.insert(orderLineModifiers).values(modifiers.map((m, j) => ({ tenantId: ctx.tenantId, lineId, sort: j, ...m }))));
+    }
+  });
+  writes.push(ctx.db.insert(orderEvents).values(eventValues(ctx, orderId, 'created', { channel: input.channel }, input.deviceId)));
+  await ctx.db.batch(writes as Batch);
+  return (await getOrder(ctx, orderId))!;
+}
+
+export async function getOrder(ctx: Ctx, orderId: string): Promise<Order | null> {
+  return (await ctx.db.query.orders.findFirst({ where: and(eq(orders.tenantId, ctx.tenantId), eq(orders.id, orderId)) })) ?? null;
+}
+
+async function allocateOrderNumber(ctx: Ctx, brandId: string, date: string): Promise<number> {
+  const [row] = await ctx.db
     .insert(orderCounters)
-    .values({ tenantId, businessDate: date, last: 1 })
+    .values({ tenantId: ctx.tenantId, brandId, businessDate: date, last: 1 })
     .onConflictDoUpdate({
-      target: [orderCounters.tenantId, orderCounters.businessDate],
+      target: [orderCounters.brandId, orderCounters.businessDate],
       set: { last: sql`CASE WHEN ${orderCounters.last} >= ${MAX_ORDER_NUMBER} THEN 1 ELSE ${orderCounters.last} + 1 END` },
     })
     .returning({ last: orderCounters.last });
   return row!.last;
 }
 
-async function firstOpenStatusId(db: Db, tenantId: string): Promise<string | null> {
-  const status = await db.query.orderStatuses.findFirst({
-    where: and(eq(orderStatuses.tenantId, tenantId), eq(orderStatuses.isClosed, false)),
-    orderBy: asc(orderStatuses.sort),
-  });
-  return status?.id ?? null;
+export async function listStatuses(ctx: Ctx): Promise<OrderStatus[]> {
+  return ctx.db.select().from(orderStatuses).where(eq(orderStatuses.tenantId, ctx.tenantId)).orderBy(asc(orderStatuses.sort));
 }
 
 /**
- * Marks a pending order paid: called only from the payment webhook (or the simulated provider).
- * Idempotent: a repeated webhook for an already-paid order is a no-op.
+ * Send an `open` order to the kitchen as paid (card), awaiting cash, or comped: number it, give it the first
+ * status, take its stock, tell the KDS. Idempotent: only the first call for an open order does anything, so a
+ * repeated webhook is harmless. Returns the order either way.
  */
-export async function markOrderPaid(db: Db, tenantId: string, orderId: string, paymentRef: string) {
-  const claimed = await db
+export async function placeOrder(ctx: Ctx, orderId: string, state: 'paid' | 'awaiting_cash' | 'comped'): Promise<Order> {
+  const claimed = await ctx.db
     .update(orders)
-    .set({ paymentState: 'paid', paymentRef, paidAt: new Date() })
-    .where(and(eq(orders.tenantId, tenantId), eq(orders.id, orderId), eq(orders.paymentState, 'pending')))
-    .returning({ id: orders.id });
-  if (claimed.length === 0) return getOrder(db, tenantId, orderId);
-
-  const date = businessDate();
-  const number = await allocateOrderNumber(db, tenantId, date);
-  const statusId = await firstOpenStatusId(db, tenantId);
-  const [order] = await db
-    .update(orders)
-    .set({ number, businessDate: date, statusId })
-    .where(and(eq(orders.tenantId, tenantId), eq(orders.id, orderId)))
+    .set({ paymentState: state, placedAt: new Date() })
+    .where(and(eq(orders.tenantId, ctx.tenantId), eq(orders.id, orderId), eq(orders.paymentState, 'open')))
     .returning();
+  const order = claimed[0];
+  if (!order) {
+    const existing = await getOrder(ctx, orderId);
+    if (!existing) throw notFound('Order');
+    return existing;
+  }
+  const date = businessDate();
+  const number = await allocateOrderNumber(ctx, order.brandId, date);
+  const first = (await listStatuses(ctx)).find((s) => !s.closed);
+  const [placed] = await ctx.db.batch([
+    ctx.db
+      .update(orders)
+      .set({ number, businessDate: date, statusId: first?.id ?? null, statusChangedAt: new Date() })
+      .where(eq(orders.id, orderId))
+      .returning(),
+    ctx.db.insert(orderEvents).values(eventValues(ctx, orderId, 'placed', { as: state, number })),
+  ]);
+  // TODO: queue the CloudPRNT print job here; fire `order.placed` for plugins.
+  await takeOrderStock(ctx, order.brandId, orderId, order.stockUsed);
+  await notifyTruck(ctx.tenantId, { type: 'order.changed', brandId: order.brandId, orderId });
+  return placed[0]!;
+}
 
-  // TODO: queue the CloudPRNT print job here; fire `order.paid` for plugins.
-  await notifyTruck(tenantId, { type: 'order.paid', orderId });
-  await takeStock(db, tenantId, order!.snapshot.stockUsed ?? []);
-  return order!;
+/** A card payment failed or was cancelled: the order never reaches the kitchen. */
+export async function markOrderFailed(ctx: Ctx, orderId: string) {
+  const res = await ctx.db
+    .update(orders)
+    .set({ paymentState: 'failed' })
+    .where(and(eq(orders.tenantId, ctx.tenantId), eq(orders.id, orderId), eq(orders.paymentState, 'open')))
+    .returning({ id: orders.id });
+  if (res.length) await ctx.db.insert(orderEvents).values(eventValues(ctx, orderId, 'payment_failed'));
+}
+
+export interface TicketLine extends OrderLine {
+  modifiers: (typeof orderLineModifiers.$inferSelect)[];
+}
+export interface Ticket {
+  order: Order;
+  status: OrderStatus | null;
+  lines: TicketLine[];
+}
+
+async function linesFor(ctx: Ctx, orderIds: string[]) {
+  if (!orderIds.length) return new Map<string, TicketLine[]>();
+  const [lines, mods] = await ctx.db.batch([
+    ctx.db.select().from(orderLines).where(and(eq(orderLines.tenantId, ctx.tenantId), inArray(orderLines.orderId, orderIds))).orderBy(asc(orderLines.sort)),
+    ctx.db
+      .select({ m: orderLineModifiers })
+      .from(orderLineModifiers)
+      .innerJoin(orderLines, eq(orderLines.id, orderLineModifiers.lineId))
+      .where(and(eq(orderLineModifiers.tenantId, ctx.tenantId), inArray(orderLines.orderId, orderIds)))
+      .orderBy(asc(orderLineModifiers.sort)),
+  ]);
+  const byOrder = new Map<string, TicketLine[]>();
+  for (const l of lines) {
+    const withMods = { ...l, modifiers: mods.filter((m) => m.m.lineId === l.id).map((m) => m.m) };
+    byOrder.set(l.orderId, [...(byOrder.get(l.orderId) ?? []), withMods]);
+  }
+  return byOrder;
 }
 
 /**
- * Take a paid order's stock (from its snapshot, so later recipe edits don't matter) in one batch.
- * The payment is already approved, so a count may go below zero if two kiosks sold the last item at
- * once: that is logged, never an error. Then refresh menus, and warn the kitchen about items that just
- * reached their low-stock level.
+ * What a brand's KDS shows: orders in the kitchen whose status isn't closed, plus closed ones for
+ * `keepClosedSeconds` after closing. Cash still to collect comes first, then alerting statuses, then oldest.
  */
-async function takeStock(db: Db, tenantId: string, used: readonly StockUse[]) {
-  if (used.length === 0) return;
-  try {
-    const updates = used.map((u) =>
-      db
-        .update(stockItems)
-        .set({ quantity: sql`${stockItems.quantity} - ${u.qty}` })
-        .where(and(eq(stockItems.tenantId, tenantId), eq(stockItems.id, u.stockItemId)))
-        .returning(),
-    );
-    const [first, ...rest] = updates;
-    const after = (await db.batch([first!, ...rest])).flat();
-    for (const item of after) {
-      if (item.quantity < 0) console.warn('Stock below zero after a paid order', { tenantId, item: item.name, quantity: item.quantity });
-    }
-    const low = crossedLowStock(after, new Map(used.map((u) => [u.stockItemId, u.qty])));
-    await notifyTruck(tenantId, { type: 'menu.changed' });
-    if (low.length) {
-      await notifyTruck(tenantId, {
-        type: 'stock.low',
-        items: after.filter((i) => low.includes(i.id)).map((i) => ({ name: i.name, quantity: i.quantity, unit: i.unit })),
-      });
-    }
-  } catch (error) {
-    // Never fail a paid order over stock keeping.
-    console.error('Taking stock failed', { tenantId, used, error });
-  }
-}
-
-export async function markOrderFailed(db: Db, tenantId: string, orderId: string, state: 'failed' | 'cancelled') {
-  await db
-    .update(orders)
-    .set({ paymentState: state })
-    .where(and(eq(orders.tenantId, tenantId), eq(orders.id, orderId), eq(orders.paymentState, 'pending')));
-}
-
-/** Paid orders whose status is still open, oldest first: what the KDS shows. */
-export async function listOpenOrders(db: Db, tenantId: string) {
-  const rows = await db
+export async function listKitchenOrders(ctx: Ctx, brandId: string, keepClosedSeconds: number): Promise<Ticket[]> {
+  const rows = await ctx.db
     .select({ order: orders, status: orderStatuses })
     .from(orders)
     .leftJoin(orderStatuses, eq(orders.statusId, orderStatuses.id))
-    .where(and(eq(orders.tenantId, tenantId), eq(orders.paymentState, 'paid')))
-    .orderBy(asc(orders.paidAt));
-  return rows.filter((r) => !r.status?.isClosed);
+    .where(and(eq(orders.tenantId, ctx.tenantId), eq(orders.brandId, brandId), inArray(orders.paymentState, [...PLACED_STATES]), gte(orders.placedAt, new Date(Date.now() - 24 * 3600_000))))
+    .orderBy(asc(orders.placedAt));
+  const cutoff = Date.now() - keepClosedSeconds * 1000;
+  const visible = rows.filter((r) => !r.status?.closed || (r.order.statusChangedAt?.getTime() ?? 0) >= cutoff);
+  const rank = (r: (typeof rows)[number]) => (r.order.paymentState === 'awaiting_cash' ? 0 : r.status?.alerting ? 1 : r.status?.closed ? 3 : 2);
+  visible.sort((a, b) => rank(a) - rank(b) || (a.order.placedAt?.getTime() ?? 0) - (b.order.placedAt?.getTime() ?? 0));
+  const lines = await linesFor(ctx, visible.map((r) => r.order.id));
+  return visible.map((r) => ({ order: r.order, status: r.status, lines: lines.get(r.order.id) ?? [] }));
 }
 
-export async function listStatuses(db: Db, tenantId: string) {
-  return db.select().from(orderStatuses).where(eq(orderStatuses.tenantId, tenantId)).orderBy(asc(orderStatuses.sort));
+export async function getTicket(ctx: Ctx, orderId: string): Promise<Ticket | null> {
+  const [row] = await ctx.db
+    .select({ order: orders, status: orderStatuses })
+    .from(orders)
+    .leftJoin(orderStatuses, eq(orders.statusId, orderStatuses.id))
+    .where(and(eq(orders.tenantId, ctx.tenantId), eq(orders.id, orderId)));
+  if (!row) return null;
+  return { ...row, lines: (await linesFor(ctx, [orderId])).get(orderId) ?? [] };
 }
 
-/** Moves an order to the next status by sort order. */
-export async function advanceOrderStatus(db: Db, tenantId: string, orderId: string) {
-  const order = await getOrder(db, tenantId, orderId);
-  if (!order || order.paymentState !== 'paid') return null;
-  const statuses = await listStatuses(db, tenantId);
-  const index = statuses.findIndex((s) => s.id === order.statusId);
-  const next = statuses[index + 1];
-  if (!next) return order;
-  const [updated] = await db
-    .update(orders)
-    .set({ statusId: next.id })
-    .where(and(eq(orders.tenantId, tenantId), eq(orders.id, orderId)))
-    .returning();
-  await notifyTruck(tenantId, { type: 'order.status_changed', orderId, statusId: next.id });
-  return updated!;
+async function changeStatus(ctx: Ctx, order: Order, statusId: string) {
+  await ctx.db.batch([
+    ctx.db.update(orders).set({ statusId, statusChangedAt: new Date() }).where(eq(orders.id, order.id)),
+    ctx.db.insert(orderEvents).values(eventValues(ctx, order.id, 'status_changed', { from: order.statusId, to: statusId })),
+  ]);
+  await notifyTruck(ctx.tenantId, { type: 'order.changed', brandId: order.brandId, orderId: order.id });
 }
 
-/** Cron: cancel pending orders nobody paid for. Returns how many were expired. */
-export async function expireStalePendingOrders(db: Db, now = Date.now()) {
+async function kitchenOrder(ctx: Ctx, orderId: string): Promise<Order> {
+  const order = await getOrder(ctx, orderId);
+  if (!order) throw notFound('Order');
+  if (!PLACED_STATES.includes(order.paymentState)) throw new AppError('That order is not in the kitchen.', 'conflict');
+  return order;
+}
+
+/** KDS tap: move to the next status by sort. */
+export async function advanceStatus(ctx: Ctx, orderId: string): Promise<Order> {
+  const order = await kitchenOrder(ctx, orderId);
+  const statuses = await listStatuses(ctx);
+  const next = statuses[statuses.findIndex((s) => s.id === order.statusId) + 1];
+  if (next) await changeStatus(ctx, order, next.id);
+  return (await getOrder(ctx, orderId))!;
+}
+
+/** KDS order menu: set any status. */
+export async function setStatus(ctx: Ctx, orderId: string, statusId: string) {
+  const order = await kitchenOrder(ctx, orderId);
+  if (!(await listStatuses(ctx)).some((s) => s.id === statusId)) throw notFound('Status');
+  if (order.statusId !== statusId) await changeStatus(ctx, order, statusId);
+}
+
+/** KDS item tick, on and off. */
+export async function toggleLineDone(ctx: Ctx, lineId: string) {
+  const [line] = await ctx.db.select().from(orderLines).where(and(eq(orderLines.tenantId, ctx.tenantId), eq(orderLines.id, lineId)));
+  if (!line) throw notFound('Line');
+  const order = await kitchenOrder(ctx, line.orderId);
+  const doneAt = line.doneAt ? null : new Date();
+  await ctx.db.batch([
+    ctx.db.update(orderLines).set({ doneAt }).where(eq(orderLines.id, lineId)),
+    ctx.db.insert(orderEvents).values(eventValues(ctx, order.id, 'line_done', { lineId, done: !!doneAt })),
+  ]);
+  await notifyTruck(ctx.tenantId, { type: 'order.changed', brandId: order.brandId, orderId: order.id });
+}
+
+/** Cron: orders nobody paid for. */
+export async function expireStaleOpenOrders(db: Db, now = Date.now()): Promise<number> {
   const expired = await db
     .update(orders)
-    .set({ paymentState: 'cancelled' })
-    .where(and(eq(orders.paymentState, 'pending'), lt(orders.createdAt, new Date(now - PENDING_TTL_MS))))
+    .set({ paymentState: 'expired' })
+    .where(and(eq(orders.paymentState, 'open'), lt(orders.createdAt, new Date(now - OPEN_TTL_MS))))
     .returning({ id: orders.id });
   return expired.length;
+}
+
+// ---------- Admin ----------
+
+export interface OrderFilters {
+  brandId?: string | null;
+  date?: string | null;
+  state?: PaymentState | null;
+}
+
+export async function listOrders(ctx: Ctx, f: OrderFilters, limit = 200) {
+  const where: SQL[] = [eq(orders.tenantId, ctx.tenantId)];
+  if (f.brandId) where.push(eq(orders.brandId, f.brandId));
+  if (f.date) where.push(eq(orders.businessDate, f.date));
+  if (f.state) where.push(eq(orders.paymentState, f.state));
+  else where.push(or(inArray(orders.paymentState, [...PLACED_STATES, 'refunded', 'voided']))!);
+  return ctx.db
+    .select({ order: orders, status: orderStatuses })
+    .from(orders)
+    .leftJoin(orderStatuses, eq(orders.statusId, orderStatuses.id))
+    .where(and(...where))
+    .orderBy(desc(orders.createdAt))
+    .limit(limit);
+}
+
+/** Everything about one order: lines, payments, adjustments and the audit trail. */
+export async function getOrderDetail(ctx: Ctx, orderId: string) {
+  const ticket = await getTicket(ctx, orderId);
+  if (!ticket) return null;
+  const [pays, adjs, events] = await ctx.db.batch([
+    ctx.db.select().from(payments).where(and(eq(payments.tenantId, ctx.tenantId), eq(payments.orderId, orderId))).orderBy(asc(payments.createdAt)),
+    ctx.db.select().from(adjustments).where(and(eq(adjustments.tenantId, ctx.tenantId), eq(adjustments.orderId, orderId))).orderBy(asc(adjustments.at)),
+    ctx.db.select().from(orderEvents).where(and(eq(orderEvents.tenantId, ctx.tenantId), eq(orderEvents.orderId, orderId))).orderBy(asc(orderEvents.at), asc(orderEvents.id)),
+  ]);
+  return { ...ticket, payments: pays, adjustments: adjs, events };
 }

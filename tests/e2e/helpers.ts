@@ -1,12 +1,18 @@
 import { expect, type Browser, type Page } from '@playwright/test';
 
-/** Signed-in owner session, written by auth.setup.ts. */
+/** Signed-in sessions for the seeded demo accounts, written by auth.setup.ts. */
 export const OWNER_STATE = 'tests/e2e/.auth/owner.json';
+export const STAFF_STATE = 'tests/e2e/.auth/staff.json';
 
-/** A page signed in as the demo truck's owner. */
+/** Made-up demo logins from scripts/seed/0001_demo.sql. */
+export const DEMO_PASSWORD = 'demo-password';
+
 export async function ownerPage(browser: Browser): Promise<Page> {
-  const context = await browser.newContext({ storageState: OWNER_STATE });
-  return context.newPage();
+  return (await browser.newContext({ storageState: OWNER_STATE })).newPage();
+}
+
+export async function staffPage(browser: Browser): Promise<Page> {
+  return (await browser.newContext({ storageState: STAFF_STATE })).newPage();
 }
 
 /** Mark the page so a test can prove it updated without a reload. */
@@ -17,47 +23,68 @@ export async function expectNoReload(page: Page) {
   expect(await page.evaluate(() => (window as unknown as { __noReload?: boolean }).__noReload)).toBe(true);
 }
 
-/** The kiosk tile for a product (its accessible name includes the product name). */
-export const tile = (page: Page, product: string) =>
-  page.locator('.product').filter({ has: page.locator('.name', { hasText: new RegExp(`^${product}$`) }) });
+/** Open the kiosk (default brand unless given) and tap through the splash screen. */
+export async function openKiosk(page: Page, brand?: string) {
+  await page.goto(brand ? `/kiosk?brand=${brand}` : '/kiosk');
+  const splash = page.locator('[data-splash]');
+  if (await splash.isVisible()) await splash.click();
+  await expect(splash).toBeHidden();
+}
 
-/**
- * Order at the kiosk and pay with the simulated card machine. Returns the order number shown.
- * `choices` are option names to tap in the product sheet.
- */
-export async function orderAtKiosk(page: Page, product: string, { quantity = 1, choices = [] as string[] } = {}) {
-  await tile(page, product).click();
+/** The kiosk tile for an item. */
+export const tile = (page: Page, item: string) =>
+  page.locator('.product').filter({ has: page.locator('.name', { hasText: new RegExp(`^${item}$`) }) });
+
+/** Open an item's sheet, pick a size and choices, set the quantity, and add it to the basket. */
+export async function addToBasket(page: Page, item: string, { quantity = 1, size = '', choices = [] as string[] } = {}) {
+  await tile(page, item).click();
   const sheet = page.locator('#product-dialog');
   await expect(sheet).toBeVisible();
-  for (const choice of choices) await sheet.locator('.choice', { hasText: choice }).click();
+  if (size) await sheet.locator('[data-p-sizes] .choice', { hasText: size }).click();
+  for (const choice of choices) await sheet.locator('[data-p-groups] .choice', { hasText: choice }).click();
   for (let i = 1; i < quantity; i++) await sheet.getByRole('button', { name: 'One more' }).click();
   await expect(sheet.locator('[data-p-qty]')).toHaveText(String(quantity));
   await sheet.getByRole('button', { name: /^Add/ }).click();
-  await page.getByRole('button', { name: 'Pay' }).click();
+  await expect(sheet).toBeHidden();
+}
+
+/** Pay by (simulated) card and return the order number. */
+export async function payByCard(page: Page): Promise<number> {
+  await page.getByRole('button', { name: 'Pay by card' }).click();
   const pay = page.locator('#pay-dialog');
   await pay.getByRole('button', { name: 'Approve' }).click();
   await expect(pay.getByText('Your order number is')).toBeVisible();
-  const number = await pay.locator('[data-order-number]').innerText();
+  const number = Number(await pay.locator('[data-order-number]').innerText());
   await pay.getByRole('button', { name: 'New order' }).click();
-  return Number(number);
+  // New order goes back to the splash screen.
+  await page.locator('[data-splash]').click();
+  return number;
+}
+
+export async function orderAtKiosk(page: Page, item: string, opts: Parameters<typeof addToBasket>[2] = {}) {
+  await addToBasket(page, item, opts);
+  return payByCard(page);
 }
 
 /**
- * Current count of a stock item, read from the admin stock page over HTTP. (Not by navigating: an open admin
+ * A truck's count of an ingredient, read from the admin stock page over HTTP. (Not by navigating: an open admin
  * page reloads itself when a sale changes stock, which would race the navigation.)
  */
-export async function stockCount(page: Page, item: string): Promise<number> {
-  const html = await (await page.request.get('/admin/stock')).text();
-  const input = new RegExp(`value="(-?\\d+)"[^>]*aria-label="${item} count"`).exec(html);
-  if (!input) throw new Error(`No count for ${item} on /admin/stock`);
+export async function stockCount(page: Page, ingredient: string, brand = 'burgers'): Promise<number> {
+  const html = await (await page.request.get(`/admin/stock?brand=${brand}`)).text();
+  const input = new RegExp(`value="(-?\\d+)"[^>]*aria-label="${ingredient} count"`).exec(html);
+  if (!input) throw new Error(`No count for ${ingredient} on /admin/stock`);
   return Number(input[1]);
 }
 
-/** Set one stock count on the admin stock page. */
-export async function setStockCount(page: Page, item: string, count: number) {
+/** Set one count on a truck from the admin stock page. */
+export async function setStockCount(page: Page, ingredient: string, count: number, brand = 'burgers') {
   await page.goto('about:blank'); // leave any live admin page first, so its auto-reload can't race us
-  await page.goto('/admin/stock');
-  await page.getByLabel(`${item} count`).fill(String(count));
+  await page.goto(`/admin/stock?brand=${brand}`);
+  await page.getByLabel(`${ingredient} count`).fill(String(count));
   await page.getByRole('button', { name: 'Save counts' }).click();
   await expect(page.getByRole('status')).toHaveText('Saved.');
 }
+
+/** The KDS ticket for an order number. */
+export const ticket = (kds: Page, number: number) => kds.locator('.ticket', { has: kds.locator('.num', { hasText: new RegExp(`^#${number}$`) }) });

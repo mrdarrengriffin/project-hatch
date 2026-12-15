@@ -1,5 +1,5 @@
 /**
- * Listen for `menu.changed` on the truck's public menu socket and call `onChange` (debounced). Also calls it
+ * Listen for `menu.changed` (and `ordering.changed`: opened, paused, closed) on the account's public menu socket and call `onChange` (debounced). Also calls it
  * after every reconnect, since changes made while offline were missed. Reconnects with backoff, forever.
  */
 export function watchMenu(onChange: () => void, onState?: (state: 'live' | 'offline') => void): void {
@@ -24,7 +24,8 @@ export function watchMenu(onChange: () => void, onState?: (state: 'live' | 'offl
     ws.addEventListener('message', (e) => {
       if (e.data === 'pong') return;
       try {
-        if ((JSON.parse(e.data) as { type?: string }).type === 'menu.changed') changed();
+        const { type } = JSON.parse(e.data) as { type?: string };
+        if (type === 'menu.changed' || type === 'ordering.changed') changed();
       } catch {
         // Not ours; ignore.
       }

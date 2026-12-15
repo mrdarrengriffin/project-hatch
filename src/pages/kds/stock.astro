@@ -2,103 +2,127 @@
 import { actions } from 'astro:actions';
 import Base from '~/layouts/Base.astro';
 import StockCounts from '~/components/StockCounts.astro';
-import { loadMenuWithStock } from '~/modules/catalogue/menu';
-import { listStockItems } from '~/modules/inventory/service';
 import { formProblem } from '~/server/admin/forms';
-import { getDb } from '~/server/db';
-import { loadStock } from '~/modules/catalogue/service';
+import { MANAGER_ROLES } from '~/server/auth/guard';
+import { ctxFrom } from '~/server/context';
+import { loadBrandMenu } from '~/modules/catalogue/menu';
+import { listSoldOut } from '~/modules/catalogue/service';
+import { listStock } from '~/modules/inventory/service';
+import { orderingState } from '~/modules/sessions/service';
+import { getSettings } from '~/modules/settings/service';
+import { orderingSettings } from '~/modules/settings/groups';
+import { resolveBrand } from '~/modules/tenancy/service';
 
-// Without JavaScript the switches post as plain forms; redirect back so a refresh doesn't resubmit.
+/** Staff "sold out" switches and stock counts for one brand's truck. */
 let problem = null;
-for (const action of [actions.stock.setProductSoldOut, actions.stock.setOptionSoldOut, actions.stock.setCounts]) {
+for (const action of [actions.stock.setSoldOut, actions.stock.setCounts]) {
   const result = Astro.getActionResult(action);
-  if (result && !result.error) return Astro.redirect(Astro.url.pathname);
+  if (result && !result.error) return Astro.redirect(Astro.url.pathname + Astro.url.search);
   problem ??= formProblem(result?.error);
 }
 
-const { tenant, user } = Astro.locals;
-const [stock, items, menu] = await Promise.all([
-  loadStock(getDb(), tenant.id),
-  listStockItems(getDb(), tenant.id),
-  loadMenuWithStock(getDb(), tenant.id),
-]);
-// Products that ran out of an ingredient (as opposed to being switched off here).
-const noStock = new Set(menu.categories.flatMap((c) => c.products).filter((p) => p.outOfStock).map((p) => p.id));
-const isOwner = user?.role === 'owner' || user?.role === 'platform';
+const ctx = ctxFrom(Astro.locals);
+const { user } = Astro.locals;
+const brand = await resolveBrand(ctx, Astro.url.searchParams.get('brand'));
+const ordering = await orderingState(ctx, brand.id);
+const cfg = await getSettings(ctx, orderingSettings, { brandId: brand.id, locationId: ordering.session?.locationId });
+const [menu, switches, stock] = await Promise.all([loadBrandMenu(ctx, brand.id, cfg.menuId), listSoldOut(ctx, brand.id), listStock(ctx, brand.id)]);
+const off = (target: string, id: string) => switches.some((s) => s.target === target && s.targetId === id);
+const items = [...new Map(menu.sections.flatMap((s) => s.items).map((i) => [i.id, i])).values()];
+// Every modifier offered on this menu, once, by list.
+const lists = [...new Map(items.flatMap((i) => i.lists).map((l) => [l.id, l])).values()];
+const isManager = !!user && MANAGER_ROLES.includes(user.role);
 ---
 
-<Base title={`Sold out · ${tenant.name}`} device>
+<Base title={`Sold out · ${brand.name}`} device>
   <div class="stock">
     <header>
-      <h1>Sold out</h1>
+      <h1>Sold out · {brand.name}</h1>
       <nav>
-        <a class="btn" href="/kds">← Kitchen display</a>
-        {isOwner && <a class="btn" href="/admin/menu">Menu admin</a>}
+        <a class="btn" href={`/kds?brand=${brand.slug}`}>← Kitchen display</a>
+        {isManager && <a class="btn" href={`/admin/stock?brand=${brand.slug}`}>Stock admin</a>}
       </nav>
     </header>
     <p class="hint">Tap to switch. Kiosks update straight away; sold-out items can't be checked out.</p>
     {problem && <p class="problem" role="alert">{problem.message}</p>}
     {
-      items.length > 0 && (
+      stock.length > 0 && (
         <section class="counts-panel" data-counts-panel>
-          <h2>Stock counts</h2>
-          <StockCounts items={items} />
+          <h2>Stock counts on this truck</h2>
+          <StockCounts brandId={brand.id} rows={stock} />
         </section>
       )
     }
     <div class="lists" data-lists>
-
-    {
-      stock.categories.map((c) => (
-        <section>
-          <h2>{c.name}</h2>
-          <div class="grid">
-            {c.products.map((p) => (
-              <form method="post" action={actions.stock.setProductSoldOut} data-switch>
-                <input type="hidden" name="id" value={p.id} />
-                <input type="hidden" name="soldOut" value={p.soldOut ? 'false' : 'true'} />
-                <button class="item" aria-pressed={p.soldOut ? 'true' : 'false'} data-no-stock={noStock.has(p.id) ? '' : undefined}>
-                  <span class="name">{p.name}</span>
-                  <span class="state">{p.soldOut ? 'Sold out' : noStock.has(p.id) ? 'Out of stock (counts)' : 'Available'}</span>
-                </button>
-              </form>
-            ))}
-          </div>
-        </section>
-      ))
-    }
-
-    {
-      stock.groups.length > 0 && (
-        <>
-          <h2 class="part">Options</h2>
-          {stock.groups.map((g) => (
+      {
+        menu.sections
+          .filter((s) => s.items.length)
+          .map((s) => (
             <section>
-              <h3>{g.name}</h3>
+              <h2>{s.name}</h2>
               <div class="grid">
-                {g.options.map((o) => (
-                  <form method="post" action={actions.stock.setOptionSoldOut} data-switch>
-                    <input type="hidden" name="id" value={o.id} />
-                    <input type="hidden" name="soldOut" value={o.soldOut ? 'false' : 'true'} />
-                    <button class="item" aria-pressed={o.soldOut ? 'true' : 'false'}>
-                      <span class="name">{o.name}</span>
-                      <span class="state">{o.soldOut ? 'Sold out' : 'Available'}</span>
-                    </button>
-                  </form>
-                ))}
+                {s.items.flatMap((i) => {
+                  const targets =
+                    i.variations.length > 1
+                      ? [{ target: 'item', id: i.id, name: i.name, sub: 'All sizes' }, ...i.variations.map((v) => ({ target: 'variation', id: v.id, name: i.name, sub: v.name }))]
+                      : [{ target: 'item', id: i.id, name: i.name, sub: '' }];
+                  return targets.map((t) => {
+                    const isOff = off(t.target, t.id);
+                    const noStock = !isOff && (t.target === 'item' ? i.soldOut : i.variations.find((v) => v.id === t.id)?.soldOut);
+                    return (
+                      <form method="post" action={actions.stock.setSoldOut} data-switch>
+                        <input type="hidden" name="brandId" value={brand.id} />
+                        <input type="hidden" name="target" value={t.target} />
+                        <input type="hidden" name="targetId" value={t.id} />
+                        <input type="hidden" name="soldOut" value={isOff ? 'false' : 'true'} />
+                        <button class="item" aria-pressed={isOff ? 'true' : 'false'} data-no-stock={noStock ? '' : undefined}>
+                          <span class="name">{t.name}</span>
+                          {t.sub && <span class="sub">{t.sub}</span>}
+                          <span class="state">{isOff ? 'Sold out' : noStock ? 'Out of stock (counts)' : 'Available'}</span>
+                        </button>
+                      </form>
+                    );
+                  });
+                })}
               </div>
             </section>
-          ))}
-        </>
-      )
-    }
+          ))
+      }
+      {
+        lists.length > 0 && (
+          <>
+            <h2 class="part">Options</h2>
+            {lists.map((l) => (
+              <section>
+                <h3>{l.name}</h3>
+                <div class="grid">
+                  {l.modifiers.map((m) => {
+                    const isOff = off('modifier', m.id);
+                    return (
+                      <form method="post" action={actions.stock.setSoldOut} data-switch>
+                        <input type="hidden" name="brandId" value={brand.id} />
+                        <input type="hidden" name="target" value="modifier" />
+                        <input type="hidden" name="targetId" value={m.id} />
+                        <input type="hidden" name="soldOut" value={isOff ? 'false' : 'true'} />
+                        <button class="item" aria-pressed={isOff ? 'true' : 'false'}>
+                          <span class="name">{m.name}</span>
+                          <span class="state">{isOff ? 'Sold out' : 'Available'}</span>
+                        </button>
+                      </form>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
+          </>
+        )
+      }
     </div>
   </div>
 </Base>
 
 <script>
   import { actions } from 'astro:actions';
-
   import { watchMenu } from '~/client/menu-live';
 
   const lists = document.querySelector<HTMLElement>('[data-lists]')!;
@@ -109,28 +133,20 @@ const isOwner = user?.role === 'owner' || user?.role === 'platform';
     const form = (e.target as HTMLElement).closest<HTMLFormElement>('form[data-switch]');
     if (!form) return;
     e.preventDefault();
-    const action = form.getAttribute('action')!.includes('setOptionSoldOut')
-      ? actions.stock.setOptionSoldOut
-      : actions.stock.setProductSoldOut;
     const button = form.querySelector('button')!;
-    const next = form.querySelector<HTMLInputElement>('[name=soldOut]')!;
     button.disabled = true;
-    const { error } = await action(new FormData(form));
+    const { error } = await actions.stock.setSoldOut(new FormData(form));
     button.disabled = false;
     if (error) {
-      if (error.code === 'UNAUTHORIZED') location.href = `/login?next=${encodeURIComponent(location.pathname)}`;
+      if (error.code === 'UNAUTHORIZED') location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`;
       else alert(error.message);
-      return;
     }
-    const soldOut = next.value === 'true';
-    button.setAttribute('aria-pressed', String(soldOut));
-    button.querySelector('.state')!.textContent = soldOut ? 'Sold out' : 'Available';
-    next.value = soldOut ? 'false' : 'true';
+    // The menu.changed broadcast redraws the lists (here and on every other screen).
   });
 
   // Another screen (or this one) changed the menu: redraw the lists from the server.
   watchMenu(async () => {
-    const res = await fetch(location.pathname, { cache: 'no-store' }).catch(() => null);
+    const res = await fetch(location.pathname + location.search, { cache: 'no-store' }).catch(() => null);
     if (!res?.ok) return;
     const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
     const fresh = doc.querySelector('[data-lists]');
@@ -165,4 +181,5 @@ const isOwner = user?.role === 'owner' || user?.role === 'platform';
   .item[aria-pressed='true'] { background: #44403c; color: #fafaf9; border-left-color: var(--bad); }
   .item .name { font-weight: 700; font-size: 1.05rem; }
   .item .state { font-size: .9rem; opacity: .8; }
+  .item .sub { font-size: .8rem; opacity: .7; }
 </style>

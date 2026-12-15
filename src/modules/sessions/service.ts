@@ -1,0 +1,170 @@
+import { and, desc, eq, inArray, lt, ne } from 'drizzle-orm';
+import { sessionEvents, tradingSessions, type SessionEventKind } from '~/db/schema';
+import type { Ctx } from '~/server/context';
+import type { Db } from '~/server/db';
+import { AppError } from '~/server/errors';
+import { businessDate } from '~/server/time';
+import { notifyTruck } from '~/modules/live/notify';
+import { getLocation } from '~/modules/tenancy/service';
+
+export type TradingSession = typeof tradingSessions.$inferSelect;
+
+/** What a kiosk shows. `open` with no session means the first order will open one (nothing is ever blocked). */
+export interface OrderingState {
+  state: 'open' | 'paused' | 'closed';
+  session: TradingSession | null;
+  pausedUntil: Date | null;
+}
+
+const LIVE = ['open', 'paused'] as const;
+
+async function logEvent(ctx: Ctx, sessionId: string, kind: SessionEventKind) {
+  await ctx.db.insert(sessionEvents).values({ tenantId: ctx.tenantId, sessionId, kind, userId: ctx.user?.id ?? null, at: new Date() });
+}
+
+async function announce(ctx: Ctx, brandId: string) {
+  await notifyTruck(ctx.tenantId, { type: 'ordering.changed', brandId });
+}
+
+/** The brand's open or paused session. A pause whose time is up is ended here, so nobody has to press Resume. */
+export async function currentSession(ctx: Ctx, brandId: string, now = new Date()): Promise<TradingSession | null> {
+  const [session] = await ctx.db
+    .select()
+    .from(tradingSessions)
+    .where(and(eq(tradingSessions.tenantId, ctx.tenantId), eq(tradingSessions.brandId, brandId), inArray(tradingSessions.state, [...LIVE])))
+    .orderBy(desc(tradingSessions.openedAt))
+    .limit(1);
+  if (session?.state === 'paused' && session.pausedUntil && session.pausedUntil <= now) {
+    const [resumed] = await ctx.db
+      .update(tradingSessions)
+      .set({ state: 'open', pausedUntil: null })
+      .where(and(eq(tradingSessions.id, session.id), eq(tradingSessions.state, 'paused')))
+      .returning();
+    if (resumed) {
+      await logEvent(ctx, session.id, 'resumed');
+      return resumed;
+    }
+  }
+  return session ?? null;
+}
+
+async function lastSession(ctx: Ctx, brandId: string): Promise<TradingSession | null> {
+  const [s] = await ctx.db
+    .select()
+    .from(tradingSessions)
+    .where(and(eq(tradingSessions.tenantId, ctx.tenantId), eq(tradingSessions.brandId, brandId)))
+    .orderBy(desc(tradingSessions.openedAt))
+    .limit(1);
+  return s ?? null;
+}
+
+/**
+ * Open, paused or closed for new orders. Closed only when staff pressed Close today; any other time the kiosk
+ * takes orders (trucks put the tablet out when they're ready), and the first order opens a session.
+ */
+export async function orderingState(ctx: Ctx, brandId: string, now = new Date()): Promise<OrderingState> {
+  const session = await currentSession(ctx, brandId, now);
+  if (session) return { state: session.state === 'paused' ? 'paused' : 'open', session, pausedUntil: session.pausedUntil };
+  const last = await lastSession(ctx, brandId);
+  const closedToday = last?.state === 'closed' && last.businessDate === businessDate(now) && last.closedBy !== null;
+  return { state: closedToday ? 'closed' : 'open', session: null, pausedUntil: null };
+}
+
+/** The location the brand last traded at: pre-filled when opening, used when a session opens itself. */
+export async function lastLocationId(ctx: Ctx, brandId: string): Promise<string | null> {
+  return (await lastSession(ctx, brandId))?.locationId ?? null;
+}
+
+/** KDS "Open ordering". Re-opening after Close starts a new session. */
+export async function openSession(ctx: Ctx, brandId: string, locationId: string | null, auto = false): Promise<TradingSession> {
+  if (await currentSession(ctx, brandId)) throw new AppError('Ordering is already open.', 'conflict');
+  if (locationId) await getLocation(ctx, locationId);
+  const [session] = await ctx.db
+    .insert(tradingSessions)
+    .values({
+      tenantId: ctx.tenantId,
+      brandId,
+      locationId,
+      businessDate: businessDate(),
+      openedAt: new Date(),
+      openedBy: auto ? null : (ctx.user?.id ?? null),
+    })
+    .returning();
+  await logEvent(ctx, session!.id, auto ? 'auto_opened' : 'opened');
+  await announce(ctx, brandId);
+  return session!;
+}
+
+/** For a new order: the open session, opening one at the last location if needed. Refused while paused or closed. */
+export async function sessionForOrder(ctx: Ctx, brandId: string): Promise<TradingSession> {
+  const state = await orderingState(ctx, brandId);
+  if (state.state === 'paused') throw new AppError('We are catching up with orders. Please try again in a few minutes.', 'conflict');
+  if (state.state === 'closed') throw new AppError('Sorry, we are not taking orders right now.', 'conflict');
+  if (state.session) return state.session;
+  try {
+    return await openSession(ctx, brandId, await lastLocationId(ctx, brandId), true);
+  } catch (e) {
+    // Two kiosks raced to open it: use the one that won.
+    const now = await currentSession(ctx, brandId);
+    if (now) return now;
+    throw e;
+  }
+}
+
+/**
+ * The live session for Pause or Close. If nobody pressed Open today (the tablet just went out), open one at the
+ * last location first, so staff can always pause or close.
+ */
+async function requireLive(ctx: Ctx, brandId: string): Promise<TradingSession> {
+  const session = await currentSession(ctx, brandId);
+  if (session) return session;
+  if ((await orderingState(ctx, brandId)).state === 'closed') throw new AppError('Ordering is already closed.', 'conflict');
+  return openSession(ctx, brandId, await lastLocationId(ctx, brandId), true);
+}
+
+/** KDS "Pause": no new orders for `minutes` (or until resumed), with the pause message on the kiosk. */
+export async function pauseOrdering(ctx: Ctx, brandId: string, minutes: number | null) {
+  const session = await requireLive(ctx, brandId);
+  const pausedUntil = minutes ? new Date(Date.now() + minutes * 60_000) : null;
+  await ctx.db.update(tradingSessions).set({ state: 'paused', pausedUntil }).where(eq(tradingSessions.id, session.id));
+  await logEvent(ctx, session.id, 'paused');
+  await announce(ctx, brandId);
+}
+
+export async function resumeOrdering(ctx: Ctx, brandId: string) {
+  const session = await requireLive(ctx, brandId);
+  if (session.state !== 'paused') return;
+  await ctx.db.update(tradingSessions).set({ state: 'open', pausedUntil: null }).where(eq(tradingSessions.id, session.id));
+  await logEvent(ctx, session.id, 'resumed');
+  await announce(ctx, brandId);
+}
+
+/** KDS "Close ordering": kiosks show closed; open orders can still be finished. */
+export async function closeSession(ctx: Ctx, brandId: string, countedCashPence: number | null = null): Promise<TradingSession> {
+  const session = await requireLive(ctx, brandId);
+  const [closed] = await ctx.db
+    .update(tradingSessions)
+    .set({ state: 'closed', pausedUntil: null, closedAt: new Date(), closedBy: ctx.user?.id ?? 'unknown', countedCashPence })
+    .where(eq(tradingSessions.id, session.id))
+    .returning();
+  await logEvent(ctx, session.id, 'closed');
+  await announce(ctx, brandId);
+  return closed!;
+}
+
+/** Cron: close sessions left open from an earlier business day (closedBy null = closed by the system). */
+export async function closeStaleSessions(db: Db, today = businessDate()): Promise<number> {
+  const stale = await db
+    .update(tradingSessions)
+    .set({ state: 'closed', pausedUntil: null, closedAt: new Date() })
+    .where(and(ne(tradingSessions.state, 'closed'), lt(tradingSessions.businessDate, today)))
+    .returning({ id: tradingSessions.id, tenantId: tradingSessions.tenantId });
+  if (stale.length) {
+    await db.insert(sessionEvents).values(stale.map((s) => ({ tenantId: s.tenantId, sessionId: s.id, kind: 'auto_closed' as const, at: new Date() })));
+  }
+  return stale.length;
+}
+
+export async function getSession(ctx: Ctx, id: string): Promise<TradingSession | null> {
+  return (await ctx.db.query.tradingSessions.findFirst({ where: and(eq(tradingSessions.tenantId, ctx.tenantId), eq(tradingSessions.id, id)) })) ?? null;
+}

@@ -1,11 +1,19 @@
 import { catalogueActions, soldOutActions } from '~/modules/catalogue/actions';
-import { countActions, inventoryActions } from '~/modules/inventory/actions';
-import { kdsActions, orderActions } from '~/modules/orders/actions';
+import { countActions, inventoryActions, recipeActions } from '~/modules/inventory/actions';
+import { adminOrderActions, kdsActions, orderActions } from '~/modules/orders/actions';
+import { settingsActions } from '~/modules/settings/actions';
 
-/** Astro's action registry: each module defines its own actions; this only names them. */
+/**
+ * Astro's action registry: each module defines its own actions; this only names them. The namespace sets the
+ * path guard (`src/server/auth/guard.ts`): `menu.*`/`settings.*` owners, `orders.*`/`inventory.*` managers, `kds.*`/`stock.*`
+ * staff; `checkout` is public and checks comps itself.
+ */
 export const server = {
   ...orderActions,
   kds: kdsActions,
-  menu: { ...catalogueActions, ...inventoryActions },
+  orders: adminOrderActions,
+  menu: { ...catalogueActions, ...recipeActions },
+  inventory: inventoryActions,
   stock: { ...soldOutActions, ...countActions },
+  settings: settingsActions,
 };

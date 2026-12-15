@@ -1,3 +1,4 @@
+import type { AstroGlobal } from 'astro';
 import { isInputError, type ActionError } from 'astro:actions';
 
 /** What a page shows after a form action failed: a message, plus per-field messages for bad input. */
@@ -20,6 +21,8 @@ export const NOTES = {
   saved: 'Saved.',
   deleted: 'Deleted.',
   created: 'Created.',
+  archived: 'Archived.',
+  done: 'Done.',
 } as const;
 export type NoteKey = keyof typeof NOTES;
 
@@ -29,5 +32,28 @@ export function noteFrom(url: URL): string | null {
 }
 
 export function withNote(path: string, note: NoteKey): string {
-  return `${path}?note=${note}`;
+  const url = new URL(path, 'http://x');
+  url.searchParams.set('note', note);
+  return url.pathname + url.search;
+}
+
+type ActionRef = Parameters<AstroGlobal['getActionResult']>[0];
+
+/**
+ * The admin's post-redirect-get: if any of `entries` just ran and succeeded, return where to redirect (with
+ * its note, or the URL's `then` for actions that create something); if it failed, the problem to show.
+ */
+export function afterActions(
+  astro: AstroGlobal,
+  entries: [ActionRef, NoteKey | null, ((data: unknown) => string)?][],
+): { redirect: string | null; problem: FormProblem | null } {
+  const back = astro.url.pathname + astro.url.search;
+  for (const [action, note, to] of entries) {
+    const result = astro.getActionResult(action);
+    if (!result) continue;
+    if (result.error) return { redirect: null, problem: formProblem(result.error) };
+    const target = to ? to(result.data) : back;
+    return { redirect: note ? withNote(target, note) : target, problem: null };
+  }
+  return { redirect: null, problem: null };
 }

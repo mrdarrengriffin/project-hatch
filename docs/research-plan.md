@@ -1,6 +1,7 @@
 # Research plan: rethinking Hatch's structure (paused build, 2026-12-14)
 
-**Status: building is paused. Nothing in this plan has been started.** Read this before writing more code.
+**Status: done (2026-12-14).** The audit is `docs/legacy-audit.md`, the design is `docs/design.md`, and the
+rebuild onto it is under way (`docs/roadmap.md`). Kept for the record of why and what the owner confirmed.
 
 ## Why we paused
 Hatch was built feature by feature from `docs/features.md` (kiosk, KDS, sign-in, menu admin, real-time menu,

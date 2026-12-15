@@ -14,8 +14,10 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
   const path = context.url.pathname;
   const needsAuth = requiredRoles(path) !== null;
-  // Only touch the session (a KV read) where it matters: guarded paths and pages that show who is signed in.
-  const userId = needsAuth || !isApiPath(path) ? await context.session?.get('userId') : undefined;
+  // Only touch the session (a KV read) where it matters: guarded paths, pages that show who is signed in, and
+  // actions (public ones like checkout check roles themselves, e.g. a staff comp).
+  const loadUser = needsAuth || !isApiPath(path) || path.startsWith('/_actions/');
+  const userId = loadUser ? await context.session?.get('userId') : undefined;
   context.locals.user = userId ? await loadSessionUser(db, tenant.id, userId) : null;
 
   if (!canAccess(path, context.locals.user?.role)) {

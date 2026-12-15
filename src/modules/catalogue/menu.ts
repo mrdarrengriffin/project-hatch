@@ -1,137 +1,198 @@
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import {
   categories,
-  optionGroups,
-  optionStock,
-  options,
-  productOptionGroups,
-  products,
-  productStock,
-  stockItems,
+  ingredients,
+  itemModifierLists,
+  itemModifierOverrides,
+  items,
+  menuItems,
+  menus,
+  menuSections,
+  modifierLists,
+  modifierRecipes,
+  modifiers,
+  soldOut,
+  stockLevels,
+  taxRates,
+  variationRecipes,
+  variations,
 } from '~/db/schema';
-import type { Db } from '~/server/db';
-import type { Allergen, Badge, DietaryTag } from '~/modules/catalogue/labels';
-import type { CatalogOptionGroup, CatalogProduct } from '~/modules/catalogue/pricing/types';
-import { optionInStock, productInStock, type Recipe, type StockLevels } from '~/modules/inventory/stock';
+import type { Ctx } from '~/server/context';
+import type { Badge, DietaryTag } from './labels';
+import type { Catalog, CatalogItem, CatalogModifierList } from './pricing/types';
+import { modifierInStock, recipeCost, variationInStock, type IngredientCosts, type Recipe, type StockLevels } from '~/modules/inventory/stock';
 
-export interface MenuProduct extends CatalogProduct {
+/** An item as the kiosk shows it. */
+export interface MenuItem extends CatalogItem {
   description: string;
   imageKey: string | null;
   badge: Badge | null;
-  allergens: Allergen[];
   tags: DietaryTag[];
-  /** Out of stock (computed from recipes) rather than switched off by hand. */
-  outOfStock: boolean;
+  quickAdd: boolean;
+  /** Every variation sold out (switched off, or not enough stock on this truck). */
+  soldOut: boolean;
+  /** Cheapest variation, for "from £x". */
+  fromPence: number;
 }
 
-export interface MenuCategory {
+export interface MenuSection {
   id: string;
   name: string;
-  products: MenuProduct[];
+  items: MenuItem[];
 }
 
-export interface Menu {
-  categories: MenuCategory[];
-  /** Tracked stock items; anything else is unlimited. */
+export interface BrandMenu {
+  menuId: string | null;
+  sections: MenuSection[];
+  /** Every sellable variation, for pricing. */
+  catalog: Catalog;
+  /** The truck's tracked ingredients. */
   stock: StockLevels;
 }
 
-const recipesBy = <K extends string>(rows: ({ stockItemId: string; qty: number } & Record<K, string>)[], key: K) => {
+function recipesBy<K extends 'variationId' | 'modifierId'>(rows: ({ ingredientId: string; qty: number } & Record<K, string>)[], key: K) {
   const map = new Map<string, Recipe>();
-  for (const r of rows) map.set(r[key], [...(map.get(r[key]) ?? []), { stockItemId: r.stockItemId, qty: r.qty }]);
+  for (const r of rows) map.set(r[key], [...(map.get(r[key]) ?? []), { ingredientId: r.ingredientId, qty: r.qty }]);
   return map;
-};
+}
 
 /**
- * The tenant's menu: categories → products → option groups → options, in display order. `soldOut` is the
- * owner's switch OR not enough stock: a product needs its base recipe, an option needs base + option.
- * Options are judged per product (groups are shared, base recipes differ), so each product gets its own copies.
+ * A brand's menu: sections → items → variations and modifier lists, in display order, with per-item modifier
+ * overrides applied, the brand's sold-out switches, and availability from the truck's stock. Modifiers are
+ * judged per variation (a removal or extra depends on the base recipe), so they're sold out if no variation
+ * of the item can take them.
  */
-export async function loadMenu(db: Db, tenantId: string): Promise<MenuCategory[]> {
-  return (await loadMenuWithStock(db, tenantId)).categories;
-}
+export async function loadBrandMenu(ctx: Ctx, brandId: string, menuId?: string | null): Promise<BrandMenu> {
+  const t = ctx.tenantId;
+  const menu = await ctx.db.query.menus.findFirst({
+    where: menuId ? and(eq(menus.tenantId, t), eq(menus.brandId, brandId), eq(menus.id, menuId)) : and(eq(menus.tenantId, t), eq(menus.brandId, brandId), eq(menus.isDefault, true)),
+  });
+  if (!menu) return { menuId: null, sections: [], catalog: new Map(), stock: new Map() };
 
-export async function loadMenuWithStock(db: Db, tenantId: string): Promise<Menu> {
-  const [cats, prods, groups, opts, links, items, pRecipes, oRecipes] = await db.batch([
-    db.select().from(categories).where(eq(categories.tenantId, tenantId)).orderBy(asc(categories.sort)),
-    db.select().from(products).where(eq(products.tenantId, tenantId)).orderBy(asc(products.sort)),
-    db.select().from(optionGroups).where(eq(optionGroups.tenantId, tenantId)),
-    db.select().from(options).where(eq(options.tenantId, tenantId)).orderBy(asc(options.sort)),
-    db.select().from(productOptionGroups).where(eq(productOptionGroups.tenantId, tenantId)).orderBy(asc(productOptionGroups.sort)),
-    db.select().from(stockItems).where(eq(stockItems.tenantId, tenantId)),
-    db.select().from(productStock).where(eq(productStock.tenantId, tenantId)),
-    db.select().from(optionStock).where(eq(optionStock.tenantId, tenantId)),
+  const [sections, entries, cats, itemRows, vars, rates, links, lists, mods, overrides, outs, levels, ingr, vRecipes, mRecipes] = await ctx.db.batch([
+    ctx.db.select().from(menuSections).where(and(eq(menuSections.tenantId, t), eq(menuSections.menuId, menu.id))).orderBy(asc(menuSections.sort)),
+    ctx.db.select({ sectionId: menuItems.sectionId, itemId: menuItems.itemId }).from(menuItems).innerJoin(menuSections, eq(menuItems.sectionId, menuSections.id)).where(and(eq(menuItems.tenantId, t), eq(menuSections.menuId, menu.id))).orderBy(asc(menuItems.sort)),
+    ctx.db.select().from(categories).where(eq(categories.tenantId, t)),
+    ctx.db.select().from(items).where(and(eq(items.tenantId, t), eq(items.archived, false))),
+    ctx.db.select().from(variations).where(and(eq(variations.tenantId, t), eq(variations.archived, false))).orderBy(asc(variations.sort)),
+    ctx.db.select().from(taxRates).where(eq(taxRates.tenantId, t)),
+    ctx.db.select().from(itemModifierLists).where(eq(itemModifierLists.tenantId, t)).orderBy(asc(itemModifierLists.sort)),
+    ctx.db.select().from(modifierLists).where(eq(modifierLists.tenantId, t)),
+    ctx.db.select().from(modifiers).where(and(eq(modifiers.tenantId, t), eq(modifiers.archived, false))).orderBy(asc(modifiers.sort)),
+    ctx.db.select().from(itemModifierOverrides).where(eq(itemModifierOverrides.tenantId, t)),
+    ctx.db.select().from(soldOut).where(and(eq(soldOut.tenantId, t), eq(soldOut.brandId, brandId))),
+    ctx.db.select().from(stockLevels).where(and(eq(stockLevels.tenantId, t), eq(stockLevels.brandId, brandId))),
+    ctx.db.select().from(ingredients).where(eq(ingredients.tenantId, t)),
+    ctx.db.select().from(variationRecipes).where(eq(variationRecipes.tenantId, t)),
+    ctx.db.select().from(modifierRecipes).where(eq(modifierRecipes.tenantId, t)),
   ]);
-  const stock: StockLevels = new Map(items.map((i) => [i.id, { name: i.name, unit: i.unit, quantity: i.quantity }]));
-  const productRecipes = recipesBy(pRecipes, 'productId');
-  const optionRecipes = recipesBy(oRecipes, 'optionId');
 
-  const groupById = new Map<string, CatalogOptionGroup>(
-    groups.map((g) => [
-      g.id,
-      {
-        id: g.id,
-        name: g.name,
-        minSelect: g.minSelect,
-        maxSelect: g.maxSelect,
-        showImages: g.showImages,
-        options: opts
-          .filter((o) => o.groupId === g.id)
-          .map((o) => ({
-            id: o.id,
-            name: o.name,
-            pricePence: o.pricePence,
-            soldOut: o.soldOut,
-            isDefault: o.isDefault,
-            imageKey: o.imageKey,
-            recipe: optionRecipes.get(o.id) ?? [],
-          })),
-      },
-    ]),
+  const ingredientById = new Map(ingr.map((i) => [i.id, i]));
+  const stock: StockLevels = new Map(
+    levels.flatMap((l) => {
+      const i = ingredientById.get(l.ingredientId);
+      return i ? [[l.ingredientId, { name: i.name, unit: i.unit, quantity: l.quantity }] as const] : [];
+    }),
   );
+  const costs: IngredientCosts = new Map(ingr.map((i) => [i.id, { unit: i.unit, unitCostPence: i.unitCostPence }]));
+  const vRecipeById = recipesBy(vRecipes, 'variationId');
+  const mRecipeById = recipesBy(mRecipes, 'modifierId');
+  const off = (target: string, id: string) => outs.some((o) => o.target === target && o.targetId === id);
+  const rateById = new Map(rates.map((r) => [r.id, r.rateBp]));
+  const catName = new Map(cats.map((c) => [c.id, c.name]));
+  const listById = new Map(lists.map((l) => [l.id, l]));
 
-  const categoriesOut = cats.map((c) => ({
-    id: c.id,
-    name: c.name,
-    products: prods
-      .filter((p) => p.categoryId === c.id)
-      .map((p) => {
-        const recipe = productRecipes.get(p.id) ?? [];
-        const outOfStock = !productInStock(recipe, stock);
+  const built = new Map<string, MenuItem>();
+  const buildItem = (itemId: string): MenuItem | null => {
+    if (built.has(itemId)) return built.get(itemId)!;
+    const item = itemRows.find((i) => i.id === itemId);
+    if (!item) return null;
+    const itemOff = off('item', item.id);
+    const itemVars = vars
+      .filter((v) => v.itemId === item.id)
+      .map((v) => {
+        const recipe = vRecipeById.get(v.id) ?? [];
         return {
-          id: p.id,
-          name: p.name,
-          description: p.description,
-          pricePence: p.pricePence,
-          soldOut: p.soldOut || outOfStock,
-          outOfStock,
+          id: v.id,
+          name: v.name,
+          pricePence: v.pricePence,
+          costPence: v.costPence ?? recipeCost(recipe, costs),
+          taxRateBp: v.taxRateId ? (rateById.get(v.taxRateId) ?? 0) : 0,
+          soldOut: itemOff || off('variation', v.id) || !variationInStock(recipe, stock),
           recipe,
-          imageKey: p.imageKey,
-          badge: p.badge,
-          allergens: p.allergens,
-          tags: p.tags,
-          groups: links
-            .filter((l) => l.productId === p.id)
-            .map((l) => groupById.get(l.groupId))
-            .filter((g): g is CatalogOptionGroup => g !== undefined)
-            .map((g) => ({
-              ...g,
-              options: g.options.map((o) => ({
-                ...o,
-                soldOut: o.soldOut || !optionInStock(recipe, o.recipe ?? [], stock),
-              })),
-            })),
         };
-      }),
+      });
+    if (!itemVars.length) return null;
+    const itemLists: CatalogModifierList[] = links
+      .filter((l) => l.itemId === item.id)
+      .flatMap((l) => {
+        const list = listById.get(l.listId);
+        if (!list) return [];
+        const listMods = mods
+          .filter((m) => m.listId === list.id)
+          .flatMap((m) => {
+            const o = overrides.find((x) => x.itemId === item.id && x.modifierId === m.id);
+            if (o?.hidden) return [];
+            const recipe = mRecipeById.get(m.id) ?? [];
+            return [
+              {
+                id: m.id,
+                name: m.name,
+                pricePence: o?.pricePence ?? m.pricePence,
+                costPence: m.costPence ?? recipeCost(recipe, costs),
+                allergens: m.allergens,
+                isDefault: o?.isDefault ?? m.isDefault,
+                soldOut: off('modifier', m.id) || !itemVars.some((v) => modifierInStock(v.recipe, recipe, stock)),
+                imageKey: m.imageKey,
+                recipe,
+              },
+            ];
+          });
+        return [
+          {
+            id: list.id,
+            name: list.name,
+            description: list.description,
+            minSelect: l.minSelect ?? list.minSelect,
+            maxSelect: l.maxSelect ?? list.maxSelect,
+            display: list.display,
+            modifiers: listMods,
+          },
+        ];
+      });
+    const out: MenuItem = {
+      id: item.id,
+      name: item.name,
+      categoryName: catName.get(item.categoryId) ?? '',
+      allergens: item.allergens,
+      description: item.description,
+      imageKey: item.imageKey,
+      badge: item.badge,
+      tags: item.tags,
+      quickAdd: item.quickAdd,
+      variations: itemVars,
+      lists: itemLists,
+      soldOut: itemVars.every((v) => v.soldOut),
+      fromPence: Math.min(...itemVars.map((v) => v.pricePence)),
+    };
+    built.set(itemId, out);
+    return out;
+  };
+
+  const sectionsOut = sections.map((s) => ({
+    id: s.id,
+    name: s.name,
+    items: entries.filter((e) => e.sectionId === s.id).flatMap((e) => buildItem(e.itemId) ?? []),
   }));
-  return { categories: categoriesOut, stock };
+  const catalog: Catalog = new Map(
+    [...built.values()].flatMap((item) => item.variations.map((variation) => [variation.id, { item, variation }] as const)),
+  );
+  return { menuId: menu.id, sections: sectionsOut, catalog, stock };
 }
 
-/** For checkout: products by id, plus stock levels for the basket-wide stock check. */
-export async function loadCatalog(
-  db: Db,
-  tenantId: string,
-): Promise<{ catalog: Map<string, CatalogProduct>; stock: StockLevels }> {
-  const menu = await loadMenuWithStock(db, tenantId);
-  return { catalog: new Map(menu.categories.flatMap((c) => c.products).map((p) => [p.id, p])), stock: menu.stock };
+/** Items by id for a set of ids (admin and reports). */
+export async function itemNames(ctx: Ctx, ids: string[]) {
+  if (!ids.length) return new Map<string, string>();
+  const rows = await ctx.db.select({ id: items.id, name: items.name }).from(items).where(and(eq(items.tenantId, ctx.tenantId), inArray(items.id, ids)));
+  return new Map(rows.map((r) => [r.id, r.name]));
 }

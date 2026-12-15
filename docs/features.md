@@ -11,25 +11,25 @@ current code, which is being restructured (`docs/research-plan.md`).
 ## Parity with the legacy system
 | Feature | Phase | Where | Notes |
 |---|---|---|---|
-| Kiosk ordering on a tablet | MVP | Core | Built: menu, categories, option groups, basket, checkout |
-| Kiosk splash screen, inactivity reset, return after order | MVP | Core | Settings: logo, texts, timeouts with countdown |
-| Kiosk pause ("catching up") and busy status | MVP | Core | Staff pause for N minutes with a message; quiet / normal / busy shown to customers |
-| Quick add vs customise per product | MVP | Core | |
-| Products, categories, pricing | MVP | Core | Built without variations; **variations to add** (legacy faked sizes as products) |
-| Modifier groups as a reusable library | MVP | Core | Built (option groups, D17). Add per-product overrides (price, default, required) |
-| Allergens, dietary tags, badges | MVP | Core | Built on items; add allergens on modifiers, combined on the kiosk |
-| Cost of goods and margin | MVP | Core | Cost per variation or from recipe; snapshotted on order lines; margin in reports |
-| Several brands / Square accounts per business | MVP | Core | Each brand/truck has its own Square location, menu and takings |
+| Kiosk ordering on a tablet | MVP | Core | Built on the new model: brand menus, sizes, modifiers, basket, card (simulated), cash, staff comps |
+| Kiosk splash screen, inactivity reset, return after order | MVP | Core | Built, from kiosk settings (custom logo upload still to do) |
+| Kiosk pause ("catching up") and busy status | MVP | Core | Built: pause/resume/close from the KDS (D28); busy message from ordering settings |
+| Quick add vs customise per product | MVP | Core | Built |
+| Items, sizes, categories, pricing | MVP | Core | Built: items with sizes (variations), VAT rate per size |
+| Modifier lists as a reusable library | MVP | Core | Built, with per-item price / default / hidden overrides and per-item min/max |
+| Allergens, dietary tags, badges | MVP | Core | Built, including allergens on modifiers, combined live on the kiosk and copied onto order lines |
+| Cost of goods and margin | MVP | Core | Built: cost per size or from the recipe, copied onto order lines; margin shown in the item editor. Reports to do |
+| Several brands / Square accounts per business | MVP | Core | Built: brands with their own menus, stock, numbers and takings. Square connection per brand to do |
 | Locations (pitches), opening hours, closures | MVP | Core | Weekly hours (split sessions), closing days, current location, products per location |
 | Square Terminal payments | MVP | Core | Device pairing, checkout, webhook result; optional tipping |
-| Cash payments | MVP | Core | "Awaiting cash" state; staff mark as paid |
-| Custom order statuses | MVP | Core | Built (data, not enum). Add flags: counts as paid, alerting, closed |
-| Kitchen display (KDS) | MVP | Core | Built (live). Add: item ticks, sound/prices toggles, hide closed after N seconds |
-| Void / refund / comp with preset reasons | MVP | Core | Legacy used refunds for all three; Hatch keeps them separate. Staff comp meals at checkout when signed in |
+| Cash payments | MVP | Core | Built: to the kitchen at once, pinned on the KDS until collected |
+| Custom order statuses | MVP | Core | Built: per account, with alerting / closed flags. Admin page to do |
+| Kitchen display (KDS) | MVP | Core | Built: live, item ticks, set status, sound/prices toggles, closed orders drop off after a delay |
+| Void / refund / comp with preset reasons | MVP | Core | Built: void/comp on the KDS, all three in the admin, staff comps at checkout, restock choice. Reasons admin page to do |
 | Star CloudPRNT receipt printing | MVP | Core | Auto-print toggle, reprint from KDS, clear queue |
 | End-of-day report | MVP | Core | Printed and on screen: orders, totals per tender, voids/refunds/comps with reasons, per location |
 | Itemised sales reports | MVP | Core | Date range, per location; CSV + printable |
-| Order history in admin | MVP | Core | |
+| Order history in admin | MVP | Core | Built: filters, detail, timeline |
 | Staff sign-in and roles | MVP | Core | Built (D19). Staff management page to do |
 | Multi-tenant platform admin | MVP | Core | Create tenants, connect Square, devices |
 

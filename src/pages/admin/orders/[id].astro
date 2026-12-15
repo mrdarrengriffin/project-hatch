@@ -1,0 +1,122 @@
+---
+import { actions } from 'astro:actions';
+import AdminShell from '~/components/AdminShell.astro';
+import { afterActions, noteFrom } from '~/server/admin/forms';
+import { ctxFrom } from '~/server/context';
+import { ALLERGENS } from '~/modules/catalogue/labels';
+import { formatPence } from '~/modules/catalogue/pricing/price-basket';
+import { listReasons } from '~/modules/orders/adjustments';
+import { getOrderDetail, PLACED_STATES } from '~/modules/orders/service';
+import { refundableAmount } from '~/modules/payments/service';
+
+const ctx = ctxFrom(Astro.locals);
+const { redirect, problem } = afterActions(Astro, [
+  [actions.orders.refund, 'done'],
+  [actions.orders.void, 'done'],
+  [actions.orders.comp, 'done'],
+  [actions.orders.collectCash, 'done'],
+]);
+if (redirect) return Astro.redirect(redirect);
+
+const detail = await getOrderDetail(ctx, Astro.params.id!);
+if (!detail) return new Response('Order not found', { status: 404 });
+const { order, status, lines, payments, adjustments, events } = detail;
+const [reasons, refundable] = await Promise.all([listReasons(ctx), refundableAmount(ctx, order.id)]);
+const open = PLACED_STATES.includes(order.paymentState);
+const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const tender: Record<string, string> = { card_terminal: 'Card (terminal)', card_online: 'Card (online)', cash: 'Cash' };
+const byKind = (k: string) => reasons.filter((r) => r.kind === k);
+---
+
+<AdminShell title={`Order ${order.number ?? ''}`} note={noteFrom(Astro.url)} problem={problem}>
+  <p><a href="/admin/orders">← Orders</a></p>
+
+  <section class="panel">
+    <p>
+      <strong>{order.paymentState.replace('_', ' ')}</strong>
+      {status && <span class="pill" style={`background:${status.colour};color:#fff`}>{status.name}</span>}
+      <span class="muted"> · {order.channel} · {order.businessDate}{order.customerName && ` · ${order.customerName}`}</span>
+    </p>
+    <table>
+      <thead><tr><th>Item</th><th>Qty</th><th>Total</th><th>VAT</th><th>Cost</th></tr></thead>
+      <tbody>
+        {
+          lines.map((l) => (
+            <tr>
+              <td>
+                <strong>{l.itemName}{l.variationName && ` (${l.variationName})`}</strong>
+                {l.modifiers.map((m) => <div class="muted">+ {m.name} {m.pricePence ? formatPence(m.pricePence) : ''}</div>)}
+                {l.allergens.length > 0 && <div class="muted">Allergens: {l.allergens.map((a) => ALLERGENS[a]).join(', ')}</div>}
+              </td>
+              <td>{l.quantity}</td>
+              <td class="price">{formatPence(l.linePence)}</td>
+              <td class="price">{l.taxPence ? formatPence(l.taxPence) : '–'}</td>
+              <td class="price">{l.costPence ? formatPence(l.costPence) : '–'}</td>
+            </tr>
+          ))
+        }
+      </tbody>
+      <tfoot>
+        <tr><th>Total</th><th /><th class="price">{formatPence(order.totalPence)}</th><th class="price">{formatPence(order.taxPence)}</th><th class="price">{formatPence(order.costPence)}</th></tr>
+      </tfoot>
+    </table>
+  </section>
+
+  <section class="panel">
+    <h2>Payments</h2>
+    {payments.length === 0 && <p class="muted">None{order.paymentState === 'comped' ? ' (comped)' : ''}.</p>}
+    {payments.map((p) => <p>{tender[p.tender]} · {formatPence(p.amountPence)}{p.tipPence ? ` + ${formatPence(p.tipPence)} tip` : ''} · {p.state}</p>)}
+    {
+      adjustments.map((a) => (
+        <p>
+          <strong>{a.kind}</strong> · {formatPence(a.amountPence)} · {a.reasonLabel}{a.note && ` · ${a.note}`}{a.restock ? ' · stock put back' : ''}
+        </p>
+      ))
+    }
+  </section>
+
+  {
+    open && (
+      <section class="panel">
+        <h2>Actions</h2>
+        {order.paymentState === 'awaiting_cash' && (
+          <form method="post" action={actions.orders.collectCash}>
+            <input type="hidden" name="orderId" value={order.id} />
+            <button class="btn btn-primary">Cash collected ({formatPence(order.totalPence)})</button>
+          </form>
+        )}
+        <form method="post" action={actions.orders.void} class="row" data-confirm="Void this order?">
+          <input type="hidden" name="orderId" value={order.id} />
+          <label>Void (cancelled before it was made) <select name="reasonId">{byKind('void').map((r) => <option value={r.id}>{r.label}</option>)}</select></label>
+          <label class="check"><input type="checkbox" name="restock" checked /> Put stock back</label>
+          <button class="btn danger">Void</button>
+        </form>
+        {refundable > 0 && (
+          <form method="post" action={actions.orders.refund} class="row" data-confirm="Refund this order?">
+            <input type="hidden" name="orderId" value={order.id} />
+            <label>Refund <select name="reasonId">{byKind('refund').map((r) => <option value={r.id}>{r.label}</option>)}</select></label>
+            <label>Amount (£) <input name="amount" inputmode="decimal" placeholder={(refundable / 100).toFixed(2)} /></label>
+            <label class="check"><input type="checkbox" name="restock" /> Put stock back</label>
+            <button class="btn danger">Refund</button>
+          </form>
+        )}
+        <form method="post" action={actions.orders.comp} class="row" data-confirm="Comp this order? Any payment is refunded.">
+          <input type="hidden" name="orderId" value={order.id} />
+          <label>Comp (given free) <select name="reasonId">{byKind('comp').map((r) => <option value={r.id}>{r.label}</option>)}</select></label>
+          <button class="btn">Comp</button>
+        </form>
+      </section>
+    )
+  }
+
+  <section class="panel">
+    <h2>Timeline</h2>
+    <table>
+      <tbody>
+        {events.map((e) => (
+          <tr><td>{time.format(e.at)}</td><td>{e.kind.replace('_', ' ')}</td><td class="muted">{e.data ? JSON.stringify(e.data) : ''}</td></tr>
+        ))}
+      </tbody>
+    </table>
+  </section>
+</AdminShell>

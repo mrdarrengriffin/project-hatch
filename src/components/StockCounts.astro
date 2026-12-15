@@ -1,32 +1,38 @@
 ---
 import { actions } from 'astro:actions';
-import type { StockItem } from '~/modules/inventory/service';
+import type { StockRow } from '~/modules/inventory/service';
 
-/** One form to set every count at once, e.g. at the start of service. Used by the admin and /kds/stock. */
+/**
+ * One form to set a truck's counts at once, e.g. at the start of service. Used by the admin and /kds/stock.
+ * A blank count means the ingredient isn't tracked on this truck (unlimited).
+ */
 interface Props {
-  items: StockItem[];
+  brandId: string;
+  rows: StockRow[];
 }
-const { items } = Astro.props;
-const low = (i: StockItem) => i.lowStockAt !== null && i.quantity <= i.lowStockAt;
+const { brandId, rows } = Astro.props;
+const low = (r: StockRow) => r.quantity !== null && r.lowStockAt !== null && r.quantity <= r.lowStockAt;
+const out = (r: StockRow) => r.quantity !== null && r.quantity <= 0;
 ---
 
 <form method="post" action={actions.stock.setCounts} class="counts" data-counts>
+  <input type="hidden" name="brandId" value={brandId} />
   <table>
-    <thead><tr><th>Item</th><th>In stock</th><th></th></tr></thead>
+    <thead><tr><th>Ingredient</th><th>On this truck</th><th></th></tr></thead>
     <tbody>
       {
-        items.map((i) => (
-          <tr class:list={{ low: low(i), out: i.quantity <= 0 }}>
+        rows.map((r) => (
+          <tr class:list={{ low: low(r), out: out(r) }}>
             <td>
-              <input type="hidden" name="ids" value={i.id} />
-              <strong>{i.name}</strong>
-              {i.quantity < 0 && <small> (oversold by {-i.quantity})</small>}
+              <input type="hidden" name="ids" value={r.ingredientId} />
+              <strong>{r.name}</strong>
+              {r.quantity !== null && r.quantity < 0 && <small> (oversold by {-r.quantity})</small>}
             </td>
             <td>
-              <input name="quantities" type="number" min="0" step="1" required value={Math.max(0, i.quantity)} aria-label={`${i.name} count`} />
-              {i.unit === 'g' ? ' g' : ''}
+              <input name="quantities" type="number" min="0" step="1" value={r.quantity === null ? '' : Math.max(0, r.quantity)} placeholder="not tracked" aria-label={`${r.name} count`} />
+              {r.unit === 'each' ? '' : ` ${r.unit}`}
             </td>
-            <td>{i.quantity <= 0 ? 'Out' : low(i) ? 'Low' : ''}</td>
+            <td>{r.quantity === null ? '' : out(r) ? 'Out' : low(r) ? 'Low' : ''}</td>
           </tr>
         ))
       }

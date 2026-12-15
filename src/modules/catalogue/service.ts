@@ -1,449 +1,486 @@
-import { and, asc, count, eq, inArray, max, ne } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, max, type SQL } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
-import { categories, optionGroups, optionStock, options, productOptionGroups, products, productStock } from '~/db/schema';
-import type { Db } from '~/server/db';
+import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
+import {
+  categories,
+  itemModifierLists,
+  itemModifierOverrides,
+  items,
+  menuItems,
+  menus,
+  menuSections,
+  modifierLists,
+  modifierRecipes,
+  modifiers,
+  soldOut,
+  taxRates,
+  variationRecipes,
+  variations,
+  type SoldOutTarget,
+} from '~/db/schema';
+import type { Ctx } from '~/server/context';
 import { AppError, notFound } from '~/server/errors';
 import {
   defaultsProblem,
   moveItem,
-  type OptionGroupInput,
-  type OptionInput,
-  type ProductInput,
-} from '~/modules/catalogue/inputs';
+  type ItemInput,
+  type ModifierInput,
+  type ModifierListInput,
+  type OverrideInput,
+  type VariationInput,
+} from './inputs';
 
-type Direction = 'up' | 'down';
 type Batch = [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]];
+export type Category = typeof categories.$inferSelect;
+export type Item = typeof items.$inferSelect;
+export type Variation = typeof variations.$inferSelect;
+export type ModifierList = typeof modifierLists.$inferSelect;
+export type Modifier = typeof modifiers.$inferSelect;
+export type Menu = typeof menus.$inferSelect;
 
-// ---------- Reads for the admin pages ----------
-
-export async function listCategories(db: Db, tenantId: string) {
-  return listCategoriesQuery(db, tenantId);
+/** Store a new order as each row's sort. `rows` are the ordered ids; `where` scopes the update. */
+async function writeOrder(ctx: Ctx, table: SQLiteTable & { sort: SQLiteColumn; id: SQLiteColumn }, ids: string[]) {
+  if (!ids.length) return;
+  await ctx.db.batch(ids.map((id, i) => ctx.db.update(table).set({ sort: i } as never).where(eq(table.id, id))) as unknown as Batch);
 }
 
-export async function listProducts(db: Db, tenantId: string) {
-  return db.select().from(products).where(eq(products.tenantId, tenantId)).orderBy(asc(products.sort));
+async function move(ctx: Ctx, table: SQLiteTable & { sort: SQLiteColumn; id: SQLiteColumn; tenantId: SQLiteColumn }, scope: SQL, id: string, direction: 'up' | 'down') {
+  const rows = (await ctx.db.select({ id: table.id }).from(table).where(and(eq(table.tenantId, ctx.tenantId), scope)).orderBy(asc(table.sort))) as { id: string }[];
+  const next = moveItem(rows.map((r) => r.id), id, direction);
+  if (next) await writeOrder(ctx, table, next);
 }
 
-export async function getProduct(db: Db, tenantId: string, id: string) {
-  const [row] = await db
-    .select()
-    .from(products)
-    .where(and(eq(products.tenantId, tenantId), eq(products.id, id)));
-  return row ?? null;
-}
-
-/** Option groups with their options, by name. */
-export async function listGroups(db: Db, tenantId: string) {
-  const [groups, opts, links] = await db.batch([
-    db.select().from(optionGroups).where(eq(optionGroups.tenantId, tenantId)).orderBy(asc(optionGroups.name)),
-    db.select().from(options).where(eq(options.tenantId, tenantId)).orderBy(asc(options.sort)),
-    db.select().from(productOptionGroups).where(eq(productOptionGroups.tenantId, tenantId)),
-  ]);
-  return groups.map((g) => ({
-    ...g,
-    options: opts.filter((o) => o.groupId === g.id),
-    productCount: links.filter((l) => l.groupId === g.id).length,
-  }));
-}
-
-export async function getGroup(db: Db, tenantId: string, id: string) {
-  const [[group], opts] = await db.batch([
-    db.select().from(optionGroups).where(and(eq(optionGroups.tenantId, tenantId), eq(optionGroups.id, id))),
-    db
-      .select()
-      .from(options)
-      .where(and(eq(options.tenantId, tenantId), eq(options.groupId, id)))
-      .orderBy(asc(options.sort)),
-  ]);
-  return group ? { ...group, options: opts } : null;
-}
-
-/** Group ids linked to a product, in display order. */
-export async function productGroupIds(db: Db, tenantId: string, productId: string): Promise<string[]> {
-  const rows = await db
-    .select({ groupId: productOptionGroups.groupId })
-    .from(productOptionGroups)
-    .where(and(eq(productOptionGroups.tenantId, tenantId), eq(productOptionGroups.productId, productId)))
-    .orderBy(asc(productOptionGroups.sort));
-  return rows.map((r) => r.groupId);
+async function nextSort(ctx: Ctx, column: SQLiteColumn, table: SQLiteTable, where: SQL) {
+  const [row] = await ctx.db.select({ m: max(column) }).from(table).where(where);
+  return ((row?.m as number | null) ?? -1) + 1;
 }
 
 // ---------- Categories ----------
 
-export async function saveCategory(db: Db, tenantId: string, input: { id?: string | null; name: string }) {
-  if (input.id) {
-    const res = await db
-      .update(categories)
-      .set({ name: input.name })
-      .where(and(eq(categories.tenantId, tenantId), eq(categories.id, input.id)))
-      .returning({ id: categories.id });
-    if (!res.length) throw notFound('Category');
-    return res[0].id;
-  }
-  const [{ top }] = await db
-    .select({ top: max(categories.sort) })
-    .from(categories)
-    .where(eq(categories.tenantId, tenantId));
-  const [row] = await db
-    .insert(categories)
-    .values({ tenantId, name: input.name, sort: (top ?? -1) + 1 })
-    .returning({ id: categories.id });
-  return row.id;
+export async function listCategories(ctx: Ctx): Promise<Category[]> {
+  return ctx.db.select().from(categories).where(eq(categories.tenantId, ctx.tenantId)).orderBy(asc(categories.sort));
 }
 
-export async function deleteCategory(db: Db, tenantId: string, id: string) {
-  const [{ n }] = await db
-    .select({ n: count() })
-    .from(products)
-    .where(and(eq(products.tenantId, tenantId), eq(products.categoryId, id)));
-  if (n > 0) throw new AppError('Move or delete the products in this category first.', 'conflict');
-  const res = await db
-    .delete(categories)
-    .where(and(eq(categories.tenantId, tenantId), eq(categories.id, id)))
-    .returning({ id: categories.id });
+export async function saveCategory(ctx: Ctx, input: { id?: string | null; name: string }): Promise<string> {
+  if (input.id) {
+    const res = await ctx.db.update(categories).set({ name: input.name }).where(and(eq(categories.tenantId, ctx.tenantId), eq(categories.id, input.id))).returning({ id: categories.id });
+    if (!res.length) throw notFound('Category');
+    return input.id;
+  }
+  const sort = await nextSort(ctx, categories.sort, categories, eq(categories.tenantId, ctx.tenantId));
+  const [row] = await ctx.db.insert(categories).values({ tenantId: ctx.tenantId, name: input.name, sort }).returning({ id: categories.id });
+  return row!.id;
+}
+
+export async function moveCategory(ctx: Ctx, id: string, direction: 'up' | 'down') {
+  await move(ctx, categories, eq(categories.tenantId, ctx.tenantId), id, direction);
+}
+
+export async function deleteCategory(ctx: Ctx, id: string) {
+  const [used] = await ctx.db.select({ n: count() }).from(items).where(and(eq(items.tenantId, ctx.tenantId), eq(items.categoryId, id), eq(items.archived, false)));
+  if (used!.n > 0) throw new AppError('Move or archive the items in this category first.', 'conflict');
+  const [archived] = await ctx.db.select({ n: count() }).from(items).where(and(eq(items.tenantId, ctx.tenantId), eq(items.categoryId, id)));
+  if (archived!.n > 0) throw new AppError('Archived items still belong to this category, so it stays for their history.', 'conflict');
+  const res = await ctx.db.delete(categories).where(and(eq(categories.tenantId, ctx.tenantId), eq(categories.id, id))).returning({ id: categories.id });
   if (!res.length) throw notFound('Category');
 }
 
-export async function moveCategory(db: Db, tenantId: string, id: string, direction: Direction) {
-  const rows = await listCategories(db, tenantId);
-  await applyOrder(db, rows.map((r) => r.id), id, direction, (rowId, sort) =>
-    db.update(categories).set({ sort }).where(and(eq(categories.tenantId, tenantId), eq(categories.id, rowId))),
-  );
+// ---------- Items and variations ----------
+
+export interface ItemSummary extends Item {
+  variations: Variation[];
 }
 
-// ---------- Products ----------
-
-async function assertCategory(db: Db, tenantId: string, categoryId: string) {
-  const [row] = await db
-    .select({ id: categories.id })
-    .from(categories)
-    .where(and(eq(categories.tenantId, tenantId), eq(categories.id, categoryId)));
-  if (!row) throw notFound('Category');
+export async function listItems(ctx: Ctx): Promise<ItemSummary[]> {
+  const [rows, vars] = await ctx.db.batch([
+    ctx.db.select().from(items).where(and(eq(items.tenantId, ctx.tenantId), eq(items.archived, false))).orderBy(asc(items.sort), asc(items.name)),
+    ctx.db.select().from(variations).where(and(eq(variations.tenantId, ctx.tenantId), eq(variations.archived, false))).orderBy(asc(variations.sort)),
+  ]);
+  return rows.map((i) => ({ ...i, variations: vars.filter((v) => v.itemId === i.id) }));
 }
 
-async function nextProductSort(db: Db, tenantId: string, categoryId: string) {
-  const [{ top }] = await db
-    .select({ top: max(products.sort) })
-    .from(products)
-    .where(and(eq(products.tenantId, tenantId), eq(products.categoryId, categoryId)));
-  return (top ?? -1) + 1;
+export async function getItem(ctx: Ctx, id: string): Promise<ItemSummary | null> {
+  const [[item], vars] = await ctx.db.batch([
+    ctx.db.select().from(items).where(and(eq(items.tenantId, ctx.tenantId), eq(items.id, id), eq(items.archived, false))),
+    ctx.db.select().from(variations).where(and(eq(variations.tenantId, ctx.tenantId), eq(variations.itemId, id), eq(variations.archived, false))).orderBy(asc(variations.sort)),
+  ]);
+  return item ? { ...item, variations: vars } : null;
 }
 
-/**
- * Create or update a product. `imageKey` is the new photo's key (already stored), null to remove the
- * photo, or undefined to keep it. Returns the product id and the replaced photo's key, for deletion.
- */
-export async function saveProduct(
-  db: Db,
-  tenantId: string,
-  input: Omit<ProductInput, 'image' | 'removeImage'>,
-  imageKey: string | null | undefined,
-): Promise<{ id: string; oldImageKey: string | null }> {
-  await assertCategory(db, tenantId, input.categoryId);
+async function assertCategory(ctx: Ctx, id: string) {
+  const row = await ctx.db.select({ id: categories.id }).from(categories).where(and(eq(categories.tenantId, ctx.tenantId), eq(categories.id, id)));
+  if (!row.length) throw notFound('Category');
+}
+
+/** Create (with its first size at `price`) or update an item. Returns its id and the photo it replaced. */
+export async function saveItem(ctx: Ctx, input: Omit<ItemInput, 'image' | 'removeImage'>, imageKey: string | null | undefined) {
+  await assertCategory(ctx, input.categoryId);
   const fields = {
     categoryId: input.categoryId,
     name: input.name,
     description: input.description,
-    pricePence: input.price,
-    allergens: [...new Set(input.allergens)],
-    tags: [...new Set(input.tags)],
+    allergens: input.allergens,
+    tags: input.tags,
     badge: input.badge,
-    soldOut: input.soldOut,
+    quickAdd: input.quickAdd,
+    ...(imageKey !== undefined && { imageKey }),
   };
-
-  if (!input.id) {
-    const [row] = await db
-      .insert(products)
-      .values({
-        tenantId,
-        ...fields,
-        imageKey: imageKey ?? null,
-        sort: await nextProductSort(db, tenantId, input.categoryId),
-      })
-      .returning({ id: products.id });
-    return { id: row.id, oldImageKey: null };
+  if (input.id) {
+    const old = await getItem(ctx, input.id);
+    if (!old) throw notFound('Item');
+    await ctx.db.update(items).set(fields).where(and(eq(items.tenantId, ctx.tenantId), eq(items.id, input.id)));
+    return { id: input.id, oldImageKey: old.imageKey };
   }
-
-  const existing = await getProduct(db, tenantId, input.id);
-  if (!existing) throw notFound('Product');
-  const moved = existing.categoryId !== input.categoryId;
-  await db
-    .update(products)
-    .set({
-      ...fields,
-      ...(imageKey !== undefined && { imageKey }),
-      ...(moved && { sort: await nextProductSort(db, tenantId, input.categoryId) }),
-    })
-    .where(and(eq(products.tenantId, tenantId), eq(products.id, input.id)));
-  return { id: input.id, oldImageKey: imageKey !== undefined ? existing.imageKey : null };
-}
-
-/** Past orders keep their own snapshot, so deleting a product never changes history. Returns its photo key. */
-export async function deleteProduct(db: Db, tenantId: string, id: string): Promise<string | null> {
-  const existing = await getProduct(db, tenantId, id);
-  if (!existing) throw notFound('Product');
-  await db.batch([
-    db
-      .delete(productOptionGroups)
-      .where(and(eq(productOptionGroups.tenantId, tenantId), eq(productOptionGroups.productId, id))),
-    db.delete(productStock).where(and(eq(productStock.tenantId, tenantId), eq(productStock.productId, id))),
-    db.delete(products).where(and(eq(products.tenantId, tenantId), eq(products.id, id))),
+  if (input.price === null) throw new AppError('Enter a price.');
+  const id = crypto.randomUUID();
+  const sort = await nextSort(ctx, items.sort, items, and(eq(items.tenantId, ctx.tenantId), eq(items.categoryId, input.categoryId))!);
+  const standard = await ctx.db.query.taxRates.findFirst({ where: eq(taxRates.tenantId, ctx.tenantId), orderBy: asc(taxRates.sort) });
+  await ctx.db.batch([
+    ctx.db.insert(items).values({ id, tenantId: ctx.tenantId, sort, imageKey: imageKey ?? null, ...fields }),
+    ctx.db.insert(variations).values({ tenantId: ctx.tenantId, itemId: id, name: '', pricePence: input.price, taxRateId: standard?.id ?? null }),
   ]);
-  return existing.imageKey;
+  return { id, oldImageKey: null };
 }
 
-export async function moveProduct(db: Db, tenantId: string, id: string, direction: Direction) {
-  const product = await getProduct(db, tenantId, id);
-  if (!product) throw notFound('Product');
-  const siblings = await db
-    .select({ id: products.id })
-    .from(products)
-    .where(and(eq(products.tenantId, tenantId), eq(products.categoryId, product.categoryId)))
-    .orderBy(asc(products.sort));
-  await applyOrder(db, siblings.map((r) => r.id), id, direction, (rowId, sort) =>
-    db.update(products).set({ sort }).where(and(eq(products.tenantId, tenantId), eq(products.id, rowId))),
-  );
+export async function moveItemInCategory(ctx: Ctx, id: string, direction: 'up' | 'down') {
+  const item = await getItem(ctx, id);
+  if (!item) throw notFound('Item');
+  await move(ctx, items, and(eq(items.categoryId, item.categoryId), eq(items.archived, false))!, id, direction);
 }
 
-export async function setProductSoldOut(db: Db, tenantId: string, id: string, soldOut: boolean) {
-  const res = await db
-    .update(products)
-    .set({ soldOut })
-    .where(and(eq(products.tenantId, tenantId), eq(products.id, id)))
-    .returning({ id: products.id });
-  if (!res.length) throw notFound('Product');
+/** Archive: off every menu, history keeps it. Returns the photo to delete. */
+export async function archiveItem(ctx: Ctx, id: string): Promise<string | null> {
+  const item = await getItem(ctx, id);
+  if (!item) throw notFound('Item');
+  const t = ctx.tenantId;
+  await ctx.db.batch([
+    ctx.db.update(items).set({ archived: true, imageKey: null }).where(and(eq(items.tenantId, t), eq(items.id, id))),
+    ctx.db.delete(menuItems).where(and(eq(menuItems.tenantId, t), eq(menuItems.itemId, id))),
+    ctx.db.delete(itemModifierLists).where(and(eq(itemModifierLists.tenantId, t), eq(itemModifierLists.itemId, id))),
+  ]);
+  return item.imageKey;
 }
 
-// ---------- Option groups ----------
+export async function saveVariation(ctx: Ctx, input: VariationInput): Promise<string> {
+  const item = await getItem(ctx, input.itemId);
+  if (!item) throw notFound('Item');
+  if (input.taxRateId) {
+    const rate = await ctx.db.select({ id: taxRates.id }).from(taxRates).where(and(eq(taxRates.tenantId, ctx.tenantId), eq(taxRates.id, input.taxRateId)));
+    if (!rate.length) throw notFound('Tax rate');
+  }
+  const others = item.variations.filter((v) => v.id !== input.id);
+  if (others.length > 0 && !input.name) throw new AppError('Name each size when an item has more than one (e.g. Regular, Large).');
+  const fields = { name: input.name, pricePence: input.price, costPence: input.cost, taxRateId: input.taxRateId ?? null, sku: input.sku || null };
+  if (input.id) {
+    if (!item.variations.some((v) => v.id === input.id)) throw notFound('Size');
+    await ctx.db.update(variations).set(fields).where(and(eq(variations.tenantId, ctx.tenantId), eq(variations.id, input.id)));
+    return input.id;
+  }
+  if (item.variations.length === 1 && !item.variations[0]!.name) {
+    throw new AppError('Give the existing size a name first (e.g. Regular), then add another.');
+  }
+  const [row] = await ctx.db
+    .insert(variations)
+    .values({ tenantId: ctx.tenantId, itemId: item.id, sort: item.variations.length, ...fields })
+    .returning({ id: variations.id });
+  return row!.id;
+}
 
-export async function saveGroup(db: Db, tenantId: string, input: OptionGroupInput): Promise<string> {
+export async function moveVariation(ctx: Ctx, id: string, direction: 'up' | 'down') {
+  const [v] = await ctx.db.select().from(variations).where(and(eq(variations.tenantId, ctx.tenantId), eq(variations.id, id)));
+  if (!v) throw notFound('Size');
+  await move(ctx, variations, and(eq(variations.itemId, v.itemId), eq(variations.archived, false))!, id, direction);
+}
+
+export async function archiveVariation(ctx: Ctx, id: string) {
+  const [v] = await ctx.db.select().from(variations).where(and(eq(variations.tenantId, ctx.tenantId), eq(variations.id, id)));
+  if (!v) throw notFound('Size');
+  const item = await getItem(ctx, v.itemId);
+  if ((item?.variations.length ?? 0) <= 1) throw new AppError('An item needs at least one size. Archive the item instead.', 'conflict');
+  await ctx.db.batch([
+    ctx.db.update(variations).set({ archived: true }).where(eq(variations.id, id)),
+    ctx.db.delete(variationRecipes).where(and(eq(variationRecipes.tenantId, ctx.tenantId), eq(variationRecipes.variationId, id))),
+  ]);
+}
+
+export async function listTaxRates(ctx: Ctx) {
+  return ctx.db.select().from(taxRates).where(eq(taxRates.tenantId, ctx.tenantId)).orderBy(asc(taxRates.sort));
+}
+
+// ---------- Modifier lists and modifiers ----------
+
+export interface ListSummary extends ModifierList {
+  modifiers: Modifier[];
+  itemCount: number;
+}
+
+export async function listModifierLists(ctx: Ctx): Promise<ListSummary[]> {
+  const [lists, mods, links] = await ctx.db.batch([
+    ctx.db.select().from(modifierLists).where(eq(modifierLists.tenantId, ctx.tenantId)).orderBy(asc(modifierLists.name)),
+    ctx.db.select().from(modifiers).where(and(eq(modifiers.tenantId, ctx.tenantId), eq(modifiers.archived, false))).orderBy(asc(modifiers.sort)),
+    ctx.db.select().from(itemModifierLists).where(eq(itemModifierLists.tenantId, ctx.tenantId)),
+  ]);
+  return lists.map((l) => ({ ...l, modifiers: mods.filter((m) => m.listId === l.id), itemCount: links.filter((x) => x.listId === l.id).length }));
+}
+
+export async function getModifierList(ctx: Ctx, id: string): Promise<ListSummary | null> {
+  return (await listModifierLists(ctx)).find((l) => l.id === id) ?? null;
+}
+
+export async function saveModifierList(ctx: Ctx, input: ModifierListInput): Promise<string> {
+  const fields = { name: input.name, description: input.description, minSelect: input.minSelect, maxSelect: input.maxSelect, display: input.display };
+  if (input.id) {
+    const list = await getModifierList(ctx, input.id);
+    if (!list) throw notFound('Modifier list');
+    const problem = defaultsProblem(input.maxSelect, list.modifiers.filter((m) => m.isDefault).length);
+    if (problem) throw new AppError(problem);
+    await ctx.db.update(modifierLists).set(fields).where(and(eq(modifierLists.tenantId, ctx.tenantId), eq(modifierLists.id, input.id)));
+    return input.id;
+  }
+  const [row] = await ctx.db.insert(modifierLists).values({ tenantId: ctx.tenantId, ...fields }).returning({ id: modifierLists.id });
+  return row!.id;
+}
+
+/** Delete a list: unlinked from items, its modifiers archived (history keeps their names). Returns photos to delete. */
+export async function deleteModifierList(ctx: Ctx, id: string): Promise<string[]> {
+  const list = await getModifierList(ctx, id);
+  if (!list) throw notFound('Modifier list');
+  const t = ctx.tenantId;
+  const ids = list.modifiers.map((m) => m.id);
+  await ctx.db.batch([
+    ctx.db.delete(itemModifierLists).where(and(eq(itemModifierLists.tenantId, t), eq(itemModifierLists.listId, id))),
+    ctx.db.update(modifiers).set({ archived: true, imageKey: null }).where(and(eq(modifiers.tenantId, t), eq(modifiers.listId, id))),
+    ...(ids.length
+      ? [
+          ctx.db.delete(modifierRecipes).where(and(eq(modifierRecipes.tenantId, t), inArray(modifierRecipes.modifierId, ids))),
+          ctx.db.delete(itemModifierOverrides).where(and(eq(itemModifierOverrides.tenantId, t), inArray(itemModifierOverrides.modifierId, ids))),
+        ]
+      : []),
+  ]);
+  return list.modifiers.flatMap((m) => (m.imageKey ? [m.imageKey] : []));
+}
+
+export async function saveModifier(ctx: Ctx, input: Omit<ModifierInput, 'image' | 'removeImage'>, imageKey: string | null | undefined) {
+  const list = await getModifierList(ctx, input.listId);
+  if (!list) throw notFound('Modifier list');
+  const others = list.modifiers.filter((m) => m.id !== input.id);
+  if (input.isDefault) {
+    const problem = defaultsProblem(list.maxSelect, others.filter((m) => m.isDefault).length + 1);
+    if (problem) throw new AppError(problem);
+  }
   const fields = {
     name: input.name,
-    minSelect: input.minSelect,
-    maxSelect: input.maxSelect,
-    showImages: input.showImages,
+    shortDescription: input.shortDescription,
+    pricePence: input.price,
+    costPence: input.cost,
+    allergens: input.allergens,
+    isDefault: input.isDefault,
+    ...(imageKey !== undefined && { imageKey }),
   };
-  if (!input.id) {
-    const [row] = await db.insert(optionGroups).values({ tenantId, ...fields }).returning({ id: optionGroups.id });
-    return row.id;
+  if (input.id) {
+    const old = list.modifiers.find((m) => m.id === input.id);
+    if (!old) throw notFound('Option');
+    await ctx.db.update(modifiers).set(fields).where(and(eq(modifiers.tenantId, ctx.tenantId), eq(modifiers.id, input.id)));
+    return { id: input.id, oldImageKey: old.imageKey };
   }
-  const [{ n }] = await db
-    .select({ n: count() })
-    .from(options)
-    .where(and(eq(options.tenantId, tenantId), eq(options.groupId, input.id), eq(options.isDefault, true)));
-  const problem = defaultsProblem(input.maxSelect, n);
-  if (problem) throw new AppError(`${problem} Untick some pre-selected options first.`, 'conflict');
-  const res = await db
-    .update(optionGroups)
-    .set(fields)
-    .where(and(eq(optionGroups.tenantId, tenantId), eq(optionGroups.id, input.id)))
-    .returning({ id: optionGroups.id });
-  if (!res.length) throw notFound('Option group');
-  return input.id;
+  const [row] = await ctx.db
+    .insert(modifiers)
+    .values({ tenantId: ctx.tenantId, listId: list.id, sort: list.modifiers.length, imageKey: imageKey ?? null, ...fields })
+    .returning({ id: modifiers.id });
+  return { id: row!.id, oldImageKey: null };
 }
 
-/** Removes the group from every product, with its options. Returns the options' photo keys. */
-export async function deleteGroup(db: Db, tenantId: string, id: string): Promise<string[]> {
-  const group = await getGroup(db, tenantId, id);
-  if (!group) throw notFound('Option group');
-  const optionIds = group.options.map((o) => o.id);
-  await db.batch([
-    db
-      .delete(productOptionGroups)
-      .where(and(eq(productOptionGroups.tenantId, tenantId), eq(productOptionGroups.groupId, id))),
-    db
-      .delete(optionStock)
-      .where(and(eq(optionStock.tenantId, tenantId), inArray(optionStock.optionId, optionIds.length ? optionIds : ['']))),
-    db.delete(options).where(and(eq(options.tenantId, tenantId), eq(options.groupId, id))),
-    db.delete(optionGroups).where(and(eq(optionGroups.tenantId, tenantId), eq(optionGroups.id, id))),
+export async function moveModifier(ctx: Ctx, id: string, direction: 'up' | 'down') {
+  const [m] = await ctx.db.select().from(modifiers).where(and(eq(modifiers.tenantId, ctx.tenantId), eq(modifiers.id, id)));
+  if (!m) throw notFound('Option');
+  await move(ctx, modifiers, and(eq(modifiers.listId, m.listId), eq(modifiers.archived, false))!, id, direction);
+}
+
+export async function archiveModifier(ctx: Ctx, id: string): Promise<string | null> {
+  const [m] = await ctx.db.select().from(modifiers).where(and(eq(modifiers.tenantId, ctx.tenantId), eq(modifiers.id, id)));
+  if (!m) throw notFound('Option');
+  const t = ctx.tenantId;
+  await ctx.db.batch([
+    ctx.db.update(modifiers).set({ archived: true, imageKey: null }).where(eq(modifiers.id, id)),
+    ctx.db.delete(modifierRecipes).where(and(eq(modifierRecipes.tenantId, t), eq(modifierRecipes.modifierId, id))),
+    ctx.db.delete(itemModifierOverrides).where(and(eq(itemModifierOverrides.tenantId, t), eq(itemModifierOverrides.modifierId, id))),
   ]);
-  return group.options.map((o) => o.imageKey).filter((k): k is string => !!k);
+  return m.imageKey;
 }
 
-// ---------- Options ----------
+// ---------- Lists on an item, and per-item overrides ----------
 
-async function getOption(db: Db, tenantId: string, id: string) {
-  const [row] = await db
-    .select()
-    .from(options)
-    .where(and(eq(options.tenantId, tenantId), eq(options.id, id)));
-  return row ?? null;
+export async function itemLists(ctx: Ctx, itemId: string) {
+  return ctx.db.select().from(itemModifierLists).where(and(eq(itemModifierLists.tenantId, ctx.tenantId), eq(itemModifierLists.itemId, itemId))).orderBy(asc(itemModifierLists.sort));
 }
 
-/**
- * Create or update an option (see `saveProduct` for `imageKey`). In a single-choice group, making an option
- * the default un-defaults the others, like a radio button; in a multi-choice group the count is checked.
- */
-export async function saveOption(
-  db: Db,
-  tenantId: string,
-  input: Omit<OptionInput, 'image' | 'removeImage'>,
-  imageKey: string | null | undefined,
-): Promise<{ id: string; oldImageKey: string | null }> {
-  const [group] = await db
-    .select()
-    .from(optionGroups)
-    .where(and(eq(optionGroups.tenantId, tenantId), eq(optionGroups.id, input.groupId)));
-  if (!group) throw notFound('Option group');
-
-  const existing = input.id ? await getOption(db, tenantId, input.id) : null;
-  if (input.id && (!existing || existing.groupId !== group.id)) throw notFound('Option');
-
-  const clearOtherDefaults = input.isDefault && group.maxSelect === 1;
-  if (input.isDefault && !clearOtherDefaults) {
-    const others = and(
-      eq(options.tenantId, tenantId),
-      eq(options.groupId, group.id),
-      eq(options.isDefault, true),
-      ...(existing ? [ne(options.id, existing.id)] : []),
-    );
-    const [{ n }] = await db.select({ n: count() }).from(options).where(others);
-    const problem = defaultsProblem(group.maxSelect, n + 1);
-    if (problem) throw new AppError(problem, 'conflict');
-  }
-
-  const fields = { name: input.name, pricePence: input.price, isDefault: input.isDefault, soldOut: input.soldOut };
-  const unsetDefaults = db
-    .update(options)
-    .set({ isDefault: false })
-    .where(and(eq(options.tenantId, tenantId), eq(options.groupId, group.id)));
-
-  if (!existing) {
-    const [{ top }] = await db
-      .select({ top: max(options.sort) })
-      .from(options)
-      .where(and(eq(options.tenantId, tenantId), eq(options.groupId, group.id)));
-    const insert = db
-      .insert(options)
-      .values({ tenantId, groupId: group.id, ...fields, imageKey: imageKey ?? null, sort: (top ?? -1) + 1 })
-      .returning({ id: options.id });
-    const results = clearOtherDefaults ? await db.batch([unsetDefaults, insert]) : [await insert];
-    const [row] = results[results.length - 1] as { id: string }[];
-    return { id: row.id, oldImageKey: null };
-  }
-
-  const update = db
-    .update(options)
-    .set({ ...fields, ...(imageKey !== undefined && { imageKey }) })
-    .where(and(eq(options.tenantId, tenantId), eq(options.id, existing.id)));
-  if (clearOtherDefaults) await db.batch([unsetDefaults, update]);
-  else await update;
-  return { id: existing.id, oldImageKey: imageKey !== undefined ? existing.imageKey : null };
+export async function itemOverrides(ctx: Ctx, itemId: string) {
+  return ctx.db.select().from(itemModifierOverrides).where(and(eq(itemModifierOverrides.tenantId, ctx.tenantId), eq(itemModifierOverrides.itemId, itemId)));
 }
 
-/** Returns the option's group id (to go back to) and photo key. */
-export async function deleteOption(db: Db, tenantId: string, id: string) {
-  const existing = await getOption(db, tenantId, id);
-  if (!existing) throw notFound('Option');
-  await db.batch([
-    db.delete(optionStock).where(and(eq(optionStock.tenantId, tenantId), eq(optionStock.optionId, id))),
-    db.delete(options).where(and(eq(options.tenantId, tenantId), eq(options.id, id))),
-  ]);
-  return { groupId: existing.groupId, imageKey: existing.imageKey };
+export async function linkList(ctx: Ctx, itemId: string, listId: string) {
+  if (!(await getItem(ctx, itemId))) throw notFound('Item');
+  if (!(await getModifierList(ctx, listId))) throw notFound('Modifier list');
+  const sort = (await itemLists(ctx, itemId)).length;
+  await ctx.db.insert(itemModifierLists).values({ tenantId: ctx.tenantId, itemId, listId, sort }).onConflictDoNothing();
 }
 
-export async function moveOption(db: Db, tenantId: string, id: string, direction: Direction) {
-  const option = await getOption(db, tenantId, id);
-  if (!option) throw notFound('Option');
-  const siblings = await db
-    .select({ id: options.id })
-    .from(options)
-    .where(and(eq(options.tenantId, tenantId), eq(options.groupId, option.groupId)))
-    .orderBy(asc(options.sort));
-  await applyOrder(db, siblings.map((r) => r.id), id, direction, (rowId, sort) =>
-    db.update(options).set({ sort }).where(and(eq(options.tenantId, tenantId), eq(options.id, rowId))),
+export async function unlinkList(ctx: Ctx, itemId: string, listId: string) {
+  await ctx.db.delete(itemModifierLists).where(and(eq(itemModifierLists.tenantId, ctx.tenantId), eq(itemModifierLists.itemId, itemId), eq(itemModifierLists.listId, listId)));
+}
+
+export async function moveLinkedList(ctx: Ctx, itemId: string, listId: string, direction: 'up' | 'down') {
+  const rows = await itemLists(ctx, itemId);
+  const next = moveItem(rows.map((r) => r.listId), listId, direction);
+  if (!next) return;
+  await ctx.db.batch(
+    next.map((id, i) =>
+      ctx.db.update(itemModifierLists).set({ sort: i }).where(and(eq(itemModifierLists.tenantId, ctx.tenantId), eq(itemModifierLists.itemId, itemId), eq(itemModifierLists.listId, id))),
+    ) as unknown as Batch,
   );
 }
 
-export async function setOptionSoldOut(db: Db, tenantId: string, id: string, soldOut: boolean) {
-  const res = await db
-    .update(options)
-    .set({ soldOut })
-    .where(and(eq(options.tenantId, tenantId), eq(options.id, id)))
-    .returning({ id: options.id });
-  if (!res.length) throw notFound('Option');
+export async function setListRules(ctx: Ctx, itemId: string, listId: string, minSelect: number | null, maxSelect: number | null) {
+  if (minSelect !== null && maxSelect !== null && minSelect > maxSelect) throw new AppError('The minimum can’t be more than the maximum.');
+  const res = await ctx.db
+    .update(itemModifierLists)
+    .set({ minSelect, maxSelect })
+    .where(and(eq(itemModifierLists.tenantId, ctx.tenantId), eq(itemModifierLists.itemId, itemId), eq(itemModifierLists.listId, listId)))
+    .returning({ itemId: itemModifierLists.itemId });
+  if (!res.length) throw notFound('List on this item');
 }
 
-// ---------- Linking groups to products ----------
+/** Set (or clear, when nothing differs from the list) one modifier's override on one item. */
+export async function setOverride(ctx: Ctx, input: OverrideInput) {
+  if (!(await getItem(ctx, input.itemId))) throw notFound('Item');
+  const [m] = await ctx.db.select({ id: modifiers.id }).from(modifiers).where(and(eq(modifiers.tenantId, ctx.tenantId), eq(modifiers.id, input.modifierId)));
+  if (!m) throw notFound('Option');
+  const isDefault = input.isDefault === 'inherit' ? null : input.isDefault === 'yes';
+  const key = and(eq(itemModifierOverrides.tenantId, ctx.tenantId), eq(itemModifierOverrides.itemId, input.itemId), eq(itemModifierOverrides.modifierId, input.modifierId));
+  if (input.price === null && isDefault === null && !input.hidden) {
+    await ctx.db.delete(itemModifierOverrides).where(key);
+    return;
+  }
+  const values = { pricePence: input.price, isDefault, hidden: input.hidden };
+  await ctx.db
+    .insert(itemModifierOverrides)
+    .values({ tenantId: ctx.tenantId, itemId: input.itemId, modifierId: input.modifierId, ...values })
+    .onConflictDoUpdate({ target: [itemModifierOverrides.itemId, itemModifierOverrides.modifierId], set: values });
+}
 
-export async function linkGroup(db: Db, tenantId: string, productId: string, groupId: string) {
-  const [[product], [group], linked] = await db.batch([
-    db.select({ id: products.id }).from(products).where(and(eq(products.tenantId, tenantId), eq(products.id, productId))),
-    db
-      .select({ id: optionGroups.id })
-      .from(optionGroups)
-      .where(and(eq(optionGroups.tenantId, tenantId), eq(optionGroups.id, groupId))),
-    db
-      .select()
-      .from(productOptionGroups)
-      .where(and(eq(productOptionGroups.tenantId, tenantId), eq(productOptionGroups.productId, productId))),
+// ---------- Menus ----------
+
+export interface MenuDetail extends Menu {
+  sections: { id: string; name: string; sort: number; itemIds: string[] }[];
+}
+
+export async function listMenus(ctx: Ctx, brandId?: string): Promise<Menu[]> {
+  const where = brandId ? and(eq(menus.tenantId, ctx.tenantId), eq(menus.brandId, brandId)) : eq(menus.tenantId, ctx.tenantId);
+  return ctx.db.select().from(menus).where(where).orderBy(asc(menus.name));
+}
+
+export async function getMenu(ctx: Ctx, id: string): Promise<MenuDetail | null> {
+  const [[menu], sections, entries] = await ctx.db.batch([
+    ctx.db.select().from(menus).where(and(eq(menus.tenantId, ctx.tenantId), eq(menus.id, id))),
+    ctx.db.select().from(menuSections).where(and(eq(menuSections.tenantId, ctx.tenantId), eq(menuSections.menuId, id))).orderBy(asc(menuSections.sort)),
+    ctx.db.select({ sectionId: menuItems.sectionId, itemId: menuItems.itemId }).from(menuItems).innerJoin(menuSections, eq(menuSections.id, menuItems.sectionId)).where(and(eq(menuItems.tenantId, ctx.tenantId), eq(menuSections.menuId, id))).orderBy(asc(menuItems.sort)),
   ]);
-  if (!product) throw notFound('Product');
-  if (!group) throw notFound('Option group');
-  if (linked.some((l) => l.groupId === groupId)) return;
-  const sort = linked.reduce((m, l) => Math.max(m, l.sort), -1) + 1;
-  await db.insert(productOptionGroups).values({ tenantId, productId, groupId, sort });
+  if (!menu) return null;
+  return { ...menu, sections: sections.map((s) => ({ id: s.id, name: s.name, sort: s.sort, itemIds: entries.filter((e) => e.sectionId === s.id).map((e) => e.itemId) })) };
 }
 
-export async function unlinkGroup(db: Db, tenantId: string, productId: string, groupId: string) {
-  await db
-    .delete(productOptionGroups)
-    .where(
-      and(
-        eq(productOptionGroups.tenantId, tenantId),
-        eq(productOptionGroups.productId, productId),
-        eq(productOptionGroups.groupId, groupId),
-      ),
-    );
-}
-
-export async function moveLinkedGroup(
-  db: Db,
-  tenantId: string,
-  productId: string,
-  groupId: string,
-  direction: Direction,
-) {
-  const ids = await productGroupIds(db, tenantId, productId);
-  const scope = and(eq(productOptionGroups.tenantId, tenantId), eq(productOptionGroups.productId, productId));
-  await applyOrder(db, ids, groupId, direction, (rowId, sort) =>
-    db.update(productOptionGroups).set({ sort }).where(and(scope, eq(productOptionGroups.groupId, rowId))),
+/** Create or rename a menu. Making one the default un-defaults the brand's others. */
+export async function saveMenu(ctx: Ctx, input: { id?: string | null; brandId: string; name: string; isDefault: boolean }): Promise<string> {
+  const t = ctx.tenantId;
+  const existing = await listMenus(ctx, input.brandId);
+  const isDefault = input.isDefault || existing.filter((m) => m.id !== input.id).every((m) => !m.isDefault);
+  const id = input.id ?? crypto.randomUUID();
+  if (input.id && !existing.some((m) => m.id === input.id)) throw notFound('Menu');
+  const writes: BatchItem<'sqlite'>[] = [];
+  if (isDefault) writes.push(ctx.db.update(menus).set({ isDefault: false }).where(and(eq(menus.tenantId, t), eq(menus.brandId, input.brandId))));
+  writes.push(
+    input.id
+      ? ctx.db.update(menus).set({ name: input.name, isDefault }).where(and(eq(menus.tenantId, t), eq(menus.id, id)))
+      : ctx.db.insert(menus).values({ id, tenantId: t, brandId: input.brandId, name: input.name, isDefault }),
   );
+  await ctx.db.batch(writes as Batch);
+  return id;
 }
 
-// ---------- Helpers ----------
-
-/** Rewrite every sibling's sort as its index after the move, in one batch (so gaps and ties heal too). */
-async function applyOrder(
-  db: Db,
-  ids: string[],
-  id: string,
-  direction: Direction,
-  update: (id: string, sort: number) => BatchItem<'sqlite'>,
-) {
-  if (!ids.includes(id)) throw notFound('Item');
-  const next = moveItem(ids, id, direction);
-  if (!next) return; // already first / last
-  await db.batch(next.map((rowId, i) => update(rowId, i)) as Batch);
+async function requireMenu(ctx: Ctx, id: string): Promise<MenuDetail> {
+  const menu = await getMenu(ctx, id);
+  if (!menu) throw notFound('Menu');
+  return menu;
 }
 
-/** For the stock page: every product and option with its sold-out flag. */
-export async function loadStock(db: Db, tenantId: string) {
-  const [cats, prods, groups, opts] = await db.batch([
-    listCategoriesQuery(db, tenantId),
-    db.select().from(products).where(eq(products.tenantId, tenantId)).orderBy(asc(products.sort)),
-    db.select().from(optionGroups).where(eq(optionGroups.tenantId, tenantId)).orderBy(asc(optionGroups.name)),
-    db.select().from(options).where(eq(options.tenantId, tenantId)).orderBy(asc(options.sort)),
+async function sectionOf(ctx: Ctx, sectionId: string) {
+  const [s] = await ctx.db.select().from(menuSections).where(and(eq(menuSections.tenantId, ctx.tenantId), eq(menuSections.id, sectionId)));
+  if (!s) throw notFound('Section');
+  return s;
+}
+
+export async function saveSection(ctx: Ctx, input: { id?: string | null; menuId: string; name: string }): Promise<string> {
+  const menu = await requireMenu(ctx, input.menuId);
+  if (input.id) {
+    if (!menu.sections.some((s) => s.id === input.id)) throw notFound('Section');
+    await ctx.db.update(menuSections).set({ name: input.name }).where(eq(menuSections.id, input.id));
+    return input.id;
+  }
+  const [row] = await ctx.db.insert(menuSections).values({ tenantId: ctx.tenantId, menuId: menu.id, name: input.name, sort: menu.sections.length }).returning({ id: menuSections.id });
+  return row!.id;
+}
+
+export async function moveSection(ctx: Ctx, id: string, direction: 'up' | 'down') {
+  const s = await sectionOf(ctx, id);
+  await move(ctx, menuSections, eq(menuSections.menuId, s.menuId), id, direction);
+}
+
+export async function deleteSection(ctx: Ctx, id: string) {
+  await sectionOf(ctx, id);
+  await ctx.db.batch([
+    ctx.db.delete(menuItems).where(and(eq(menuItems.tenantId, ctx.tenantId), eq(menuItems.sectionId, id))),
+    ctx.db.delete(menuSections).where(eq(menuSections.id, id)),
   ]);
-  return {
-    categories: cats.map((c) => ({ ...c, products: prods.filter((p) => p.categoryId === c.id) })),
-    groups: groups
-      .map((g) => ({ ...g, options: opts.filter((o) => o.groupId === g.id) }))
-      .filter((g) => g.options.length > 0),
-  };
 }
 
-function listCategoriesQuery(db: Db, tenantId: string) {
-  return db.select().from(categories).where(eq(categories.tenantId, tenantId)).orderBy(asc(categories.sort));
+export async function addMenuItem(ctx: Ctx, sectionId: string, itemId: string) {
+  await sectionOf(ctx, sectionId);
+  if (!(await getItem(ctx, itemId))) throw notFound('Item');
+  const [row] = await ctx.db.select({ n: count() }).from(menuItems).where(eq(menuItems.sectionId, sectionId));
+  await ctx.db.insert(menuItems).values({ tenantId: ctx.tenantId, sectionId, itemId, sort: row!.n }).onConflictDoNothing();
 }
 
+export async function removeMenuItem(ctx: Ctx, sectionId: string, itemId: string) {
+  await ctx.db.delete(menuItems).where(and(eq(menuItems.tenantId, ctx.tenantId), eq(menuItems.sectionId, sectionId), eq(menuItems.itemId, itemId)));
+}
+
+export async function moveMenuItem(ctx: Ctx, sectionId: string, itemId: string, direction: 'up' | 'down') {
+  await sectionOf(ctx, sectionId);
+  const rows = await ctx.db.select({ itemId: menuItems.itemId }).from(menuItems).where(eq(menuItems.sectionId, sectionId)).orderBy(asc(menuItems.sort));
+  const next = moveItem(rows.map((r) => r.itemId), itemId, direction);
+  if (!next) return;
+  await ctx.db.batch(next.map((id, i) => ctx.db.update(menuItems).set({ sort: i }).where(and(eq(menuItems.sectionId, sectionId), eq(menuItems.itemId, id)))) as unknown as Batch);
+}
+
+// ---------- Sold out (per brand) ----------
+
+export async function listSoldOut(ctx: Ctx, brandId: string) {
+  return ctx.db.select().from(soldOut).where(and(eq(soldOut.tenantId, ctx.tenantId), eq(soldOut.brandId, brandId)));
+}
+
+export async function setSoldOut(ctx: Ctx, brandId: string, target: SoldOutTarget, targetId: string, isSoldOut: boolean) {
+  const key = and(eq(soldOut.tenantId, ctx.tenantId), eq(soldOut.brandId, brandId), eq(soldOut.target, target), eq(soldOut.targetId, targetId));
+  if (!isSoldOut) {
+    await ctx.db.delete(soldOut).where(key);
+    return;
+  }
+  await ctx.db
+    .insert(soldOut)
+    .values({ tenantId: ctx.tenantId, brandId, target, targetId, setBy: ctx.user?.id ?? null, setAt: new Date() })
+    .onConflictDoNothing();
+}
+
+/** Session close: clear the brand's switches (when the stock setting says so). */
+export async function clearSoldOut(ctx: Ctx, brandId: string) {
+  await ctx.db.delete(soldOut).where(and(eq(soldOut.tenantId, ctx.tenantId), eq(soldOut.brandId, brandId)));
+}

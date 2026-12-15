@@ -1,0 +1,102 @@
+---
+import { actions } from 'astro:actions';
+import AdminShell from '~/components/AdminShell.astro';
+import { afterActions, noteFrom } from '~/server/admin/forms';
+import { ctxFrom } from '~/server/context';
+import { getMenu, listItems } from '~/modules/catalogue/service';
+import { getBrand } from '~/modules/tenancy/service';
+
+const ctx = ctxFrom(Astro.locals);
+const { redirect, problem } = afterActions(Astro, [
+  [actions.menu.saveMenu, 'saved'],
+  [actions.menu.saveSection, 'saved'],
+  [actions.menu.moveSection, null],
+  [actions.menu.deleteSection, 'deleted'],
+  [actions.menu.addMenuItem, null],
+  [actions.menu.removeMenuItem, null],
+  [actions.menu.moveMenuItem, null],
+]);
+if (redirect) return Astro.redirect(redirect);
+
+const menu = await getMenu(ctx, Astro.params.id!);
+if (!menu) return new Response('Menu not found', { status: 404 });
+const [brand, items] = await Promise.all([getBrand(ctx, menu.brandId), listItems(ctx)]);
+const name = new Map(items.map((i) => [i.id, i.name]));
+---
+
+<AdminShell title={`${menu.name} · ${brand.name}`} note={noteFrom(Astro.url)} problem={problem}>
+  <p><a href={`/admin/menus?brand=${brand.slug}`}>← {brand.name} menus</a></p>
+
+  <form method="post" action={actions.menu.saveMenu} class="panel row">
+    <input type="hidden" name="id" value={menu.id} />
+    <input type="hidden" name="brandId" value={brand.id} />
+    <label>Name <input name="name" value={menu.name} required maxlength="80" /></label>
+    <label class="check"><input type="checkbox" name="isDefault" checked={menu.isDefault} /> Default menu for {brand.name}</label>
+    <button class="btn">Save</button>
+  </form>
+
+  {
+    menu.sections.map((s, si) => {
+      const available = items.filter((i) => !s.itemIds.includes(i.id));
+      return (
+        <section class="panel">
+          <div class="row">
+            <form method="post" action={actions.menu.saveSection} class="row" style="flex: 1">
+              <input type="hidden" name="id" value={s.id} />
+              <input type="hidden" name="menuId" value={menu.id} />
+              <label>Section <input name="name" value={s.name} required maxlength="80" /></label>
+              <button class="btn small">Rename</button>
+            </form>
+            <form method="post" action={actions.menu.moveSection} class="inline">
+              <input type="hidden" name="id" value={s.id} />
+              <button class="btn small" name="direction" value="up" disabled={si === 0} aria-label={`Move ${s.name} up`}>↑</button>
+              <button class="btn small" name="direction" value="down" disabled={si === menu.sections.length - 1} aria-label={`Move ${s.name} down`}>↓</button>
+            </form>
+            <form method="post" action={actions.menu.deleteSection} class="inline" data-confirm={`Delete the ${s.name} section? Its items stay in the catalogue.`}>
+              <input type="hidden" name="id" value={s.id} />
+              <button class="btn small danger">Delete</button>
+            </form>
+          </div>
+          <table>
+            <tbody>
+              {s.itemIds.map((itemId, ii) => (
+                <tr>
+                  <td><a href={`/admin/items/${itemId}`}>{name.get(itemId) ?? 'Archived item'}</a></td>
+                  <td class="actions">
+                    <form method="post" action={actions.menu.moveMenuItem} class="inline">
+                      <input type="hidden" name="sectionId" value={s.id} />
+                      <input type="hidden" name="itemId" value={itemId} />
+                      <button class="btn small" name="direction" value="up" disabled={ii === 0} aria-label="Move up">↑</button>
+                      <button class="btn small" name="direction" value="down" disabled={ii === s.itemIds.length - 1} aria-label="Move down">↓</button>
+                    </form>
+                    <form method="post" action={actions.menu.removeMenuItem} class="inline">
+                      <input type="hidden" name="sectionId" value={s.id} />
+                      <input type="hidden" name="itemId" value={itemId} />
+                      <button class="btn small">Remove</button>
+                    </form>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {available.length > 0 && (
+            <form method="post" action={actions.menu.addMenuItem} class="row">
+              <input type="hidden" name="sectionId" value={s.id} />
+              <label>
+                Add an item
+                <select name="itemId">{available.map((i) => <option value={i.id}>{i.name}</option>)}</select>
+              </label>
+              <button class="btn small">Add</button>
+            </form>
+          )}
+        </section>
+      );
+    })
+  }
+
+  <form method="post" action={actions.menu.saveSection} class="panel row">
+    <input type="hidden" name="menuId" value={menu.id} />
+    <label>New section <input name="name" required maxlength="80" placeholder="e.g. Meal deals" /></label>
+    <button class="btn btn-primary">Add section</button>
+  </form>
+</AdminShell>

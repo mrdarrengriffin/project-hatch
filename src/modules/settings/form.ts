@@ -1,0 +1,79 @@
+import type { z } from 'astro/zod';
+import type { SettingsGroup } from './resolve';
+
+/** How a settings field is edited, read from its Zod schema (defaults, nullables and checks unwrapped). */
+export type FieldKind =
+  | { kind: 'boolean' }
+  | { kind: 'number' }
+  | { kind: 'string'; nullable: boolean }
+  | { kind: 'enum'; options: string[] };
+
+export interface Field {
+  key: string;
+  label: string;
+  input: FieldKind;
+}
+
+interface Def {
+  type: string;
+  innerType?: z.ZodType;
+  entries?: Record<string, string>;
+}
+const defOf = (s: z.ZodType) => (s as unknown as { _zod: { def: Def } })._zod.def;
+
+function kindOf(schema: z.ZodType, nullable = false): FieldKind {
+  const def = defOf(schema);
+  switch (def.type) {
+    case 'default':
+    case 'optional':
+      return kindOf(def.innerType!, nullable);
+    case 'nullable':
+      return kindOf(def.innerType!, true);
+    case 'boolean':
+      return { kind: 'boolean' };
+    case 'number':
+      return { kind: 'number' };
+    case 'enum':
+      return { kind: 'enum', options: Object.values(def.entries ?? {}) };
+    default:
+      return { kind: 'string', nullable };
+  }
+}
+
+/** "returnAfterOrderSeconds" → "Return after order seconds". */
+export function humanize(key: string): string {
+  const words = key.replace(/([A-Z])/g, ' $1').toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+export function fieldsOf(group: SettingsGroup): Field[] {
+  return Object.entries(group.schema.shape as Record<string, z.ZodType>).map(([key, schema]) => ({
+    key,
+    label: humanize(key),
+    input: kindOf(schema),
+  }));
+}
+
+/**
+ * Read a settings form. At the account scope every field is posted (unchecked boxes mean off). At a narrower
+ * scope a field left blank (or "inherit") isn't overridden. Returns raw values for `cleanOverrides` to validate.
+ */
+export function readSettingsForm(group: SettingsGroup, form: FormData, base: boolean): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const f of fieldsOf(group)) {
+    const raw = form.get(f.key);
+    const text = typeof raw === 'string' ? raw.trim() : '';
+    if (f.input.kind === 'boolean') {
+      if (base) out[f.key] = raw === 'on' || raw === 'yes';
+      else if (text === 'yes' || text === 'no') out[f.key] = text === 'yes';
+      continue;
+    }
+    if (!base && (text === '' || text === 'inherit')) continue;
+    // A blank number or choice can't be stored; leaving it out keeps the default.
+    if (text === '' && (f.input.kind === 'number' || f.input.kind === 'enum')) continue;
+    if (f.input.kind === 'number') out[f.key] = Number(text);
+    else if (f.input.kind === 'string' && f.input.nullable && text === '') out[f.key] = null;
+    else out[f.key] = text;
+  }
+  return out;
+}

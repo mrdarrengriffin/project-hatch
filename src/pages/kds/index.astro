@@ -1,23 +1,51 @@
 ---
 import Base from '~/layouts/Base.astro';
-const { tenant, user } = Astro.locals;
+import { ctxFrom } from '~/server/context';
+import { MANAGER_ROLES } from '~/server/auth/guard';
+import { resolveBrand } from '~/modules/tenancy/service';
+
+/** The kitchen display for one brand (`?brand=` until devices are paired). Everything loads from /api/kds/orders. */
+const { user } = Astro.locals;
+const brand = await resolveBrand(ctxFrom(Astro.locals), Astro.url.searchParams.get('brand'));
+const isManager = !!user && MANAGER_ROLES.includes(user.role);
 ---
 
-<Base title={`KDS · ${tenant.name}`} device>
-  <div class="kds">
+<Base title={`KDS · ${brand.name}`} device>
+  <div class="kds" data-brand={brand.slug} data-brand-id={brand.id}>
     <header>
-      <h1>{tenant.name} · Kitchen</h1>
+      <h1>{brand.name} · Kitchen</h1>
       <div class="who">
         <span class="conn" data-conn="connecting">Connecting…</span>
-        <a class="stock-link" href="/kds/stock">Sold out</a>
-        {(user?.role === 'owner' || user?.role === 'platform') && <a class="stock-link" href="/admin">Admin</a>}
+        <button class="toggle" data-toggle="sounds" aria-pressed="true">Sound</button>
+        <button class="toggle" data-toggle="prices" aria-pressed="false">Prices</button>
+        <a class="stock-link" href={`/kds/stock?brand=${brand.slug}`}>Sold out</a>
+        {isManager && <a class="stock-link" href="/admin">Admin</a>}
         <span>{user?.name}</span>
         <form method="post" action="/logout"><button class="signout">Sign out</button></form>
       </div>
     </header>
+
+    <section class="ordering" data-ordering>
+      <strong data-ordering-state>…</strong>
+      <span data-ordering-detail></span>
+      <span class="spacer"></span>
+      <span data-when="closed">
+        <select data-location aria-label="Location"></select>
+        <button class="btn go" data-open>Open ordering</button>
+      </span>
+      <span data-when="open">
+        <button class="btn" data-pause>Pause</button>
+        <button class="btn" data-close>Close ordering</button>
+        <button class="btn danger" data-close-confirm hidden>Confirm close</button>
+      </span>
+      <span data-when="paused">
+        <button class="btn go" data-resume>Resume ordering</button>
+      </span>
+    </section>
+
     <p class="low-stock" data-low-stock role="alert" hidden>
       <span data-low-text></span>
-      <a href="/kds/stock">Stock</a>
+      <a href={`/kds/stock?brand=${brand.slug}`}>Stock</a>
       <button data-low-dismiss aria-label="Dismiss">×</button>
     </p>
     <main class="board" data-board>
@@ -29,77 +57,214 @@ const { tenant, user } = Astro.locals;
 <script>
   import { actions } from 'astro:actions';
 
-  interface KdsStatus { id: string; name: string; colour: string; isClosed: boolean }
+  interface KdsStatus { id: string; name: string; colour: string; closed: boolean; alerting: boolean }
+  interface KdsLine { id: string; name: string; quantity: number; done: boolean; modifiers: string[]; allergens: string[] }
   interface KdsOrder {
     id: string;
     number: number | null;
     statusId: string | null;
-    paidAt: number | null;
-    lines: { name: string; quantity: number; options: string[] }[];
+    paymentState: string;
+    totalPence: number;
+    customerName: string;
+    placedAt: number | null;
+    lines: KdsLine[];
+  }
+  interface KdsData {
+    settings: { sounds: boolean; showPrices: boolean; pauseMinutes: number };
+    ordering: { state: 'open' | 'paused' | 'closed'; pausedUntil: number | null; locationId: string | null };
+    locations: { id: string; name: string }[];
+    statuses: KdsStatus[];
+    reasons: { id: string; kind: 'void' | 'comp'; label: string }[];
+    orders: KdsOrder[];
   }
 
+  const root = document.querySelector<HTMLElement>('.kds')!;
+  const brand = root.dataset.brand!;
+  const brandId = root.dataset.brandId!;
   const board = document.querySelector<HTMLElement>('[data-board]')!;
   const none = document.querySelector<HTMLElement>('[data-none]')!;
   const conn = document.querySelector<HTMLElement>('.conn')!;
-  let statuses: KdsStatus[] = [];
+  const $ = <T = HTMLElement,>(sel: string) => document.querySelector(sel) as T;
+  let data: KdsData | null = null;
   let known = new Set<string>();
+  let lastLocation: string | null = null;
+  let hideTimer: number | undefined;
 
   const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const fmt = (p: number) => `£${(p / 100).toFixed(2)}`;
   const age = (ms: number | null) => (ms ? `${Math.max(0, Math.floor((Date.now() - ms) / 60000))} min` : '');
+
+  // Sound and price toggles are this screen's own (device settings arrive with device pairing).
+  const pref = (k: string, d: boolean) => {
+    try {
+      const v = localStorage.getItem(`hatch:kds:${k}`);
+      return v === null ? d : v === '1';
+    } catch {
+      return d;
+    }
+  };
+  const toggles = { sounds: true, prices: false };
 
   function setConn(state: 'connecting' | 'live' | 'offline') {
     conn.dataset.conn = state;
     conn.textContent = { connecting: 'Connecting…', live: 'Live', offline: 'Offline, retrying…' }[state];
   }
 
+  function beep() {
+    if (!toggles.sounds) return;
+    try {
+      const ctx = new AudioContext();
+      const osc = ctx.createOscillator();
+      osc.frequency.value = 880;
+      osc.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.25);
+    } catch {
+      // No audio until the screen has been tapped once.
+    }
+  }
+
   /** Always rebuild from the server: a dropped socket can never lose an order. */
   async function reload() {
-    const res = await fetch('/api/kds/orders');
+    const res = await fetch(`/api/kds/orders?brand=${encodeURIComponent(brand)}`, { cache: 'no-store' });
+    if (res.status === 401) return void (location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`);
     if (!res.ok) return;
-    const data: { statuses: KdsStatus[]; orders: KdsOrder[] } = await res.json();
-    statuses = data.statuses;
-    const fresh = data.orders.filter((o) => known.size > 0 && !known.has(o.id));
+    const first = data === null;
+    data = (await res.json()) as KdsData;
+    if (first) {
+      toggles.sounds = pref('sounds', data.settings.sounds);
+      toggles.prices = pref('prices', data.settings.showPrices);
+      renderToggles();
+    }
+    const fresh = new Set(data.orders.filter((o) => known.size > 0 && !known.has(o.id)).map((o) => o.id));
+    if (fresh.size) beep();
     known = new Set(data.orders.map((o) => o.id));
-    render(data.orders, new Set(fresh.map((o) => o.id)));
+    renderOrdering();
+    render(fresh);
+    // Closed orders linger for the hide delay; reload once they're due to drop off.
+    window.clearTimeout(hideTimer);
+    if (data.orders.some((o) => data!.statuses.find((s) => s.id === o.statusId)?.closed)) hideTimer = window.setTimeout(reload, 15_000);
   }
 
-  function render(orders: KdsOrder[], fresh: Set<string>) {
+  function renderToggles() {
+    document.querySelectorAll<HTMLButtonElement>('[data-toggle]').forEach((b) => {
+      b.setAttribute('aria-pressed', String(toggles[b.dataset.toggle as 'sounds' | 'prices']));
+    });
+  }
+
+  function renderOrdering() {
+    if (!data) return;
+    const { ordering, locations } = data;
+    const bar = $('[data-ordering]');
+    bar.dataset.state = ordering.state;
+    const where = locations.find((l) => l.id === ordering.locationId)?.name;
+    $('[data-ordering-state]').textContent = { open: 'Ordering open', paused: 'Ordering paused', closed: 'Ordering closed' }[ordering.state];
+    $('[data-ordering-detail]').textContent =
+      ordering.state === 'paused' && ordering.pausedUntil
+        ? `until ${new Date(ordering.pausedUntil).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
+        : where
+          ? `at ${where}`
+          : '';
+    if (ordering.locationId) lastLocation = ordering.locationId;
+    const select = $<HTMLSelectElement>('[data-location]');
+    select.innerHTML = `<option value="">No location</option>` + locations.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join('');
+    select.value = lastLocation ?? locations[0]?.id ?? '';
+    $('[data-pause]').textContent = `Pause ${data.settings.pauseMinutes} min`;
+    $('[data-close-confirm]').hidden = true;
+    $('[data-close]').hidden = false;
+  }
+
+  function ticketHtml(o: KdsOrder, fresh: boolean) {
+    const statuses = data!.statuses;
+    const status = statuses.find((s) => s.id === o.statusId);
+    const next = statuses[statuses.findIndex((s) => s.id === o.statusId) + 1];
+    const cashDue = o.paymentState === 'awaiting_cash';
+    const reasons = (kind: string) => data!.reasons.filter((r) => r.kind === kind).map((r) => `<option value="${r.id}">${esc(r.label)}</option>`).join('');
+    return `<article class="ticket${fresh ? ' fresh' : ''}${status?.alerting ? ' alerting' : ''}${cashDue ? ' cash' : ''}${status?.closed ? ' closed' : ''}"
+        style="--status:${status?.colour ?? '#64748b'}" data-order="${o.id}">
+      <header><span class="num">#${o.number ?? '—'}</span><span class="age" data-placed="${o.placedAt ?? ''}">${age(o.placedAt)}</span></header>
+      ${cashDue ? `<button class="btn collect" data-collect="${o.id}">Collect ${fmt(o.totalPence)} cash</button>` : ''}
+      ${o.paymentState === 'comped' ? '<p class="tag-comp">Comp</p>' : ''}
+      <p class="status">${esc(status?.name ?? 'New')}${o.customerName ? ` · ${esc(o.customerName)}` : ''}${toggles.prices ? ` · ${fmt(o.totalPence)}` : ''}</p>
+      <ul>${o.lines
+        .map(
+          (l) => `<li class="${l.done ? 'done' : ''}"><button class="line" data-line="${l.id}" aria-pressed="${l.done}">
+            <strong>${l.quantity}×</strong> ${esc(l.name)}${l.modifiers.length ? `<small>${l.modifiers.map(esc).join(' · ')}</small>` : ''}
+          </button></li>`,
+        )
+        .join('')}</ul>
+      ${next ? `<button class="btn advance" data-advance="${o.id}">${esc(next.name)} →</button>` : ''}
+      <details class="more">
+        <summary>More</summary>
+        <div class="statuses">${statuses
+          .filter((s) => s.id !== o.statusId)
+          .map((s) => `<button class="btn small" data-set-status="${s.id}" style="--status:${s.colour}">${esc(s.name)}</button>`)
+          .join('')}</div>
+        <div class="adjust"><select data-reason="void" aria-label="Void reason">${reasons('void')}</select><button class="btn small danger" data-void="${o.id}">Void</button></div>
+        <div class="adjust"><select data-reason="comp" aria-label="Comp reason">${reasons('comp')}</select><button class="btn small" data-comp="${o.id}">Comp</button></div>
+      </details>
+    </article>`;
+  }
+
+  function render(fresh: Set<string>) {
+    const orders = data!.orders;
     none.hidden = orders.length > 0;
+    const open = new Set([...board.querySelectorAll<HTMLDetailsElement>('details.more[open]')].map((d) => d.closest<HTMLElement>('[data-order]')!.dataset.order));
     board.querySelectorAll('.ticket').forEach((t) => t.remove());
-    for (const o of orders) {
-      const status = statuses.find((s) => s.id === o.statusId);
-      const idx = statuses.findIndex((s) => s.id === o.statusId);
-      const next = statuses[idx + 1];
-      const el = document.createElement('article');
-      el.className = `ticket${fresh.has(o.id) ? ' fresh' : ''}`;
-      el.style.setProperty('--status', status?.colour ?? '#64748b');
-      el.innerHTML = `
-        <header><span class="num">#${o.number ?? '—'}</span><span class="age" data-paid="${o.paidAt ?? ''}">${age(o.paidAt)}</span></header>
-        <p class="status">${esc(status?.name ?? 'New')}</p>
-        <ul>${o.lines
-          .map(
-            (l) =>
-              `<li><strong>${l.quantity}×</strong> ${esc(l.name)}${
-                l.options.length ? `<small>${l.options.map(esc).join(' · ')}</small>` : ''
-              }</li>`,
-          )
-          .join('')}</ul>
-        ${next ? `<button class="btn advance" data-advance="${o.id}">${esc(next.name)} →</button>` : ''}`;
-      board.append(el);
-    }
+    board.insertAdjacentHTML('beforeend', orders.map((o) => ticketHtml(o, fresh.has(o.id))).join(''));
+    for (const id of open) board.querySelector<HTMLDetailsElement>(`[data-order="${id}"] details.more`)?.setAttribute('open', '');
   }
 
-  board.addEventListener('click', async (e) => {
-    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-advance]');
-    if (!btn) return;
+  async function run(btn: HTMLButtonElement, call: () => Promise<{ error?: { message: string } }>) {
     btn.disabled = true;
-    const { error } = await actions.kds.advance({ orderId: btn.dataset.advance! });
-    if (error) {
-      btn.disabled = false;
-      alert(error.message);
-    }
-    // The broadcast triggers the reload, on this screen and every other.
+    const { error } = await call();
+    btn.disabled = false;
+    if (error) alert(error.message);
+    // The broadcast reloads this screen and every other; reload here too in case the socket is down.
+    reload();
+  }
+
+  board.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    const btn = t.closest<HTMLButtonElement>('button');
+    if (!btn) return;
+    const orderId = btn.closest<HTMLElement>('[data-order]')?.dataset.order ?? '';
+    const reasonOf = (kind: string) => (btn.closest('.adjust')!.querySelector(`[data-reason="${kind}"]`) as unknown as HTMLSelectElement).value;
+    if (btn.dataset.advance) return run(btn, () => actions.kds.advance({ orderId }));
+    if (btn.dataset.collect) return run(btn, () => actions.kds.collectCash({ orderId }));
+    if (btn.dataset.line) return run(btn, () => actions.kds.toggleLine({ lineId: btn.dataset.line! }));
+    if (btn.dataset.setStatus) return run(btn, () => actions.kds.setStatus({ orderId, statusId: btn.dataset.setStatus! }));
+    if (btn.dataset.void) return run(btn, () => actions.kds.void({ orderId, reasonId: reasonOf('void') }));
+    if (btn.dataset.comp) return run(btn, () => actions.kds.comp({ orderId, reasonId: reasonOf('comp') }));
   });
+
+  // ---- Ordering controls
+  $('[data-open]').addEventListener('click', (e) =>
+    run(e.currentTarget as HTMLButtonElement, () => actions.kds.openOrdering({ brandId, locationId: $<HTMLSelectElement>('[data-location]').value || null })),
+  );
+  $('[data-pause]').addEventListener('click', (e) =>
+    run(e.currentTarget as HTMLButtonElement, () => actions.kds.pauseOrdering({ brandId, minutes: data?.settings.pauseMinutes ?? 10 })),
+  );
+  $('[data-resume]').addEventListener('click', (e) => run(e.currentTarget as HTMLButtonElement, () => actions.kds.resumeOrdering({ brandId })));
+  $('[data-close]').addEventListener('click', () => {
+    $('[data-close]').hidden = true;
+    $('[data-close-confirm]').hidden = false;
+  });
+  $('[data-close-confirm]').addEventListener('click', (e) => run(e.currentTarget as HTMLButtonElement, () => actions.kds.closeOrdering({ brandId, countedCashPence: null })));
+
+  document.querySelectorAll<HTMLButtonElement>('[data-toggle]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const k = b.dataset.toggle as 'sounds' | 'prices';
+      toggles[k] = !toggles[k];
+      try {
+        localStorage.setItem(`hatch:kds:${k}`, toggles[k] ? '1' : '0');
+      } catch {
+        // Private mode: the toggle just doesn't persist.
+      }
+      renderToggles();
+      if (data) render(new Set());
+    }),
+  );
 
   // ---- Live connection with backoff
   let retry = 0;
@@ -109,13 +274,11 @@ const { tenant, user } = Astro.locals;
     // The socket bypasses the session, so swap the session for a one-time ticket first.
     const res = await fetch('/api/kds/ticket', { method: 'POST' }).catch(() => null);
     if (res?.status === 401) {
-      location.href = `/login?next=${encodeURIComponent(location.pathname)}`;
+      location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`;
       return;
     }
     const ticket = res?.ok ? ((await res.json()) as { ticket: string }).ticket : '';
-    const ws = new WebSocket(
-      `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/kds/ws?ticket=${ticket}`,
-    );
+    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/kds/ws?ticket=${ticket}`);
     ws.addEventListener('open', () => {
       retry = 0;
       setConn('live');
@@ -124,14 +287,15 @@ const { tenant, user } = Astro.locals;
     });
     ws.addEventListener('message', (e) => {
       if (e.data === 'pong') return;
-      // The KDS also hears menu changes and stock warnings; only order events change the board.
-      let event: { type?: string; items?: { name: string; quantity: number; unit: string }[] } = {};
+      let event: { type?: string; brandId?: string; items?: { name: string; quantity: number; unit: string }[] } = {};
       try {
         event = JSON.parse(e.data);
       } catch {
         return;
       }
-      if (event.type?.startsWith('order.')) reload();
+      // Events for the account's other brands are ignored.
+      if (event.brandId && event.brandId !== brandId) return;
+      if (event.type === 'order.changed' || event.type === 'ordering.changed') reload();
       if (event.type === 'stock.low' && event.items?.length) showLowStock(event.items);
     });
     ws.addEventListener('close', () => {
@@ -142,10 +306,10 @@ const { tenant, user } = Astro.locals;
     });
   }
 
-  // ---- Low-stock warnings: stay up until dismissed, newest first.
-  const lowEl = document.querySelector<HTMLElement>('[data-low-stock]')!;
+  // ---- Low-stock warnings: stay up until dismissed.
+  const lowEl = $('[data-low-stock]');
   function showLowStock(items: { name: string; quantity: number; unit: string }[]) {
-    const text = items.map((i) => `${i.name}: ${Math.max(0, i.quantity)}${i.unit === 'g' ? ' g' : ''} left`).join(' · ');
+    const text = items.map((i) => `${i.name}: ${Math.max(0, i.quantity)}${i.unit === 'each' ? '' : ` ${i.unit}`} left`).join(' · ');
     lowEl.querySelector('[data-low-text]')!.textContent = `Running low: ${text}`;
     lowEl.hidden = false;
   }
@@ -153,9 +317,7 @@ const { tenant, user } = Astro.locals;
 
   // Tick ages every 30s.
   window.setInterval(() => {
-    board.querySelectorAll<HTMLElement>('.age').forEach((a) => {
-      a.textContent = age(Number(a.dataset.paid) || null);
-    });
+    board.querySelectorAll<HTMLElement>('.age').forEach((a) => (a.textContent = age(Number(a.dataset.placed) || null)));
   }, 30_000);
 
   reload();
@@ -203,4 +365,38 @@ const { tenant, user } = Astro.locals;
   .board :global(ul) { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; font-size: 1.1rem; }
   .board :global(small) { display: block; color: var(--muted); font-size: .9rem; }
   .board :global(.advance) { background: var(--status); color: #fff; width: 100%; }
+  .toggle { padding: .5rem .8rem; border-radius: 10px; background: #292524; color: #a8a29e; font-weight: 700; }
+  .toggle[aria-pressed='true'] { background: #44403c; color: #fafaf9; }
+  .ordering {
+    display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; padding: .75rem 1.5rem;
+    background: #292524; border-bottom: 1px solid #44403c; font-size: 1.05rem;
+  }
+  .ordering .spacer { flex: 1; }
+  .ordering [data-when] { display: none; gap: .5rem; align-items: center; }
+  .ordering[data-state='open'] [data-when='open'],
+  .ordering[data-state='paused'] [data-when='paused'],
+  .ordering[data-state='closed'] [data-when='closed'] { display: flex; }
+  .ordering[data-state='paused'] [data-ordering-state] { color: #fbbf24; }
+  .ordering[data-state='closed'] [data-ordering-state] { color: #f87171; }
+  .ordering[data-state='open'] [data-ordering-state] { color: #4ade80; }
+  .ordering .btn { min-height: 48px; font-size: 1rem; background: #44403c; color: #fafaf9; }
+  .ordering .btn.go { background: var(--ok); }
+  .ordering .btn.danger { background: var(--bad); }
+  .ordering select { font: inherit; min-height: 48px; padding: .3rem .6rem; border-radius: 10px; }
+  .board :global(.ticket.alerting) { animation: alert 1.6s ease-in-out infinite; }
+  @keyframes alert { 50% { box-shadow: 0 0 0 5px var(--status); } }
+  .board :global(.ticket.cash) { border-top-color: #f59e0b; outline: 4px solid #f59e0b; }
+  .board :global(.ticket.closed) { opacity: .55; }
+  .board :global(.collect) { background: #f59e0b; color: #1c1917; width: 100%; font-size: 1.2rem; }
+  .board :global(.tag-comp) { font-weight: 800; color: #7c3aed; }
+  .board :global(.line) { text-align: left; width: 100%; padding: .2rem 0; }
+  .board :global(li.done .line) { text-decoration: line-through; opacity: .5; }
+  .board :global(.more summary) { cursor: pointer; color: var(--muted); min-height: 36px; display: flex; align-items: center; }
+  .board :global(.more) { display: grid; gap: .5rem; }
+  .board :global(.statuses) { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .board :global(.statuses .btn) { background: var(--status); color: #fff; min-height: 40px; font-size: .95rem; }
+  .board :global(.adjust) { display: grid; grid-template-columns: 1fr auto; gap: .4rem; margin-top: .4rem; }
+  .board :global(.adjust select) { font: inherit; min-height: 40px; border-radius: 8px; padding: 0 .4rem; }
+  .board :global(.adjust .btn) { min-height: 40px; font-size: .95rem; }
+  .board :global(.adjust .danger) { background: var(--bad); color: #fff; }
 </style>

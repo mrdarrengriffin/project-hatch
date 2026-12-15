@@ -1,0 +1,285 @@
+---
+import { actions } from 'astro:actions';
+import AdminShell from '~/components/AdminShell.astro';
+import PhotoInput from '~/components/PhotoInput.astro';
+import RecipeEditor from '~/components/RecipeEditor.astro';
+import { afterActions, noteFrom } from '~/server/admin/forms';
+import { ctxFrom } from '~/server/context';
+import { ALLERGENS, BADGES, DIETARY_TAGS, type Allergen, type DietaryTag } from '~/modules/catalogue/labels';
+import { penceToInput } from '~/modules/catalogue/inputs';
+import { formatPence } from '~/modules/catalogue/pricing/price-basket';
+import { getItem, itemLists, itemOverrides, listCategories, listModifierLists, listTaxRates } from '~/modules/catalogue/service';
+import { listIngredients, recipesFor } from '~/modules/inventory/service';
+import { recipeCost } from '~/modules/inventory/stock';
+
+const ctx = ctxFrom(Astro.locals);
+const isNew = Astro.params.id === 'new';
+
+const { redirect, problem } = afterActions(Astro, [
+  [actions.menu.saveItem, isNew ? 'created' : 'saved', (d) => `/admin/items/${(d as { id: string }).id}`],
+  [actions.menu.archiveItem, 'archived', () => '/admin/items'],
+  [actions.menu.saveVariation, 'saved'],
+  [actions.menu.moveVariation, null],
+  [actions.menu.archiveVariation, 'archived'],
+  [actions.menu.setRecipeLine, 'saved'],
+  [actions.menu.removeRecipeLine, 'saved'],
+  [actions.menu.linkList, 'saved'],
+  [actions.menu.unlinkList, 'saved'],
+  [actions.menu.moveLinkedList, null],
+  [actions.menu.setListRules, 'saved'],
+  [actions.menu.setOverride, 'saved'],
+]);
+if (redirect) return Astro.redirect(redirect);
+
+const item = isNew ? null : await getItem(ctx, Astro.params.id!);
+if (!isNew && !item) return new Response('Item not found', { status: 404 });
+const [cats, rates, lists, links, overrides, ingredients] = await Promise.all([
+  listCategories(ctx),
+  listTaxRates(ctx),
+  listModifierLists(ctx),
+  item ? itemLists(ctx, item.id) : Promise.resolve([]),
+  item ? itemOverrides(ctx, item.id) : Promise.resolve([]),
+  listIngredients(ctx),
+]);
+if (cats.length === 0) return Astro.redirect('/admin/items');
+const recipes = await recipesFor(ctx, 'variation', item?.variations.map((v) => v.id) ?? []);
+const costs = new Map(ingredients.map((i) => [i.id, { unit: i.unit, unitCostPence: i.unitCostPence }]));
+
+const v = {
+  name: item?.name ?? '',
+  description: item?.description ?? '',
+  categoryId: item?.categoryId ?? Astro.url.searchParams.get('category') ?? cats[0]!.id,
+  badge: item?.badge ?? '',
+  quickAdd: item?.quickAdd ?? true,
+  allergens: new Set<string>(item?.allergens ?? []),
+  tags: new Set<string>(item?.tags ?? []),
+};
+const err = problem?.fields ?? {};
+const linked = links.map((l) => ({ link: l, list: lists.find((x) => x.id === l.listId)! })).filter((x) => x.list);
+const unlinked = lists.filter((l) => !links.some((x) => x.listId === l.id));
+const rule = (min: number, max: number) => (min === 0 ? `optional, up to ${max}` : min === max ? `choose ${min}` : `choose ${min}–${max}`);
+const margin = (price: number, cost: number | null) => (cost === null ? '' : `${Math.round(((price - cost) / price) * 100)}% margin`);
+---
+
+<AdminShell title={item ? item.name : 'New item'} note={noteFrom(Astro.url)} problem={problem}>
+  <p><a href="/admin/items">← All items</a></p>
+
+  <form method="post" action={actions.menu.saveItem} enctype="multipart/form-data" class="panel">
+    {item && <input type="hidden" name="id" value={item.id} />}
+    <div class="row">
+      <label>
+        Name
+        <input name="name" value={v.name} required maxlength="80" />
+        {err.name && <span class="field-error">{err.name}</span>}
+      </label>
+      {
+        !item && (
+          <label>
+            Price (£)
+            <input name="price" required inputmode="decimal" placeholder="4.50" />
+            {err.price && <span class="field-error">{err.price}</span>}
+          </label>
+        )
+      }
+      <label>
+        Category
+        <select name="categoryId">{cats.map((c) => <option value={c.id} selected={c.id === v.categoryId}>{c.name}</option>)}</select>
+      </label>
+    </div>
+    <label>
+      Description
+      <textarea name="description" maxlength="300">{v.description}</textarea>
+    </label>
+    <fieldset>
+      <legend>Allergens (the 14 UK allergens)</legend>
+      {
+        (Object.entries(ALLERGENS) as [Allergen, string][]).map(([key, label]) => (
+          <label class="check"><input type="checkbox" name="allergens" value={key} checked={v.allergens.has(key)} /> {label}</label>
+        ))
+      }
+    </fieldset>
+    <fieldset>
+      <legend>Dietary</legend>
+      {
+        (Object.entries(DIETARY_TAGS) as [DietaryTag, string][]).map(([key, label]) => (
+          <label class="check"><input type="checkbox" name="tags" value={key} checked={v.tags.has(key)} /> {label}</label>
+        ))
+      }
+    </fieldset>
+    <div class="row">
+      <label>
+        Badge
+        <select name="badge">
+          <option value="">None</option>
+          {Object.entries(BADGES).map(([key, label]) => <option value={key} selected={key === v.badge}>{label}</option>)}
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" name="quickAdd" checked={v.quickAdd} /> Quick add from the menu (when no choice is required)</label>
+    </div>
+    <PhotoInput imageKey={item?.imageKey} />
+    {err.image && <span class="field-error">{err.image}</span>}
+    <p><button class="btn btn-primary">{item ? 'Save item' : 'Create item'}</button></p>
+  </form>
+
+  {
+    item && (
+      <section class="panel">
+        <h2>Sizes</h2>
+        <p class="muted">
+          Each size has its own price, cost and recipe. Leave cost blank to work it out from the recipe. One size shows
+          no picker on the kiosk.
+        </p>
+        {item.variations.map((variation, i) => {
+          const recipe = recipes.get(variation.id) ?? [];
+          const fromRecipe = recipeCost(recipe.map((r) => ({ ingredientId: r.ingredientId, qty: r.qty })), costs);
+          const cost = variation.costPence ?? fromRecipe;
+          return (
+            <div class="size">
+              <form method="post" action={actions.menu.saveVariation} class="row">
+                <input type="hidden" name="id" value={variation.id} />
+                <input type="hidden" name="itemId" value={item.id} />
+                <label>Size name <input name="name" value={variation.name} maxlength="40" placeholder={item.variations.length > 1 ? 'e.g. Large' : '(only size)'} /></label>
+                <label>Price (£) <input name="price" value={penceToInput(variation.pricePence)} required inputmode="decimal" /></label>
+                <label>
+                  Cost (£) <input name="cost" value={variation.costPence === null ? '' : penceToInput(variation.costPence)} inputmode="decimal" placeholder={fromRecipe === null ? 'unknown' : `${penceToInput(fromRecipe)} (recipe)`} />
+                </label>
+                <label>
+                  VAT
+                  <select name="taxRateId">
+                    <option value="">None</option>
+                    {rates.map((r) => <option value={r.id} selected={r.id === variation.taxRateId}>{r.name}</option>)}
+                  </select>
+                </label>
+                <button class="btn">Save size</button>
+              </form>
+              <p class="muted">
+                {formatPence(variation.pricePence)}
+                {cost !== null && ` · cost ${formatPence(cost)} · ${margin(variation.pricePence, cost)}`}
+              </p>
+              <details>
+                <summary>Recipe ({recipe.length ? recipe.map((r) => `${r.qty} ${r.name}`).join(', ') : 'none: unlimited'})</summary>
+                <RecipeEditor target="variation" targetId={variation.id} rows={recipe} ingredients={ingredients} />
+              </details>
+              <div class="row">
+                <form method="post" action={actions.menu.moveVariation} class="inline">
+                  <input type="hidden" name="id" value={variation.id} />
+                  <button class="btn small" name="direction" value="up" disabled={i === 0} aria-label={`Move ${variation.name || 'size'} up`}>↑</button>
+                  <button class="btn small" name="direction" value="down" disabled={i === item.variations.length - 1} aria-label={`Move ${variation.name || 'size'} down`}>↓</button>
+                </form>
+                {item.variations.length > 1 && (
+                  <form method="post" action={actions.menu.archiveVariation} class="inline" data-confirm={`Remove the ${variation.name} size?`}>
+                    <input type="hidden" name="id" value={variation.id} />
+                    <button class="btn small danger">Remove size</button>
+                  </form>
+                )}
+              </div>
+            </div>
+          );
+        })}
+        <form method="post" action={actions.menu.saveVariation} class="row">
+          <input type="hidden" name="itemId" value={item.id} />
+          <label>New size <input name="name" required maxlength="40" placeholder="e.g. Large" /></label>
+          <label>Price (£) <input name="price" required inputmode="decimal" /></label>
+          <input type="hidden" name="taxRateId" value={item.variations[0]?.taxRateId ?? ''} />
+          <button class="btn">Add size</button>
+        </form>
+      </section>
+    )
+  }
+
+  {
+    item && (
+      <section class="panel">
+        <h2>Modifier lists on this item</h2>
+        <p class="muted">Shown to the customer in this order. Rules and options can be changed for this item only.</p>
+        {linked.length === 0 && <p class="muted">None: the item goes straight into the basket.</p>}
+        {linked.map(({ link, list }, i) => (
+          <div class="size">
+            <div class="row">
+              <span style="flex: 1">
+                <a href={`/admin/modifiers/${list.id}`}><strong>{list.name}</strong></a>
+                <span class="muted"> · {rule(link.minSelect ?? list.minSelect, link.maxSelect ?? list.maxSelect)}</span>
+              </span>
+              <form method="post" action={actions.menu.moveLinkedList} class="inline">
+                <input type="hidden" name="itemId" value={item.id} />
+                <input type="hidden" name="listId" value={list.id} />
+                <button class="btn small" name="direction" value="up" disabled={i === 0} aria-label={`Move ${list.name} up`}>↑</button>
+                <button class="btn small" name="direction" value="down" disabled={i === linked.length - 1} aria-label={`Move ${list.name} down`}>↓</button>
+              </form>
+              <form method="post" action={actions.menu.unlinkList} class="inline">
+                <input type="hidden" name="itemId" value={item.id} />
+                <input type="hidden" name="listId" value={list.id} />
+                <button class="btn small">Remove</button>
+              </form>
+            </div>
+            <details>
+              <summary>Change for this item</summary>
+              <form method="post" action={actions.menu.setListRules} class="row">
+                <input type="hidden" name="itemId" value={item.id} />
+                <input type="hidden" name="listId" value={list.id} />
+                <label>At least <input name="minSelect" type="number" min="0" max="20" value={link.minSelect ?? ''} placeholder={String(list.minSelect)} /></label>
+                <label>At most <input name="maxSelect" type="number" min="1" max="20" value={link.maxSelect ?? ''} placeholder={String(list.maxSelect)} /></label>
+                <button class="btn small">Save rules</button>
+              </form>
+              <table>
+                <thead><tr><th>Option</th><th>Price here</th><th>Pre-selected</th><th>Hide</th><th /></tr></thead>
+                <tbody>
+                  {list.modifiers.map((m) => {
+                    const o = overrides.find((x) => x.modifierId === m.id);
+                    const def = o?.isDefault === null || o?.isDefault === undefined ? 'inherit' : o.isDefault ? 'yes' : 'no';
+                    return (
+                      <tr>
+                        <td>{m.name} <span class="muted">({formatPence(m.pricePence)})</span></td>
+                        <td colspan="4">
+                          <form method="post" action={actions.menu.setOverride} class="row">
+                            <input type="hidden" name="itemId" value={item.id} />
+                            <input type="hidden" name="modifierId" value={m.id} />
+                            <input name="price" inputmode="decimal" value={o?.pricePence == null ? '' : penceToInput(o.pricePence)} placeholder="same" aria-label={`${m.name} price on this item`} />
+                            <select name="isDefault" aria-label={`${m.name} pre-selected`}>
+                              <option value="inherit" selected={def === 'inherit'}>As list ({m.isDefault ? 'yes' : 'no'})</option>
+                              <option value="yes" selected={def === 'yes'}>Yes</option>
+                              <option value="no" selected={def === 'no'}>No</option>
+                            </select>
+                            <label class="check"><input type="checkbox" name="hidden" checked={o?.hidden ?? false} /> Hide</label>
+                            <button class="btn small">Save</button>
+                          </form>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </details>
+          </div>
+        ))}
+        {unlinked.length > 0 ? (
+          <form method="post" action={actions.menu.linkList} class="row">
+            <input type="hidden" name="itemId" value={item.id} />
+            <label>
+              Add a list
+              <select name="listId">{unlinked.map((l) => <option value={l.id}>{l.name} ({rule(l.minSelect, l.maxSelect)})</option>)}</select>
+            </label>
+            <button class="btn">Add list</button>
+          </form>
+        ) : (
+          lists.length === 0 && <p class="muted">No modifier lists exist yet. <a href="/admin/modifiers">Create one</a>.</p>
+        )}
+      </section>
+    )
+  }
+
+  {
+    item && (
+      <form method="post" action={actions.menu.archiveItem} class="panel" data-confirm={`Archive ${item.name}? It leaves every menu; past orders keep it.`}>
+        <input type="hidden" name="id" value={item.id} />
+        <p class="muted">Archiving removes the item from every menu. Past orders and reports keep it.</p>
+        <p><button class="btn danger">Archive item</button></p>
+      </form>
+    )
+  }
+</AdminShell>
+
+<style>
+  .size { border-top: 1px solid var(--bs-border-color); padding-top: .75rem; display: grid; gap: .5rem; }
+  .size input, .size select { margin: 0; }
+</style>

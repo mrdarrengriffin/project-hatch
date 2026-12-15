@@ -1,86 +1,138 @@
 ---
 import Base from '~/layouts/Base.astro';
-import { loadMenu } from '~/modules/catalogue/menu';
 import { paymentsMode } from '~/server/config';
-import { getDb } from '~/server/db';
+import { ctxFrom } from '~/server/context';
+import { STAFF_ROLES } from '~/server/auth/guard';
 import { imageUrl } from '~/server/media/images';
 import { ALLERGENS, BADGES, DIETARY_TAGS } from '~/modules/catalogue/labels';
+import { loadBrandMenu } from '~/modules/catalogue/menu';
 import { formatPence } from '~/modules/catalogue/pricing/price-basket';
+import { listReasons } from '~/modules/orders/adjustments';
+import { orderingState } from '~/modules/sessions/service';
+import { getSettings } from '~/modules/settings/service';
+import { kioskSettings, orderingSettings, paymentSettings } from '~/modules/settings/groups';
+import { getLocation, resolveBrand } from '~/modules/tenancy/service';
 import type { MenuData } from '~/client/basket';
 
-const { tenant } = Astro.locals;
-const menu = await loadMenu(getDb(), tenant.id);
+/**
+ * The self-service kiosk for one brand (`?brand=` until devices are paired). Everything here is display: the
+ * server re-prices and re-checks at checkout. Signed-in staff also get a Comp option (staff meals).
+ */
+const ctx = ctxFrom(Astro.locals);
+const { tenant, user } = Astro.locals;
+const brand = await resolveBrand(ctx, Astro.url.searchParams.get('brand'));
+const ordering = await orderingState(ctx, brand.id);
+const chain = { brandId: brand.id, locationId: ordering.session?.locationId };
+const [kiosk, orderingCfg, pay] = await Promise.all([
+  getSettings(ctx, kioskSettings, chain),
+  getSettings(ctx, orderingSettings, chain),
+  getSettings(ctx, paymentSettings, chain),
+]);
+const [menu, location] = await Promise.all([
+  loadBrandMenu(ctx, brand.id, orderingCfg.menuId),
+  ordering.session?.locationId && kiosk.showLocation ? getLocation(ctx, ordering.session.locationId) : null,
+]);
+const isStaff = !!user && STAFF_ROLES.includes(user.role);
+const compReasons = isStaff ? await listReasons(ctx, 'comp') : [];
 const simulated = paymentsMode() === 'simulated';
+const open = ordering.state === 'open';
+const acceptCash = kiosk.acceptCash && pay.cashAccepted;
+const banner =
+  ordering.state === 'paused' ? orderingCfg.pauseMessage : ordering.state === 'closed' ? orderingCfg.closedMessage : null;
+const busy = orderingCfg.busyStatus === 'busy' ? orderingCfg.busyMessage || 'We are busy right now: orders may take a little longer.' : null;
 
+const items = menu.sections.flatMap((s) => s.items);
 // Display data only: the server re-prices everything at checkout.
 const menuData: MenuData = Object.fromEntries(
-  menu
-    .flatMap((c) => c.products)
-    .map((p) => [
-      p.id,
-      {
-        name: p.name,
-        description: p.description,
-        pricePence: p.pricePence,
-        soldOut: p.soldOut,
-        allergens: p.allergens.map((a) => ALLERGENS[a]),
-        tags: p.tags.map((t) => DIETARY_TAGS[t]),
-        groups: p.groups.map((g) => ({
-          id: g.id,
-          name: g.name,
-          minSelect: g.minSelect,
-          maxSelect: g.maxSelect,
-          showImages: g.showImages ?? false,
-          options: g.options.map((o) => ({
-            id: o.id,
-            name: o.name,
-            pricePence: o.pricePence,
-            soldOut: o.soldOut,
-            isDefault: o.isDefault,
-            imageUrl: g.showImages ? imageUrl(o.imageKey) : null,
-          })),
+  items.map((i) => [
+    i.id,
+    {
+      id: i.id,
+      name: i.name,
+      description: i.description,
+      allergens: i.allergens,
+      tags: i.tags.map((t) => DIETARY_TAGS[t]),
+      quickAdd: i.quickAdd && kiosk.quickAdd && i.variations.length === 1 && i.lists.every((l) => l.minSelect === 0),
+      soldOut: i.soldOut,
+      variations: i.variations.map((v) => ({ id: v.id, name: v.name, pricePence: v.pricePence, soldOut: v.soldOut })),
+      lists: i.lists.map((l) => ({
+        id: l.id,
+        name: l.name,
+        description: l.description ?? '',
+        minSelect: l.minSelect,
+        maxSelect: l.maxSelect,
+        display: l.display ?? 'chips',
+        modifiers: l.modifiers.map((m) => ({
+          id: m.id,
+          name: m.name,
+          pricePence: m.pricePence,
+          soldOut: m.soldOut,
+          isDefault: m.isDefault,
+          allergens: m.allergens,
+          imageUrl: l.display === 'images' ? imageUrl(m.imageKey) : null,
         })),
-      },
-    ]),
+      })),
+    },
+  ]),
 );
+const config = {
+  basketKey: `hatch:basket:${tenant.slug}:${brand.slug}`,
+  brand: brand.slug,
+  allergenNames: ALLERGENS,
+  splash: kiosk.splash,
+  inactivitySeconds: kiosk.inactivityMinutes * 60,
+  warningSeconds: kiosk.inactivityWarningSeconds,
+  returnAfterSeconds: kiosk.returnAfterOrderSeconds,
+};
+const splashHeading = kiosk.splashHeading || brand.name;
 ---
 
-<Base title={`${tenant.name} · Order here`} device>
-  <div class="kiosk" data-tenant={tenant.slug} data-simulated={simulated ? '' : undefined}>
+<Base title={`${brand.name} · Order here`} device>
+  <div class="kiosk" data-simulated={simulated ? '' : undefined}>
     <header class="top">
-      <h1>{tenant.name}</h1>
+      <h1>{brand.name}{location && <small class="where"> · {location.name}</small>}</h1>
       <nav class="cats">
-        {menu.map((c) => <a href={`#cat-${c.id}`}>{c.name}</a>)}
+        {menu.sections.filter((s) => s.items.length).map((s) => <a href={`#sec-${s.id}`}>{s.name}</a>)}
       </nav>
     </header>
 
-    {!tenant.orderingOpen && <p class="paused">Ordering is paused right now. Please ask at the window.</p>}
+    <div class="paused" data-banner>
+      {banner && <p>{banner}</p>}
+      {!banner && busy && <p class="busy">{busy}</p>}
+    </div>
 
     <main class="menu">
       {
-        menu.map((c) => (
-          <section id={`cat-${c.id}`}>
-            <h2>{c.name}</h2>
-            <div class="grid">
-              {c.products.map((p) => (
-                <button class="product" data-product-id={p.id} disabled={p.soldOut || !tenant.orderingOpen}>
-                  {imageUrl(p.imageKey) && <img class="photo" src={imageUrl(p.imageKey)} alt="" loading="lazy" decoding="async" />}
-                  {p.badge && !p.soldOut && <span class="badge">{BADGES[p.badge]}</span>}
-                  <span class="name">{p.name}</span>
-                  <span class="desc">{p.description}</span>
-                  {p.tags.length > 0 && (
-                    <span class="tags">
-                      {p.tags.map((t) => (
-                        <span class="tag">{DIETARY_TAGS[t]}</span>
-                      ))}
-                    </span>
-                  )}
-                  <span class="price">{p.soldOut ? 'Sold out' : formatPence(p.pricePence)}</span>
-                </button>
-              ))}
-            </div>
-          </section>
-        ))
+        menu.sections
+          .filter((s) => s.items.length)
+          .map((s) => (
+            <section id={`sec-${s.id}`}>
+              <h2>{s.name}</h2>
+              <div class="grid">
+                {s.items.map((i) => (
+                  <div class="tile">
+                    <button class="product" data-item-id={i.id} disabled={i.soldOut || !open}>
+                      {imageUrl(i.imageKey) && <img class="photo" src={imageUrl(i.imageKey)} alt="" loading="lazy" decoding="async" />}
+                      {i.badge && !i.soldOut && <span class="badge">{BADGES[i.badge]}</span>}
+                      <span class="name">{i.name}</span>
+                      <span class="desc">{i.description}</span>
+                      {i.tags.length > 0 && (
+                        <span class="tags">
+                          {i.tags.map((t) => (
+                            <span class="tag">{DIETARY_TAGS[t]}</span>
+                          ))}
+                        </span>
+                      )}
+                      <span class="price">{i.soldOut ? 'Sold out' : `${i.variations.length > 1 ? 'from ' : ''}${formatPence(i.fromPence)}`}</span>
+                    </button>
+                    {menuData[i.id]!.quickAdd && !i.soldOut && open && (
+                      <button class="quick" data-quick={i.id} aria-label={`Add ${i.name}`}>+ Add</button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </section>
+          ))
       }
     </main>
 
@@ -90,10 +142,36 @@ const menuData: MenuData = Object.fromEntries(
       <p class="empty" data-empty>Tap an item to add it.</p>
       <p class="notice" data-notice role="status" hidden></p>
       <div class="total"><span>Total</span><span class="price" data-total>£0.00</span></div>
-      <button class="btn btn-primary" data-checkout disabled>Pay</button>
+      {kiosk.askCustomerName && <input class="name-input" data-customer-name maxlength="40" placeholder="Your name (optional)" aria-label="Your name" />}
+      {kiosk.acceptCard && <button class="btn btn-primary" data-checkout="card" disabled>Pay by card</button>}
+      {acceptCash && <button class="btn" data-checkout="cash" disabled>Pay cash at the window</button>}
+      {
+        isStaff && compReasons.length > 0 && (
+          <div class="comp">
+            <select data-comp-reason aria-label="Comp reason">
+              {compReasons.map((r) => <option value={r.id}>{r.label}</option>)}
+            </select>
+            <button class="btn" data-checkout="comp" disabled>Staff comp</button>
+          </div>
+        )
+      }
       <button class="btn clear" data-clear hidden>Start again</button>
     </aside>
   </div>
+
+  <div class="splash" data-splash hidden>
+    <p class="pre">{kiosk.splashPreheading}</p>
+    <p class="heading">{splashHeading}</p>
+    <p class="tap">{kiosk.splashInstruction}</p>
+  </div>
+
+  <dialog id="idle-dialog">
+    <div class="sheet pay">
+      <p class="big">Are you still there?</p>
+      <p>Starting again in <strong data-idle-left></strong> seconds.</p>
+      <button class="btn btn-primary" data-idle-stay>I'm still here</button>
+    </div>
+  </dialog>
 
   <dialog id="product-dialog">
     <form method="dialog" class="sheet">
@@ -102,8 +180,9 @@ const menuData: MenuData = Object.fromEntries(
         <p class="desc" data-p-desc></p>
         <p class="tags" data-p-tags></p>
       </header>
+      <div class="groups" data-p-sizes></div>
       <div class="groups" data-p-groups></div>
-      <details class="allergens" data-p-allergens-wrap>
+      <details class="allergens" open>
         <summary>Allergens</summary>
         <p data-p-allergens></p>
         <p class="note">We take care, but can't guarantee any item is free from allergens. Please ask at the window.</p>
@@ -137,8 +216,11 @@ const menuData: MenuData = Object.fromEntries(
         }
       </div>
       <div data-when="paid">
-        <p>Thank you! Your order number is</p>
+        <p class="big">{kiosk.thankYouHeading}</p>
+        <p>Your order number is</p>
         <p class="order-number" data-order-number></p>
+        <p class="cash-due" data-cash-due hidden>Please pay <strong data-cash-amount></strong> at the window.</p>
+        <p>{kiosk.thankYouMessage}</p>
         <button class="btn btn-primary" data-done>New order</button>
       </div>
       <div data-when="failed">
@@ -150,30 +232,39 @@ const menuData: MenuData = Object.fromEntries(
   </dialog>
 
   <script type="application/json" id="menu-data" set:html={JSON.stringify(menuData)} />
+  <script type="application/json" id="kiosk-config" set:html={JSON.stringify(config)} />
 </Base>
 
 <script>
   import { actions } from 'astro:actions';
-  import { Basket, type MenuData, type MenuDataGroup } from '~/client/basket';
+  import { Basket, type MenuData, type MenuDataItem, type MenuDataList } from '~/client/basket';
   import { watchMenu } from '~/client/menu-live';
+  import { combinedAllergens } from '~/modules/catalogue/pricing/price-basket';
 
-  const root = document.querySelector<HTMLElement>('.kiosk')!;
+  const cfg = JSON.parse(document.getElementById('kiosk-config')!.textContent!) as {
+    basketKey: string;
+    brand: string;
+    allergenNames: Record<string, string>;
+    splash: boolean;
+    inactivitySeconds: number;
+    warningSeconds: number;
+    returnAfterSeconds: number;
+  };
   let menu: MenuData = JSON.parse(document.getElementById('menu-data')!.textContent!);
-  const basket = new Basket(`hatch:basket:${root.dataset.tenant}`, menu);
+  const basket = new Basket(cfg.basketKey, menu);
   const fmt = (p: number) => `£${(p / 100).toFixed(2)}`;
-  const $ = <T extends Element = HTMLElement>(sel: string, el: ParentNode = document) => el.querySelector<T>(sel)!;
+  const $ = <T = HTMLElement,>(sel: string, el: { querySelector(s: string): unknown } = document) => el.querySelector(sel) as T;
+  const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const allergenText = (keys: string[]) => (keys.length ? `Contains: ${keys.map((k) => cfg.allergenNames[k] ?? k).join(', ')}.` : 'No declared allergens.');
 
   // ---- Basket panel
   function renderBasket() {
     const lines = basket.lines;
     $('[data-lines]').innerHTML = lines
       .map((l, i) => {
-        const p = menu[l.productId]!;
-        const names = basket.optionNames(l);
+        const names = basket.modifierNames(l);
         return `<li>
-          <div><strong>${l.quantity} × ${escapeHtml(p.name)}</strong>${
-            names.length ? `<small>${names.map(escapeHtml).join(' · ')}</small>` : ''
-          }</div>
+          <div><strong>${l.quantity} × ${escapeHtml(basket.lineName(l))}</strong>${names.length ? `<small>${names.map(escapeHtml).join(' · ')}</small>` : ''}</div>
           <span class="price">${fmt(basket.lineTotal(l))}</span>
           <button class="remove" data-remove="${i}" aria-label="Remove">×</button>
         </li>`;
@@ -181,12 +272,8 @@ const menuData: MenuData = Object.fromEntries(
       .join('');
     $('[data-empty]').hidden = lines.length > 0;
     $('[data-total]').textContent = fmt(basket.total);
-    $<HTMLButtonElement>('[data-checkout]').disabled = lines.length === 0;
+    document.querySelectorAll<HTMLButtonElement>('[data-checkout]').forEach((b) => (b.disabled = lines.length === 0));
     $('[data-clear]').hidden = lines.length === 0;
-  }
-
-  function escapeHtml(s: string) {
-    return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   }
 
   $('[data-lines]').addEventListener('click', (e) => {
@@ -201,93 +288,122 @@ const menuData: MenuData = Object.fromEntries(
     renderBasket();
   });
 
-  // ---- Product sheet: option groups, allergens, quantity
+  // ---- Item sheet: size, modifier lists, allergens, quantity
   const productDialog = $<HTMLDialogElement>('#product-dialog');
+  const sizesEl = $('[data-p-sizes]', productDialog);
   const groupsEl = $('[data-p-groups]', productDialog);
-  let current: { productId: string; qty: number } | null = null;
+  let current: { itemId: string; qty: number } | null = null;
 
-  function renderGroup(g: MenuDataGroup): string {
-    const single = g.maxSelect === 1;
-    const rule =
-      g.minSelect > 0 && single
-        ? 'Required'
-        : g.minSelect > 0
-          ? `Choose ${g.minSelect}–${g.maxSelect}`
-          : single
-            ? 'Optional'
-            : `Up to ${g.maxSelect}`;
-    const items = g.options
+  function ruleText(min: number, max: number) {
+    const single = max === 1;
+    return min > 0 && single ? 'Required' : min > 0 ? `Choose ${min}–${max}` : single ? 'Optional' : `Up to ${max}`;
+  }
+
+  function renderSizes(item: MenuDataItem): string {
+    if (item.variations.length < 2) return '';
+    const first = item.variations.find((v) => !v.soldOut);
+    const choices = item.variations
       .map(
-        (o) => `<label class="choice${o.soldOut ? ' is-out' : ''}">
-          <input type="${single ? 'radio' : 'checkbox'}" name="g_${g.id}" value="${o.id}"
-            ${o.isDefault && !o.soldOut ? 'checked' : ''} ${o.soldOut ? 'disabled' : ''}>
-          ${o.imageUrl ? `<img class="choice-photo" src="${escapeHtml(o.imageUrl)}" alt="">` : ''}
-          <span class="choice-name">${escapeHtml(o.name)}</span>
-          <span class="choice-price">${o.soldOut ? 'Sold out' : o.pricePence ? `+${fmt(o.pricePence)}` : ''}</span>
+        (v) => `<label class="choice${v.soldOut ? ' is-out' : ''}">
+          <input type="radio" name="size" value="${v.id}" ${v.id === first?.id ? 'checked' : ''} ${v.soldOut ? 'disabled' : ''}>
+          <span class="choice-name">${escapeHtml(v.name)}</span>
+          <span class="choice-price">${v.soldOut ? 'Sold out' : fmt(v.pricePence)}</span>
         </label>`,
       )
       .join('');
-    return `<fieldset class="group${g.showImages ? ' tiles' : ''}" data-group="${g.id}">
-      <legend><span>${escapeHtml(g.name)}</span><small data-rule>${rule}</small></legend>
-      <div class="choices">${items}</div>
+    return `<fieldset><legend><span>Size</span><small>Required</small></legend><div class="choices">${choices}</div></fieldset>`;
+  }
+
+  function renderList(l: MenuDataList): string {
+    const single = l.maxSelect === 1;
+    const choices = l.modifiers
+      .map(
+        (m) => `<label class="choice${m.soldOut ? ' is-out' : ''}">
+          <input type="${single ? 'radio' : 'checkbox'}" name="l_${l.id}" value="${m.id}" ${m.isDefault && !m.soldOut ? 'checked' : ''} ${m.soldOut ? 'disabled' : ''}>
+          ${m.imageUrl ? `<img class="choice-photo" src="${escapeHtml(m.imageUrl)}" alt="">` : ''}
+          <span class="choice-name">${escapeHtml(m.name)}</span>
+          <span class="choice-price">${m.soldOut ? 'Sold out' : m.pricePence ? `+${fmt(m.pricePence)}` : ''}</span>
+        </label>`,
+      )
+      .join('');
+    return `<fieldset class="group${l.display === 'images' ? ' tiles' : ''}" data-group="${l.id}">
+      <legend><span>${escapeHtml(l.name)}</span><small data-rule>${ruleText(l.minSelect, l.maxSelect)}</small></legend>
+      ${l.description ? `<p class="list-desc">${escapeHtml(l.description)}</p>` : ''}
+      <div class="choices">${choices}</div>
     </fieldset>`;
   }
 
-  /** Name, description, tags and allergens of the open sheet (also redrawn when the menu changes). */
-  function fillSheetText(p: MenuData[string]) {
-    $('[data-p-name]', productDialog).textContent = p.name;
-    $('[data-p-desc]', productDialog).textContent = p.description;
-    $('[data-p-tags]', productDialog).innerHTML = p.tags.map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join('');
-    $('[data-p-allergens]', productDialog).textContent = p.allergens.length
-      ? `Contains: ${p.allergens.join(', ')}.`
-      : 'No declared allergens.';
+  function fillSheetText(item: MenuDataItem) {
+    $('[data-p-name]', productDialog).textContent = item.name;
+    $('[data-p-desc]', productDialog).textContent = item.description;
+    $('[data-p-tags]', productDialog).innerHTML = item.tags.map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join('');
   }
 
-  function chosenIds(): string[] {
-    return [...groupsEl.querySelectorAll<HTMLInputElement>('input:checked')].map((i) => i.value);
+  const chosenIds = () => [...groupsEl.querySelectorAll<HTMLInputElement>('input:checked')].map((i) => i.value);
+  function chosenVariation(item: MenuDataItem) {
+    const picked = sizesEl.querySelector<HTMLInputElement>('input:checked')?.value;
+    return item.variations.find((v) => v.id === picked) ?? item.variations.find((v) => !v.soldOut) ?? item.variations[0]!;
   }
 
-  /** Enforce max per group, show whether each required group is done, and update the Add button. */
+  /** Enforce max per list, show which required lists are done, update allergens and the Add button. */
   function refreshSheet() {
     if (!current) return;
-    const p = menu[current.productId]!;
+    const item = menu[current.itemId]!;
     let ok = true;
-    for (const g of p.groups) {
-      const fs = groupsEl.querySelector<HTMLElement>(`[data-group="${g.id}"]`)!;
+    for (const l of item.lists) {
+      const fs = groupsEl.querySelector<HTMLElement>(`[data-group="${l.id}"]`)!;
       const inputs = [...fs.querySelectorAll<HTMLInputElement>('input')];
       const count = inputs.filter((i) => i.checked).length;
-      if (g.maxSelect > 1) {
+      if (l.maxSelect > 1) {
         for (const i of inputs) {
-          const out = g.options.find((o) => o.id === i.value)?.soldOut;
-          i.disabled = !!out || (!i.checked && count >= g.maxSelect);
+          const out = l.modifiers.find((m) => m.id === i.value)?.soldOut;
+          i.disabled = !!out || (!i.checked && count >= l.maxSelect);
         }
       }
-      const missing = count < g.minSelect;
+      const missing = count < l.minSelect;
       fs.classList.toggle('needs-choice', missing);
       if (missing) ok = false;
     }
-    const line = { productId: current.productId, quantity: current.qty, optionIds: chosenIds() };
-    $('[data-p-price]', productDialog).textContent = fmt(basket.lineTotal(line));
+    const variation = chosenVariation(item);
+    if (variation.soldOut) ok = false;
+    const ids = chosenIds();
+    const mods = item.lists.flatMap((l) => l.modifiers.filter((m) => ids.includes(m.id)));
+    $('[data-p-allergens]', productDialog).textContent = allergenText(combinedAllergens(item.allergens, mods.map((m) => m.allergens)));
+    $('[data-p-price]', productDialog).textContent = fmt(basket.lineTotal({ variationId: variation.id, quantity: current.qty, modifierIds: ids }));
     $('[data-p-qty]', productDialog).textContent = String(current.qty);
     $<HTMLButtonElement>('[data-p-add]', productDialog).disabled = !ok;
   }
 
-  document.querySelector('.menu')!.addEventListener('click', (e) => {
-    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-product-id]');
-    if (!btn || btn.disabled) return;
-    const id = btn.dataset.productId!;
-    const p = menu[id]!;
-    current = { productId: id, qty: 1 };
-    fillSheetText(p);
-    groupsEl.innerHTML = p.groups.map(renderGroup).join('');
+  function openItem(itemId: string) {
+    const item = menu[itemId]!;
+    current = { itemId, qty: 1 };
+    fillSheetText(item);
+    sizesEl.innerHTML = renderSizes(item);
+    groupsEl.innerHTML = item.lists.map(renderList).join('');
     refreshSheet();
     productDialog.showModal();
     productDialog.scrollTop = 0;
-  });
+  }
 
+  /** Quick add: the item's only size with its default choices. */
+  function quickAdd(itemId: string) {
+    const item = menu[itemId];
+    if (!item || item.soldOut) return;
+    const defaults = item.lists.flatMap((l) => l.modifiers.filter((m) => m.isDefault && !m.soldOut).map((m) => m.id));
+    basket.add({ variationId: item.variations[0]!.id, quantity: 1, modifierIds: defaults });
+    renderBasket();
+  }
+
+  document.querySelector('.menu')!.addEventListener('click', (e) => {
+    const quick = (e.target as HTMLElement).closest<HTMLElement>('[data-quick]');
+    if (quick) return quickAdd(quick.dataset.quick!);
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-item-id]');
+    if (btn && !btn.disabled) openItem(btn.dataset.itemId!);
+  });
+  sizesEl.addEventListener('change', refreshSheet);
   groupsEl.addEventListener('change', refreshSheet);
 
-  // ---- Live menu: the owner or staff changed something (sold out, prices, photos, new items)
+  // ---- Live menu: sold out, prices, photos, new items, ordering opened/paused/closed
   let noticeTimer: number | undefined;
   function notify(text: string) {
     const el = $('[data-notice]');
@@ -301,7 +417,7 @@ const menuData: MenuData = Object.fromEntries(
   async function refreshMenu() {
     let doc: Document;
     try {
-      const res = await fetch(location.pathname, { cache: 'no-store' });
+      const res = await fetch(location.pathname + location.search, { cache: 'no-store' });
       if (!res.ok) return;
       doc = new DOMParser().parseFromString(await res.text(), 'text/html');
     } catch {
@@ -309,45 +425,42 @@ const menuData: MenuData = Object.fromEntries(
     }
     const fresh = doc.getElementById('menu-data')?.textContent;
     if (!fresh) return;
-
     const menuEl = $('.menu');
     const scroll = menuEl.scrollTop;
     menuEl.innerHTML = doc.querySelector('.menu')?.innerHTML ?? '';
     menuEl.scrollTo({ top: scroll, behavior: 'instant' });
     $('.cats').innerHTML = doc.querySelector('.cats')?.innerHTML ?? '';
-    document.querySelector('.paused')?.remove();
-    const paused = doc.querySelector('.paused');
-    if (paused) $('.top').after(document.importNode(paused, true));
+    $('[data-banner]').innerHTML = doc.querySelector('[data-banner]')?.innerHTML ?? '';
     $('#menu-data').textContent = fresh;
     menu = JSON.parse(fresh);
-
     const dropped = basket.setMenu(menu);
     renderBasket();
     if (dropped.length) {
       notify(`${[...new Set(dropped)].join(', ')} ${dropped.length === 1 ? 'is' : 'are'} no longer available as chosen and ${dropped.length === 1 ? 'was' : 'were'} removed from your order.`);
     }
-    if (current) refreshOpenSheet(current.productId);
+    if (current) refreshOpenSheet(current.itemId);
   }
 
-  /** The product sheet is open: close it if the product went, else redraw its groups keeping the choices. */
-  function refreshOpenSheet(productId: string) {
-    const p = menu[productId];
-    if (!p || p.soldOut) {
+  /** The item sheet is open: close it if the item went, else redraw its lists keeping the choices. */
+  function refreshOpenSheet(itemId: string) {
+    const item = menu[itemId];
+    if (!item || item.soldOut) {
       productDialog.close('cancel');
-      notify(`Sorry, ${p?.name ?? 'that item'} just sold out.`);
+      notify(`Sorry, ${item?.name ?? 'that item'} just sold out.`);
       return;
     }
     const chosen = new Set(chosenIds());
-    const hadGroup = new Set([...groupsEl.querySelectorAll<HTMLElement>('[data-group]')].map((g) => g.dataset.group));
-    groupsEl.innerHTML = p.groups.map(renderGroup).join('');
-    for (const g of p.groups) {
-      if (!hadGroup.has(g.id)) continue; // new group: keep its defaults
-      groupsEl.querySelectorAll<HTMLInputElement>(`[data-group="${g.id}"] input`).forEach((i) => {
-        i.checked = chosen.has(i.value) && !i.disabled;
-      });
+    const size = sizesEl.querySelector<HTMLInputElement>('input:checked')?.value;
+    const hadList = new Set([...groupsEl.querySelectorAll<HTMLElement>('[data-group]')].map((g) => g.dataset.group));
+    sizesEl.innerHTML = renderSizes(item);
+    if (size) sizesEl.querySelectorAll<HTMLInputElement>('input').forEach((i) => (i.checked = i.value === size && !i.disabled));
+    groupsEl.innerHTML = item.lists.map(renderList).join('');
+    for (const l of item.lists) {
+      if (!hadList.has(l.id)) continue; // new list: keep its defaults
+      groupsEl.querySelectorAll<HTMLInputElement>(`[data-group="${l.id}"] input`).forEach((i) => (i.checked = chosen.has(i.value) && !i.disabled));
     }
-    fillSheetText(p);
-    refreshSheet(); // re-prices the Add button from the new menu
+    fillSheetText(item);
+    refreshSheet();
   }
 
   watchMenu(refreshMenu);
@@ -362,58 +475,63 @@ const menuData: MenuData = Object.fromEntries(
 
   productDialog.addEventListener('close', () => {
     if (productDialog.returnValue === 'add' && current) {
-      basket.add({ productId: current.productId, quantity: current.qty, optionIds: chosenIds() });
+      const item = menu[current.itemId]!;
+      basket.add({ variationId: chosenVariation(item).id, quantity: current.qty, modifierIds: chosenIds() });
       renderBasket();
     }
     current = null;
   });
 
-  // ---- Checkout
+  // ---- Checkout: card (terminal), cash (pay at the window), or staff comp
   const payDialog = $<HTMLDialogElement>('#pay-dialog');
   const paySheet = $('.pay', payDialog);
   let polling: number | undefined;
   let orderId: string | null = null;
 
-  function setPayState(state: 'waiting' | 'paid' | 'failed') {
-    paySheet.dataset.payState = state;
+  const setPayState = (state: 'waiting' | 'paid' | 'failed') => (paySheet.dataset.payState = state);
+
+  function showNumber(number: number | null, cashDuePence: number | null) {
+    $('[data-order-number]', payDialog).textContent = String(number ?? '');
+    $('[data-cash-due]', payDialog).hidden = cashDuePence === null;
+    if (cashDuePence !== null) $('[data-cash-amount]', payDialog).textContent = fmt(cashDuePence);
+    setPayState('paid');
+    basket.clear();
+    renderBasket();
+    orderId = null;
+    if (!payDialog.open) payDialog.showModal();
+    polling = window.setTimeout(resetKiosk, cfg.returnAfterSeconds * 1000);
   }
 
-  $('[data-checkout]').addEventListener('click', async (e) => {
-    const btn = e.currentTarget as HTMLButtonElement;
-    if (!navigator.onLine) {
-      alert('No connection right now. Please ask at the window.');
-      return;
-    }
-    btn.disabled = true;
-    const { data, error } = await actions.checkout({ lines: basket.lines });
-    btn.disabled = false;
-    if (error) {
-      alert(error.message);
-      return;
-    }
-    orderId = data.orderId;
-    $('[data-pay-total]', payDialog).textContent = fmt(data.totalPence);
-    setPayState('waiting');
-    payDialog.showModal();
-    poll();
-  });
+  document.querySelectorAll<HTMLButtonElement>('[data-checkout]').forEach((btn) =>
+    btn.addEventListener('click', async () => {
+      if (!navigator.onLine) return notify('No connection right now. Please ask at the window.');
+      const tender = btn.dataset.checkout as 'card' | 'cash' | 'comp';
+      btn.disabled = true;
+      const { data, error } = await actions.checkout({
+        brand: cfg.brand,
+        lines: basket.lines,
+        tender,
+        compReasonId: $<HTMLSelectElement | null>('[data-comp-reason]')?.value,
+        customerName: document.querySelector<HTMLInputElement>('[data-customer-name]')?.value || undefined,
+      });
+      btn.disabled = false;
+      if (error) return notify(error.message);
+      if (data.tender !== 'card') return showNumber(data.number, data.tender === 'cash' ? data.totalPence : null);
+      orderId = data.orderId;
+      $('[data-pay-total]', payDialog).textContent = fmt(data.totalPence);
+      setPayState('waiting');
+      payDialog.showModal();
+      poll();
+    }),
+  );
 
   async function poll() {
     window.clearTimeout(polling);
     if (!orderId) return;
     try {
-      const res = await fetch(`/api/orders/${orderId}`);
-      const order = await res.json();
-      if (order.paymentState === 'paid') {
-        $('[data-order-number]', payDialog).textContent = String(order.number);
-        setPayState('paid');
-        basket.clear();
-        renderBasket();
-        orderId = null;
-        polling = window.setTimeout(resetKiosk, 10_000);
-        return;
-      }
-      if (order.paymentState === 'failed' || order.paymentState === 'cancelled') {
+      const order = (await (await fetch(`/api/orders/${orderId}`)).json()) as { paymentState: string; number: number | null };
+      if (order.paymentState === 'paid') return showNumber(order.number, null);
+      if (order.paymentState === 'failed' || order.paymentState === 'expired') {
         setPayState('failed');
         orderId = null;
         return;
@@ -426,14 +544,17 @@ const menuData: MenuData = Object.fromEntries(
 
   function resetKiosk() {
     window.clearTimeout(polling);
-    payDialog.close();
+    if (payDialog.open) payDialog.close();
+    if (productDialog.open) productDialog.close('cancel');
     $('.menu').scrollTo({ top: 0 });
+    const name = document.querySelector<HTMLInputElement>('[data-customer-name]');
+    if (name) name.value = '';
+    showSplash();
   }
 
   payDialog.addEventListener('cancel', (e) => e.preventDefault()); // no Esc while paying
   $('[data-done]', payDialog).addEventListener('click', resetKiosk);
   $('[data-back]', payDialog).addEventListener('click', () => payDialog.close());
-
   payDialog.addEventListener('click', async (e) => {
     const sim = (e.target as HTMLElement).closest<HTMLElement>('[data-sim]');
     if (!sim || !orderId) return;
@@ -445,7 +566,49 @@ const menuData: MenuData = Object.fromEntries(
     poll();
   });
 
+  // ---- Splash screen and inactivity reset
+  const splash = $('[data-splash]');
+  function showSplash() {
+    if (cfg.splash) splash.hidden = false;
+  }
+  splash.addEventListener('click', () => (splash.hidden = true));
+
+  const idleDialog = $<HTMLDialogElement>('#idle-dialog');
+  let idleTimer: number | undefined;
+  let countdown: number | undefined;
+  function armIdle() {
+    window.clearTimeout(idleTimer);
+    if (!cfg.inactivitySeconds) return;
+    idleTimer = window.setTimeout(() => {
+      // Nothing to lose on an empty kiosk: just go back to the start.
+      if (!basket.lines.length && !productDialog.open) return showSplash();
+      if (orderId) return armIdle(); // paying: never interrupt
+      let left = cfg.warningSeconds;
+      $('[data-idle-left]', idleDialog).textContent = String(left);
+      idleDialog.showModal();
+      countdown = window.setInterval(() => {
+        left -= 1;
+        $('[data-idle-left]', idleDialog).textContent = String(left);
+        if (left <= 0) {
+          window.clearInterval(countdown);
+          idleDialog.close();
+          basket.clear();
+          renderBasket();
+          resetKiosk();
+        }
+      }, 1000);
+    }, cfg.inactivitySeconds * 1000);
+  }
+  $('[data-idle-stay]', idleDialog).addEventListener('click', () => {
+    window.clearInterval(countdown);
+    idleDialog.close();
+    armIdle();
+  });
+  for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, armIdle, { passive: true });
+
   renderBasket();
+  armIdle();
+  if (!basket.lines.length) showSplash();
 </script>
 
 <style>
@@ -564,4 +727,26 @@ const menuData: MenuData = Object.fromEntries(
     .kiosk { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr auto; grid-template-areas: 'top' 'paused' 'menu' 'basket'; }
     .basket { border-left: 0; border-top: 1px solid var(--line); max-height: 45dvh; }
   }
+  .where { font-size: 1rem; font-weight: 600; color: var(--muted); }
+  .paused:empty { display: none; }
+  .paused .busy { font-weight: 600; }
+  .tile { position: relative; display: grid; }
+  .quick {
+    position: absolute; right: .6rem; bottom: .6rem; padding: .45rem .8rem; border-radius: 999px;
+    background: var(--accent); color: var(--accent-ink); font-weight: 700;
+  }
+  .basket .btn:not(.btn-primary):not(.clear) { min-height: 60px; }
+  .comp { display: grid; grid-template-columns: 1fr auto; gap: .5rem; }
+  .comp select, .name-input { font: inherit; min-height: 48px; padding: .3rem .6rem; border-radius: 10px; border: 2px solid var(--line); }
+  .list-desc { color: var(--muted); margin: -.3rem 0 .5rem; }
+  .cash-due { font-size: 1.3rem; background: #fef3c7; padding: .6rem 1rem; border-radius: 12px; }
+  .splash {
+    position: fixed; inset: 0; z-index: 10; display: grid; place-content: center; text-align: center; gap: 1rem;
+    background: var(--ink); color: #fff; cursor: pointer;
+  }
+  .splash[hidden] { display: none; }
+  .splash .pre { font-size: 1.5rem; opacity: .8; }
+  .splash .heading { font-size: 4rem; font-weight: 900; }
+  .splash .tap { font-size: 1.4rem; margin-top: 2rem; animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .4; } }
 </style>

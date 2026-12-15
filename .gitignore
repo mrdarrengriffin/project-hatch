@@ -9,3 +9,5 @@ dist/
 /test-results/
 /playwright-report/
 /tests/e2e/.auth/
+# Local dev logins note
+/dev-login.txt

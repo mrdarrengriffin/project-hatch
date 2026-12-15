@@ -1,67 +1,97 @@
+import type { Allergen } from '~/modules/catalogue/labels';
 import type { Recipe, StockUse } from '~/modules/inventory/stock';
 
 /** What the browser sends: ids and quantities only. Prices always come from the server. */
 export interface BasketLineInput {
-  productId: string;
+  variationId: string;
   quantity: number;
-  /** Chosen options across all of the product's groups. */
-  optionIds: string[];
+  /** Chosen modifiers across all of the item's lists. */
+  modifierIds: string[];
 }
 
-export interface CatalogOption {
+/** A modifier as offered on one item: per-item overrides (price, default) already applied, hidden ones gone. */
+export interface CatalogModifier {
   id: string;
   name: string;
   pricePence: number;
-  soldOut: boolean;
+  /** Manual cost, else recipe cost; null if unknown. */
+  costPence: number | null;
+  allergens: Allergen[];
   isDefault: boolean;
+  soldOut: boolean;
   imageKey?: string | null;
-  /** Stock this option adds to (or, if negative, removes from) the product's recipe. */
   recipe?: Recipe;
 }
 
-export interface CatalogOptionGroup {
+export interface CatalogModifierList {
   id: string;
   name: string;
+  description?: string;
   minSelect: number;
   maxSelect: number;
-  /** Display hint: photo tiles instead of text chips. */
-  showImages?: boolean;
-  options: CatalogOption[];
+  display?: 'chips' | 'images';
+  modifiers: CatalogModifier[];
 }
 
-export interface CatalogProduct {
+export interface CatalogVariation {
   id: string;
+  /** Empty for an item's only variation. */
   name: string;
   pricePence: number;
+  costPence: number | null;
+  taxRateBp: number;
   soldOut: boolean;
-  groups: CatalogOptionGroup[];
-  /** Stock one of this product uses before options; none means unlimited. */
   recipe?: Recipe;
 }
 
-export interface PricedOption {
-  groupId: string;
-  groupName: string;
+export interface CatalogItem {
   id: string;
   name: string;
-  pricePence: number;
+  categoryName: string;
+  allergens: Allergen[];
+  variations: CatalogVariation[];
+  lists: CatalogModifierList[];
 }
 
-export interface PricedLine {
-  productId: string;
+/** For pricing: each sellable variation with its item. */
+export type Catalog = ReadonlyMap<string, { item: CatalogItem; variation: CatalogVariation }>;
+
+export interface PricedModifier {
+  modifierId: string;
+  listName: string;
   name: string;
+  pricePence: number;
+  costPence: number;
+}
+
+/** A priced line: exactly what `order_lines` stores. */
+export interface PricedLine {
+  itemId: string;
+  variationId: string;
+  itemName: string;
+  variationName: string;
+  categoryName: string;
   quantity: number;
   unitPence: number;
-  options: PricedOption[];
-  /** (unit + options) × quantity */
-  lineTotalPence: number;
+  modifiersPence: number;
+  /** (unit + modifiers) × quantity */
+  linePence: number;
+  taxRateBp: number;
+  /** VAT included in `linePence`. */
+  taxPence: number;
+  /** Whole line's cost (unknown costs count as 0). */
+  costPence: number;
+  /** The item's allergens plus the chosen modifiers'. */
+  allergens: Allergen[];
+  modifiers: PricedModifier[];
 }
 
-/** Also the order snapshot stored at payment time. */
 export interface PricedBasket {
   lines: PricedLine[];
   subtotalPence: number;
+  taxPence: number;
   totalPence: number;
-  /** Stock the order uses, taken when it's paid. Missing on orders from before stock tracking. */
-  stockUsed?: StockUse[];
+  costPence: number;
+  /** Tracked ingredients the order uses on this truck, taken when it reaches the kitchen. */
+  stockUsed: StockUse[];
 }

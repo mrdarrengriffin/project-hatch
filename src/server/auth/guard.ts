@@ -1,7 +1,12 @@
 import type { Role } from '~/db/schema';
 
-const STAFF: readonly Role[] = ['owner', 'staff', 'platform'];
-const OWNERS: readonly Role[] = ['owner', 'platform'];
+/** Who may do what (design §8). Managers run service; owners also edit the catalogue and settings. */
+export const STAFF_ROLES: readonly Role[] = ['owner', 'manager', 'staff', 'platform'];
+export const MANAGER_ROLES: readonly Role[] = ['owner', 'manager', 'platform'];
+export const OWNER_ROLES: readonly Role[] = ['owner', 'platform'];
+const STAFF = STAFF_ROLES;
+const MANAGERS = MANAGER_ROLES;
+const OWNERS = OWNER_ROLES;
 
 interface Rule {
   /** Path prefix, matched on whole segments (or `.`-separated action names under `/_actions/`). */
@@ -11,12 +16,16 @@ interface Rule {
 
 /** Most specific first. Anything not listed is public (kiosk, its order polling, login). */
 const RULES: readonly Rule[] = [
-  { prefix: '/admin', roles: OWNERS },
+  { prefix: '/admin/settings', roles: OWNERS },
+  { prefix: '/admin', roles: MANAGERS },
   { prefix: '/kds', roles: STAFF },
   { prefix: '/api/kds', roles: STAFF },
   { prefix: '/_actions/kds.', roles: STAFF },
   { prefix: '/_actions/stock.', roles: STAFF },
+  { prefix: '/_actions/orders.', roles: MANAGERS },
+  { prefix: '/_actions/inventory.', roles: MANAGERS },
   { prefix: '/_actions/menu.', roles: OWNERS },
+  { prefix: '/_actions/settings.', roles: OWNERS },
 ];
 
 function matches(path: string, prefix: string): boolean {

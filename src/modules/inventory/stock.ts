@@ -1,18 +1,18 @@
 /**
- * Ingredient stock: pure functions, no I/O. A recipe says how much of each stock item one product (or one
- * chosen option) uses. Usage for a basket line is (base recipe + chosen options' recipes) × quantity.
- * Anything without a recipe is unlimited.
+ * Ingredient stock: pure functions, no I/O. A recipe says how much of each ingredient one variation (or one
+ * chosen modifier) uses. Usage for a basket line is (variation recipe + chosen modifiers' recipes) × quantity.
+ * Anything without a recipe, or an ingredient the truck doesn't track, is unlimited.
  */
-
 import type { StockUnit } from '~/db/schema';
 
 export interface RecipeLine {
-  stockItemId: string;
-  /** Per one product. Positive for products and extras; options may be negative for removals. */
+  ingredientId: string;
+  /** Per one. Positive for variations and extras; modifiers may be negative for removals. */
   qty: number;
 }
 export type Recipe = readonly RecipeLine[];
 
+/** A truck's tracked ingredients. */
 export interface StockLevel {
   name: string;
   unit: StockUnit;
@@ -20,27 +20,25 @@ export interface StockLevel {
 }
 export type StockLevels = ReadonlyMap<string, StockLevel>;
 
-/** Stock item id → amount. */
+/** Ingredient id → amount. */
 export type Usage = Map<string, number>;
 
-/** Stock used by one product with these options' recipes. A removal can't take an item below zero. */
-export function unitUsage(base: Recipe, options: readonly Recipe[] = []): Usage {
+/** Used by one variation with these modifiers' recipes. A removal can't take an ingredient below zero. */
+export function unitUsage(base: Recipe, modifiers: readonly Recipe[] = []): Usage {
   const usage: Usage = new Map();
-  for (const line of [base, ...options].flat()) {
-    usage.set(line.stockItemId, (usage.get(line.stockItemId) ?? 0) + line.qty);
+  for (const line of [base, ...modifiers].flat()) {
+    usage.set(line.ingredientId, (usage.get(line.ingredientId) ?? 0) + line.qty);
   }
   for (const [id, qty] of usage) if (qty <= 0) usage.delete(id);
   return usage;
 }
 
-/** Stock used by `quantity` of a product with these options. */
-export function lineUsage(base: Recipe, options: readonly Recipe[], quantity: number): Usage {
-  const usage = unitUsage(base, options);
+export function lineUsage(base: Recipe, modifiers: readonly Recipe[], quantity: number): Usage {
+  const usage = unitUsage(base, modifiers);
   for (const [id, qty] of usage) usage.set(id, qty * quantity);
   return usage;
 }
 
-/** Add several usages together (a basket's lines). */
 export function sumUsage(usages: Iterable<Usage>): Usage {
   const total: Usage = new Map();
   for (const usage of usages) {
@@ -49,13 +47,8 @@ export function sumUsage(usages: Iterable<Usage>): Usage {
   return total;
 }
 
-/** Whether there is enough of every tracked item. Items not in `levels` are untracked (unlimited). */
-export function fits(usage: Usage, levels: StockLevels): boolean {
-  return shortfalls(usage, levels).length === 0;
-}
-
 export interface Shortfall {
-  stockItemId: string;
+  ingredientId: string;
   name: string;
   needed: number;
   available: number;
@@ -66,55 +59,77 @@ export function shortfalls(usage: Usage, levels: StockLevels): Shortfall[] {
   for (const [id, needed] of usage) {
     const level = levels.get(id);
     if (level && needed > level.quantity) {
-      out.push({ stockItemId: id, name: level.name, needed, available: Math.max(0, level.quantity) });
+      out.push({ ingredientId: id, name: level.name, needed, available: Math.max(0, level.quantity) });
     }
   }
   return out;
 }
 
-/** One product can be made from its base recipe. */
-export function productInStock(base: Recipe, levels: StockLevels): boolean {
+export function fits(usage: Usage, levels: StockLevels): boolean {
+  return shortfalls(usage, levels).length === 0;
+}
+
+/** One of the variation can be made. */
+export function variationInStock(base: Recipe, levels: StockLevels): boolean {
   return fits(unitUsage(base), levels);
 }
 
-/** One product with this option (on top of the base recipe) can be made. */
-export function optionInStock(base: Recipe, option: Recipe, levels: StockLevels): boolean {
-  return fits(unitUsage(base, [option]), levels);
+/** One of the variation with this modifier can be made. */
+export function modifierInStock(base: Recipe, modifier: Recipe, levels: StockLevels): boolean {
+  return fits(unitUsage(base, [modifier]), levels);
 }
 
-/** What an order used, kept on the order so reports and restocks don't depend on later recipe edits. */
+/** What an order used of a truck's tracked ingredients. */
 export interface StockUse {
-  stockItemId: string;
+  ingredientId: string;
   name: string;
   unit: StockUnit;
   qty: number;
 }
 
-/** Usage as a snapshot list (tracked items only, by name). */
 export function toStockUses(usage: Usage, levels: StockLevels): StockUse[] {
   return [...usage]
-    .flatMap(([stockItemId, qty]) => {
-      const level = levels.get(stockItemId);
-      return level ? [{ stockItemId, name: level.name, unit: level.unit, qty }] : [];
+    .flatMap(([ingredientId, qty]) => {
+      const level = levels.get(ingredientId);
+      return level ? [{ ingredientId, name: level.name, unit: level.unit, qty }] : [];
     })
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** Items that fell to or below their warning level with this sale (they were above it before). */
+/** Ingredients that fell to or below their warning level with this change (they were above it before). */
 export function crossedLowStock(
-  items: readonly { id: string; quantity: number; lowStockAt: number | null }[],
+  after: readonly { ingredientId: string; quantity: number; lowStockAt: number | null }[],
   used: ReadonlyMap<string, number>,
 ): string[] {
-  return items
+  return after
     .filter((i) => {
-      const qty = used.get(i.id);
+      const qty = used.get(i.ingredientId);
       if (!qty || i.lowStockAt === null) return false;
       return i.quantity <= i.lowStockAt && i.quantity + qty > i.lowStockAt;
     })
-    .map((i) => i.id);
+    .map((i) => i.ingredientId);
 }
 
-/** "40 each" / "1,250 g" */
+/** Ingredient costs: pence per 1 (each) or per 1,000 (g, ml). */
+export type IngredientCosts = ReadonlyMap<string, { unit: StockUnit; unitCostPence: number | null }>;
+
+/**
+ * A recipe's cost in pence, rounded; null when any ingredient's cost is unknown (so a guess never shows as a
+ * margin). Negative lines (removals) don't reduce cost.
+ */
+export function recipeCost(recipe: Recipe, costs: IngredientCosts): number | null {
+  if (recipe.length === 0) return null;
+  let total = 0;
+  for (const line of recipe) {
+    if (line.qty <= 0) continue;
+    const c = costs.get(line.ingredientId);
+    if (!c || c.unitCostPence === null) return null;
+    total += c.unit === 'each' ? line.qty * c.unitCostPence : (line.qty * c.unitCostPence) / 1000;
+  }
+  return Math.round(total);
+}
+
+/** "40" / "1,250 g" / "500 ml" */
 export function formatQuantity(quantity: number, unit: StockUnit): string {
-  return unit === 'g' ? `${quantity.toLocaleString('en-GB')} g` : String(quantity);
+  return unit === 'each' ? String(quantity) : `${quantity.toLocaleString('en-GB')} ${unit}`;
 }

@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
-  categoryInput,
   defaultsProblem,
-  groupWarnings,
+  itemInput,
+  listWarnings,
+  modifierInput,
+  modifierListInput,
   moveItem,
-  optionGroupInput,
-  optionInput,
+  overrideInput,
   parsePricePence,
   penceToInput,
-  productInput,
   soldOutInput,
-} from '~/modules/catalogue/inputs';
+  variationInput,
+} from './inputs';
 
 describe('parsePricePence', () => {
   it.each([
@@ -33,134 +34,65 @@ describe('parsePricePence', () => {
   });
 });
 
-const product = {
-  categoryId: 'c1',
-  name: 'Classic Burger',
-  description: null,
-  price: '8.50',
-  allergens: ['gluten', 'milk'],
-  tags: ['spicy'],
-  badge: null,
-  soldOut: false,
-  image: null,
-  removeImage: false,
-};
+describe('item and size inputs', () => {
+  const item = { categoryId: 'c1', name: ' Classic Burger ', description: null, badge: null, quickAdd: true, image: null, removeImage: false };
 
-describe('productInput', () => {
-  it('accepts a product and converts the price to pence', () => {
-    const r = productInput.parse(product);
-    expect(r.price).toBe(850);
-    expect(r.description).toBe('');
-    expect(r.image).toBeNull();
+  it('takes the first size price only when creating, and trims text', () => {
+    const parsed = itemInput.parse({ ...item, price: '8.50', allergens: ['gluten'] });
+    expect(parsed).toMatchObject({ name: 'Classic Burger', description: '', price: 850, allergens: ['gluten'] });
+    expect(itemInput.parse({ ...item, id: 'i1', price: '' }).price).toBeNull();
   });
 
-  it('trims the name and rejects a blank one', () => {
-    expect(productInput.parse({ ...product, name: '  Fries ' }).name).toBe('Fries');
-    expect(productInput.safeParse({ ...product, name: '   ' }).success).toBe(false);
+  it('rejects unknown allergens and bad prices', () => {
+    expect(itemInput.safeParse({ ...item, allergens: ['peanut-butter'] }).success).toBe(false);
+    expect(itemInput.safeParse({ ...item, price: '8,50' }).success).toBe(false);
   });
 
-  it('rejects a bad price with a message for the field', () => {
-    const r = productInput.safeParse({ ...product, price: '8.505' });
-    expect(r.success).toBe(false);
-    expect(r.error?.issues[0]).toMatchObject({ path: ['price'], message: 'Enter a price like 4.50.' });
-  });
-
-  it('rejects unknown allergens, tags and badges', () => {
-    expect(productInput.safeParse({ ...product, allergens: ['gluten', 'bacon'] }).success).toBe(false);
-    expect(productInput.safeParse({ ...product, tags: ['keto'] }).success).toBe(false);
-    expect(productInput.safeParse({ ...product, badge: 'hot' }).success).toBe(false);
-    expect(productInput.parse({ ...product, badge: 'new' }).badge).toBe('new');
-  });
-
-  it('treats an empty file input as no upload', () => {
-    const empty = new File([], '', { type: 'application/octet-stream' });
-    expect(productInput.parse({ ...product, image: empty }).image).toBeNull();
-    const photo = new File([new Uint8Array([1, 2, 3])], 'a.jpg');
-    expect(productInput.parse({ ...product, image: photo }).image).toBe(photo);
-  });
-
-  it('caps the description length', () => {
-    expect(productInput.safeParse({ ...product, description: 'x'.repeat(301) }).success).toBe(false);
+  it('treats a blank cost as unknown', () => {
+    const v = variationInput.parse({ itemId: 'i1', name: 'Large', price: '11.00', cost: '', taxRateId: null, sku: null });
+    expect(v).toMatchObject({ price: 1100, cost: null });
+    expect(variationInput.parse({ itemId: 'i1', name: null, price: '9', cost: '3.20', sku: null }).cost).toBe(320);
   });
 });
 
-describe('optionGroupInput', () => {
-  const group = { name: 'Choose your crust', minSelect: 1, maxSelect: 1, showImages: false };
-  it('accepts min ≤ max', () => {
-    expect(optionGroupInput.safeParse(group).success).toBe(true);
-    expect(optionGroupInput.safeParse({ ...group, minSelect: 0, maxSelect: 3 }).success).toBe(true);
+describe('modifier inputs', () => {
+  it('keeps min at or below max', () => {
+    const list = { name: 'Sauce', description: null, display: 'chips' as const };
+    expect(modifierListInput.safeParse({ ...list, minSelect: 1, maxSelect: 1 }).success).toBe(true);
+    expect(modifierListInput.safeParse({ ...list, minSelect: 2, maxSelect: 1 }).success).toBe(false);
   });
-  it('rejects min > max on the min field', () => {
-    const r = optionGroupInput.safeParse({ ...group, minSelect: 3, maxSelect: 2 });
-    expect(r.success).toBe(false);
-    expect(r.error?.issues[0].path).toEqual(['minSelect']);
+
+  it('carries allergens a modifier adds', () => {
+    const m = modifierInput.parse({ listId: 'l1', name: 'Cheese', shortDescription: null, price: '1', cost: null, allergens: ['milk'], isDefault: false, image: null, removeImage: false });
+    expect(m.allergens).toEqual(['milk']);
   });
-  it('rejects max 0, negatives, fractions and silly sizes', () => {
-    for (const bad of [{ maxSelect: 0 }, { minSelect: -1 }, { maxSelect: 1.5 }, { maxSelect: 21 }]) {
-      expect(optionGroupInput.safeParse({ ...group, ...bad }).success).toBe(false);
-    }
+
+  it('accepts a per-item override that only hides', () => {
+    expect(overrideInput.parse({ itemId: 'i1', modifierId: 'm1', price: '', isDefault: 'inherit', hidden: true })).toMatchObject({ price: null, hidden: true });
+  });
+
+  it('only accepts known sold-out targets', () => {
+    expect(soldOutInput.safeParse({ brandId: 'b', target: 'variation', targetId: 'v', soldOut: true }).success).toBe(true);
+    expect(soldOutInput.safeParse({ brandId: 'b', target: 'category', targetId: 'c', soldOut: true }).success).toBe(false);
   });
 });
 
-describe('optionInput / categoryInput / soldOutInput', () => {
-  it('parses an option with a free price', () => {
-    const r = optionInput.parse({
-      groupId: 'g1', name: 'No onion', price: '0', isDefault: false, soldOut: false, image: null, removeImage: false,
-    });
-    expect(r.price).toBe(0);
+describe('list rules', () => {
+  it('limits pre-selected options to the maximum', () => {
+    expect(defaultsProblem(1, 1)).toBeNull();
+    expect(defaultsProblem(1, 2)).toMatch(/Only 1 option/);
   });
-  it('requires a group', () => {
-    expect(optionInput.safeParse({ name: 'x', price: '0', isDefault: false, soldOut: false, removeImage: false }).success).toBe(false);
-  });
-  it('keeps category names short', () => {
-    expect(categoryInput.safeParse({ name: 'x'.repeat(81) }).success).toBe(false);
-  });
-  it('needs a boolean sold-out flag', () => {
-    expect(soldOutInput.safeParse({ id: 'p1', soldOut: true }).success).toBe(true);
-    expect(soldOutInput.safeParse({ id: 'p1', soldOut: 'yes' }).success).toBe(false);
+
+  it('warns about lists customers can’t complete', () => {
+    expect(listWarnings({ minSelect: 0, maxSelect: 1, modifiers: [] })).toEqual(['This list has no options yet.']);
+    expect(listWarnings({ minSelect: 2, maxSelect: 2, modifiers: [{ isDefault: false }] })[0]).toMatch(/only 1 options/);
   });
 });
 
 describe('moveItem', () => {
-  const ids = ['a', 'b', 'c'];
-  it('swaps with the neighbour', () => {
-    expect(moveItem(ids, 'b', 'up')).toEqual(['b', 'a', 'c']);
-    expect(moveItem(ids, 'b', 'down')).toEqual(['a', 'c', 'b']);
-  });
-  it('returns null at the ends and for unknown ids', () => {
-    expect(moveItem(ids, 'a', 'up')).toBeNull();
-    expect(moveItem(ids, 'c', 'down')).toBeNull();
-    expect(moveItem(ids, 'z', 'up')).toBeNull();
-  });
-  it('does not change the input', () => {
-    moveItem(ids, 'b', 'up');
-    expect(ids).toEqual(['a', 'b', 'c']);
-  });
-});
-
-describe('group rules', () => {
-  const opt = (soldOut = false, isDefault = false) => ({ soldOut, isDefault });
-
-  it('allows up to max defaults', () => {
-    expect(defaultsProblem(1, 1)).toBeNull();
-    expect(defaultsProblem(1, 2)).toMatch(/Only 1 option can/);
-    expect(defaultsProblem(3, 4)).toMatch(/Only 3 options can/);
-  });
-
-  it('is happy with a well-formed group', () => {
-    expect(groupWarnings({ minSelect: 1, maxSelect: 1, options: [opt(false, true), opt()] })).toEqual([]);
-  });
-
-  it('warns about an empty group', () => {
-    expect(groupWarnings({ minSelect: 0, maxSelect: 1, options: [] })).toEqual(['This group has no options yet.']);
-  });
-
-  it('warns when a required group cannot be satisfied', () => {
-    expect(groupWarnings({ minSelect: 1, maxSelect: 1, options: [opt(true), opt(true)] })[0]).toMatch(/every option is sold out/);
-    expect(groupWarnings({ minSelect: 2, maxSelect: 3, options: [opt(), opt(true)] })[0]).toMatch(/only 1 option is available/);
-  });
-
-  it('warns about too many defaults', () => {
-    expect(groupWarnings({ minSelect: 0, maxSelect: 1, options: [opt(false, true), opt(false, true)] })).toHaveLength(1);
+  it('swaps neighbours and refuses the ends', () => {
+    expect(moveItem(['a', 'b', 'c'], 'b', 'up')).toEqual(['b', 'a', 'c']);
+    expect(moveItem(['a', 'b'], 'a', 'up')).toBeNull();
+    expect(moveItem(['a', 'b'], 'x', 'down')).toBeNull();
   });
 });

@@ -1,24 +1,31 @@
 import { expect, test } from '@playwright/test';
-import { ownerPage } from './helpers';
+import { ownerPage, staffPage } from './helpers';
 
 test('signed out, the KDS and admin send you to sign in', async ({ page }) => {
   await page.goto('/kds');
   await expect(page).toHaveURL(/\/login\?next=%2Fkds$/);
   await expect(page.getByRole('heading', { name: 'Staff sign in' })).toBeVisible();
 
-  await page.goto('/admin/menu');
-  await expect(page).toHaveURL(/\/login\?next=%2Fadmin%2Fmenu$/);
+  await page.goto('/admin/items');
+  await expect(page).toHaveURL(/\/login\?next=%2Fadmin%2Fitems$/);
 
-  const api = await page.request.get('/api/kds/orders');
-  expect(api.status()).toBe(401);
+  expect((await page.request.get('/api/kds/orders')).status()).toBe(401);
 });
 
-test('signed in as owner, the admin and KDS open', async ({ browser }) => {
-  const page = await ownerPage(browser);
-  await page.goto('/admin');
-  await expect(page.getByRole('heading', { name: 'Admin' })).toBeVisible();
-  await page.goto('/kds');
-  await expect(page.getByText('Live')).toBeVisible();
+test('owners get the admin and KDS; staff get the KDS but not the admin', async ({ browser }) => {
+  const owner = await ownerPage(browser);
+  await owner.goto('/admin');
+  await expect(owner.getByRole('heading', { name: 'Today' })).toBeVisible();
+  await expect(owner.getByRole('heading', { name: 'Demo Burgers' })).toBeVisible();
+  await expect(owner.getByRole('heading', { name: 'Demo Pizza' })).toBeVisible();
+  await owner.goto('/kds');
+  await expect(owner.getByText('Live')).toBeVisible();
+
+  const staff = await staffPage(browser);
+  await staff.goto('/kds');
+  await expect(staff.getByText('Live')).toBeVisible();
+  const admin = await staff.request.get('/admin');
+  expect(admin.status()).toBe(403);
 });
 
 test('ten wrong passwords lock the email for a while', async ({ page }) => {

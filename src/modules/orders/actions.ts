@@ -1,47 +1,172 @@
 import { defineAction } from 'astro:actions';
 import { z } from 'astro/zod';
-import { guarded, STAFF_ROLES } from '~/server/actions';
-import { AppError, notFound } from '~/server/errors';
-import { loadCatalog } from '~/modules/catalogue/menu';
+import { guarded, MANAGER_ROLES, requireRole, STAFF_ROLES } from '~/server/actions';
+import { AppError } from '~/server/errors';
+import { loadBrandMenu } from '~/modules/catalogue/menu';
 import { MAX_LINE_QUANTITY, priceBasket, PricingError } from '~/modules/catalogue/pricing/price-basket';
-import { startTerminalCheckout } from '~/modules/payments/service';
-import { advanceOrderStatus, createPendingOrder } from './service';
+import { collectCash, payByCash, startTerminalPayment } from '~/modules/payments/service';
+import { closeSession, openSession, pauseOrdering, resumeOrdering, sessionForOrder } from '~/modules/sessions/service';
+import { getSettings } from '~/modules/settings/service';
+import { kioskSettings, orderingSettings, paymentSettings } from '~/modules/settings/groups';
+import { getBrand, resolveBrand } from '~/modules/tenancy/service';
+import { compAtCheckout, compOrder, refundOrder, voidOrder } from './adjustments';
+import { advanceStatus, createOrder, setStatus, toggleLineDone } from './service';
 
 const basketLine = z.object({
-  productId: z.string().min(1),
+  variationId: z.string().min(1),
   quantity: z.number().int().min(1).max(MAX_LINE_QUANTITY),
-  optionIds: z.array(z.string()).max(40),
+  modifierIds: z.array(z.string()).max(40),
+});
+
+const id = z.string().min(1);
+const adjustment = z.object({
+  orderId: id,
+  reasonId: id,
+  note: z.string().trim().max(200).optional(),
+  restock: z.boolean().optional(),
 });
 
 export const orderActions = {
-  /** Kiosk checkout: price on the server, create a pending order, start payment on the card machine. */
+  /**
+   * Kiosk checkout: price on the server against the brand's menu, save the order, then take payment: card on
+   * the terminal (result by webhook), cash (straight to the kitchen, pinned until collected), or comp (signed-in
+   * staff only, with a reason).
+   */
   checkout: defineAction({
-    input: z.object({ lines: z.array(basketLine).min(1).max(50) }),
-    handler: guarded('public', async ({ lines }, ctx) => {
-      if (!ctx.tenant.orderingOpen) throw new AppError('Ordering is paused right now.', 'conflict');
-      const { catalog, stock } = await loadCatalog(ctx.db, ctx.tenantId);
+    input: z.object({
+      brand: z.string().max(60).nullish(),
+      lines: z.array(basketLine).min(1).max(50),
+      tender: z.enum(['card', 'cash', 'comp']).default('card'),
+      compReasonId: z.string().optional(),
+      customerName: z.string().trim().max(40).optional(),
+    }),
+    handler: guarded('public', async (input, ctx) => {
+      const brand = await resolveBrand(ctx, input.brand);
+      if (input.tender === 'comp') requireRole(ctx.user, STAFF_ROLES);
+      const session = await sessionForOrder(ctx, brand.id);
+      const chain = { brandId: brand.id, locationId: session.locationId };
+      if (input.tender === 'cash') {
+        const [kiosk, pay] = await Promise.all([getSettings(ctx, kioskSettings, chain), getSettings(ctx, paymentSettings, chain)]);
+        if (!kiosk.acceptCash || !pay.cashAccepted) throw new AppError('Cash isn’t accepted here.', 'forbidden');
+      }
+      const ordering = await getSettings(ctx, orderingSettings, chain);
+      const menu = await loadBrandMenu(ctx, brand.id, ordering.menuId);
       let basket;
       try {
-        basket = priceBasket(lines, catalog, stock);
+        basket = priceBasket(input.lines, menu.catalog, { vatRegistered: !!brand.vatNumber, stock: menu.stock });
       } catch (e) {
         if (e instanceof PricingError) throw new AppError(e.message);
         throw e;
       }
-      const order = await createPendingOrder(ctx.db, ctx.tenantId, 'kiosk', basket);
-      const payment = await startTerminalCheckout(order);
-      return { orderId: order.id, totalPence: order.totalPence, payment };
+      const order = await createOrder(ctx, {
+        brandId: brand.id,
+        session,
+        channel: input.tender === 'comp' ? 'staff' : 'kiosk',
+        customerName: input.customerName,
+        basket,
+      });
+      if (input.tender === 'cash') {
+        const placed = await payByCash(ctx, order);
+        return { orderId: order.id, totalPence: order.totalPence, tender: 'cash' as const, number: placed.number, payment: null };
+      }
+      if (input.tender === 'comp') {
+        if (!input.compReasonId) throw new AppError('Choose a reason for the comp.');
+        const placed = await compAtCheckout(ctx, order, input.compReasonId);
+        return { orderId: order.id, totalPence: order.totalPence, tender: 'comp' as const, number: placed.number, payment: null };
+      }
+      const payment = await startTerminalPayment(ctx, order);
+      return { orderId: order.id, totalPence: order.totalPence, tender: 'card' as const, number: null, payment };
     }),
   }),
 };
 
+/** Kitchen display actions: any signed-in staff member. */
 export const kdsActions = {
-  /** Tap on a KDS ticket: move the order to its next status. */
+  /** Tap on a ticket: move the order to its next status. */
   advance: defineAction({
-    input: z.object({ orderId: z.string().min(1) }),
-    handler: guarded(STAFF_ROLES, async ({ orderId }, { db, tenantId }) => {
-      const order = await advanceOrderStatus(db, tenantId, orderId);
-      if (!order) throw notFound('Order');
+    input: z.object({ orderId: id }),
+    handler: guarded(STAFF_ROLES, async ({ orderId }, ctx) => {
+      const order = await advanceStatus(ctx, orderId);
       return { orderId: order.id, statusId: order.statusId };
     }),
+  }),
+  setStatus: defineAction({
+    input: z.object({ orderId: id, statusId: id }),
+    handler: guarded(STAFF_ROLES, ({ orderId, statusId }, ctx) => setStatus(ctx, orderId, statusId)),
+  }),
+  toggleLine: defineAction({
+    input: z.object({ lineId: id }),
+    handler: guarded(STAFF_ROLES, ({ lineId }, ctx) => toggleLineDone(ctx, lineId)),
+  }),
+  collectCash: defineAction({
+    input: z.object({ orderId: id }),
+    handler: guarded(STAFF_ROLES, ({ orderId }, ctx) => collectCash(ctx, orderId)),
+  }),
+  void: defineAction({
+    input: adjustment,
+    handler: guarded(STAFF_ROLES, (input, ctx) => voidOrder(ctx, input)),
+  }),
+  comp: defineAction({
+    input: adjustment,
+    handler: guarded(STAFF_ROLES, (input, ctx) => compOrder(ctx, input)),
+  }),
+
+  openOrdering: defineAction({
+    input: z.object({ brandId: id, locationId: z.string().nullable() }),
+    handler: guarded(STAFF_ROLES, async ({ brandId, locationId }, ctx) => {
+      await getBrand(ctx, brandId);
+      await openSession(ctx, brandId, locationId);
+    }),
+  }),
+  pauseOrdering: defineAction({
+    input: z.object({ brandId: id, minutes: z.number().int().min(1).max(240).nullable() }),
+    handler: guarded(STAFF_ROLES, async ({ brandId, minutes }, ctx) => {
+      await getBrand(ctx, brandId);
+      await pauseOrdering(ctx, brandId, minutes);
+    }),
+  }),
+  resumeOrdering: defineAction({
+    input: z.object({ brandId: id }),
+    handler: guarded(STAFF_ROLES, async ({ brandId }, ctx) => {
+      await getBrand(ctx, brandId);
+      await resumeOrdering(ctx, brandId);
+    }),
+  }),
+  closeOrdering: defineAction({
+    input: z.object({ brandId: id, countedCashPence: z.number().int().min(0).nullable().default(null) }),
+    handler: guarded(STAFF_ROLES, async ({ brandId, countedCashPence }, ctx) => {
+      await getBrand(ctx, brandId);
+      await closeSession(ctx, brandId, countedCashPence);
+    }),
+  }),
+};
+
+/** Back-office order actions: managers and owners. */
+export const adminOrderActions = {
+  refund: defineAction({
+    accept: 'form',
+    input: z.object({
+      orderId: id,
+      reasonId: id,
+      amount: z.preprocess((v) => (v === '' || v == null ? undefined : Math.round(Number(v) * 100)), z.number().int().positive().optional()),
+      restock: z.preprocess((v) => v === 'on' || v === true, z.boolean()),
+      note: z.string().trim().max(200).optional(),
+    }),
+    handler: guarded(MANAGER_ROLES, ({ amount, ...input }, ctx) => refundOrder(ctx, { ...input, amountPence: amount })),
+  }),
+  void: defineAction({
+    accept: 'form',
+    input: z.object({ orderId: id, reasonId: id, restock: z.preprocess((v) => v === 'on' || v === true, z.boolean()), note: z.string().trim().max(200).optional() }),
+    handler: guarded(MANAGER_ROLES, (input, ctx) => voidOrder(ctx, input)),
+  }),
+  comp: defineAction({
+    accept: 'form',
+    input: z.object({ orderId: id, reasonId: id, note: z.string().trim().max(200).optional() }),
+    handler: guarded(MANAGER_ROLES, (input, ctx) => compOrder(ctx, input)),
+  }),
+  collectCash: defineAction({
+    accept: 'form',
+    input: z.object({ orderId: id }),
+    handler: guarded(MANAGER_ROLES, ({ orderId }, ctx) => collectCash(ctx, orderId)),
   }),
 };

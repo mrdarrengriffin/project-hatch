@@ -3,8 +3,7 @@ import type { Role } from '~/db/schema';
 import { ctxFrom, type Ctx } from './context';
 import { AppError } from './errors';
 
-export const STAFF_ROLES: readonly Role[] = ['owner', 'staff', 'platform'];
-export const OWNER_ROLES: readonly Role[] = ['owner', 'platform'];
+export { MANAGER_ROLES, OWNER_ROLES, STAFF_ROLES } from './auth/guard';
 
 /** Second line of defence behind the middleware's path guard. */
 export function requireRole(user: App.Locals['user'], roles: readonly Role[]) {

@@ -1,0 +1,43 @@
+---
+import { actions } from 'astro:actions';
+import AdminShell from '~/components/AdminShell.astro';
+import { afterActions, noteFrom } from '~/server/admin/forms';
+import { ctxFrom } from '~/server/context';
+import { listMenus } from '~/modules/catalogue/service';
+import { resolveBrand } from '~/modules/tenancy/service';
+
+/** A brand's menus: what it sells, in what order. Locations can pick one; otherwise the default is shown. */
+const { redirect, problem } = afterActions(Astro, [
+  [actions.menu.saveMenu, 'created', (d) => `/admin/menus/${(d as { id: string }).id}`],
+]);
+if (redirect) return Astro.redirect(redirect);
+
+const ctx = ctxFrom(Astro.locals);
+const brand = await resolveBrand(ctx, Astro.url.searchParams.get('brand'));
+const menus = await listMenus(ctx, brand.id);
+---
+
+<AdminShell title={`Menus · ${brand.name}`} note={noteFrom(Astro.url)} problem={problem}>
+  <section class="panel">
+    {menus.length === 0 ? (
+      <p class="muted">{brand.name} has no menu yet, so its kiosk shows nothing.</p>
+    ) : (
+      <table>
+        <tbody>
+          {menus.map((m) => (
+            <tr>
+              <td><a href={`/admin/menus/${m.id}?brand=${brand.slug}`}><strong>{m.name}</strong></a></td>
+              <td>{m.isDefault && <span class="pill">Default</span>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    )}
+  </section>
+  <form method="post" action={actions.menu.saveMenu} class="panel row">
+    <input type="hidden" name="brandId" value={brand.id} />
+    <label>New menu for {brand.name} <input name="name" required maxlength="80" placeholder="e.g. Event menu" /></label>
+    <label class="check"><input type="checkbox" name="isDefault" checked={menus.length === 0} /> Default</label>
+    <button class="btn btn-primary">Create menu</button>
+  </form>
+</AdminShell>

@@ -1,52 +1,85 @@
-import { priceOptions } from '~/modules/catalogue/pricing/price-basket';
+import { combinedAllergens, priceModifiers } from '~/modules/catalogue/pricing/price-basket';
+import type { Allergen } from '~/modules/catalogue/labels';
 import type { BasketLineInput } from '~/modules/catalogue/pricing/types';
 
 /** What the kiosk page embeds for display. Prices shown here are display-only; the server re-prices. */
-export interface MenuDataOption {
+export interface MenuDataModifier {
   id: string;
   name: string;
+  /** With this item's override already applied. */
   pricePence: number;
   soldOut: boolean;
   isDefault: boolean;
-  /** Photo URL, shown when the group uses photo tiles. */
+  allergens: Allergen[];
+  /** Photo URL, shown when the list uses photo tiles. */
   imageUrl: string | null;
 }
-export interface MenuDataGroup {
+
+export interface MenuDataList {
   id: string;
   name: string;
+  description: string;
   minSelect: number;
   maxSelect: number;
-  showImages: boolean;
-  options: MenuDataOption[];
+  display: 'chips' | 'images';
+  modifiers: MenuDataModifier[];
 }
-export interface MenuDataProduct {
+
+export interface MenuDataVariation {
+  id: string;
   name: string;
-  description: string;
   pricePence: number;
   soldOut: boolean;
-  allergens: string[];
-  tags: string[];
-  groups: MenuDataGroup[];
 }
-export type MenuData = Record<string, MenuDataProduct>;
 
-const sameOptions = (a: readonly string[], b: readonly string[]) =>
-  a.length === b.length && [...a].sort().join(',') === [...b].sort().join(',');
+export interface MenuDataItem {
+  id: string;
+  name: string;
+  description: string;
+  allergens: Allergen[];
+  tags: string[];
+  quickAdd: boolean;
+  soldOut: boolean;
+  variations: MenuDataVariation[];
+  lists: MenuDataList[];
+}
+
+/** Items by id. */
+export type MenuData = Record<string, MenuDataItem>;
+
+export function findVariation(menu: MenuData, variationId: string) {
+  for (const item of Object.values(menu)) {
+    const variation = item.variations.find((v) => v.id === variationId);
+    if (variation) return { item, variation };
+  }
+  return null;
+}
+
+const asCatalogItem = (item: MenuDataItem) => ({
+  id: item.id,
+  name: item.name,
+  categoryName: '',
+  allergens: item.allergens,
+  variations: [],
+  lists: item.lists.map((l) => ({ ...l, modifiers: l.modifiers.map((m) => ({ ...m, costPence: null })) })),
+});
 
 /**
- * Whether checkout would still accept this line on `menu`: the product exists and isn't sold out, and its
- * options pass the same group rules the server applies (`priceOptions`).
+ * Whether checkout would still accept this line on `menu`: the size exists and isn't sold out, and its
+ * modifiers pass the same list rules the server applies (`priceModifiers`).
  */
 export function lineIsValid(line: BasketLineInput, menu: MenuData): boolean {
-  const p = menu[line.productId];
-  if (!p || p.soldOut || !Array.isArray(line.optionIds)) return false;
+  const found = findVariation(menu, line.variationId);
+  if (!found || found.variation.soldOut || !Array.isArray(line.modifierIds)) return false;
   try {
-    priceOptions({ id: line.productId, name: p.name, pricePence: p.pricePence, soldOut: p.soldOut, groups: p.groups }, line.optionIds);
+    priceModifiers(asCatalogItem(found.item), line.modifierIds);
     return true;
   } catch {
     return false;
   }
 }
+
+const sameModifiers = (a: readonly string[], b: readonly string[]) => a.length === b.length && [...a].sort().join(',') === [...b].sort().join(',');
 
 /** Kiosk basket kept in localStorage so a reload doesn't lose it. */
 export class Basket {
@@ -67,27 +100,39 @@ export class Basket {
     return this.#lines.reduce((sum, l) => sum + this.lineTotal(l), 0);
   }
 
-  /** The chosen options' names, in group order, for display. */
-  optionNames(line: BasketLineInput): string[] {
-    const p = this.menu[line.productId];
-    if (!p) return [];
-    return p.groups.flatMap((g) => g.options.filter((o) => line.optionIds.includes(o.id)).map((o) => o.name));
+  /** "Classic Burger (Double)". */
+  lineName(line: BasketLineInput): string {
+    const found = findVariation(this.menu, line.variationId);
+    if (!found) return '';
+    return found.variation.name ? `${found.item.name} (${found.variation.name})` : found.item.name;
+  }
+
+  #chosen(line: BasketLineInput) {
+    const found = findVariation(this.menu, line.variationId);
+    return found ? found.item.lists.flatMap((l) => l.modifiers.filter((m) => line.modifierIds.includes(m.id))) : [];
+  }
+
+  /** The chosen modifiers' names, in list order, for display. */
+  modifierNames(line: BasketLineInput): string[] {
+    return this.#chosen(line).map((m) => m.name);
+  }
+
+  /** The item's allergens plus the chosen modifiers'. */
+  allergens(line: BasketLineInput): Allergen[] {
+    const found = findVariation(this.menu, line.variationId);
+    return found ? combinedAllergens(found.item.allergens, this.#chosen(line).map((m) => m.allergens)) : [];
   }
 
   lineTotal(line: BasketLineInput): number {
-    const p = this.menu[line.productId];
-    if (!p) return 0;
-    const optionsPence = p.groups
-      .flatMap((g) => g.options)
-      .filter((o) => line.optionIds.includes(o.id))
-      .reduce((s, o) => s + o.pricePence, 0);
-    return (p.pricePence + optionsPence) * line.quantity;
+    const found = findVariation(this.menu, line.variationId);
+    if (!found) return 0;
+    return (found.variation.pricePence + this.#chosen(line).reduce((s, m) => s + m.pricePence, 0)) * line.quantity;
   }
 
   add(line: BasketLineInput) {
-    const same = this.#lines.find((l) => l.productId === line.productId && sameOptions(l.optionIds, line.optionIds));
+    const same = this.#lines.find((l) => l.variationId === line.variationId && sameModifiers(l.modifierIds, line.modifierIds));
     if (same) same.quantity = Math.min(50, same.quantity + line.quantity);
-    else this.#lines.push({ ...line, optionIds: [...line.optionIds] });
+    else this.#lines.push({ ...line, modifierIds: [...line.modifierIds] });
     this.#save();
   }
 
@@ -98,16 +143,16 @@ export class Basket {
 
   /**
    * Switch to a newer menu (it changed while the customer was ordering). Lines that can no longer be
-   * bought as chosen are removed; returns their product names so the kiosk can say so.
+   * bought as chosen are removed; returns their names so the kiosk can say so.
    */
   setMenu(menu: MenuData): string[] {
-    const [before, oldMenu] = [this.#lines, this.menu];
+    const before = this.#lines;
+    const names = new Map(before.map((l) => [l, this.lineName(l) || 'An item']));
     this.menu = menu;
     this.#lines = before.filter((l) => lineIsValid(l, menu));
     const dropped = before.filter((l) => !this.#lines.includes(l));
     if (dropped.length) this.#save();
-    // The old menu still has the name if the product was deleted outright.
-    return dropped.map((l) => menu[l.productId]?.name ?? oldMenu[l.productId]?.name ?? 'An item');
+    return dropped.map((l) => names.get(l)!);
   }
 
   clear() {

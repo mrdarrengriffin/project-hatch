@@ -1,19 +1,20 @@
 ---
 import { actions } from 'astro:actions';
-import type { RecipeRow, StockItem } from '~/modules/inventory/service';
+import type { Ingredient, RecipeRow } from '~/modules/inventory/service';
 
 /**
- * Stock a product uses per item, or what an option adds (+) or takes away (−) on top of the product's recipe.
+ * What one of a size uses, or what an option adds (+) or takes away (−) on top of the size's recipe.
  */
 interface Props {
-  kind: 'product' | 'option';
-  ownerId: string;
+  target: 'variation' | 'modifier';
+  targetId: string;
   rows: RecipeRow[];
-  items: StockItem[];
+  ingredients: Ingredient[];
 }
-const { kind, ownerId, rows, items } = Astro.props;
-const unused = items.filter((i) => !rows.some((r) => r.stockItemId === i.id));
-const unit = (u: string) => (u === 'g' ? 'g' : '');
+const { target, targetId, rows, ingredients } = Astro.props;
+const unused = ingredients.filter((i) => !rows.some((r) => r.ingredientId === i.id));
+const unit = (u: string) => (u === 'each' ? '' : u);
+const min = target === 'variation' ? 1 : undefined;
 ---
 
 <div class="recipe">
@@ -21,17 +22,17 @@ const unit = (u: string) => (u === 'g' ? 'g' : '');
     rows.map((r) => (
       <div class="line">
         <form method="post" action={actions.menu.setRecipeLine} class="inline">
-          <input type="hidden" name="kind" value={kind} />
-          <input type="hidden" name="ownerId" value={ownerId} />
-          <input type="hidden" name="stockItemId" value={r.stockItemId} />
-          <input name="qty" type="number" step="1" min={kind === 'product' ? 1 : undefined} required value={r.qty} aria-label={`${r.name} amount`} />
+          <input type="hidden" name="target" value={target} />
+          <input type="hidden" name="targetId" value={targetId} />
+          <input type="hidden" name="ingredientId" value={r.ingredientId} />
+          <input name="qty" type="number" step="1" min={min} required value={r.qty} aria-label={`${r.name} amount`} />
           {unit(r.unit)} <strong>{r.name}</strong>
           <button class="btn small">Save</button>
         </form>
         <form method="post" action={actions.menu.removeRecipeLine} class="inline">
-          <input type="hidden" name="kind" value={kind} />
-          <input type="hidden" name="ownerId" value={ownerId} />
-          <input type="hidden" name="stockItemId" value={r.stockItemId} />
+          <input type="hidden" name="target" value={target} />
+          <input type="hidden" name="targetId" value={targetId} />
+          <input type="hidden" name="ingredientId" value={r.ingredientId} />
           <button class="btn small">Remove</button>
         </form>
       </div>
@@ -40,21 +41,22 @@ const unit = (u: string) => (u === 'g' ? 'g' : '');
   {
     unused.length > 0 && (
       <form method="post" action={actions.menu.setRecipeLine} class="line">
-        <input type="hidden" name="kind" value={kind} />
-        <input type="hidden" name="ownerId" value={ownerId} />
-        <input name="qty" type="number" step="1" min={kind === 'product' ? 1 : undefined} required value="1" aria-label="Amount" />
-        <select name="stockItemId" aria-label="Stock item">
-          {unused.map((i) => <option value={i.id}>{i.name}{i.unit === 'g' ? ' (g)' : ''}</option>)}
+        <input type="hidden" name="target" value={target} />
+        <input type="hidden" name="targetId" value={targetId} />
+        <input name="qty" type="number" step="1" min={min} required value="1" aria-label="Amount" />
+        <select name="ingredientId" aria-label="Ingredient">
+          {unused.map((i) => <option value={i.id}>{i.name}{i.unit === 'each' ? '' : ` (${i.unit})`}</option>)}
         </select>
         <button class="btn small">Add to recipe</button>
       </form>
     )
   }
-  {items.length === 0 && <p class="muted">No stock items yet. <a href="/admin/stock">Add some</a> to track stock.</p>}
+  {ingredients.length === 0 && <p class="muted">No ingredients yet. <a href="/admin/stock">Add some</a> to track stock and cost.</p>}
 </div>
 
 <style>
   .recipe { display: grid; gap: .4rem; }
   .line { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
-  .line input[type='number'] { width: 5.5rem; }
+  .line input[type='number'] { width: 5.5rem; margin: 0; }
+  .line select { width: auto; margin: 0; }
 </style>

@@ -1,25 +1,49 @@
 ---
 import AdminShell from '~/components/AdminShell.astro';
+import { ctxFrom } from '~/server/context';
+import { businessDate } from '~/server/time';
+import { formatPence } from '~/modules/catalogue/pricing/price-basket';
+import { listOrders } from '~/modules/orders/service';
+import { orderingState } from '~/modules/sessions/service';
+import { listBrands, listLocations } from '~/modules/tenancy/service';
 
-const { user } = Astro.locals; // the middleware only lets owners and platform admins in
+/** Today at a glance, per brand. */
+const ctx = ctxFrom(Astro.locals);
+const today = businessDate();
+const [brands, locations] = await Promise.all([listBrands(ctx), listLocations(ctx)]);
+const cards = await Promise.all(
+  brands.map(async (b) => {
+    const [state, orders] = await Promise.all([orderingState(ctx, b.id), listOrders(ctx, { brandId: b.id, date: today })]);
+    const sum = (f: (o: (typeof orders)[number]['order']) => boolean) => orders.filter((r) => f(r.order)).reduce((s, r) => s + r.order.totalPence, 0);
+    return {
+      brand: b,
+      state,
+      location: locations.find((l) => l.id === state.session?.locationId)?.name ?? null,
+      count: orders.filter((r) => r.order.paymentState !== 'voided').length,
+      takings: sum((o) => o.paymentState === 'paid' || o.paymentState === 'part_refunded'),
+      cashDue: sum((o) => o.paymentState === 'awaiting_cash'),
+    };
+  }),
+);
+const label = { open: 'Open', paused: 'Paused', closed: 'Closed' } as const;
 ---
 
-<AdminShell title="Admin">
-  <p>Signed in as <strong>{user?.name}</strong> ({user?.role}).</p>
-  <div class="panel">
-    <h2>Menu</h2>
-    <p class="muted">Categories, products, photos, allergens and prices.</p>
-    <p><a class="btn btn-primary" href="/admin/menu">Edit the menu</a></p>
-  </div>
-  <div class="panel">
-    <h2>Option groups</h2>
-    <p class="muted">Choices offered on products: sizes, add-ons, removals, meal drinks.</p>
-    <p><a class="btn" href="/admin/menu/groups">Edit option groups</a></p>
-  </div>
-  <div class="panel">
-    <h2>Sold out</h2>
-    <p class="muted">Quick switches for service. Staff can use this page from the KDS too.</p>
-    <p><a class="btn" href="/kds/stock">Mark items sold out</a></p>
-  </div>
-  <p class="muted">Staff and reports admin are next on the roadmap.</p>
+<AdminShell title="Today">
+  {
+    cards.map((c) => (
+      <section class="panel">
+        <h2>{c.brand.name}</h2>
+        <p>
+          <strong>{label[c.state.state]}</strong>
+          {c.location && <span class="muted"> at {c.location}</span>}
+          {!c.state.session && c.state.state === 'open' && <span class="muted"> (opens with the first order)</span>}
+        </p>
+        <p>
+          {c.count} orders · {formatPence(c.takings)} taken
+          {c.cashDue > 0 && <strong> · {formatPence(c.cashDue)} cash to collect</strong>}
+        </p>
+        <p><a href={`/admin/orders?brand=${c.brand.slug}`}>Orders</a> · <a href={`/kds?brand=${c.brand.slug}`}>Kitchen display</a> · <a href={`/kiosk?brand=${c.brand.slug}`}>Kiosk</a></p>
+      </section>
+    ))
+  }
 </AdminShell>

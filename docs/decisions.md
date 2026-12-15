@@ -190,13 +190,13 @@ use the `~/` alias for `src/` (tsconfig paths; `vitest.config.ts` repeats it), e
 drizzle-kit loads without the alias. Unit tests moved from `tests/` to sit beside their modules; `tests/e2e/`
 stays for Playwright.
 
-### D25. Pico CSS for the back office until the design pass
-`@picocss/pico` (one stylesheet, no JavaScript, not a UI framework, so D1 stands) styles the admin through its
-*conditional* build, which only applies inside `.pico`: the admin shell has that class, the kiosk and KDS don't,
-so they keep their own CSS. Plain semantic HTML looks orderly with no design work, which suits "function first".
-The existing page classes (`.panel`, `.btn`, `.row`...) are mapped onto Pico's variables in `AdminShell.astro`.
-It is a runtime dependency only in the sense that its CSS is bundled into admin pages; it will be replaced by
-Hatch's own design tokens in the design pass.
+### D25. Bootstrap CSS for the back office until the design pass
+`bootstrap` (its CSS only; no Bootstrap JavaScript, no UI framework, so D1 stands) styles the admin. It is
+imported by `AdminShell.astro` alone, so it ships only on admin pages; the kiosk and KDS keep their own CSS.
+The page markup uses a few short class names (`.panel`, `.btn small`, `.row`...) that the shell maps onto
+Bootstrap's variables, and bare inputs, selects and tables get Bootstrap's form-control/table look, so pages
+stay terse. (Pico CSS was tried first and dropped: too plain for the owner.) To be replaced by Hatch's own
+design tokens in the design pass.
 
 ### D26. Settings: typed groups, layered by scope
 One `settings` table (tenant, scope, scope id, group, JSON values). Each group is a Zod object in
@@ -204,3 +204,36 @@ One `settings` table (tenant, scope, scope id, group, JSON values). Each group i
 resolves defaults → account → brand → location → device, field by field; each scope stores only what it
 overrides, so the admin can show inherited values. Stored fields that no longer fit the schema are ignored, not
 fatal. Live state (ordering open/paused) is not a setting; it belongs to the trading session.
+
+### D27. The redesigned data model, as one fresh migration
+`docs/design.md` §2-§7 implemented. Each module owns its tables (`src/modules/<module>/schema.ts`, gathered by
+`src/db/schema.ts`; relative imports only, since drizzle-kit loads them). With no production database, the old
+migrations were replaced by a single `0000_init.sql` and a new demo seed (two brands sharing a catalogue, sizes,
+modifier lists with overrides, menus, ingredients and stock per truck, statuses, reasons, and made-up dev
+logins `owner@demo.test` / `staff@demo.test`, password `demo-password`). Choices made while building:
+- **Stock** levels are a cache of an append-only `stock_movements` ledger, written in the same batch. An order
+  records the stock it will use (`orders.stock_used`) when created; it is taken when the order reaches the
+  kitchen and put back once on a void (or a refund with restock).
+- **Orders** are created `open`, then placed exactly once (`placeOrder`, idempotent) as `paid`,
+  `awaiting_cash` or `comped`: that numbers them (per brand per day), sets the first status, takes stock and
+  tells the KDS. Lines and modifiers are rows with names, prices, VAT, cost and allergens copied.
+- **Money**: payments and refunds are rows; payment state on the order is the summary. Simulated card refunds
+  complete at once; Square's will complete by webhook.
+- **Void / refund / comp** share one `adjustments` table with a required reason (label copied). Voids put stock
+  back by default; refunds don't; comps never do. Staff can void and comp from the KDS; refunds are managers'.
+- **Sold out** is per brand (`sold_out` rows for an item, size or modifier); availability also follows the
+  truck's stock.
+- **One Durable Object per account** (not per brand): the catalogue is shared, so menu changes go to every
+  screen; order and ordering events carry a brand id and screens ignore other brands'.
+- **Screens pick their brand with `?brand=`** until device pairing lands (design §7).
+
+### D28. Ordering is opened, paused and closed from the KDS
+Trucks put the tablet out when they're ready, so nothing schedules ordering. A brand's kiosk takes orders unless
+staff paused it (for N minutes or until resumed) or closed it today. The first order opens a session by itself at
+the last location; Pause and Close open one first if needed. Close ends the session; a session left open is
+closed by the cron at the next business day. Opening hours are only shown to customers for now.
+
+### D29. `@astrojs/check` for type-checking `.astro` files
+Dev dependency only. `npx tsc` doesn't read `.astro` files, so page scripts and frontmatter went unchecked;
+`npm run check` (`astro check`) covers them. Page scripts can't use `querySelector<HTMLSelectElement>` style
+generics because the Workers types redefine `Element`; they cast instead.

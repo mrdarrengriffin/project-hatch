@@ -5,29 +5,8 @@
     {
       "idx": 0,
       "version": "6",
-      "when": 1797283841976,
+      "when": 1797290523884,
       "tag": "0000_init",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "6",
-      "when": 1797284202588,
-      "tag": "0001_users",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "6",
-      "when": 1797286279562,
-      "tag": "0002_stock",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "6",
-      "when": 1797289887077,
-      "tag": "0003_settings",
       "breakpoints": true
     }
   ]

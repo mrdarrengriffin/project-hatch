@@ -1,11 +1,18 @@
-/** Messages the truck's Durable Object broadcasts to connected screens. */
+import type { StockUnit } from '~/db/schema';
+
+/**
+ * Messages the account's Durable Object broadcasts to connected screens. The catalogue is shared, so menu
+ * changes go to everyone; order and ordering events carry a brand id and screens ignore other brands'.
+ */
 export type TruckEvent =
-  | { type: 'order.paid'; orderId: string }
-  | { type: 'order.status_changed'; orderId: string; statusId: string }
-  /** Anything on the menu changed: products, groups, options, photos, sold out. Carries no data. */
+  /** An order reached the kitchen, changed status, was ticked, paid in cash, voided, refunded or comped. */
+  | { type: 'order.changed'; brandId: string; orderId: string }
+  /** Ordering opened, paused, resumed or closed. Kiosks show it, so it is public (no order data). */
+  | { type: 'ordering.changed'; brandId: string }
+  /** Anything on the menu changed: items, lists, photos, sold out, stock. Carries no data. */
   | { type: 'menu.changed' }
-  /** A sale took stock items down to their warning level. Staff only. */
-  | { type: 'stock.low'; items: { name: string; quantity: number; unit: 'each' | 'g' }[] };
+  /** A sale took ingredients down to their warning level. Staff only. */
+  | { type: 'stock.low'; brandId: string; items: { name: string; quantity: number; unit: StockUnit }[] };
 
 /**
  * Who a socket is: `kds` sockets are signed-in staff (ticket checked); `menu` sockets are public
@@ -16,11 +23,11 @@ export const AUDIENCES: readonly Audience[] = ['kds', 'menu'];
 
 export function audiencesFor(event: TruckEvent): readonly Audience[] {
   switch (event.type) {
-    case 'order.paid':
-    case 'order.status_changed':
+    case 'order.changed':
     case 'stock.low':
       return ['kds'];
     case 'menu.changed':
+    case 'ordering.changed':
       return ['kds', 'menu'];
   }
 }

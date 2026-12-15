@@ -1,0 +1,98 @@
+---
+import { actions } from 'astro:actions';
+import AdminShell from '~/components/AdminShell.astro';
+import { afterActions, noteFrom } from '~/server/admin/forms';
+import { ctxFrom } from '~/server/context';
+import { imageUrl } from '~/server/media/images';
+import { listCategories, listItems } from '~/modules/catalogue/service';
+import { formatPence } from '~/modules/catalogue/pricing/price-basket';
+
+/** The shared catalogue: categories and their items. Brands choose what they sell on the Menus page. */
+const { redirect, problem } = afterActions(Astro, [
+  [actions.menu.saveCategory, 'saved'],
+  [actions.menu.deleteCategory, 'deleted'],
+  [actions.menu.moveCategory, null],
+  [actions.menu.moveItem, null],
+]);
+if (redirect) return Astro.redirect(redirect);
+
+const ctx = ctxFrom(Astro.locals);
+const [cats, items] = await Promise.all([listCategories(ctx), listItems(ctx)]);
+const price = (vs: { pricePence: number }[]) => {
+  const p = vs.map((v) => v.pricePence);
+  return Math.min(...p) === Math.max(...p) ? formatPence(p[0]!) : `${formatPence(Math.min(...p))}–${formatPence(Math.max(...p))}`;
+};
+---
+
+<AdminShell title="Items" note={noteFrom(Astro.url)} problem={problem}>
+  <p class="muted">
+    The catalogue every brand shares. An item has one or more sizes, each with its price, cost and recipe; modifier
+    lists add choices. Put items on a brand's menu under <a href="/admin/menus">Menus</a>.
+  </p>
+
+  {
+    cats.map((c, ci) => {
+      const inCat = items.filter((i) => i.categoryId === c.id);
+      return (
+        <section class="panel">
+          <div class="row cat-head">
+            <h2>{c.name}</h2>
+            <form method="post" action={actions.menu.moveCategory} class="inline">
+              <input type="hidden" name="id" value={c.id} />
+              <button class="btn small" name="direction" value="up" disabled={ci === 0} aria-label={`Move ${c.name} up`}>↑</button>
+              <button class="btn small" name="direction" value="down" disabled={ci === cats.length - 1} aria-label={`Move ${c.name} down`}>↓</button>
+            </form>
+            <a class="btn small btn-primary" href={`/admin/items/new?category=${c.id}`}>Add item</a>
+          </div>
+          {inCat.length === 0 ? (
+            <p class="muted">No items yet.</p>
+          ) : (
+            <table>
+              <tbody>
+                {inCat.map((i, ii) => (
+                  <tr>
+                    <td style="width: 56px">{imageUrl(i.imageKey) ? <img class="thumb" src={imageUrl(i.imageKey)} alt="" /> : <span class="thumb" />}</td>
+                    <td>
+                      <a href={`/admin/items/${i.id}`}><strong>{i.name}</strong></a>
+                      {i.variations.length > 1 && <span class="muted"> · {i.variations.map((v) => v.name).join(', ')}</span>}
+                    </td>
+                    <td class="price">{price(i.variations)}</td>
+                    <td class="actions">
+                      <form method="post" action={actions.menu.moveItem} class="inline">
+                        <input type="hidden" name="id" value={i.id} />
+                        <button class="btn small" name="direction" value="up" disabled={ii === 0} aria-label={`Move ${i.name} up`}>↑</button>
+                        <button class="btn small" name="direction" value="down" disabled={ii === inCat.length - 1} aria-label={`Move ${i.name} down`}>↓</button>
+                      </form>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <details>
+            <summary class="muted">Rename or delete category</summary>
+            <form method="post" action={actions.menu.saveCategory} class="row">
+              <input type="hidden" name="id" value={c.id} />
+              <label>Name <input name="name" value={c.name} required maxlength="80" /></label>
+              <button class="btn">Rename</button>
+            </form>
+            <form method="post" action={actions.menu.deleteCategory} data-confirm={`Delete the ${c.name} category?`}>
+              <input type="hidden" name="id" value={c.id} />
+              <button class="btn small danger">Delete category</button>
+            </form>
+          </details>
+        </section>
+      );
+    })
+  }
+
+  <form method="post" action={actions.menu.saveCategory} class="panel row">
+    <label>New category <input name="name" required maxlength="80" placeholder="e.g. Desserts" /></label>
+    <button class="btn btn-primary">Add category</button>
+  </form>
+</AdminShell>
+
+<style>
+  .cat-head { align-items: center; }
+  .cat-head h2 { flex: 1; }
+</style>

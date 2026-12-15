@@ -53,57 +53,99 @@ const allergen = z.enum(keysOf(ALLERGENS)) as z.ZodType<Allergen>;
 const dietaryTag = z.enum(keysOf(DIETARY_TAGS)) as z.ZodType<DietaryTag>;
 const badge = z.enum(keysOf(BADGES)) as z.ZodType<Badge>;
 
-export const categoryInput = z.object({
-  id: id.nullish(),
-  name,
-});
+/** Optional money: blank = not set (null). */
+const optionalPrice = z
+  .string()
+  .nullish()
+  .transform((s, ctx) => {
+    if (!s || !s.trim()) return null;
+    const pence = parsePricePence(s);
+    if (pence === null) {
+      ctx.addIssue({ code: 'custom', message: 'Enter an amount like 1.25, or leave it blank.' });
+      return z.NEVER;
+    }
+    return pence;
+  });
+const select = z.number().int().min(0).max(MAX_GROUP_SELECT);
 
-export const productInput = z.object({
+export const categoryInput = z.object({ id: id.nullish(), name });
+
+export const itemInput = z.object({
   id: id.nullish(),
   categoryId: id,
   name,
   description: optionalText(300),
-  price,
   allergens: z.array(allergen).max(14).default([]),
   tags: z.array(dietaryTag).max(10).default([]),
   badge: badge.nullable(),
-  soldOut: z.boolean(),
+  quickAdd: z.boolean(),
+  /** Price of the first size, when creating an item. */
+  price: optionalPrice,
   image: upload,
   removeImage: z.boolean(),
 });
-export type ProductInput = z.output<typeof productInput>;
+export type ItemInput = z.output<typeof itemInput>;
 
-export const optionGroupInput = z
+export const variationInput = z.object({
+  id: id.nullish(),
+  itemId: id,
+  name: optionalText(40),
+  price,
+  cost: optionalPrice,
+  taxRateId: id.nullish(),
+  sku: optionalText(40),
+});
+export type VariationInput = z.output<typeof variationInput>;
+
+export const modifierListInput = z
   .object({
     id: id.nullish(),
     name,
-    minSelect: z.number().int().min(0).max(MAX_GROUP_SELECT),
-    maxSelect: z.number().int().min(1).max(MAX_GROUP_SELECT),
-    showImages: z.boolean(),
+    description: optionalText(200),
+    minSelect: select,
+    maxSelect: select.min(1),
+    display: z.enum(['chips', 'images']),
   })
-  .refine((g) => g.minSelect <= g.maxSelect, {
-    message: 'The minimum can’t be more than the maximum.',
-    path: ['minSelect'],
-  });
-export type OptionGroupInput = z.output<typeof optionGroupInput>;
+  .refine((g) => g.minSelect <= g.maxSelect, { message: 'The minimum can’t be more than the maximum.', path: ['minSelect'] });
+export type ModifierListInput = z.output<typeof modifierListInput>;
 
-export const optionInput = z.object({
+export const modifierInput = z.object({
   id: id.nullish(),
-  groupId: id,
+  listId: id,
   name,
+  shortDescription: optionalText(120),
   price,
+  cost: optionalPrice,
+  allergens: z.array(allergen).max(14).default([]),
   isDefault: z.boolean(),
-  soldOut: z.boolean(),
   image: upload,
   removeImage: z.boolean(),
 });
-export type OptionInput = z.output<typeof optionInput>;
+export type ModifierInput = z.output<typeof modifierInput>;
+
+export const itemListInput = z.object({ itemId: id, listId: id });
+export const itemListMoveInput = itemListInput.extend({ direction: z.enum(['up', 'down']) });
+/** Per-item min/max for a list; blank = the list's own. */
+export const itemListRulesInput = itemListInput.extend({ minSelect: select.nullable(), maxSelect: select.min(1).nullable() });
+
+/** Per-item changes to a shared modifier. */
+export const overrideInput = z.object({
+  itemId: id,
+  modifierId: id,
+  price: optionalPrice,
+  isDefault: z.enum(['inherit', 'yes', 'no']),
+  hidden: z.boolean(),
+});
+export type OverrideInput = z.output<typeof overrideInput>;
+
+export const menuInput = z.object({ id: id.nullish(), brandId: id, name, isDefault: z.boolean() });
+export const sectionInput = z.object({ id: id.nullish(), menuId: id, name });
+export const menuItemInput = z.object({ sectionId: id, itemId: id });
+export const menuItemMoveInput = menuItemInput.extend({ direction: z.enum(['up', 'down']) });
 
 export const moveInput = z.object({ id, direction: z.enum(['up', 'down']) });
 export const idInput = z.object({ id });
-export const productGroupInput = z.object({ productId: id, groupId: id });
-export const productGroupMoveInput = productGroupInput.extend({ direction: z.enum(['up', 'down']) });
-export const soldOutInput = z.object({ id, soldOut: z.boolean() });
+export const soldOutInput = z.object({ brandId: id, target: z.enum(['item', 'variation', 'modifier']), targetId: id, soldOut: z.boolean() });
 
 /**
  * Move `id` one place up or down in an ordered list. Returns the new order, or null when it can't move
@@ -118,36 +160,27 @@ export function moveItem(ids: readonly string[], id: string, direction: 'up' | '
   return next;
 }
 
-export interface GroupShape {
+export interface ListShape {
   minSelect: number;
   maxSelect: number;
-  options: readonly { soldOut: boolean; isDefault: boolean }[];
+  modifiers: readonly { isDefault: boolean }[];
 }
 
 /** More pre-selected options than the customer may pick would leave the kiosk in an invalid state. */
 export function defaultsProblem(maxSelect: number, defaultCount: number): string | null {
   return defaultCount > maxSelect
-    ? `Only ${maxSelect} option${maxSelect === 1 ? '' : 's'} can be pre-selected in this group.`
+    ? `Only ${maxSelect} option${maxSelect === 1 ? '' : 's'} can be pre-selected in this list.`
     : null;
 }
 
-/**
- * Things the owner should fix about a group before customers meet it. Not errors: a group is built up
- * one option at a time, and sold-out states change during service.
- */
-export function groupWarnings(g: GroupShape): string[] {
+/** Things the owner should fix about a list before customers meet it. Not errors: lists are built up one option at a time. */
+export function listWarnings(l: ListShape): string[] {
   const warnings: string[] = [];
-  const available = g.options.filter((o) => !o.soldOut).length;
-  if (g.options.length === 0) warnings.push('This group has no options yet.');
-  else if (g.minSelect > 0 && available < g.minSelect) {
-    warnings.push(
-      available === 0
-        ? 'Customers must choose from this group, but every option is sold out, so products using it can’t be ordered.'
-        : `Customers must choose ${g.minSelect}, but only ${available} option${available === 1 ? ' is' : 's are'} available.`,
-    );
+  if (l.modifiers.length === 0) warnings.push('This list has no options yet.');
+  else if (l.minSelect > l.modifiers.length) {
+    warnings.push(`Customers must choose ${l.minSelect}, but there are only ${l.modifiers.length} options.`);
   }
-  const defaults = g.options.filter((o) => o.isDefault).length;
-  const problem = defaultsProblem(g.maxSelect, defaults);
+  const problem = defaultsProblem(l.maxSelect, l.modifiers.filter((m) => m.isDefault).length);
   if (problem) warnings.push(problem);
   return warnings;
 }

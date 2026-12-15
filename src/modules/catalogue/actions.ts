@@ -5,20 +5,28 @@ import { guarded, OWNER_ROLES, STAFF_ROLES } from '~/server/actions';
 import type { Ctx } from '~/server/context';
 import { deleteImages, storeImage } from '~/server/media/images';
 import { notifyTruck } from '~/modules/live/notify';
-import * as menu from './service';
+import { getBrand } from '~/modules/tenancy/service';
+import * as cat from './service';
 import {
   categoryInput,
   idInput,
+  itemInput,
+  itemListInput,
+  itemListMoveInput,
+  itemListRulesInput,
+  menuInput,
+  menuItemInput,
+  menuItemMoveInput,
+  modifierInput,
+  modifierListInput,
   moveInput,
-  optionGroupInput,
-  optionInput,
-  productGroupInput,
-  productGroupMoveInput,
-  productInput,
+  overrideInput,
+  sectionInput,
   soldOutInput,
+  variationInput,
 } from './inputs';
 
-/** A guarded menu write; once it has succeeded, tell the truck's screens (kiosks, KDS, admin) to refresh. */
+/** A guarded catalogue write; once it has succeeded, tell every screen (kiosks, KDS, admin) to refresh. */
 export function menuWrite<I, O>(roles: readonly Role[], fn: (input: I, ctx: Ctx) => Promise<O>) {
   return guarded<I, O>(roles, async (input, ctx) => {
     const result = await fn(input, ctx);
@@ -48,107 +56,96 @@ async function withPhoto(
   }
 }
 
-/** Owner-only menu editing. Every write is scoped to the signed-in tenant inside the service. */
+const O = OWNER_ROLES;
+
+/** Owner-only catalogue editing. Every write is scoped to the signed-in tenant inside the service. */
 export const catalogueActions = {
-  saveCategory: defineAction({
-    accept: 'form',
-    input: categoryInput,
-    handler: menuWrite(OWNER_ROLES, async (input, { db, tenantId }) => ({ id: await menu.saveCategory(db, tenantId, input) })),
-  }),
-  deleteCategory: defineAction({
-    accept: 'form',
-    input: idInput,
-    handler: menuWrite(OWNER_ROLES, ({ id }, { db, tenantId }) => menu.deleteCategory(db, tenantId, id)),
-  }),
-  moveCategory: defineAction({
-    accept: 'form',
-    input: moveInput,
-    handler: menuWrite(OWNER_ROLES, ({ id, direction }, { db, tenantId }) => menu.moveCategory(db, tenantId, id, direction)),
-  }),
+  saveCategory: defineAction({ accept: 'form', input: categoryInput, handler: menuWrite(O, async (input, ctx) => ({ id: await cat.saveCategory(ctx, input) })) }),
+  deleteCategory: defineAction({ accept: 'form', input: idInput, handler: menuWrite(O, ({ id }, ctx) => cat.deleteCategory(ctx, id)) }),
+  moveCategory: defineAction({ accept: 'form', input: moveInput, handler: menuWrite(O, ({ id, direction }, ctx) => cat.moveCategory(ctx, id, direction)) }),
 
-  saveProduct: defineAction({
+  saveItem: defineAction({
     accept: 'form',
-    input: productInput,
-    handler: menuWrite(OWNER_ROLES, ({ image, removeImage, ...input }, { db, tenantId }) =>
-      withPhoto(tenantId, image, removeImage, (key) => menu.saveProduct(db, tenantId, input, key)),
-    ),
+    input: itemInput,
+    handler: menuWrite(O, ({ image, removeImage, ...input }, ctx) => withPhoto(ctx.tenantId, image, removeImage, (key) => cat.saveItem(ctx, input, key))),
   }),
-  deleteProduct: defineAction({
+  moveItem: defineAction({ accept: 'form', input: moveInput, handler: menuWrite(O, ({ id, direction }, ctx) => cat.moveItemInCategory(ctx, id, direction)) }),
+  archiveItem: defineAction({
     accept: 'form',
     input: idInput,
-    handler: menuWrite(OWNER_ROLES, async ({ id }, { db, tenantId }) => {
-      await deleteImages(env.MEDIA, [await menu.deleteProduct(db, tenantId, id)]);
-    }),
-  }),
-  moveProduct: defineAction({
-    accept: 'form',
-    input: moveInput,
-    handler: menuWrite(OWNER_ROLES, ({ id, direction }, { db, tenantId }) => menu.moveProduct(db, tenantId, id, direction)),
-  }),
-
-  saveGroup: defineAction({
-    accept: 'form',
-    input: optionGroupInput,
-    handler: menuWrite(OWNER_ROLES, async (input, { db, tenantId }) => ({ id: await menu.saveGroup(db, tenantId, input) })),
-  }),
-  deleteGroup: defineAction({
-    accept: 'form',
-    input: idInput,
-    handler: menuWrite(OWNER_ROLES, async ({ id }, { db, tenantId }) => {
-      await deleteImages(env.MEDIA, await menu.deleteGroup(db, tenantId, id));
+    handler: menuWrite(O, async ({ id }, ctx) => {
+      await deleteImages(env.MEDIA, [await cat.archiveItem(ctx, id)]);
     }),
   }),
 
-  saveOption: defineAction({
-    accept: 'form',
-    input: optionInput,
-    handler: menuWrite(OWNER_ROLES, ({ image, removeImage, ...input }, { db, tenantId }) =>
-      withPhoto(tenantId, image, removeImage, (key) => menu.saveOption(db, tenantId, input, key)),
-    ),
-  }),
-  deleteOption: defineAction({
+  saveVariation: defineAction({ accept: 'form', input: variationInput, handler: menuWrite(O, async (input, ctx) => ({ id: await cat.saveVariation(ctx, input) })) }),
+  moveVariation: defineAction({ accept: 'form', input: moveInput, handler: menuWrite(O, ({ id, direction }, ctx) => cat.moveVariation(ctx, id, direction)) }),
+  archiveVariation: defineAction({ accept: 'form', input: idInput, handler: menuWrite(O, ({ id }, ctx) => cat.archiveVariation(ctx, id)) }),
+
+  saveList: defineAction({ accept: 'form', input: modifierListInput, handler: menuWrite(O, async (input, ctx) => ({ id: await cat.saveModifierList(ctx, input) })) }),
+  deleteList: defineAction({
     accept: 'form',
     input: idInput,
-    handler: menuWrite(OWNER_ROLES, async ({ id }, { db, tenantId }) => {
-      const { imageKey } = await menu.deleteOption(db, tenantId, id);
-      await deleteImages(env.MEDIA, [imageKey]);
+    handler: menuWrite(O, async ({ id }, ctx) => {
+      await deleteImages(env.MEDIA, await cat.deleteModifierList(ctx, id));
     }),
   }),
-  moveOption: defineAction({
+  saveModifier: defineAction({
     accept: 'form',
-    input: moveInput,
-    handler: menuWrite(OWNER_ROLES, ({ id, direction }, { db, tenantId }) => menu.moveOption(db, tenantId, id, direction)),
+    input: modifierInput,
+    handler: menuWrite(O, ({ image, removeImage, ...input }, ctx) => withPhoto(ctx.tenantId, image, removeImage, (key) => cat.saveModifier(ctx, input, key))),
+  }),
+  moveModifier: defineAction({ accept: 'form', input: moveInput, handler: menuWrite(O, ({ id, direction }, ctx) => cat.moveModifier(ctx, id, direction)) }),
+  archiveModifier: defineAction({
+    accept: 'form',
+    input: idInput,
+    handler: menuWrite(O, async ({ id }, ctx) => {
+      await deleteImages(env.MEDIA, [await cat.archiveModifier(ctx, id)]);
+    }),
   }),
 
-  linkGroup: defineAction({
+  linkList: defineAction({ accept: 'form', input: itemListInput, handler: menuWrite(O, ({ itemId, listId }, ctx) => cat.linkList(ctx, itemId, listId)) }),
+  unlinkList: defineAction({ accept: 'form', input: itemListInput, handler: menuWrite(O, ({ itemId, listId }, ctx) => cat.unlinkList(ctx, itemId, listId)) }),
+  moveLinkedList: defineAction({
     accept: 'form',
-    input: productGroupInput,
-    handler: menuWrite(OWNER_ROLES, ({ productId, groupId }, { db, tenantId }) => menu.linkGroup(db, tenantId, productId, groupId)),
+    input: itemListMoveInput,
+    handler: menuWrite(O, ({ itemId, listId, direction }, ctx) => cat.moveLinkedList(ctx, itemId, listId, direction)),
   }),
-  unlinkGroup: defineAction({
+  setListRules: defineAction({
     accept: 'form',
-    input: productGroupInput,
-    handler: menuWrite(OWNER_ROLES, ({ productId, groupId }, { db, tenantId }) => menu.unlinkGroup(db, tenantId, productId, groupId)),
+    input: itemListRulesInput,
+    handler: menuWrite(O, ({ itemId, listId, minSelect, maxSelect }, ctx) => cat.setListRules(ctx, itemId, listId, minSelect, maxSelect)),
   }),
-  moveLinkedGroup: defineAction({
+  setOverride: defineAction({ accept: 'form', input: overrideInput, handler: menuWrite(O, (input, ctx) => cat.setOverride(ctx, input)) }),
+
+  saveMenu: defineAction({
     accept: 'form',
-    input: productGroupMoveInput,
-    handler: menuWrite(OWNER_ROLES, ({ productId, groupId, direction }, { db, tenantId }) =>
-      menu.moveLinkedGroup(db, tenantId, productId, groupId, direction),
-    ),
+    input: menuInput,
+    handler: menuWrite(O, async (input, ctx) => {
+      await getBrand(ctx, input.brandId);
+      return { id: await cat.saveMenu(ctx, input) };
+    }),
+  }),
+  saveSection: defineAction({ accept: 'form', input: sectionInput, handler: menuWrite(O, async (input, ctx) => ({ id: await cat.saveSection(ctx, input) })) }),
+  moveSection: defineAction({ accept: 'form', input: moveInput, handler: menuWrite(O, ({ id, direction }, ctx) => cat.moveSection(ctx, id, direction)) }),
+  deleteSection: defineAction({ accept: 'form', input: idInput, handler: menuWrite(O, ({ id }, ctx) => cat.deleteSection(ctx, id)) }),
+  addMenuItem: defineAction({ accept: 'form', input: menuItemInput, handler: menuWrite(O, ({ sectionId, itemId }, ctx) => cat.addMenuItem(ctx, sectionId, itemId)) }),
+  removeMenuItem: defineAction({ accept: 'form', input: menuItemInput, handler: menuWrite(O, ({ sectionId, itemId }, ctx) => cat.removeMenuItem(ctx, sectionId, itemId)) }),
+  moveMenuItem: defineAction({
+    accept: 'form',
+    input: menuItemMoveInput,
+    handler: menuWrite(O, ({ sectionId, itemId, direction }, ctx) => cat.moveMenuItem(ctx, sectionId, itemId, direction)),
   }),
 };
 
-/** Sold-out switches: any signed-in staff member, from the KDS's stock page or the admin. */
+/** Sold-out switches: any signed-in staff member, per brand (from the KDS's stock page or the admin). */
 export const soldOutActions = {
-  setProductSoldOut: defineAction({
+  setSoldOut: defineAction({
     accept: 'form',
     input: soldOutInput,
-    handler: menuWrite(STAFF_ROLES, ({ id, soldOut }, { db, tenantId }) => menu.setProductSoldOut(db, tenantId, id, soldOut)),
-  }),
-  setOptionSoldOut: defineAction({
-    accept: 'form',
-    input: soldOutInput,
-    handler: menuWrite(STAFF_ROLES, ({ id, soldOut }, { db, tenantId }) => menu.setOptionSoldOut(db, tenantId, id, soldOut)),
+    handler: menuWrite(STAFF_ROLES, async ({ brandId, target, targetId, soldOut }, ctx) => {
+      await getBrand(ctx, brandId);
+      await cat.setSoldOut(ctx, brandId, target, targetId, soldOut);
+    }),
   }),
 };

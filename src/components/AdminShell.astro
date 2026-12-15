@@ -1,11 +1,13 @@
 ---
-import '@picocss/pico/css/pico.conditional.min.css';
+import 'bootstrap/dist/css/bootstrap.min.css';
 import Base from '~/layouts/Base.astro';
 import type { FormProblem } from '~/server/admin/forms';
+import { ctxFrom } from '~/server/context';
+import { listBrands } from '~/modules/tenancy/service';
 
 /**
- * Frame for the back office: sidebar, title, a flash note and any form problem. Styling is Pico (conditional
- * build, so it only applies inside `.pico`); the kiosk and KDS keep their own CSS.
+ * Frame for the back office: sidebar, title, a flash note and any form problem. Styling is Bootstrap's CSS
+ * (D25), imported here only, so the kiosk and KDS keep their own.
  */
 interface Props {
   title: string;
@@ -18,15 +20,17 @@ const path = Astro.url.pathname;
 
 /** Sections from docs/design.md §10; each appears here once its pages exist. */
 const sections: { label?: string; links: { href: string; label: string; match?: (p: string) => boolean }[] }[] = [
-  { links: [{ href: '/admin', label: 'Home', match: (p) => p === '/admin' }] },
+  { links: [{ href: '/admin', label: 'Home', match: (p) => p === '/admin' }, { href: '/admin/orders', label: 'Orders' }] },
   {
     label: 'Catalogue',
     links: [
-      { href: '/admin/menu', label: 'Products', match: (p) => p === '/admin/menu' || p.startsWith('/admin/menu/products') },
-      { href: '/admin/menu/groups', label: 'Modifier lists' },
+      { href: '/admin/items', label: 'Items' },
+      { href: '/admin/modifiers', label: 'Modifier lists' },
+      { href: '/admin/menus', label: 'Menus' },
     ],
   },
-  { label: 'Inventory', links: [{ href: '/admin/stock', label: 'Stock' }] },
+  { label: 'Inventory', links: [{ href: '/admin/stock', label: 'Ingredients & stock' }] },
+  { label: 'Settings', links: [{ href: '/admin/settings/kiosk', label: 'Kiosk, KDS, ordering…', match: (p) => p.startsWith('/admin/settings') }] },
   {
     label: 'Service',
     links: [
@@ -36,47 +40,62 @@ const sections: { label?: string; links: { href: string; label: string; match?: 
     ],
   },
 ];
+// Brand switcher: pages that work per brand read `?brand=`; links keep it.
+const brands = await listBrands(ctxFrom(Astro.locals));
+const brandSlug = Astro.url.searchParams.get('brand') ?? brands[0]?.slug ?? '';
+const withBrand = (href: string) => (brands.length > 1 ? `${href}?brand=${brandSlug}` : href);
 const current = (l: { href: string; match?: (p: string) => boolean }) => (l.match ? l.match(path) : path.startsWith(l.href));
 ---
 
 <Base title={`${title} · ${tenant.name}`}>
-  <div class="admin pico">
-    <aside class="sidebar">
-      <strong class="brand">{tenant.name}</strong>
-      <nav aria-label="Admin">
+  <div class="admin">
+    <aside class="sidebar bg-body-tertiary border-end">
+      <div class="fw-semibold fs-5 mb-2">{tenant.name}</div>
+      {
+        brands.length > 1 && (
+          <form method="get" class="mb-3">
+            <label class="form-label small text-body-secondary mb-1" for="brand-switch">Brand</label>
+            <select id="brand-switch" name="brand" class="form-select form-select-sm" onchange="this.form.submit()">
+              {brands.map((b) => <option value={b.slug} selected={b.slug === brandSlug}>{b.name}</option>)}
+            </select>
+          </form>
+        )
+      }
+      <nav aria-label="Admin" class="flex-grow-1">
         {
           sections.map((s) => (
-            <section>
-              {s.label && <small>{s.label}</small>}
-              <ul>
+            <div class="mb-3">
+              {s.label && <div class="small text-uppercase text-body-secondary fw-semibold px-2 mb-1">{s.label}</div>}
+              <ul class="nav nav-pills flex-column">
                 {s.links.map((l) => (
-                  <li>
-                    <a href={l.href} aria-current={current(l) ? 'page' : undefined}>
+                  <li class="nav-item">
+                    <a href={withBrand(l.href)} class:list={['nav-link py-1', { active: current(l) }]} aria-current={current(l) ? 'page' : undefined}>
                       {l.label}
                     </a>
                   </li>
                 ))}
               </ul>
-            </section>
+            </div>
           ))
         }
       </nav>
-      <form method="post" action="/logout" class="signout">
-        {user && <small>{user.name}</small>}
-        <button class="btn small">Sign out</button>
+      <form method="post" action="/logout" class="d-grid gap-1">
+        {user && <small class="text-body-secondary">{user.name}</small>}
+        <button class="btn btn-sm btn-outline-secondary">Sign out</button>
       </form>
     </aside>
-    <main>
-      <h1>{title}</h1>
-      {note && <p class="note" role="status">{note}</p>}
-      {problem && <p class="problem" role="alert">{problem.message}</p>}
-      <p class="warn changed" data-changed hidden>
-        The menu was changed on another screen. <button class="btn small" data-reload>Reload to see it</button>
-      </p>
+    <main class="content">
+      <h1 class="h3 mb-0">{title}</h1>
+      {note && <div class="alert alert-success mb-0" role="status">{note}</div>}
+      {problem && <div class="alert alert-danger mb-0" role="alert">{problem.message}</div>}
+      <div class="alert alert-warning mb-0" data-changed hidden>
+        The menu was changed on another screen. <button class="btn btn-sm btn-warning ms-2" data-reload>Reload to see it</button>
+      </div>
       <slot />
     </main>
   </div>
 </Base>
+
 <script>
   import { watchMenu } from '~/client/menu-live';
 
@@ -98,48 +117,70 @@ const current = (l: { href: string; match?: (p: string) => boolean }) => (l.matc
 
 <style is:global>
   /* Layout */
-  .admin { display: grid; grid-template-columns: 15rem 1fr; min-height: 100vh; background: var(--pico-background-color); color: var(--pico-color); }
-  .admin .sidebar { position: sticky; top: 0; height: 100vh; overflow-y: auto; display: flex; flex-direction: column; gap: 1rem; padding: 1.25rem 1rem; border-right: 1px solid var(--pico-muted-border-color); background: var(--pico-card-sectioning-background-color); }
-  .admin .sidebar .brand { font-size: 1.1rem; }
-  .admin .sidebar nav { flex: 1; display: grid; align-content: start; gap: .75rem; }
-  .admin .sidebar nav ul { display: grid; gap: .1rem; margin: 0; padding: 0; }
-  .admin .sidebar nav li { list-style: none; padding: 0; margin: 0; }
-  .admin .sidebar nav small { color: var(--pico-muted-color); text-transform: uppercase; letter-spacing: .05em; font-size: .75rem; }
-  .admin .sidebar nav a { display: block; padding: .35rem .6rem; border-radius: var(--pico-border-radius); text-decoration: none; color: var(--pico-color); }
-  .admin .sidebar nav a[aria-current='page'] { background: var(--pico-primary-focus); color: var(--pico-primary); font-weight: 600; }
-  .admin .signout { display: grid; gap: .4rem; margin: 0; }
-  .admin main { max-width: 64rem; width: 100%; padding: 1.5rem 2rem 3rem; display: grid; gap: 1.25rem; align-content: start; }
+  .admin { display: grid; grid-template-columns: 15rem 1fr; min-height: 100vh; background: var(--bs-body-bg); color: var(--bs-body-color); font-family: var(--bs-body-font-family); }
+  .admin .sidebar { position: sticky; top: 0; height: 100vh; overflow-y: auto; display: flex; flex-direction: column; padding: 1.25rem 1rem; }
+  .admin .content { max-width: 70rem; width: 100%; padding: 1.5rem 2rem 3rem; display: grid; gap: 1rem; align-content: start; }
   @media (max-width: 760px) {
     .admin { grid-template-columns: 1fr; }
-    .admin .sidebar { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--pico-muted-border-color); }
-    .admin main { padding: 1rem; }
+    .admin .sidebar { position: static; height: auto; }
+    .admin .content { padding: 1rem; }
   }
 
-  /* The page classes, mapped onto Pico */
-  .admin h1 { font-size: 1.6rem; margin: 0; }
-  .admin h2 { font-size: 1.2rem; margin: 0; }
+  /*
+   * Page markup uses a few short class names; they map onto Bootstrap here so pages stay terse:
+   * panel = card, btn small/danger = btn-sm/outline-danger, row = flex form row. Bare inputs, selects and
+   * tables get Bootstrap's form-control / form-select / table look.
+   */
+  .admin .panel { background: var(--bs-body-bg); border: var(--bs-border-width) solid var(--bs-border-color); border-radius: var(--bs-border-radius-lg); padding: 1rem 1.25rem; display: grid; gap: .85rem; box-shadow: var(--bs-box-shadow-sm); }
+  .admin h2 { font-size: 1.15rem; margin: 0; font-weight: 600; }
   .admin p { margin: 0; }
-  .admin .panel { background: var(--pico-card-background-color); box-shadow: var(--pico-card-box-shadow); border-radius: var(--pico-border-radius); padding: 1rem 1.25rem; display: grid; gap: .9rem; }
-  .admin .note, .admin .problem, .admin .warn { padding: .6rem .9rem; border-radius: var(--pico-border-radius); }
-  .admin .note { background: var(--pico-ins-color); color: #fff; }
-  .admin .problem { background: var(--pico-del-color); color: #fff; }
-  .admin .warn { background: var(--pico-mark-background-color); color: var(--pico-mark-color); }
-  .admin .muted { color: var(--pico-muted-color); }
-  .admin .field-error { color: var(--pico-del-color); font-size: .9rem; }
-  .admin label.check { display: flex; align-items: center; gap: .5rem; }
-  .admin .row { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; }
-  .admin .row > label { flex: 1 1 180px; }
-  .admin .row > *, .admin .panel > form, .admin label { margin-bottom: 0; }
-  .admin .inline { display: inline; margin: 0; }
-  .admin .btn { min-height: 0; font-size: 1rem; width: auto; margin: 0; }
-  .admin .btn:not(.btn-primary) { --pico-background-color: var(--pico-secondary-background); --pico-border-color: var(--pico-secondary-border); --pico-color: var(--pico-secondary-inverse); }
-  .admin .btn.danger { --pico-background-color: var(--pico-del-color); --pico-border-color: var(--pico-del-color); --pico-color: #fff; }
-  .admin .btn.small { padding: .25rem .6rem; font-size: .875rem; }
-  .admin a.btn { display: inline-block; padding: var(--pico-form-element-spacing-vertical) var(--pico-form-element-spacing-horizontal); border-radius: var(--pico-border-radius); border: 1px solid var(--pico-border-color, var(--pico-primary-border)); background: var(--pico-background-color, var(--pico-primary-background)); color: var(--pico-color, var(--pico-primary-inverse)); text-decoration: none; }
+  .admin .muted { color: var(--bs-secondary-color); }
+  .admin .warn { padding: .6rem .9rem; border-radius: var(--bs-border-radius); background: var(--bs-warning-bg-subtle); color: var(--bs-warning-text-emphasis); }
+  .admin .field-error { color: var(--bs-danger); font-size: .875rem; }
+  .admin .row { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; margin: 0; }
+  .admin .row > * { width: auto; max-width: none; padding: 0; margin: 0; flex-shrink: 1; }
+  .admin .row > label { flex: 1 1 160px; }
+  .admin .inline { display: inline-flex; gap: .25rem; margin: 0; }
+  .admin label { display: grid; gap: .3rem; font-weight: 500; }
+  .admin label.check { display: inline-flex; align-items: center; gap: .45rem; font-weight: 400; }
+  .admin fieldset { border: var(--bs-border-width) solid var(--bs-border-color); border-radius: var(--bs-border-radius); padding: .5rem .9rem .75rem; display: flex; flex-wrap: wrap; gap: .35rem 1.25rem; }
+  .admin legend { float: none; width: auto; font-size: .95rem; font-weight: 600; padding: 0 .3rem; margin: 0; }
+  .admin details > summary { cursor: pointer; color: var(--bs-link-color); }
+  .admin details[open] > summary { margin-bottom: .5rem; }
+
+  .admin input:not([type='checkbox']):not([type='radio']):not([type='hidden']):not([type='file']),
+  .admin select:not(.form-select-sm),
+  .admin textarea {
+    display: block; width: 100%; padding: .375rem .75rem; font-size: 1rem; line-height: 1.5;
+    color: var(--bs-body-color); background-color: var(--bs-body-bg);
+    border: var(--bs-border-width) solid var(--bs-border-color); border-radius: var(--bs-border-radius);
+  }
+  .admin input:focus, .admin select:focus, .admin textarea:focus { border-color: #86b7fe; outline: 0; box-shadow: 0 0 0 .25rem rgb(13 110 253 / .25); }
+  .admin input:disabled, .admin select:disabled { background-color: var(--bs-secondary-bg); }
+  .admin input[type='checkbox'] { width: 1.1em; height: 1.1em; accent-color: var(--bs-primary); }
+  .admin input[type='number'] { max-width: 9rem; }
+  .admin textarea { min-height: 5rem; }
+
+  .admin .btn:not(.btn-primary):not(.btn-warning):not(.btn-outline-secondary) { --bs-btn-color: var(--bs-secondary-color); --bs-btn-border-color: var(--bs-border-color); --bs-btn-hover-bg: var(--bs-secondary-bg); --bs-btn-hover-border-color: var(--bs-border-color); --bs-btn-hover-color: var(--bs-body-color); }
+  .admin .btn.danger { --bs-btn-color: var(--bs-danger); --bs-btn-border-color: var(--bs-danger); --bs-btn-hover-bg: var(--bs-danger); --bs-btn-hover-color: #fff; --bs-btn-hover-border-color: var(--bs-danger); }
+  .admin .btn.small { --bs-btn-padding-y: .2rem; --bs-btn-padding-x: .55rem; --bs-btn-font-size: .85rem; }
+  /* global.css styles .btn for the kiosk; restate Bootstrap's values so load order doesn't matter. */
+  .admin .btn {
+    display: inline-block; min-height: 0; font-weight: 500; white-space: nowrap; width: auto;
+    padding: var(--bs-btn-padding-y) var(--bs-btn-padding-x); font-size: var(--bs-btn-font-size);
+    color: var(--bs-btn-color); background-color: var(--bs-btn-bg); border: var(--bs-btn-border-width) solid var(--bs-btn-border-color);
+    border-radius: var(--bs-btn-border-radius);
+  }
+  .admin .btn:hover { color: var(--bs-btn-hover-color); background-color: var(--bs-btn-hover-bg); border-color: var(--bs-btn-hover-border-color); }
+
+  .admin table { width: 100%; margin: 0; border-collapse: collapse; }
+  .admin th, .admin td { padding: .5rem; border-bottom: var(--bs-border-width) solid var(--bs-border-color); text-align: left; vertical-align: middle; }
+  .admin thead th { font-size: .85rem; color: var(--bs-secondary-color); font-weight: 600; }
   .admin td.actions { white-space: nowrap; text-align: right; }
-  .admin .thumb { width: 48px; height: 48px; object-fit: cover; border-radius: 8px; background: var(--pico-muted-border-color); display: block; }
+  .admin .thumb { width: 48px; height: 48px; object-fit: cover; border-radius: var(--bs-border-radius); background: var(--bs-secondary-bg); display: block; }
   .admin .photo { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
-  .admin .photo img { width: 120px; height: 120px; object-fit: cover; border-radius: 12px; }
-  .admin .pill { font-size: .8rem; padding: .1rem .5rem; border-radius: 999px; background: var(--pico-muted-border-color); font-weight: 600; }
-  .admin .pill.out { background: var(--pico-del-color); color: #fff; }
+  .admin .photo img { width: 120px; height: 120px; object-fit: cover; border-radius: var(--bs-border-radius-lg); }
+  .admin .pill { display: inline-block; font-size: .75rem; padding: .15rem .55rem; border-radius: 999px; background: var(--bs-secondary-bg); font-weight: 600; }
+  .admin .pill.out { background: var(--bs-danger); color: #fff; }
+  .admin .price { font-variant-numeric: tabular-nums; }
 </style>
