@@ -1,0 +1,83 @@
+---
+import { actions } from 'astro:actions';
+import Screen from '~/layouts/Screen.astro';
+import { ctxFrom } from '~/server/context';
+import { DEVICE_COOKIE, deviceByToken } from '~/modules/devices/service';
+
+/**
+ * A tablet that isn't an active kiosk: name it and ask to join, wait for staff to accept it on the KDS, or show
+ * "order at the window" while it's offline. Nothing here can change settings: the KDS manages kiosks (D32).
+ */
+const ctx = ctxFrom(Astro.locals);
+const result = Astro.getActionResult(actions.requestKiosk);
+const device = await deviceByToken(ctx.db, ctx.tenantId, Astro.cookies.get(DEVICE_COOKIE)?.value);
+if (device?.status === 'active') return Astro.redirect('/kiosk');
+const state = !device ? 'new' : device.status === 'pending' ? 'waiting' : 'offline';
+---
+
+<Screen title="Kiosk setup">
+  <main class="setup" data-state={state}>
+    {
+      state === 'new' && (
+        <form method="post" action={actions.requestKiosk} class="card">
+          <h1>Set up this kiosk</h1>
+          <p class="muted">Give it a name staff will recognise. The kitchen display then accepts it.</p>
+          <label>
+            Kiosk name
+            <input name="name" required maxlength="40" placeholder="e.g. Kiosk 1 (left)" autocomplete="off" />
+          </label>
+          {result?.error && <p class="error" role="alert">{result.error.message}</p>}
+          <button>Ask to join</button>
+        </form>
+      )
+    }
+    {
+      state === 'waiting' && (
+        <div class="card">
+          <h1>Waiting for the kitchen display</h1>
+          <p>
+            On the kitchen display, open the bell and accept <strong>{device!.name}</strong> with code:
+          </p>
+          <p class="code" data-code>{device!.pairingCode}</p>
+          <p class="muted">This screen moves on by itself once it's accepted. Requests expire after 30 minutes.</p>
+        </div>
+      )
+    }
+    {
+      state === 'offline' && (
+        <div class="card dark">
+          <h1>Please order at the window</h1>
+          <p class="muted">This kiosk is offline right now.</p>
+        </div>
+      )
+    }
+  </main>
+</Screen>
+
+<script>
+  // Check in every few seconds: move on when accepted or brought online; back to setup when removed.
+  const state = document.querySelector<HTMLElement>('.setup')!.dataset.state;
+  async function check() {
+    const res = await fetch('/api/device', { cache: 'no-store' }).catch(() => null);
+    if (!res?.ok) return;
+    const { status } = (await res.json()) as { status: string };
+    if (status === 'active') location.href = '/kiosk';
+    else if ((status === 'none' && state !== 'new') || (status === 'offline' && state !== 'offline') || (status === 'pending' && state !== 'waiting')) location.reload();
+  }
+  if (state !== 'new') window.setInterval(check, 4000);
+</script>
+
+<style>
+  .setup { min-height: 100dvh; display: grid; place-items: center; padding: var(--space-6); background: var(--canvas); color: var(--ink); }
+  .setup[data-state='offline'] { background: var(--night); }
+  .card { width: min(520px, 100%); display: grid; gap: var(--space-4); padding: var(--space-8); background: var(--paper); border-radius: var(--radius-lg); box-shadow: var(--shadow-2); text-align: center; }
+  .card.dark { background: var(--night-2); color: var(--night-ink); }
+  h1 { font-size: var(--text-xl); }
+  .muted { color: var(--ink-3); }
+  .dark .muted { color: var(--night-ink-2); }
+  label { display: grid; gap: var(--space-2); text-align: left; font-weight: var(--weight-medium); }
+  input { font: inherit; font-size: var(--text-lg); min-height: 56px; padding: 0 var(--space-4); border: 2px solid var(--line); border-radius: var(--radius-md); }
+  button { min-height: 56px; border: 0; border-radius: var(--radius-md); background: var(--ink); color: #fff; font-size: var(--text-lg); font-weight: var(--weight-bold); }
+  .error { color: var(--red); }
+  .code { font-family: var(--font-mono); font-size: var(--text-3xl); font-weight: var(--weight-black); letter-spacing: .2em; }
+</style>

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openKiosk, ownerPage, tile } from './helpers';
+import { openKiosk, ownerPage, pizzaKioskPage, tile } from './helpers';
 
 test('the owner builds an item with sizes and a modifier list, puts it on a menu, and it shows on the kiosk', async ({ browser, page }) => {
   const admin = await ownerPage(browser);
@@ -76,6 +76,7 @@ test('the owner builds an item with sizes and a modifier list, puts it on a menu
   await expect(sheet.getByRole('button', { name: /^Add/ })).toContainText('£8.30');
 
   // Not on the pizza brand's menu.
-  await openKiosk(page, 'pizza');
-  await expect(tile(page, item)).toHaveCount(0);
+  const pizza = await pizzaKioskPage(browser);
+  await openKiosk(pizza);
+  await expect(tile(pizza, item)).toHaveCount(0);
 });

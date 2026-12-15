@@ -182,7 +182,7 @@ export async function listKitchenOrders(ctx: Ctx, brandId: string, keepClosedSec
     .select({ order: orders, status: orderStatuses })
     .from(orders)
     .leftJoin(orderStatuses, eq(orders.statusId, orderStatuses.id))
-    .where(and(eq(orders.tenantId, ctx.tenantId), eq(orders.brandId, brandId), inArray(orders.paymentState, [...PLACED_STATES]), gte(orders.placedAt, new Date(Date.now() - 24 * 3600_000))))
+    .where(and(eq(orders.tenantId, ctx.tenantId), eq(orders.brandId, brandId), inArray(orders.paymentState, [...PLACED_STATES, 'refunded']), gte(orders.placedAt, new Date(Date.now() - 24 * 3600_000))))
     .orderBy(asc(orders.placedAt));
   const cutoff = Date.now() - keepClosedSeconds * 1000;
   const visible = rows.filter((r) => !r.status?.closed || (r.order.statusChangedAt?.getTime() ?? 0) >= cutoff);

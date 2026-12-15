@@ -37,8 +37,12 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
     ordering: { state: 'open' | 'paused' | 'closed'; pausedUntil: number | null; locationId: string | null };
     locations: { id: string; name: string }[];
     statuses: Status[];
-    reasons: { id: string; kind: 'void' | 'comp'; label: string }[];
+    reasons: { id: string; kind: 'void' | 'comp' | 'refund'; label: string }[];
     notifications: { id: string; kind: 'warn' | 'bad'; title: string; text: string }[];
+    devices: {
+      pending: { id: string; name: string; code: string | null }[];
+      kiosks: { id: string; name: string; status: 'active' | 'offline'; online: boolean; lastSeenAt: number | null; terminal: { id: string } | null }[];
+    };
     orders: TicketData[];
   }
 
@@ -83,6 +87,9 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
     filter: 'All',
     menu: false,
     notes: false,
+    devices: false,
+    renaming: null as string | null,
+    confirmRemove: null as string | null,
     confirmClose: false,
     selected: null as string | null,
     dismissed: new Set<string>(),
@@ -183,10 +190,10 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
       <div class="kb-right">
         <span class="kb-conn" data-conn="${ui.conn}">${ui.conn === 'live' ? 'Live' : ui.conn === 'offline' ? 'Offline' : 'Connecting…'}</span>
         <span class="kb-clock">${clock}</span>
-        <button class="kb-btn kb-bell${ui.notes ? ' on' : ''}" data-toggle="notes" aria-label="Notifications" aria-expanded="${ui.notes}">${svg(ICON.bell)}${notes.length ? `<i>${notes.length}</i>` : ''}</button>
+        <button class="kb-btn kb-bell${ui.notes ? ' on' : ''}" data-toggle="notes" aria-label="Notifications" aria-expanded="${ui.notes}">${svg(ICON.bell)}${notes.length + d.devices.pending.length ? `<i>${notes.length + d.devices.pending.length}</i>` : ''}</button>
       </div>
     </div>
-    ${ui.menu ? menuHtml() : ''}${ui.notes ? notesHtml(notes) : ''}`;
+    ${ui.menu ? menuHtml() : ''}${ui.notes ? notesHtml(d, notes) : ''}${ui.devices ? devicesHtml(d) : ''}`;
   }
 
   const switchItem = (key: 'sounds' | 'prices' | 'compact', label: string) =>
@@ -197,6 +204,7 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
       <p class="km-title">Display</p>
       ${switchItem('sounds', 'Sounds')}${switchItem('prices', 'Show prices')}${switchItem('compact', 'Compact tickets')}
       <p class="km-title">Service</p>
+      <button class="km-item" data-toggle="devices">Devices<span class="km-hint">${ui.data?.devices.kiosks.length ?? 0} kiosks</span></button>
       <a class="km-item" href="/kds/stock?brand=${encodeURIComponent(brand)}">Sold out & stock</a>
       ${isManager ? `<a class="km-item" href="/admin/reports?brand=${encodeURIComponent(brand)}">Reports</a><a class="km-item" href="/admin">Admin</a>` : ''}
       <button class="km-item" data-do="reload">Reload</button>
@@ -206,11 +214,53 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
     </div>`;
   }
 
-  function notesHtml(notes: Data['notifications']) {
-    return `<div class="km km-right"><p class="km-title">Notifications</p>${
-      notes.length
+  function notesHtml(d: Data, notes: Data['notifications']) {
+    // Kiosks asking to join come first: staff accept them onto this KDS's brand (D32).
+    const joins = d.devices.pending
+      .map(
+        (p) =>
+          `<div class="kn join"><div><small>Kiosk wants to join · code <b>${esc(p.code ?? '')}</b></small><p>${esc(p.name)}</p><p class="kn-actions"><button class="kb-text go" data-accept="${p.id}">Accept</button><button class="kb-text" data-reject="${p.id}">Reject</button></p></div></div>`,
+      )
+      .join('');
+    return `<div class="km km-right"><p class="km-title">Notifications</p>${joins}${
+      notes.length || joins
         ? notes.map((n) => `<div class="kn ${n.kind}"><div><small>${esc(n.title)}</small><p>${esc(n.text)}</p></div><button data-dismiss="${esc(n.id)}" aria-label="Dismiss">×</button></div>`).join('')
         : '<p class="kn-empty">All clear.</p>'
+    }</div>`;
+  }
+
+  /** Devices: this truck's kiosks, managed from here (D32). */
+  function devicesHtml(d: Data) {
+    const ago = (ms: number | null) => {
+      if (!ms) return 'never';
+      const m = Math.round((Date.now() - ms) / 60000);
+      return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : new Date(ms).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    };
+    const rows = d.devices.kiosks
+      .map((k) => {
+        const state =
+          k.status === 'offline'
+            ? '<span class="kd-dot off"></span>Taken offline'
+            : k.online
+              ? '<span class="kd-dot on"></span>Online'
+              : `<span class="kd-dot"></span>Not seen ${ago(k.lastSeenAt)}`;
+        const name =
+          ui.renaming === k.id
+            ? `<input class="kb-field" data-rename-input value="${esc(k.name)}" maxlength="40" aria-label="Kiosk name"><button class="kb-text go" data-rename-save="${k.id}">Save</button>`
+            : `<strong>${esc(k.name)}</strong>`;
+        return `<div class="kd" data-kiosk="${k.id}">
+          <div class="kd-head">${name}<small>${state}</small></div>
+          <p class="kd-term">Card machine: ${k.terminal ? 'paired' : 'not paired'} <span class="km-hint">(pairing arrives with Square)</span></p>
+          <div class="kd-actions">
+            <button class="kb-text" data-online="${k.id}" data-value="${k.status === 'offline'}">${k.status === 'offline' ? 'Bring online' : 'Take offline'}</button>
+            ${ui.renaming === k.id ? '' : `<button class="kb-text" data-rename="${k.id}">Rename</button>`}
+            ${ui.confirmRemove === k.id ? `<button class="kb-text danger" data-remove-yes="${k.id}">Remove ${esc(k.name)}?</button>` : `<button class="kb-text" data-remove="${k.id}">Remove</button>`}
+          </div>
+        </div>`;
+      })
+      .join('');
+    return `<div class="km km-left km-wide" data-devices-panel><p class="km-title">Devices · ${esc(d.brand.name)}</p>${
+      rows || '<p class="kn-empty">No kiosks yet. Open /kiosk on a tablet, give it a name, then accept it from the bell.</p>'
     }</div>`;
   }
 
@@ -259,14 +309,14 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
     ui.selected = id;
     ticket.classList.add('kt--selected');
     shade.hidden = false;
-    const reasons = (kind: 'void' | 'comp', cls: string) =>
+    const reasons = (kind: 'void' | 'comp' | 'refund', cls: string) =>
       d.reasons.filter((r) => r.kind === kind).map((r) => `<button class="kp-item ${cls}" data-${kind}="${r.id}">${esc(r.label)}</button>`).join('');
     pop.innerHTML = `<p class="km-title">Order ${o.number ?? ''} · set status</p>${d.statuses
       .filter((s) => s.name !== o.statusName)
       .map((s) => `<button class="kp-item" data-set="${s.id}"><i style="--s:${s.colour}"></i>${esc(s.name)}</button>`)
       .join('')}
       <p class="km-title">Void (not made)</p>${reasons('void', 'danger')}
-      ${o.paymentState === 'comped' ? '' : `<p class="km-title">Comp (given free)</p>${reasons('comp', '')}`}`;
+      ${o.paymentState === 'comped' || o.paymentState === 'refunded' ? '' : `<p class="km-title">Refund (money back, or cash not taken)</p>${reasons('refund', '')}<p class="km-title">Comp (given free)</p>${reasons('comp', '')}`}`;
     pop.hidden = false;
     const t = ticket.getBoundingClientRect();
     const sc = root.getBoundingClientRect();
@@ -325,14 +375,33 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
     if (t.closest('[data-shade]')) return closePop();
     const btn = t.closest<HTMLElement>('button');
     if (!btn) {
-      if (!t.closest('.km, select, input') && (ui.menu || ui.notes)) (ui.menu = ui.notes = false), draw();
+      if (!t.closest('.km, select, input') && (ui.menu || ui.notes || ui.devices)) (ui.menu = ui.notes = ui.devices = false), (ui.renaming = ui.confirmRemove = null), draw();
       return;
     }
     const d = btn.dataset;
     const data = ui.data!;
     const orderId = btn.closest<HTMLElement>('[data-order]')?.dataset.order ?? ui.selected ?? '';
-    if (d.toggle === 'menu') return (ui.menu = !ui.menu), (ui.notes = false), draw();
-    if (d.toggle === 'notes') return (ui.notes = !ui.notes), (ui.menu = false), draw();
+    if (d.toggle === 'menu') return (ui.menu = !ui.menu), (ui.notes = ui.devices = false), draw();
+    if (d.toggle === 'notes') return (ui.notes = !ui.notes), (ui.menu = ui.devices = false), draw();
+    if (d.toggle === 'devices') return (ui.devices = true), (ui.menu = ui.notes = false), draw();
+    if (d.accept) return run(() => actions.kds.acceptDevice({ id: d.accept!, brandId }), 'Kiosk accepted');
+    if (d.reject) return run(() => actions.kds.removeDevice({ id: d.reject! }), 'Request rejected');
+    if (d.online) {
+      const online = d.value === 'true';
+      return run(() => actions.kds.setDeviceOnline({ id: d.online!, online }), online ? 'Kiosk back online' : 'Kiosk taken offline');
+    }
+    if (d.rename) {
+      ui.renaming = d.rename;
+      draw();
+      return barEl.querySelector<HTMLInputElement>('[data-rename-input]')?.focus();
+    }
+    if (d.renameSave) {
+      const name = barEl.querySelector<HTMLInputElement>('[data-rename-input]')?.value.trim() ?? '';
+      ui.renaming = null;
+      return run(() => actions.kds.renameDevice({ id: d.renameSave!, name }), 'Kiosk renamed');
+    }
+    if (d.remove) return (ui.confirmRemove = d.remove), draw();
+    if (d.removeYes) return (ui.confirmRemove = null), run(() => actions.kds.removeDevice({ id: d.removeYes! }), 'Kiosk removed');
     if (d.filter) return (ui.filter = d.filter), draw();
     if (d.switch) {
       const k = d.switch as 'sounds' | 'prices' | 'compact';
@@ -348,6 +417,7 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
     if (d.set) return closePop(), run(() => actions.kds.setStatus({ orderId, statusId: d.set! }));
     if (d.void) return closePop(), run(() => actions.kds.void({ orderId, reasonId: d.void! }), 'Order voided');
     if (d.comp) return closePop(), run(() => actions.kds.comp({ orderId, reasonId: d.comp! }), 'Order comped');
+    if (d.refund) return closePop(), run(() => actions.kds.refund({ orderId, reasonId: d.refund! }), 'Order refunded');
     switch (d.do) {
       case 'pause':
         return run(() => actions.kds.pauseOrdering({ brandId, minutes: data.settings.pauseMinutes }), `Ordering paused for ${data.settings.pauseMinutes} minutes`);
@@ -409,7 +479,7 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
       }
       // Events for the account's other brands are ignored; menu changes may be statuses or reasons.
       if (event.brandId && event.brandId !== brandId) return;
-      if (event.type === 'order.changed' || event.type === 'ordering.changed' || event.type === 'menu.changed' || event.type === 'stock.low') reload();
+      if (['order.changed', 'ordering.changed', 'menu.changed', 'stock.low', 'device.changed'].includes(event.type ?? '')) reload();
     });
     ws.addEventListener('close', () => {
       window.clearInterval(ping);
@@ -430,7 +500,7 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
   window.setInterval(() => {
     if (!ui.data) return;
     if (ui.data.ordering.state === 'paused' && ui.data.ordering.pausedUntil && Date.now() >= ui.data.ordering.pausedUntil) reload();
-    else if (!ui.confirmClose && !ui.menu && !ui.notes) drawBar(ui.data);
+    else if (!ui.confirmClose && !ui.menu && !ui.notes && !ui.devices) drawBar(ui.data);
   }, 30_000);
 
   reload();

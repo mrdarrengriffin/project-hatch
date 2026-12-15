@@ -69,3 +69,18 @@ input.kb-field { width: 9.5rem; }
 .kds-tap { position: absolute; inset: 0; z-index: 8; display: grid; place-content: center; text-align: center; gap: var(--space-2); background: rgb(0 0 0 / .85); cursor: pointer; }
 .kds-tap p { font-size: var(--text-2xl); font-weight: var(--weight-bold); }
 .kds-tap small { color: var(--night-ink-2); }
+
+/* Devices panel and join requests (D32). */
+.km-wide { width: 420px; }
+.km-hint { font-size: var(--text-xs); color: var(--night-ink-2); }
+.kd { margin: var(--space-2) var(--space-3); padding: var(--space-3); border-radius: var(--radius-sm); background: #222; display: grid; gap: var(--space-2); }
+.kd-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.kd-head small { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--night-ink-2); }
+.kd-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--night-ink-2); }
+.kd-dot.on { background: var(--green); }
+.kd-dot.off { background: var(--red); }
+.kd-term { font-size: var(--text-sm); color: var(--night-ink-2); }
+.kd-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.kd-actions .kb-text, .kn-actions .kb-text { min-height: 40px; font-size: var(--text-sm); }
+.kn.join { border-left-color: var(--blue); }
+.kn-actions { display: flex; gap: var(--space-2); margin-top: var(--space-2); }

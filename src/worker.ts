@@ -5,6 +5,7 @@ import { connectScreen } from '~/modules/live/notify';
 import { redeemKdsTicket } from '~/modules/live/ticket';
 import { expireStaleOpenOrders } from '~/modules/orders/service';
 import { closeStaleSessions } from '~/modules/sessions/service';
+import { expirePendingDevices } from '~/modules/devices/service';
 import { DEV_FALLBACK_TENANT } from '~/server/config';
 import { findTenantBySlug, tenantSlugFromHost } from '~/modules/tenancy/service';
 
@@ -41,6 +42,7 @@ const worker: ExportedHandler<Env> = {
         closeStaleSessions(db).then((count) => {
           if (count) console.log(`Closed ${count} sessions left open`);
         }),
+        expirePendingDevices(db),
         purgeOldLoginFailures(db),
       ]),
     );

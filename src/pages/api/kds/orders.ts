@@ -9,6 +9,7 @@ import { orderingState } from '~/modules/sessions/service';
 import { getSettings } from '~/modules/settings/service';
 import { kdsSettings, orderingSettings } from '~/modules/settings/groups';
 import { listLocations, resolveBrand } from '~/modules/tenancy/service';
+import { isOnline, listKiosks, listPending } from '~/modules/devices/service';
 
 const CHANNELS: Record<string, string> = { kiosk: 'Kiosk', qr: 'Click & Collect', web: 'Click & Collect', staff: 'Staff' };
 const clock = (d: Date) => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' });
@@ -30,7 +31,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
   const brand = await resolveBrand(ctx, url.searchParams.get('brand'));
   const ordering = await orderingState(ctx, brand.id);
   const chain = { brandId: brand.id, locationId: ordering.session?.locationId };
-  const [kds, orderingCfg, statuses, reasons, locations, stock, failed] = await Promise.all([
+  const [kds, orderingCfg, statuses, reasons, locations, stock, failed, pending, kiosks] = await Promise.all([
     getSettings(ctx, kdsSettings, chain),
     getSettings(ctx, orderingSettings, chain),
     listStatuses(ctx),
@@ -38,6 +39,8 @@ export const GET: APIRoute = async ({ locals, url }) => {
     listLocations(ctx, { activeOnly: true }),
     listStock(ctx, brand.id),
     listRecentFailedOrders(ctx, brand.id, Date.now() - 60 * 60_000),
+    listPending(ctx),
+    listKiosks(ctx, brand.id),
   ]);
   const tickets = await listKitchenOrders(ctx, brand.id, kds.hideClosedAfterSeconds);
 
@@ -99,8 +102,19 @@ export const GET: APIRoute = async ({ locals, url }) => {
       },
       locations: locations.map((l) => ({ id: l.id, name: l.name })),
       statuses: statuses.map((s) => ({ id: s.id, name: s.name, colour: s.colour, closed: s.closed, alerting: s.alerting })),
-      reasons: reasons.filter((r) => r.kind === 'void' || r.kind === 'comp').map((r) => ({ id: r.id, kind: r.kind, label: r.label })),
+      reasons: reasons.filter((r) => r.kind !== 'waste').map((r) => ({ id: r.id, kind: r.kind, label: r.label })),
       notifications,
+      devices: {
+        pending: pending.map((d) => ({ id: d.id, name: d.name, code: d.pairingCode })),
+        kiosks: kiosks.map((d) => ({
+          id: d.id,
+          name: d.name,
+          status: d.status,
+          online: isOnline(d),
+          lastSeenAt: d.lastSeenAt?.getTime() ?? null,
+          terminal: d.terminalId ? { id: d.terminalId } : null,
+        })),
+      },
       orders,
     },
     { headers: { 'Cache-Control': 'no-store' } },

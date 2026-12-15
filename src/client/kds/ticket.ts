@@ -79,6 +79,8 @@ export function groupModifiers(mods: readonly TicketModifier[]): { list: string;
 function paymentLabel(t: TicketData): string {
   if (t.paymentState === 'awaiting_cash') return `Cash due ${money(t.totalPence)}`;
   if (t.paymentState === 'comped') return 'Comp';
+  if (t.paymentState === 'refunded') return 'Refunded';
+  if (t.paymentState === 'part_refunded') return `Part refunded ${money(t.totalPence)}`;
   return `Paid ${money(t.totalPence)}`;
 }
 

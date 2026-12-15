@@ -3,6 +3,9 @@ import { expect, type Browser, type Page } from '@playwright/test';
 /** Signed-in sessions for the seeded demo accounts, written by auth.setup.ts. */
 export const OWNER_STATE = 'tests/e2e/.auth/owner.json';
 export const STAFF_STATE = 'tests/e2e/.auth/staff.json';
+/** Tablets enrolled as kiosks in auth.setup.ts (the burger one is every test's default page). */
+export const KIOSK_STATE = 'tests/e2e/.auth/kiosk.json';
+export const KIOSK_PIZZA_STATE = 'tests/e2e/.auth/kiosk-pizza.json';
 
 /** Made-up demo logins from scripts/seed/0001_demo.sql. */
 export const DEMO_PASSWORD = 'demo-password';
@@ -15,6 +18,12 @@ export async function staffPage(browser: Browser): Promise<Page> {
   return (await browser.newContext({ storageState: STAFF_STATE })).newPage();
 }
 
+/** The pizza brand's kiosk tablet. */
+export async function pizzaKioskPage(browser: Browser): Promise<Page> {
+  return (await browser.newContext({ storageState: KIOSK_PIZZA_STATE })).newPage();
+}
+
+
 /** Mark the page so a test can prove it updated without a reload. */
 export async function markNoReload(page: Page) {
   await page.evaluate(() => ((window as unknown as { __noReload: boolean }).__noReload = true));
@@ -23,9 +32,9 @@ export async function expectNoReload(page: Page) {
   expect(await page.evaluate(() => (window as unknown as { __noReload?: boolean }).__noReload)).toBe(true);
 }
 
-/** Open the kiosk (default brand unless given) and tap through the splash screen. */
-export async function openKiosk(page: Page, brand?: string) {
-  await page.goto(brand ? `/kiosk?brand=${brand}` : '/kiosk');
+/** Open the kiosk (the page's tablet decides the brand) and tap through the splash screen. */
+export async function openKiosk(page: Page) {
+  await page.goto('/kiosk');
   const splash = page.locator('[data-splash]');
   if (await splash.isVisible()) await splash.click();
   await expect(splash).toBeHidden();

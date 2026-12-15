@@ -202,7 +202,7 @@ INSERT INTO reasons (id, tenant_id, kind, label, sort) VALUES
   ('r_v_cash',      't_demo', 'void',   'Cash not paid',        3),
   ('r_r_unhappy',   't_demo', 'refund', 'Unsatisfied customer', 1),
   ('r_r_wrong',     't_demo', 'refund', 'Wrong item made',      2),
-  ('r_c_staff',     't_demo', 'comp',   'Staff meal',           1),
-  ('r_c_comp',      't_demo', 'comp',   'Complimentary',        2),
+  ('r_r_staff',     't_demo', 'refund', 'Staff meal',           3),
+  ('r_c_comp',      't_demo', 'comp',   'Complimentary',        1),
   ('r_w_dropped',   't_demo', 'waste',  'Dropped / spoiled',    1),
   ('r_w_expired',   't_demo', 'waste',  'Out of date',          2);

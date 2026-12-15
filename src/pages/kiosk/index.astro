@@ -2,25 +2,29 @@
 import Base from '~/layouts/Base.astro';
 import { paymentsMode } from '~/server/config';
 import { ctxFrom } from '~/server/context';
-import { STAFF_ROLES } from '~/server/auth/guard';
 import { imageUrl } from '~/server/media/images';
 import { ALLERGENS, BADGES, DIETARY_TAGS } from '~/modules/catalogue/labels';
 import { loadBrandMenu } from '~/modules/catalogue/menu';
 import { formatPence } from '~/modules/catalogue/pricing/price-basket';
-import { listReasons } from '~/modules/orders/adjustments';
 import { orderingState } from '~/modules/sessions/service';
 import { getSettings } from '~/modules/settings/service';
 import { kioskSettings, orderingSettings, paymentSettings } from '~/modules/settings/groups';
-import { getLocation, resolveBrand } from '~/modules/tenancy/service';
+import { getBrand, getLocation } from '~/modules/tenancy/service';
+import { DEVICE_COOKIE, deviceByToken, touchDevice } from '~/modules/devices/service';
 import type { MenuData } from '~/client/basket';
 
 /**
- * The self-service kiosk for one brand (`?brand=` until devices are paired). Everything here is display: the
- * server re-prices and re-checks at checkout. Signed-in staff also get a Comp option (staff meals).
+ * The self-service kiosk. Each tablet is a device accepted on the KDS (D32); it takes its brand from there, and a
+ * tablet that isn't an active kiosk goes to setup. Everything here is display: the
+ * server re-prices and re-checks at checkout. Staff meals are ordered like any other (cash), then refunded on the
+ * KDS with the "Staff meal" reason.
  */
 const ctx = ctxFrom(Astro.locals);
-const { tenant, user } = Astro.locals;
-const brand = await resolveBrand(ctx, Astro.url.searchParams.get('brand'));
+const { tenant } = Astro.locals;
+const device = await deviceByToken(ctx.db, ctx.tenantId, Astro.cookies.get(DEVICE_COOKIE)?.value);
+if (!device || device.status !== 'active' || !device.brandId) return Astro.redirect('/kiosk/setup');
+await touchDevice(ctx.db, device);
+const brand = await getBrand(ctx, device.brandId);
 const ordering = await orderingState(ctx, brand.id);
 const chain = { brandId: brand.id, locationId: ordering.session?.locationId };
 const [kiosk, orderingCfg, pay] = await Promise.all([
@@ -32,8 +36,6 @@ const [menu, location] = await Promise.all([
   loadBrandMenu(ctx, brand.id, orderingCfg.menuId),
   ordering.session?.locationId && kiosk.showLocation ? getLocation(ctx, ordering.session.locationId) : null,
 ]);
-const isStaff = !!user && STAFF_ROLES.includes(user.role);
-const compReasons = isStaff ? await listReasons(ctx, 'comp') : [];
 const simulated = paymentsMode() === 'simulated';
 const open = ordering.state === 'open';
 const acceptCash = kiosk.acceptCash && pay.cashAccepted;
@@ -77,7 +79,6 @@ const menuData: MenuData = Object.fromEntries(
 );
 const config = {
   basketKey: `hatch:basket:${tenant.slug}:${brand.slug}`,
-  brand: brand.slug,
   allergenNames: ALLERGENS,
   splash: kiosk.splash,
   inactivitySeconds: kiosk.inactivityMinutes * 60,
@@ -145,16 +146,6 @@ const splashHeading = kiosk.splashHeading || brand.name;
       {kiosk.askCustomerName && <input class="name-input" data-customer-name maxlength="40" placeholder="Your name (optional)" aria-label="Your name" />}
       {kiosk.acceptCard && <button class="btn btn-primary" data-checkout="card" disabled>Pay by card</button>}
       {acceptCash && <button class="btn" data-checkout="cash" disabled>Pay cash at the window</button>}
-      {
-        isStaff && compReasons.length > 0 && (
-          <div class="comp">
-            <select data-comp-reason aria-label="Comp reason">
-              {compReasons.map((r) => <option value={r.id}>{r.label}</option>)}
-            </select>
-            <button class="btn" data-checkout="comp" disabled>Staff comp</button>
-          </div>
-        )
-      }
       <button class="btn clear" data-clear hidden>Start again</button>
     </aside>
   </div>
@@ -243,7 +234,6 @@ const splashHeading = kiosk.splashHeading || brand.name;
 
   const cfg = JSON.parse(document.getElementById('kiosk-config')!.textContent!) as {
     basketKey: string;
-    brand: string;
     allergenNames: Record<string, string>;
     splash: boolean;
     inactivitySeconds: number;
@@ -419,6 +409,8 @@ const splashHeading = kiosk.splashHeading || brand.name;
     try {
       const res = await fetch(location.pathname + location.search, { cache: 'no-store' });
       if (!res.ok) return;
+      // Taken offline or removed on the KDS: the kiosk page redirects to setup.
+      if (res.redirected) return void (location.href = res.url);
       doc = new DOMParser().parseFromString(await res.text(), 'text/html');
     } catch {
       return; // offline: the next reconnect fetches again
@@ -482,7 +474,7 @@ const splashHeading = kiosk.splashHeading || brand.name;
     current = null;
   });
 
-  // ---- Checkout: card (terminal), cash (pay at the window), or staff comp
+  // ---- Checkout: card (terminal) or cash (pay at the window)
   const payDialog = $<HTMLDialogElement>('#pay-dialog');
   const paySheet = $('.pay', payDialog);
   let polling: number | undefined;
@@ -505,13 +497,11 @@ const splashHeading = kiosk.splashHeading || brand.name;
   document.querySelectorAll<HTMLButtonElement>('[data-checkout]').forEach((btn) =>
     btn.addEventListener('click', async () => {
       if (!navigator.onLine) return notify('No connection right now. Please ask at the window.');
-      const tender = btn.dataset.checkout as 'card' | 'cash' | 'comp';
+      const tender = btn.dataset.checkout as 'card' | 'cash';
       btn.disabled = true;
       const { data, error } = await actions.checkout({
-        brand: cfg.brand,
         lines: basket.lines,
         tender,
-        compReasonId: $<HTMLSelectElement | null>('[data-comp-reason]')?.value,
         customerName: document.querySelector<HTMLInputElement>('[data-customer-name]')?.value || undefined,
       });
       btn.disabled = false;
@@ -605,6 +595,14 @@ const splashHeading = kiosk.splashHeading || brand.name;
     armIdle();
   });
   for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, armIdle, { passive: true });
+
+  // Check in every 30 s ("last seen" on the KDS), and leave if staff took this kiosk offline or removed it.
+  window.setInterval(async () => {
+    const res = await fetch('/api/device', { cache: 'no-store' }).catch(() => null);
+    if (!res?.ok) return;
+    const { status } = (await res.json()) as { status: string };
+    if (status !== 'active') location.href = '/kiosk/setup';
+  }, 30_000);
 
   renderBasket();
   armIdle();
@@ -736,8 +734,7 @@ const splashHeading = kiosk.splashHeading || brand.name;
     background: var(--accent); color: var(--accent-ink); font-weight: 700;
   }
   .basket .btn:not(.btn-primary):not(.clear) { min-height: 60px; }
-  .comp { display: grid; grid-template-columns: 1fr auto; gap: .5rem; }
-  .comp select, .name-input { font: inherit; min-height: 48px; padding: .3rem .6rem; border-radius: 10px; border: 2px solid var(--line); }
+  .name-input { font: inherit; min-height: 48px; padding: .3rem .6rem; border-radius: 10px; border: 2px solid var(--line); }
   .list-desc { color: var(--muted); margin: -.3rem 0 .5rem; }
   .cash-due { font-size: 1.3rem; background: #fef3c7; padding: .6rem 1rem; border-radius: 12px; }
   .splash {

@@ -32,6 +32,8 @@ export default defineConfig({
       name: 'e2e',
       testMatch: /\.e2e\.ts$/,
       dependencies: ['setup'],
+      // Every test's own page is the burger kiosk tablet enrolled in auth.setup.ts.
+      use: { storageState: 'tests/e2e/.auth/kiosk.json' },
     },
   ],
   webServer: {

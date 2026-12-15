@@ -61,31 +61,42 @@ test('a cash order goes to the kitchen pinned until the cash is collected', asyn
   await expect(ticketStatus(t)).toContainText('Paid £1.00');
 });
 
-test('signed-in staff can comp a meal at the kiosk, and void an order on the KDS with a reason', async ({ browser }) => {
-  const kiosk = await staffPage(browser);
-  await openKiosk(kiosk);
-  await addToBasket(kiosk, 'Fries', { size: 'Large' });
-  await kiosk.getByLabel('Comp reason').selectOption({ label: 'Staff meal' });
-  await kiosk.getByRole('button', { name: 'Staff comp' }).click();
-  await expect(kiosk.getByText('Your order number is')).toBeVisible();
-  const number = Number(await kiosk.locator('[data-order-number]').innerText());
+test('a staff meal is a cash order refunded on the KDS as "Staff meal"; an accidental order is voided', async ({ page, browser }) => {
+  // Staff order like anyone else, paying cash (switched on for the burger brand earlier in this file).
+  await openKiosk(page);
+  await expect(page.getByRole('button', { name: 'Staff comp' })).toHaveCount(0);
+  await addToBasket(page, 'Fries', { size: 'Large' });
+  await page.getByRole('button', { name: 'Pay cash at the window' }).click();
+  const pay = page.locator('#pay-dialog');
+  await expect(pay.locator('[data-order-number]')).not.toBeEmpty();
+  const meal = Number(await pay.locator('[data-order-number]').innerText());
+  await pay.getByRole('button', { name: 'New order' }).click();
+  await page.locator('[data-splash]').click();
 
   const kds = await staffPage(browser);
   await openKds(kds);
-  const t = ticket(kds, number);
-  await expect(ticketStatus(t)).toContainText('Comp');
-
+  const t = ticket(kds, meal);
   await t.getByRole('button', { name: 'More actions' }).click();
+  await kds.locator('[data-pop]').getByRole('button', { name: 'Staff meal' }).click();
+  // The cash due goes; the meal stays on the KDS to be made.
+  await expect(ticketStatus(t)).toContainText('Refunded');
+  await expect(t.locator('.kt-cash')).toHaveCount(0);
+
+  // An accidental order is voided and leaves the KDS.
+  const oops = await orderAtKiosk(page, 'Cola');
+  const o = ticket(kds, oops);
+  await o.getByRole('button', { name: 'More actions' }).click();
   await kds.locator('[data-pop]').getByRole('button', { name: 'Accidental order' }).click();
-  await expect(t).toHaveCount(0);
+  await expect(o).toHaveCount(0);
 
   // The audit trail in the admin.
   const owner = await ownerPage(browser);
-  await owner.goto('/admin/orders?state=voided');
-  await owner.getByRole('link', { name: String(number) }).first().click();
+  await owner.goto('/admin/orders?state=refunded');
+  await owner.getByRole('link', { name: String(meal), exact: true }).first().click();
   const money = owner.locator('section', { has: owner.getByRole('heading', { name: 'Payments' }) });
-  await expect(money).toContainText('comp');
+  await expect(money).toContainText('refund');
   await expect(money).toContainText('Staff meal');
-  await expect(money).toContainText('void');
-  await expect(money).toContainText('Accidental order');
+  await owner.goto('/admin/orders?state=voided');
+  await owner.getByRole('link', { name: String(oops), exact: true }).first().click();
+  await expect(owner.locator('section', { has: owner.getByRole('heading', { name: 'Payments' }) })).toContainText('Accidental order');
 });

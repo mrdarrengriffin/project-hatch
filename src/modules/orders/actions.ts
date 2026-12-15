@@ -1,6 +1,6 @@
 import { defineAction } from 'astro:actions';
 import { z } from 'astro/zod';
-import { guarded, MANAGER_ROLES, OWNER_ROLES, requireRole, STAFF_ROLES } from '~/server/actions';
+import { guarded, MANAGER_ROLES, OWNER_ROLES, STAFF_ROLES } from '~/server/actions';
 import { AppError } from '~/server/errors';
 import { loadBrandMenu } from '~/modules/catalogue/menu';
 import { MAX_LINE_QUANTITY, priceBasket, PricingError } from '~/modules/catalogue/pricing/price-basket';
@@ -9,8 +9,9 @@ import { closeSession, openSession, pauseOrdering, resumeOrdering, sessionForOrd
 import { getSettings } from '~/modules/settings/service';
 import { kioskSettings, orderingSettings, paymentSettings, stockSettings } from '~/modules/settings/groups';
 import { clearSoldOut } from '~/modules/catalogue/service';
-import { getBrand, resolveBrand } from '~/modules/tenancy/service';
-import { compAtCheckout, compOrder, refundOrder, voidOrder } from './adjustments';
+import { getBrand } from '~/modules/tenancy/service';
+import { DEVICE_COOKIE, deviceByToken } from '~/modules/devices/service';
+import { compOrder, refundOrder, voidOrder } from './adjustments';
 import { advanceStatus, createOrder, setStatus, toggleLineDone } from './service';
 import { statusInput } from './inputs';
 import { deleteStatus, moveStatus, saveStatus } from './statuses';
@@ -32,20 +33,20 @@ const adjustment = z.object({
 export const orderActions = {
   /**
    * Kiosk checkout: price on the server against the brand's menu, save the order, then take payment: card on
-   * the terminal (result by webhook), cash (straight to the kitchen, pinned until collected), or comp (signed-in
-   * staff only, with a reason).
+   * the terminal (result by webhook) or cash (straight to the kitchen, pinned until collected).
    */
   checkout: defineAction({
     input: z.object({
-      brand: z.string().max(60).nullish(),
       lines: z.array(basketLine).min(1).max(50),
-      tender: z.enum(['card', 'cash', 'comp']).default('card'),
-      compReasonId: z.string().optional(),
+      tender: z.enum(['card', 'cash']).default('card'),
       customerName: z.string().trim().max(40).optional(),
     }),
-    handler: guarded('public', async (input, ctx) => {
-      const brand = await resolveBrand(ctx, input.brand);
-      if (input.tender === 'comp') requireRole(ctx.user, STAFF_ROLES);
+    handler: (input, context) =>
+      guarded('public', async (_: typeof input, ctx) => {
+      // Only an accepted kiosk can take orders; its brand comes from its device record (D32).
+      const device = await deviceByToken(ctx.db, ctx.tenantId, context.cookies.get(DEVICE_COOKIE)?.value);
+      if (!device || device.status !== 'active' || !device.brandId) throw new AppError('This kiosk is not set up or is offline.', 'forbidden');
+      const brand = await getBrand(ctx, device.brandId);
       const session = await sessionForOrder(ctx, brand.id);
       const chain = { brandId: brand.id, locationId: session.locationId };
       if (input.tender === 'cash') {
@@ -64,7 +65,8 @@ export const orderActions = {
       const order = await createOrder(ctx, {
         brandId: brand.id,
         session,
-        channel: input.tender === 'comp' ? 'staff' : 'kiosk',
+        channel: 'kiosk',
+        deviceId: device.id,
         customerName: input.customerName,
         basket,
       });
@@ -72,14 +74,9 @@ export const orderActions = {
         const placed = await payByCash(ctx, order);
         return { orderId: order.id, totalPence: order.totalPence, tender: 'cash' as const, number: placed.number, payment: null };
       }
-      if (input.tender === 'comp') {
-        if (!input.compReasonId) throw new AppError('Choose a reason for the comp.');
-        const placed = await compAtCheckout(ctx, order, input.compReasonId);
-        return { orderId: order.id, totalPence: order.totalPence, tender: 'comp' as const, number: placed.number, payment: null };
-      }
       const payment = await startTerminalPayment(ctx, order);
       return { orderId: order.id, totalPence: order.totalPence, tender: 'card' as const, number: null, payment };
-    }),
+    })(input, context),
   }),
 };
 
@@ -112,6 +109,11 @@ export const kdsActions = {
   comp: defineAction({
     input: adjustment,
     handler: guarded(STAFF_ROLES, (input, ctx) => compOrder(ctx, input)),
+  }),
+  /** Money back for the whole order (staff meals: cash orders refunded with "Staff meal"). */
+  refund: defineAction({
+    input: adjustment,
+    handler: guarded(STAFF_ROLES, (input, ctx) => refundOrder(ctx, input)),
   }),
 
   openOrdering: defineAction({

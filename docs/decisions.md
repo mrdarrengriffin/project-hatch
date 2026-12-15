@@ -260,3 +260,19 @@ column-wrap (tickets fill a column, then wrap), padded so the pulsing outline is
 (•••) opens beside the ticket, level with its top, with everything else dimmed, as on the legacy KDS. Sounds,
 prices and compact are per-screen switches (defaults from the KDS settings) until device settings arrive with
 pairing. Redesigned screens use the `Screen` layout and our own tokens (`src/styles/tokens.css`), not Bootstrap.
+
+### D32. Kiosks join through the KDS; no logins or settings on the kiosk
+Each kiosk is a device with its own id, so orders record which kiosk took them and staff can take one offline. A
+new tablet opening `/kiosk` is sent to `/kiosk/setup`: staff type a name and it **asks to join**, showing a 4-digit
+match code; it gets a long-lived key in an httpOnly cookie (only its SHA-256 hash is stored). Staff **accept** it
+from the KDS bell, which puts it on that KDS's brand; nothing can be changed on the kiosk itself. The KDS's
+**Devices** panel renames kiosks, takes them offline (the kiosk shows "please order at the window") or brings them
+back, removes them, and shows online/last seen (kiosks check in every 30 s via `/api/device`). Join requests expire
+after 30 minutes and at most 5 can wait per business, so a customer can't flood the KDS. Checkout only works from
+an active kiosk and takes the brand from the device (no more `?brand=` on the kiosk; the KDS still uses it until
+KDS screens are devices too). Card machines will pair to a kiosk from this same panel when Square lands.
+
+**Staff meals** are not a kiosk option: staff order like a customer and pay by cash, then staff refund the order on
+the KDS with the "Staff meal" reason. Refunding a cash order that hasn't been collected cancels the cash due rather
+than paying anything out, and the order stays on the KDS until its status closes, since it is still made. Default
+refund reasons include "Staff meal".

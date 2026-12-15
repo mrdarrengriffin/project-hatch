@@ -83,17 +83,22 @@ export async function voidOrder(ctx: Ctx, input: AdjustmentInput) {
   await finish(ctx, order, 'voided', restock, 'void_restock', true);
 }
 
-/** Refund: money back after it was made. Whole order unless an amount is given; stock not put back by default. */
+/**
+ * Refund: money back after it was made. Whole order unless an amount is given; stock not put back by default.
+ * On a cash order not yet collected (a staff meal), the cash due is cancelled instead: nothing to hand back.
+ */
 export async function refundOrder(ctx: Ctx, input: AdjustmentInput & { amountPence?: number }) {
   const order = await placedOrder(ctx, input.orderId);
-  if (order.paymentState === 'awaiting_cash' || order.paymentState === 'comped') throw new AppError('Nothing has been paid on that order. Void it instead.', 'conflict');
+  if (order.paymentState === 'comped') throw new AppError('That order was given free, so there is nothing to refund.', 'conflict');
   const reason = await reasonFor(ctx, 'refund', input.reasonId);
-  const refundable = await refundableAmount(ctx, order.id);
+  const cashDue = order.paymentState === 'awaiting_cash';
+  const refundable = cashDue ? order.totalPence : await refundableAmount(ctx, order.id);
   const amount = input.amountPence ?? refundable;
   if (amount <= 0 || amount > refundable) throw new AppError(`You can refund up to £${(refundable / 100).toFixed(2)}.`);
   const restock = input.restock ?? false;
   const adjustmentId = await record(ctx, order, 'refund', reason, amount, input, restock);
-  await refundPayments(ctx, order.id, amount, adjustmentId);
+  // Pending cash is cancelled inside refundPayments; only money actually taken goes back.
+  await refundPayments(ctx, order.id, cashDue ? 0 : amount, adjustmentId);
   await finish(ctx, order, amount === refundable ? 'refunded' : 'part_refunded', restock, 'refund_restock', false);
 }
 
@@ -107,9 +112,3 @@ export async function compOrder(ctx: Ctx, input: AdjustmentInput) {
   await finish(ctx, order, 'comped', false, 'refund_restock', false);
 }
 
-/** Staff meal rung through at checkout: no payment, straight to the kitchen, recorded as a comp with who did it. */
-export async function compAtCheckout(ctx: Ctx, order: Order, reasonId: string): Promise<Order> {
-  const reason = await reasonFor(ctx, 'comp', reasonId);
-  await record(ctx, order, 'comp', reason, order.totalPence, { orderId: order.id, reasonId }, false);
-  return placeOrder(ctx, order.id, 'comped');
-}

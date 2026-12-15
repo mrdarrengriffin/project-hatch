@@ -11,6 +11,8 @@ export type TruckEvent =
   | { type: 'ordering.changed'; brandId: string }
   /** Anything on the menu changed: items, lists, photos, sold out, stock. Carries no data. */
   | { type: 'menu.changed' }
+  /** A kiosk asked to join, was accepted, renamed, taken offline or removed (null brand: a join request). */
+  | { type: 'device.changed'; brandId: string | null }
   /** A sale took ingredients down to their warning level. Staff only. */
   | { type: 'stock.low'; brandId: string; items: { name: string; quantity: number; unit: StockUnit }[] };
 
@@ -28,6 +30,7 @@ export function audiencesFor(event: TruckEvent): readonly Audience[] {
       return ['kds'];
     case 'menu.changed':
     case 'ordering.changed':
+    case 'device.changed':
       return ['kds', 'menu'];
   }
 }

@@ -25,7 +25,7 @@ export function watchMenu(onChange: () => void, onState?: (state: 'live' | 'offl
       if (e.data === 'pong') return;
       try {
         const { type } = JSON.parse(e.data) as { type?: string };
-        if (type === 'menu.changed' || type === 'ordering.changed') changed();
+        if (type === 'menu.changed' || type === 'ordering.changed' || type === 'device.changed') changed();
       } catch {
         // Not ours; ignore.
       }

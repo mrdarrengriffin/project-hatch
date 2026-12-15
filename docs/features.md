@@ -25,12 +25,13 @@ current code, which is being restructured (`docs/research-plan.md`).
 | Cash payments | MVP | Core | Built: to the kitchen at once, pinned on the KDS until collected |
 | Custom order statuses | MVP | Core | Built: per account, with alerting / closed flags; managed under Settings → Order statuses; set from the KDS or the admin order page |
 | Kitchen display (KDS) | MVP | Core | Built and redesigned (D31): legacy-style ticket with live timer and compact mode, T2 bar, tabs by order type or status, notifications (low stock, failed payments), ticket menu for status / void / comp |
-| Void / refund / comp with preset reasons | MVP | Core | Built: void/comp on the KDS, all three in the admin, staff comps at checkout, restock choice. Reasons admin page to do |
+| Void / refund / comp with preset reasons | MVP | Core | Built: void, refund and comp on the KDS and in the admin, with restock choice. Staff meals are cash orders refunded as "Staff meal" (D32). Reasons admin page to do |
 | Star CloudPRNT receipt printing | MVP | Core | Auto-print toggle, reprint from KDS, clear queue |
 | End-of-day report | MVP | Core | Built on screen and printable from the browser, per trading session with float and counted cash (D30). Receipt-printer version comes with CloudPRNT |
 | Itemised sales reports | MVP | Core | Built: any date range per brand, items with cost and margin, CSV export, printable. Per-location filter to do |
 | Order history in admin | MVP | Core | Built: filters, detail, timeline |
 | Staff sign-in and roles | MVP | Core | Built (D19). Staff management page to do |
+| Kiosk devices | MVP | Core | Built (D32): tablets ask to join, staff accept on the KDS; rename, offline, remove, last seen. Card machine pairing with Square |
 | Multi-tenant platform admin | MVP | Core | Create tenants, connect Square, devices |
 
 ## New
