@@ -41,7 +41,10 @@ const simulated = paymentsMode() === 'simulated';
 const open = ordering.state === 'open';
 const acceptCash = kiosk.acceptCash && pay.cashAccepted;
 // Card needs this kiosk's card machine (D36), or the simulator in development. Without one, say so instead of offering it.
-const cardReady = kiosk.acceptCard && (simulated || !!(await activeTerminal(ctx, device.id)));
+const terminal = await activeTerminal(ctx, device.id);
+// The simulator's Approve/Decline only stand in when there is no real card machine.
+const useSimulator = simulated && !terminal;
+const cardReady = kiosk.acceptCard && (useSimulator || !!terminal);
 const payNote = kiosk.acceptCard && !cardReady
   ? acceptCash
     ? "Card payments aren't available on this kiosk right now. Please pay cash at the window."
@@ -97,7 +100,7 @@ const splashHeading = kiosk.splashHeading || brand.name;
 ---
 
 <Base title={`${brand.name} · Order here`} device>
-  <div class="kiosk" data-simulated={simulated ? '' : undefined} data-card-ready={cardReady ? 'yes' : 'no'}>
+  <div class="kiosk" data-simulated={useSimulator ? '' : undefined} data-card-ready={cardReady ? 'yes' : 'no'}>
     <header class="top">
       <h1>{brand.name}{location && <small class="where"> · {location.name}</small>}</h1>
       <nav class="cats">
@@ -207,7 +210,7 @@ const splashHeading = kiosk.splashHeading || brand.name;
         <div class="spinner" aria-hidden="true"></div>
         <button class="btn" data-cancel-pay>Cancel</button>
         {
-          simulated && (
+          useSimulator && (
             <div class="sim">
               <p>Simulated card machine</p>
               <button class="btn" data-sim="paid">Approve</button>
