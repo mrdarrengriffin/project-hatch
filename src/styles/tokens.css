@@ -1,0 +1,67 @@
+/*
+ * Hatch design tokens: the start of our own design system (replaces Bootstrap page by page as screens are
+ * redesigned). Everything a screen styles should come from these variables.
+ */
+:root {
+  /* Type: one geometric sans stack, a short scale. */
+  --font: 'Poppins', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.6rem;
+  --text-2xl: 2.2rem;
+  --text-3xl: 3.4rem;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-bold: 700;
+  --weight-black: 800;
+
+  /* Space: 4px steps. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+
+  /* Neutrals. */
+  --ink: #111111;
+  --ink-2: #3f3f46;
+  --ink-3: #71717a;
+  --line: #e4e4e7;
+  --paper: #ffffff;
+  --canvas: #f4f4f5;
+
+  /* Dark surfaces (KDS). */
+  --night: #0b0b0c;
+  --night-2: #18181b;
+  --night-3: #27272a;
+  --night-line: #3f3f46;
+  --night-ink: #fafafa;
+  --night-ink-2: #a1a1aa;
+
+  /* Signals: status and urgency. */
+  --red: #e11d48;
+  --amber: #f59e0b;
+  --green: #16a34a;
+  --blue: #2563eb;
+  --violet: #7c3aed;
+  --red-soft: #ffe4e6;
+  --amber-soft: #fef3c7;
+  --green-soft: #dcfce7;
+  --blue-soft: #dbeafe;
+  --violet-soft: #ede9fe;
+
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.08);
+  --shadow-2: 0 2px 6px rgb(0 0 0 / 0.12), 0 8px 24px rgb(0 0 0 / 0.08);
+  --tap: 48px; /* smallest touch target on the tablets */
+}

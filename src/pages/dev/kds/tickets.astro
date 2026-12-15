@@ -1,0 +1,236 @@
+---
+import Concepts from './_Concepts.astro';
+import { money, TICKETS, urgency } from './_data';
+
+if (!import.meta.env.DEV) return new Response(null, { status: 404 });
+const show = TICKETS.slice(0, 4);
+const nextOf: Record<string, string> = { New: 'Start preparing', Preparing: 'Ready to collect', 'Ready to collect': 'Collected' };
+const steps = ['New', 'Preparing', 'Ready to collect'];
+---
+
+<Concepts
+  title="1 · The order ticket"
+  intro="The same four orders in each concept: a new cash order (#41), a QR order with a note (#40), a staff comp (#39), and an order running late with two items ticked off (#38). Tell me what to keep from each."
+>
+  <!-- A: the Figma ticket -->
+  <section class="concept">
+    <header>
+      <span class="tag">A</span><h2>Figma classic</h2>
+      <p class="idea">Straight from your file: white card, coloured header strip with “number – name” and time, modifiers indented, footer with channel and total. One big button for the next step.</p>
+    </header>
+    <div class="stage row">
+      {show.map((t) => (
+        <article class="ta">
+          <header style={`--s:${t.payment === 'cash_due' ? 'var(--amber)' : t.statusColour}`}>
+            <strong>#{t.number} – {t.name}</strong><span>{t.minutes} min</span>
+          </header>
+          {t.payment === 'cash_due' && <p class="ta-cash">Collect {money(t.totalPence)} cash</p>}
+          <ul>
+            {t.lines.map((l) => (
+              <li class:list={{ done: l.done }}>
+                <span class="q">{l.qty}</span>
+                <div><strong>{l.name}</strong>{l.mods.map((m) => <div class="m">{m}</div>)}</div>
+              </li>
+            ))}
+          </ul>
+          {t.note && <p class="ta-note">{t.note}</p>}
+          <footer><span>{t.channel}{t.payment === 'comped' ? ' · Comp' : ''}</span><span>{money(t.totalPence)}</span></footer>
+          <button class="ta-next">{nextOf[t.status]}</button>
+        </article>
+      ))}
+    </div>
+  </section>
+
+  <!-- B: dense dark rows -->
+  <section class="concept">
+    <header>
+      <span class="tag">B</span><h2>Dense dark</h2>
+      <p class="idea">Built for a busy service: dark cards, status as a thick left edge, quantities in their own column, a timer pill that goes amber then red. Tap a line to tick it. Fits more orders on screen.</p>
+    </header>
+    <div class="stage row">
+      {show.map((t) => (
+        <article class="tb" style={`--s:${t.statusColour}`}>
+          <header>
+            <strong class="n">{t.number}</strong>
+            <span class="who">{t.name}<small>{t.channel}</small></span>
+            <span class:list={['timer', urgency(t.minutes)]}>{t.minutes}:00</span>
+          </header>
+          {t.payment === 'cash_due' && <p class="tb-flag cash">CASH DUE · {money(t.totalPence)}</p>}
+          {t.payment === 'comped' && <p class="tb-flag comp">COMP</p>}
+          <ul>
+            {t.lines.map((l) => (
+              <li class:list={{ done: l.done }}><b>{l.qty}×</b><span>{l.name}{l.mods.length > 0 && <small>{l.mods.join(' · ')}</small>}</span></li>
+            ))}
+          </ul>
+          <p class="tb-status">{t.status}</p>
+        </article>
+      ))}
+    </div>
+  </section>
+
+  <!-- C: big number -->
+  <section class="concept">
+    <header>
+      <span class="tag">C</span><h2>Call the number</h2>
+      <p class="idea">The order number is the hero, so staff can call it across the truck. Status shown as progress dots (where it is in the flow), items in large type, customer name underneath.</p>
+    </header>
+    <div class="stage row">
+      {show.map((t) => (
+        <article class="tc">
+          <div class="tc-top">
+            <span class="big">{t.number}</span>
+            <div class="dots">{steps.map((s) => <i class:list={{ on: steps.indexOf(s) <= steps.indexOf(t.status) }} style={`--s:${t.statusColour}`} />)}</div>
+          </div>
+          <p class="tc-who">{t.name} · {t.minutes} min · {t.channel}</p>
+          {t.payment === 'cash_due' && <p class="tc-cash">£ Cash to collect: {money(t.totalPence)}</p>}
+          <ul>
+            {t.lines.map((l) => (
+              <li class:list={{ done: l.done }}>{l.qty} {l.name}{l.mods.length > 0 && <small>+ {l.mods.join(', ')}</small>}</li>
+            ))}
+          </ul>
+          <button class="tc-next" style={`--s:${t.statusColour}`}>{t.status} → next</button>
+        </article>
+      ))}
+    </div>
+  </section>
+
+  <!-- D: time-first -->
+  <section class="concept">
+    <header>
+      <span class="tag">D</span><h2>Time first</h2>
+      <p class="idea">The header colour shows how long the order has waited (green, amber, red), not its status, so late orders jump out. Status is a small label. A ring fills towards the target time (here 10 minutes).</p>
+    </header>
+    <div class="stage row">
+      {show.map((t) => (
+        <article class="td">
+          <header class={urgency(t.minutes)}>
+            <span class="ring" style={`--p:${Math.min(100, t.minutes * 10)}`}><b>{t.minutes}</b></span>
+            <div><strong>#{t.number}</strong><span>{t.name}</span></div>
+            <em>{t.status}</em>
+          </header>
+          {t.payment === 'cash_due' && <p class="td-cash">Cash due {money(t.totalPence)}</p>}
+          <ul>
+            {t.lines.map((l) => (
+              <li class:list={{ done: l.done }}><span class="q">{l.qty}×</span> {l.name}{l.mods.map((m) => <span class="m">{m}</span>)}</li>
+            ))}
+          </ul>
+          {t.note && <p class="td-note">{t.note}</p>}
+        </article>
+      ))}
+    </div>
+  </section>
+
+  <!-- E: rail + items -->
+  <section class="concept">
+    <header>
+      <span class="tag">E</span><h2>Rail and steps</h2>
+      <p class="idea">A left rail holds the number, time, channel and payment badges; items get the full width. The status steps sit along the bottom as a segmented control, so staff can jump straight to any step.</p>
+    </header>
+    <div class="stage row">
+      {show.map((t) => (
+        <article class="te">
+          <aside style={`--s:${t.statusColour}`}>
+            <strong>{t.number}</strong>
+            <span>{t.minutes}m</span>
+            <span class="ch">{t.channel}</span>
+            {t.payment === 'cash_due' && <span class="badge cash">£</span>}
+            {t.payment === 'comped' && <span class="badge comp">C</span>}
+          </aside>
+          <div class="te-body">
+            <p class="te-who">{t.name}{t.payment === 'cash_due' && <b> · {money(t.totalPence)} cash due</b>}</p>
+            <ul>
+              {t.lines.map((l) => (
+                <li class:list={{ done: l.done }}><b>{l.qty}</b> {l.name}{l.mods.length > 0 && <small>{l.mods.join(' · ')}</small>}</li>
+              ))}
+            </ul>
+            <div class="seg">{steps.map((s) => <button class:list={{ on: s === t.status }}>{s.replace(' to collect', '')}</button>)}</div>
+          </div>
+        </article>
+      ))}
+    </div>
+  </section>
+</Concepts>
+
+<style>
+  .row { display: flex; gap: var(--space-4); align-items: flex-start; }
+  li { list-style: none; }
+  ul { padding: 0; }
+  .done { text-decoration: line-through; opacity: 0.45; }
+
+  /* A */
+  .ta { width: 280px; flex: none; background: var(--paper); border-radius: var(--radius-md); overflow: hidden; display: grid; }
+  .ta header { display: flex; justify-content: space-between; padding: var(--space-3) var(--space-4); background: var(--s); color: #fff; font-size: var(--text-md); }
+  .ta-cash { margin: var(--space-3) var(--space-4) 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--amber-soft); font-weight: var(--weight-bold); }
+  .ta ul { padding: var(--space-3) var(--space-4); display: grid; gap: var(--space-3); }
+  .ta li { display: grid; grid-template-columns: 28px 1fr; }
+  .ta .q { font-weight: var(--weight-bold); }
+  .ta .m { color: var(--ink-3); font-size: var(--text-sm); padding-left: var(--space-3); }
+  .ta-note { margin: 0 var(--space-4) var(--space-3); color: var(--blue); font-size: var(--text-sm); }
+  .ta footer { display: flex; justify-content: space-between; padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); color: var(--ink-3); font-size: var(--text-sm); }
+  .ta-next { margin: 0 var(--space-4) var(--space-4); min-height: var(--tap); border: 0; border-radius: var(--radius-md); background: var(--ink); color: #fff; font-weight: var(--weight-bold); }
+
+  /* B */
+  .tb { width: 250px; flex: none; background: var(--night-2); color: var(--night-ink); border-left: 8px solid var(--s); border-radius: var(--radius-sm); padding: var(--space-3); display: grid; gap: var(--space-2); }
+  .tb header { display: grid; grid-template-columns: auto 1fr auto; gap: var(--space-2); align-items: center; }
+  .tb .n { font-size: var(--text-xl); font-weight: var(--weight-black); }
+  .tb .who { display: grid; line-height: 1.1; }
+  .tb .who small { color: var(--night-ink-2); font-size: var(--text-xs); }
+  .timer { font-family: var(--font-mono); font-weight: var(--weight-bold); padding: 2px var(--space-2); border-radius: var(--radius-pill); background: var(--night-3); }
+  .timer.warn { background: var(--amber); color: var(--ink); }
+  .timer.late { background: var(--red); }
+  .tb-flag { font-size: var(--text-xs); font-weight: var(--weight-black); letter-spacing: .06em; padding: 2px var(--space-2); border-radius: var(--radius-sm); width: fit-content; }
+  .tb-flag.cash { background: var(--amber); color: var(--ink); }
+  .tb-flag.comp { background: var(--violet); }
+  .tb ul { display: grid; }
+  .tb li { display: grid; grid-template-columns: 30px 1fr; padding: var(--space-2) 0; border-top: 1px solid var(--night-3); }
+  .tb li small { display: block; color: var(--night-ink-2); }
+  .tb-status { color: var(--s); font-weight: var(--weight-bold); font-size: var(--text-sm); }
+
+  /* C */
+  .tc { width: 270px; flex: none; background: var(--paper); border-radius: var(--radius-lg); padding: var(--space-4); display: grid; gap: var(--space-3); }
+  .tc-top { display: flex; justify-content: space-between; align-items: center; }
+  .tc .big { font-size: var(--text-3xl); font-weight: var(--weight-black); line-height: 1; }
+  .dots { display: flex; gap: var(--space-1); }
+  .dots i { width: 22px; height: 8px; border-radius: var(--radius-pill); background: var(--line); }
+  .dots i.on { background: var(--s); }
+  .tc-who { color: var(--ink-3); font-size: var(--text-sm); }
+  .tc-cash { background: var(--ink); color: var(--amber); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); font-weight: var(--weight-bold); }
+  .tc ul { display: grid; gap: var(--space-2); font-size: var(--text-lg); font-weight: var(--weight-medium); }
+  .tc li small { display: block; font-size: var(--text-sm); color: var(--ink-3); font-weight: var(--weight-regular); }
+  .tc-next { min-height: var(--tap); border: 2px solid var(--s); background: none; border-radius: var(--radius-md); font-weight: var(--weight-bold); }
+
+  /* D */
+  .td { width: 270px; flex: none; background: var(--paper); border-radius: var(--radius-md); overflow: hidden; }
+  .td header { display: grid; grid-template-columns: auto 1fr auto; gap: var(--space-3); align-items: center; padding: var(--space-3); color: #fff; }
+  .td header.ok { background: var(--green); }
+  .td header.warn { background: var(--amber); color: var(--ink); }
+  .td header.late { background: var(--red); }
+  .td header div { display: grid; line-height: 1.15; }
+  .td header strong { font-size: var(--text-lg); }
+  .td header em { font-style: normal; font-size: var(--text-xs); padding: 2px var(--space-2); border-radius: var(--radius-pill); background: rgb(255 255 255 / .25); }
+  .ring { --p: 0; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(currentColor calc(var(--p) * 1%), rgb(255 255 255 / .3) 0); }
+  .ring b { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: rgb(255 255 255 / .9); color: var(--ink); font-size: var(--text-sm); }
+  .td-cash { margin: var(--space-3) var(--space-3) 0; padding: var(--space-2); border: 2px dashed var(--amber); border-radius: var(--radius-sm); font-weight: var(--weight-bold); text-align: center; }
+  .td ul { padding: var(--space-3); display: grid; gap: var(--space-2); }
+  .td .q { font-weight: var(--weight-bold); }
+  .td .m { display: block; padding-left: 26px; color: var(--ink-3); font-size: var(--text-sm); }
+  .td-note { padding: 0 var(--space-3) var(--space-3); color: var(--blue); font-size: var(--text-sm); }
+
+  /* E */
+  .te { width: 330px; flex: none; display: grid; grid-template-columns: 64px 1fr; background: var(--paper); border-radius: var(--radius-md); overflow: hidden; }
+  .te aside { background: var(--s); color: #fff; display: grid; justify-items: center; align-content: start; gap: var(--space-2); padding: var(--space-3) 0; }
+  .te aside strong { font-size: var(--text-xl); font-weight: var(--weight-black); }
+  .te aside .ch { font-size: var(--text-xs); writing-mode: vertical-rl; transform: rotate(180deg); opacity: .85; }
+  .badge { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: var(--weight-black); }
+  .badge.cash { background: var(--amber); color: var(--ink); }
+  .badge.comp { background: var(--violet); }
+  .te-body { padding: var(--space-3); display: grid; gap: var(--space-3); }
+  .te-who { font-weight: var(--weight-medium); }
+  .te-who b { color: #b45309; }
+  .te ul { display: grid; gap: var(--space-2); }
+  .te li small { display: block; color: var(--ink-3); font-size: var(--text-sm); padding-left: 18px; }
+  .seg { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; }
+  .seg button { min-height: 40px; border: 0; background: var(--paper); font-size: var(--text-xs); font-weight: var(--weight-medium); }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button.on { background: var(--ink); color: #fff; }
+</style>
