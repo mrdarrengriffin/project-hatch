@@ -7,6 +7,11 @@ import type { Tenant } from '~/modules/tenancy/service';
  * Who is asking, for which tenant. Every service function takes one, so tenancy is applied in one place:
  * services filter by `ctx.tenantId`, which comes from the subdomain or the signed-in user, never from input.
  */
+/** A context for platform routes (webhooks) that find their business themselves. */
+export function ctxForTenant(db: Db, tenant: Tenant): Ctx {
+  return { db, tenantId: tenant.id, tenant, user: null };
+}
+
 export interface Ctx {
   db: Db;
   tenantId: string;

@@ -205,6 +205,7 @@ const splashHeading = kiosk.splashHeading || brand.name;
         <p class="big">Pay <span class="price" data-pay-total></span></p>
         <p>Follow the instructions on the card machine.</p>
         <div class="spinner" aria-hidden="true"></div>
+        <button class="btn" data-cancel-pay>Cancel</button>
         {
           simulated && (
             <div class="sim">
@@ -559,6 +560,17 @@ const splashHeading = kiosk.splashHeading || brand.name;
     if (name) name.value = '';
     showSplash();
   }
+
+  // Cancel at the card machine: Square cancels it (or, if the customer already paid, completes it) and the
+  // status check that's already running picks up the result.
+  $('[data-cancel-pay]', payDialog).addEventListener('click', async (e) => {
+    const btn = e.currentTarget as HTMLButtonElement;
+    if (!orderId) return;
+    btn.disabled = true;
+    btn.textContent = 'Cancelling…';
+    await actions.cancelCardPayment({ orderId }).catch(() => {});
+    window.setTimeout(() => ((btn.disabled = false), (btn.textContent = 'Cancel')), 4000);
+  });
 
   payDialog.addEventListener('cancel', (e) => e.preventDefault()); // no Esc while paying
   $('[data-done]', payDialog).addEventListener('click', resetKiosk);

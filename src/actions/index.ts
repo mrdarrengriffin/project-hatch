@@ -1,6 +1,6 @@
 import { catalogueActions, soldOutActions } from '~/modules/catalogue/actions';
 import { countActions, inventoryActions, recipeActions } from '~/modules/inventory/actions';
-import { adminOrderActions, kdsActions, orderActions, statusActions } from '~/modules/orders/actions';
+import { adminOrderActions, kdsActions, kioskPaymentActions, orderActions, statusActions } from '~/modules/orders/actions';
 import { settingsActions } from '~/modules/settings/actions';
 import { deviceActions, kdsDeviceActions } from '~/modules/devices/actions';
 import { kdsPrintActions, receiptLogoActions } from '~/modules/printing/actions';
@@ -14,6 +14,7 @@ import { kdsTerminalActions } from '~/modules/payments/terminal-actions';
  */
 export const server = {
   ...orderActions,
+  ...kioskPaymentActions,
   ...deviceActions,
   kds: { ...kdsActions, ...kdsDeviceActions, ...kdsPrintActions, ...kdsTerminalActions },
   orders: adminOrderActions,

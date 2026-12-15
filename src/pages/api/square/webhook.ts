@@ -2,7 +2,10 @@ import type { APIRoute } from 'astro';
 import { getDb } from '~/server/db';
 import { hmacBase64, safeEqual } from '~/server/crypto';
 import { squareApp } from '~/providers/payments/square/config';
-import { markRevoked } from '~/modules/payments/connections';
+import { markRevoked, tenantById } from '~/modules/payments/connections';
+import { paymentByCheckout, settleCheckout } from '~/modules/payments/service';
+import type { TerminalCheckout } from '~/providers/payments/square/api';
+import { ctxForTenant } from '~/server/context';
 import { devicePaired } from '~/modules/payments/terminals';
 import { notifyTruck } from '~/modules/live/notify';
 
@@ -52,11 +55,18 @@ export const POST: APIRoute = async ({ request, url }) => {
       }
       break;
     }
+    case 'terminal.checkout.updated': {
+      const checkout = event.data?.object?.checkout as TerminalCheckout | undefined;
+      const payment = checkout?.id ? await paymentByCheckout(db, checkout.id) : null;
+      const tenant = payment ? await tenantById(db, payment.tenantId) : null;
+      if (payment && tenant && checkout) await settleCheckout(ctxForTenant(db, tenant), payment, checkout);
+      break;
+    }
     case 'oauth.authorization.revoked':
       if (event.merchant_id) await markRevoked(db, event.merchant_id);
       break;
     default:
-      // Terminal checkouts and refunds are handled as payments land (next step); others aren't used.
+      // Refunds settle when they're made (next step); others aren't used.
       console.log('square: webhook', event.type, event.event_id);
   }
   return new Response('OK');

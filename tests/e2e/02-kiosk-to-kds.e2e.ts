@@ -100,3 +100,15 @@ test('a staff meal is a cash order refunded on the KDS as "Staff meal"; an accid
   await owner.getByRole('link', { name: String(oops), exact: true }).first().click();
   await expect(owner.locator('section', { has: owner.getByRole('heading', { name: 'Payments' }) })).toContainText('Accidental order');
 });
+
+test('a customer can cancel at the card machine and gets their basket back', async ({ page }) => {
+  await openKiosk(page);
+  await addToBasket(page, 'Cola');
+  await page.getByRole('button', { name: 'Pay by card' }).click();
+  const pay = page.locator('#pay-dialog');
+  await expect(pay.getByText('Follow the instructions on the card machine.')).toBeVisible();
+  await pay.getByRole('button', { name: 'Cancel' }).click();
+  await expect(pay.getByText("Payment didn't go through")).toBeVisible({ timeout: 10_000 });
+  await pay.getByRole('button', { name: 'Back to my order' }).click();
+  await expect(page.locator('[data-lines]')).toContainText('Cola');
+});

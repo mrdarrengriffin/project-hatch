@@ -5,6 +5,11 @@ import { AppError, notFound } from '~/server/errors';
 import { paymentsMode } from '~/server/config';
 import { notifyTruck } from '~/modules/live/notify';
 import { eventValues, getOrder, markOrderFailed, placeOrder, type Order } from '~/modules/orders/service';
+import { getSettings } from '~/modules/settings/service';
+import { paymentSettings } from '~/modules/settings/groups';
+import { cancelTerminalCheckout, createTerminalCheckout, getPayment, getTerminalCheckout, SquareError, type TerminalCheckout as SquareCheckout } from '~/providers/payments/square/api';
+import { squareAccess } from './connections';
+import { activeTerminal } from './terminals';
 
 export type Payment = typeof payments.$inferSelect;
 
@@ -15,14 +20,40 @@ export interface TerminalCheckout {
 }
 
 /**
- * Start card payment on the kiosk's terminal. The result never comes back here: it arrives later by webhook
- * (or the simulator), which completes the payment and sends the order to the kitchen.
+ * Start card payment on the kiosk's card machine (D37). With a paired Square Terminal, Hatch creates a Terminal
+ * checkout; the result comes back by webhook (or `syncTerminalPayment` when the kiosk asks), which completes the
+ * payment and sends the order to the kitchen. Without one, development uses the simulator.
  */
 export async function startTerminalPayment(ctx: Ctx, order: Order): Promise<TerminalCheckout> {
-  if (paymentsMode() !== 'simulated') {
-    // Square Terminal API (POST /v2/terminals/checkouts) with the brand's connection goes here.
-    throw new Error('Square Terminal payments are not implemented yet');
+  const terminal = order.deviceId ? await activeTerminal(ctx, order.deviceId) : null;
+  if (terminal?.externalId) {
+    const { app, token, currency } = await squareAccess(ctx, order.brandId);
+    const pay = await getSettings(ctx, paymentSettings, { brandId: order.brandId });
+    const [payment] = await ctx.db
+      .insert(payments)
+      .values({ tenantId: ctx.tenantId, brandId: order.brandId, orderId: order.id, tender: 'card_terminal', amountPence: order.totalPence, deviceId: order.deviceId })
+      .returning();
+    let checkout;
+    try {
+      checkout = await createTerminalCheckout(app, token, {
+        // The payment row's id: a retried request can never charge twice.
+        idempotencyKey: payment!.id,
+        amountPence: order.totalPence,
+        currency,
+        deviceId: terminal.externalId,
+        referenceId: order.id,
+        note: order.customerName ? `Kiosk order for ${order.customerName}` : 'Kiosk order',
+        allowTipping: pay.terminalTipping,
+        skipReceiptScreen: !pay.terminalReceiptPrompt,
+      });
+    } catch (e) {
+      await ctx.db.update(payments).set({ state: 'failed' }).where(eq(payments.id, payment!.id));
+      throw new AppError(e instanceof SquareError ? `The card machine couldn't start the payment: ${e.message}` : "Couldn't reach Square. Please try again or pay at the window.", 'conflict');
+    }
+    await ctx.db.update(payments).set({ squareCheckoutId: checkout.id }).where(eq(payments.id, payment!.id));
+    return { mode: 'square', paymentId: payment!.id, checkoutId: checkout.id };
   }
+  if (paymentsMode() !== 'simulated') throw new AppError('This kiosk has no card machine. Please pay at the window.', 'conflict');
   const [payment] = await ctx.db
     .insert(payments)
     .values({ tenantId: ctx.tenantId, brandId: order.brandId, orderId: order.id, tender: 'card_terminal', amountPence: order.totalPence, deviceId: order.deviceId, squareCheckoutId: `sim_${order.id}` })
@@ -49,6 +80,70 @@ export async function failTerminalPayment(ctx: Ctx, orderId: string, state: 'fai
     .set({ state })
     .where(and(eq(payments.tenantId, ctx.tenantId), eq(payments.orderId, orderId), eq(payments.tender, 'card_terminal'), eq(payments.state, 'pending')));
   await markOrderFailed(ctx, orderId);
+}
+
+/**
+ * Apply what Square says about a Terminal checkout (webhook or a direct check). Completed: record the payment (with
+ * any tip) and send the order to the kitchen. Cancelled (customer, timeout, or the kiosk's Cancel): the order fails
+ * and the kiosk offers the basket again. Anything else: still in progress. Idempotent.
+ */
+export async function settleCheckout(ctx: Ctx, payment: Payment, checkout: SquareCheckout) {
+  if (payment.state !== 'pending') return;
+  if (checkout.status === 'COMPLETED' && checkout.payment_ids?.[0]) {
+    const squarePaymentId = checkout.payment_ids[0];
+    let tipPence = 0;
+    try {
+      const { app, token } = await squareAccess(ctx, payment.brandId);
+      tipPence = (await getPayment(app, token, squarePaymentId)).tip_money?.amount ?? 0;
+    } catch (err) {
+      console.error('square: could not read the tip (recording the payment anyway)', err);
+    }
+    await completeTerminalPayment(ctx, payment.orderId, squarePaymentId, tipPence);
+  } else if (checkout.status === 'CANCELED') {
+    await failTerminalPayment(ctx, payment.orderId, 'cancelled');
+  }
+}
+
+/** How often the kiosk's status checks may ask Square directly (the webhook normally gets there first). */
+const CHECK_EVERY_MS = 4000;
+
+/**
+ * The kiosk asked how its card payment is going: if Square's webhook hasn't settled it after a few seconds, ask
+ * Square directly (at most every few seconds per payment). Covers a slow or lost webhook on a weak connection.
+ */
+export async function syncTerminalPayment(ctx: Ctx, orderId: string) {
+  const [payment] = await ctx.db
+    .select()
+    .from(payments)
+    .where(and(eq(payments.tenantId, ctx.tenantId), eq(payments.orderId, orderId), eq(payments.tender, 'card_terminal'), eq(payments.state, 'pending')));
+  if (!payment?.squareCheckoutId || payment.squareCheckoutId.startsWith('sim_')) return;
+  const now = Date.now();
+  if (now - payment.createdAt.getTime() < CHECK_EVERY_MS || (payment.checkedAt && now - payment.checkedAt.getTime() < CHECK_EVERY_MS)) return;
+  await ctx.db.update(payments).set({ checkedAt: new Date(now) }).where(eq(payments.id, payment.id));
+  const { app, token } = await squareAccess(ctx, payment.brandId);
+  await settleCheckout(ctx, payment, await getTerminalCheckout(app, token, payment.squareCheckoutId));
+}
+
+/** The customer tapped Cancel on the kiosk: cancel on the Terminal. Square's answer settles the order. */
+export async function cancelTerminalPayment(ctx: Ctx, orderId: string) {
+  const [payment] = await ctx.db
+    .select()
+    .from(payments)
+    .where(and(eq(payments.tenantId, ctx.tenantId), eq(payments.orderId, orderId), eq(payments.tender, 'card_terminal'), eq(payments.state, 'pending')));
+  if (!payment?.squareCheckoutId) return;
+  if (payment.squareCheckoutId.startsWith('sim_')) return failTerminalPayment(ctx, orderId, 'cancelled');
+  const { app, token } = await squareAccess(ctx, payment.brandId);
+  try {
+    await settleCheckout(ctx, payment, await cancelTerminalCheckout(app, token, payment.squareCheckoutId));
+  } catch (e) {
+    // Too late to cancel (the customer is paying): the payment will settle as it lands.
+    if (!(e instanceof SquareError)) throw e;
+  }
+}
+
+/** Webhook `terminal.checkout.updated` (platform route): the payment it's about, wherever it belongs. */
+export async function paymentByCheckout(db: Ctx['db'], checkoutId: string): Promise<Payment | null> {
+  return (await db.query.payments.findFirst({ where: eq(payments.squareCheckoutId, checkoutId) })) ?? null;
 }
 
 /** Customer chose cash: the order goes to the kitchen now, pinned on the KDS until staff collect the money. */

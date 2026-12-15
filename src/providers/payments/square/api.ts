@@ -114,3 +114,68 @@ export async function createDeviceCode(app: SquareApp, token: string, locationId
 export async function getDeviceCode(app: SquareApp, token: string, id: string): Promise<DeviceCode> {
   return (await call<{ device_code: DeviceCode }>(app, `/v2/devices/codes/${encodeURIComponent(id)}`, { token })).device_code;
 }
+
+// ---------- Terminal checkouts: a payment on a paired Square Terminal ----------
+
+export type CheckoutStatus = 'PENDING' | 'IN_PROGRESS' | 'CANCEL_REQUESTED' | 'CANCELED' | 'COMPLETED';
+
+export interface TerminalCheckout {
+  id: string;
+  status: CheckoutStatus;
+  reference_id?: string;
+  /** Set once COMPLETED. */
+  payment_ids?: string[];
+  cancel_reason?: string;
+}
+
+export interface NewCheckout {
+  idempotencyKey: string;
+  amountPence: number;
+  currency: string;
+  deviceId: string;
+  /** Hatch's order id, so the checkout can be traced from Square's dashboard. */
+  referenceId: string;
+  note: string;
+  allowTipping: boolean;
+  skipReceiptScreen: boolean;
+}
+
+export async function createTerminalCheckout(app: SquareApp, token: string, c: NewCheckout): Promise<TerminalCheckout> {
+  const res = await call<{ checkout: TerminalCheckout }>(app, '/v2/terminals/checkouts', {
+    token,
+    body: {
+      idempotency_key: c.idempotencyKey,
+      checkout: {
+        amount_money: { amount: c.amountPence, currency: c.currency },
+        reference_id: c.referenceId,
+        note: c.note.slice(0, 250),
+        // Give up if nobody pays within 3 minutes; the kiosk shows the failure and its basket.
+        deadline_duration: 'PT3M',
+        device_options: { device_id: c.deviceId, skip_receipt_screen: c.skipReceiptScreen, tip_settings: { allow_tipping: c.allowTipping } },
+      },
+    },
+  });
+  return res.checkout;
+}
+
+export async function getTerminalCheckout(app: SquareApp, token: string, id: string): Promise<TerminalCheckout> {
+  return (await call<{ checkout: TerminalCheckout }>(app, `/v2/terminals/checkouts/${encodeURIComponent(id)}`, { token })).checkout;
+}
+
+/** Pending: cancelled at once. In progress: Square asks the Terminal; if the customer already paid, it completes. */
+export async function cancelTerminalCheckout(app: SquareApp, token: string, id: string): Promise<TerminalCheckout> {
+  return (await call<{ checkout: TerminalCheckout }>(app, `/v2/terminals/checkouts/${encodeURIComponent(id)}/cancel`, { token, method: 'POST' })).checkout;
+}
+
+export interface SquarePayment {
+  id: string;
+  status: string;
+  amount_money?: { amount: number; currency: string };
+  tip_money?: { amount: number; currency: string };
+  total_money?: { amount: number; currency: string };
+}
+
+/** The payment behind a completed checkout: the permanent record, with any tip. */
+export async function getPayment(app: SquareApp, token: string, id: string): Promise<SquarePayment> {
+  return (await call<{ payment: SquarePayment }>(app, `/v2/payments/${encodeURIComponent(id)}`, { token })).payment;
+}

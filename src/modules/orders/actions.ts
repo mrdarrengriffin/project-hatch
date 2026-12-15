@@ -4,7 +4,7 @@ import { guarded, MANAGER_ROLES, OWNER_ROLES, STAFF_ROLES } from '~/server/actio
 import { AppError } from '~/server/errors';
 import { loadBrandMenu } from '~/modules/catalogue/menu';
 import { MAX_LINE_QUANTITY, priceBasket, PricingError } from '~/modules/catalogue/pricing/price-basket';
-import { collectCash, payByCash, startTerminalPayment } from '~/modules/payments/service';
+import { cancelTerminalPayment, collectCash, payByCash, startTerminalPayment } from '~/modules/payments/service';
 import { closeSession, openSession, pauseOrdering, resumeOrdering, sessionForOrder } from '~/modules/sessions/service';
 import { getSettings } from '~/modules/settings/service';
 import { kioskSettings, orderingSettings, paymentSettings, stockSettings } from '~/modules/settings/groups';
@@ -12,7 +12,7 @@ import { clearSoldOut } from '~/modules/catalogue/service';
 import { getBrand } from '~/modules/tenancy/service';
 import { DEVICE_COOKIE, deviceByToken } from '~/modules/devices/service';
 import { compOrder, refundOrder, voidOrder } from './adjustments';
-import { advanceStatus, createOrder, setStatus, toggleLineDone } from './service';
+import { advanceStatus, createOrder, getOrder, setStatus, toggleLineDone } from './service';
 import { statusInput } from './inputs';
 import { deleteStatus, moveStatus, saveStatus } from './statuses';
 
@@ -81,6 +81,20 @@ export const orderActions = {
 };
 
 /** Kitchen display actions: any signed-in staff member. */
+/** The kiosk's Cancel while the customer is at the card machine: cancels on the Terminal (its own orders only). */
+export const kioskPaymentActions = {
+  cancelCardPayment: defineAction({
+  input: z.object({ orderId: z.string().min(1) }),
+  handler: (input, context) =>
+    guarded('public', async ({ orderId }: typeof input, ctx) => {
+      const device = await deviceByToken(ctx.db, ctx.tenantId, context.cookies.get(DEVICE_COOKIE)?.value);
+      const order = await getOrder(ctx, orderId);
+      if (!device || !order || order.deviceId !== device.id) throw new AppError('Not this kiosk’s order.', 'forbidden');
+      await cancelTerminalPayment(ctx, orderId);
+    })(input, context),
+  }),
+};
+
 export const kdsActions = {
   /** Tap on a ticket: move the order to its next status. */
   advance: defineAction({

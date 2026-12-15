@@ -104,6 +104,7 @@ async function save(db: Db, tenantId: string, brandId: string, environment: Squa
     businessName: active[0]?.business_name ?? '',
     locationId: only?.id ?? null,
     locationName: only?.name ?? null,
+    currency: only?.currency ?? active[0]?.currency ?? 'GBP',
     accessToken: await encryptSecret(tokens.access_token, key()),
     refreshToken: tokens.refresh_token ? await encryptSecret(tokens.refresh_token, key()) : null,
     expiresAt: tokens.expires_at ? new Date(tokens.expires_at) : null,
@@ -152,7 +153,7 @@ export async function connectSandboxToken(ctx: Ctx, brandId: string, accessToken
 // ---------- Using a connection ----------
 
 /** The brand's Square app, a working access token and its location; refreshes the token first if it's due. */
-export async function squareAccess(ctx: Ctx, brandId: string): Promise<{ app: SquareApp; token: string; locationId: string; connection: Connection }> {
+export async function squareAccess(ctx: Ctx, brandId: string): Promise<{ app: SquareApp; token: string; locationId: string; currency: string; connection: Connection }> {
   const environment = await activeEnvironment(ctx);
   const c = await connectionRow(ctx, brandId, environment);
   if (!c || c.status !== 'connected') {
@@ -162,7 +163,7 @@ export async function squareAccess(ctx: Ctx, brandId: string): Promise<{ app: Sq
   const app = appFor(c.environment);
   const due = c.refreshToken && (!c.refreshedAt || Date.now() - c.refreshedAt.getTime() > REFRESH_AFTER_MS);
   const token = due ? await refresh(ctx.db, c) : await decryptSecret(c.accessToken, key());
-  return { app, token, locationId: c.locationId, connection: c };
+  return { app, token, locationId: c.locationId, currency: c.currency, connection: c };
 }
 
 async function refresh(db: Db, c: Connection): Promise<string> {
@@ -213,7 +214,7 @@ export async function chooseLocation(ctx: Ctx, brandId: string, environment: Squ
   if (!loc) throw new AppError('That location is not on this Square account.');
   await ctx.db
     .update(paymentConnections)
-    .set({ locationId: loc.id, locationName: loc.name })
+    .set({ locationId: loc.id, locationName: loc.name, currency: loc.currency ?? 'GBP' })
     .where(and(eq(paymentConnections.tenantId, ctx.tenantId), eq(paymentConnections.brandId, brandId), eq(paymentConnections.environment, environment)));
 }
 

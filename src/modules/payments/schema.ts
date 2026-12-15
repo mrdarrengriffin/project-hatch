@@ -25,6 +25,8 @@ export const payments = sqliteTable(
     squarePaymentId: text('square_payment_id'),
     deviceId: text('device_id'),
     collectedBy: text('collected_by'),
+    /** Last time Hatch asked Square about a pending Terminal checkout (backup for a slow webhook). */
+    checkedAt: timestamp('checked_at'),
     createdAt: createdAt(),
     completedAt: timestamp('completed_at'),
   },
@@ -65,6 +67,8 @@ export const paymentConnections = sqliteTable(
     businessName: text('business_name').notNull().default(''),
     locationId: text('location_id'),
     locationName: text('location_name'),
+    /** The location's currency (GBP for UK sellers; Square's sandbox test account may be USD). */
+    currency: text('currency').notNull().default('GBP'),
     accessToken: text('access_token').notNull(),
     /** Null for a sandbox token pasted from the developer dashboard (no refresh). */
     refreshToken: text('refresh_token'),

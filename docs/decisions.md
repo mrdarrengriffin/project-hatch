@@ -341,3 +341,14 @@ machines (approves, 20% tip, customer cancels, times out, never picked up). Each
 machine; the business's Square mode decides which is used. Webhooks arrive at `auth.<domain>/api/square/webhook`
 and are trusted only with a valid `x-square-hmacsha256-signature` (HMAC-SHA256 of the notification URL plus the raw
 body, with the live or sandbox subscription key).
+
+### D37. Card payments on the kiosk's Square Terminal
+"Pay by card" creates a Square Terminal checkout on the kiosk's paired card machine (D36): amount in the location's
+currency, Hatch's order id as `reference_id`, the payment row's id as the idempotency key (a retry can't charge
+twice), tipping and the receipt screen from Payments settings, and a 3-minute deadline. The result is never taken
+from the browser: Square's signed `terminal.checkout.updated` webhook settles it (COMPLETED: the payment and any tip
+are recorded and the order goes to the kitchen; CANCELED: the order fails and the kiosk offers the basket again). As
+a backup for a slow or lost webhook on a weak connection, the kiosk's status check asks Square directly, at most every
+4 seconds per payment. The kiosk's Cancel cancels on the Terminal; if the customer has already paid, Square completes
+it instead and it's kept. Without a paired card machine, card isn't offered (simulated payments remain for development
+and tests).
