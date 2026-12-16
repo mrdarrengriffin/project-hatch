@@ -47,7 +47,7 @@ const useSimulator = simulated && !terminal;
 const cardReady = useSimulator || !!terminal;
 const payNote = !cardReady
   ? acceptCash
-    ? "Card payments aren't available on this kiosk right now. Please pay cash at the window."
+    ? 'Cash only right now: please pay at the window.'
     : "This kiosk can't take payments right now. Please order at the window."
   : null;
 const banner =

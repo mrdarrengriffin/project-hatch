@@ -115,6 +115,32 @@ export async function getDeviceCode(app: SquareApp, token: string, id: string): 
   return (await call<{ device_code: DeviceCode }>(app, `/v2/devices/codes/${encodeURIComponent(id)}`, { token })).device_code;
 }
 
+// ---------- Devices: a paired Terminal's health (Devices API, refreshed by Square about every 15 minutes) ----------
+
+/** What Square reports about a device. Docs show status both as a string and as { category }; both are read. */
+export interface SquareDevice {
+  id: string;
+  attributes?: { type?: string; manufacturer?: string; model?: string; name?: string; manufacturers_id?: string; version?: string; updated_at?: string };
+  status?: string | { category?: string };
+  components?: {
+    type: string;
+    application_details?: { application_type?: string; version?: string; session_location?: string; device_code_id?: string };
+    battery_details?: { visible_percent?: number; external_power?: string };
+    wifi_details?: { active?: boolean; ssid?: string; ip_address_v4?: string; ip_v4_address?: string; secure_connection?: string; signal_strength?: { value?: number } };
+    ethernet_details?: { active?: boolean; ip_address_v4?: string };
+  }[];
+}
+
+/** A device by the id pairing gave us. Square's Devices API ids may carry a `device:` prefix, so try both. */
+export async function getDevice(app: SquareApp, token: string, deviceId: string): Promise<SquareDevice> {
+  try {
+    return (await call<{ device: SquareDevice }>(app, `/v2/devices/${encodeURIComponent(deviceId)}`, { token })).device;
+  } catch (e) {
+    if (!(e instanceof SquareError) || e.status !== 404 || deviceId.startsWith('device:')) throw e;
+    return (await call<{ device: SquareDevice }>(app, `/v2/devices/${encodeURIComponent('device:' + deviceId)}`, { token })).device;
+  }
+}
+
 // ---------- Terminal checkouts: a payment on a paired Square Terminal ----------
 
 export type CheckoutStatus = 'PENDING' | 'IN_PROGRESS' | 'CANCEL_REQUESTED' | 'CANCELED' | 'COMPLETED';

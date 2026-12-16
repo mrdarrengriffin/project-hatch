@@ -1,6 +1,7 @@
 import { index, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { createdAt, id, tenantId, timestamp } from '../../db/columns';
 import type { PrinterInfo } from '../../providers/printers/star/cloudprnt';
+import type { TerminalHealth } from '../../providers/payments/square/device-health';
 
 /** A Square Terminal paired to a kiosk (D36). Test-mode ones are Square's simulated card machines. */
 export interface TerminalInfo {
@@ -8,8 +9,10 @@ export interface TerminalInfo {
   /** Square's device code while pairing; it expires at `pairBy`. */
   deviceCodeId?: string;
   pairBy?: string;
-  /** Staff paused card on this card machine's kiosk (e.g. being repaired); pairing is kept. */
+  /** Staff paused card on this card machine (e.g. being repaired); pairing is kept. */
   paused?: boolean;
+  /** What Square last reported about the Terminal (battery, connection), checked every few minutes (D40). */
+  health?: TerminalHealth;
 }
 import { brands, tenants } from '../tenancy/schema';
 

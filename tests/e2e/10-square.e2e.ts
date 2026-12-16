@@ -66,6 +66,6 @@ test('pairing a card machine needs Square connected first', async ({ browser }) 
   await kds.locator('[data-tap]').click();
   await kds.locator('[data-toggle="menu"]').click();
   await kds.getByRole('button', { name: /^Devices/ }).click();
-  await kds.locator('.kd', { hasText: 'E2E kiosk' }).getByRole('button', { name: 'Pair card machine' }).click();
+  await kds.getByRole('button', { name: 'Pair a card machine' }).click();
   await expect(kds.locator('[data-toast]')).toContainText("Square isn't connected");
 });

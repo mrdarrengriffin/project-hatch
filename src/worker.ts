@@ -8,6 +8,7 @@ import { closeStaleSessions } from '~/modules/sessions/service';
 import { expirePendingDevices } from '~/modules/devices/service';
 import { refreshDueConnections } from '~/modules/payments/connections';
 import { syncAllPendingRefunds } from '~/modules/payments/service';
+import { syncAllTerminalHealth } from '~/modules/payments/terminals';
 import { DEV_FALLBACK_TENANT } from '~/server/config';
 import { findTenantBySlug, tenantSlugFromHost } from '~/modules/tenancy/service';
 
@@ -53,6 +54,7 @@ const worker: ExportedHandler<Env> = {
         syncAllPendingRefunds(db).then((count) => {
           if (count) console.log(`Settled ${count} pending refunds`);
         }),
+        syncAllTerminalHealth(db),
         purgeOldLoginFailures(db),
       ]),
     );

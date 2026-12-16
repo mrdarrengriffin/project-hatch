@@ -371,3 +371,17 @@ included, newest first with the last 30 minutes at the top, searchable by order 
 the actions that still apply (reprint, refund, comp, and cancel while it isn't closed), so a customer who comes back
 can be refunded at the window without a manager. Older orders are in Admin → Orders. Who may refund is an open
 question (GitHub issue #2).
+
+### D40. Card machines are their own devices, assigned to kiosks; Hatch shows their health
+Replaces the pairing part of D36. Card machines are a section of Devices (admin and KDS): a business pairs as many
+Square Terminals as it has, then picks the kiosk each takes payments for (one per kiosk). An unassigned one is a
+**spare**, swapped in from a dropdown when a card machine fails mid-shift; removing a kiosk makes its card machine a
+spare. A kiosk offers card only with an assigned card machine that is paired, not paused and not reported offline by
+Square; otherwise it shows "Cash only right now", or that it can't take payments if cash is off.
+
+Health comes from Square's Devices API (`GET /v2/devices/{id}`, `DEVICES_READ`): status, battery and external power,
+Wi-Fi or Ethernet with signal and IP, model, serial and software. Square refreshes it about every 15 minutes (no
+webhook), so the cron checks every 5 minutes and staff can press **Check now**. Real Terminals report Wi-Fi signal in
+dBm, shown as strong / OK / weak. The KDS bell warns when a card machine is disconnected, low on battery (20% or less
+and not charging) or needs attention, and when a kiosk can't take card. A business with no card machines that takes
+cash is cash only: no warning. Later: Square's `PING` terminal action for an on-demand reading.

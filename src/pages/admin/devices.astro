@@ -2,29 +2,35 @@
 import AdminShell from '~/components/AdminShell.astro';
 import { ctxFrom } from '~/server/context';
 import { isOnline, listDevices, listKiosks, listPending } from '~/modules/devices/service';
-import { terminalsByKiosk } from '~/modules/payments/terminals';
+import { listTerminals } from '~/modules/payments/terminals';
 import { activeEnvironment } from '~/modules/payments/connections';
 import { waitingJobs } from '~/modules/printing/service';
+import { getSettings } from '~/modules/settings/service';
+import { paymentSettings } from '~/modules/settings/groups';
 import { statusProblem } from '~/providers/printers/star/cloudprnt';
+import { healthProblem, signalWord } from '~/providers/payments/square/device-health';
+import { TEST_DEVICES } from '~/providers/payments/square/test-devices';
 import { currentBrand } from '~/modules/tenancy/service';
 
 /**
- * Devices (docs/structure.md): kiosks, printers and card machines, managed here as well as on the kitchen display
- * (the same actions and rules). Pairing a card machine stays on the kitchen display: someone must be at the card
- * machine to type its code.
+ * Devices (docs/structure.md): kiosks, card machines and printers, managed here as well as on the kitchen display
+ * (the same actions and rules). Card machines are paired on their own and assigned to a kiosk (D40).
  */
 const ctx = ctxFrom(Astro.locals);
 const brand = await currentBrand(ctx);
-const [pending, kiosks, printers, terminals, mode] = await Promise.all([
+const [pending, kiosks, printers, terminals, mode, pay] = await Promise.all([
   listPending(ctx),
   listKiosks(ctx, brand.id),
   listDevices(ctx, brand.id, 'printer'),
-  terminalsByKiosk(ctx),
+  listTerminals(ctx),
   activeEnvironment(ctx),
+  getSettings(ctx, paymentSettings, { brandId: brand.id }),
 ]);
 const queued = await waitingJobs(ctx, printers.map((p) => p.id));
-const seen = (d: { lastSeenAt: Date | null }) =>
-  isOnline(d) ? 'Online' : d.lastSeenAt ? `Last seen ${d.lastSeenAt.toLocaleString('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : 'Never seen';
+const when = (d: Date) => d.toLocaleString('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const seen = (d: { lastSeenAt: Date | null }) => (isOnline(d) ? 'Online' : d.lastSeenAt ? `Last seen ${when(d.lastSeenAt)}` : 'Never seen');
+const terminalOf = (kioskId: string) => terminals.find((t) => t.kioskId === kioskId);
+const test = mode === 'sandbox';
 ---
 
 <AdminShell title="Devices">
@@ -51,18 +57,17 @@ const seen = (d: { lastSeenAt: Date | null }) =>
     {kiosks.length === 0 && <p class="text-body-secondary">No kiosks yet. Open the kiosk on a tablet, give it a name, then accept it here or on the kitchen display.</p>}
     {
       kiosks.map((k) => {
-        const t = terminals.get(k.id);
-        const card = !t ? 'No card machine (pair one on the kitchen display)' : t.status !== 'active' ? 'Card machine waiting for its code' : `${t.name}${t.info?.paused ? ' · card paused' : ''}`;
+        const t = terminalOf(k.id);
+        const card = !t
+          ? `none · ${pay.cashAccepted ? 'cash only' : 'no payments'}`
+          : `${t.name}${t.info?.paused ? ' · card paused' : t.status !== 'active' ? ' · pairing' : t.info?.health?.status === 'offline' ? ' · disconnected' : ''}`;
         return (
           <div class="device" data-id={k.id} data-name={k.name}>
             <div>
               <strong>{k.name}</strong> <span class="text-body-secondary">· {k.status === 'offline' ? 'Taken offline' : seen(k)}</span>
-              <div class="text-body-secondary small">Card machine{mode === 'sandbox' ? ' (test mode)' : ''}: {card}</div>
+              <div class="text-body-secondary small">Card machine: {card}</div>
             </div>
             <div class="actions">
-              {t?.status === 'active' && (
-                <button class="btn btn-sm btn-outline-secondary" data-do="pause-card" data-value={String(!t.info?.paused)}>{t.info?.paused ? 'Resume card' : 'Pause card'}</button>
-              )}
               <button class="btn btn-sm btn-outline-secondary" data-do="online" data-value={String(k.status === 'offline')}>{k.status === 'offline' ? 'Bring online' : 'Take offline'}</button>
               <button class="btn btn-sm btn-outline-secondary" data-do="rename">Rename</button>
               <button class="btn btn-sm btn-outline-danger" data-do="remove">Remove</button>
@@ -71,6 +76,77 @@ const seen = (d: { lastSeenAt: Date | null }) =>
         );
       })
     }
+  </section>
+
+  <section class="panel">
+    <h2 class="h5">Card machines{test && <span class="badge text-bg-warning ms-2">Test mode</span>}</h2>
+    <p class="text-body-secondary small">Pair each Square Terminal, then choose the kiosk it takes payments for. A spare stays unassigned until you need it. Battery and connection come from Square, checked every few minutes.</p>
+    {terminals.length === 0 && <p class="text-body-secondary">No card machines yet.{pay.cashAccepted && ' Kiosks take cash only.'}</p>}
+    {
+      terminals.map((t) => {
+        if (t.status !== 'active')
+          return (
+            <div class="device" data-id={t.id} data-pairing={t.id}>
+              <div>
+                <div>On the Square Terminal choose <strong>Sign in with device code</strong> and enter:</div>
+                <div class="pair-code">{t.pairingCode}</div>
+                <div class="text-body-secondary small">Waiting for the Terminal{t.info?.pairBy && ` · code works until ${new Date(t.info.pairBy).toLocaleTimeString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit' })}`}</div>
+              </div>
+              <div class="actions">
+                <button class="btn btn-sm btn-outline-secondary" data-do="pair">New code</button>
+                <button class="btn btn-sm btn-outline-secondary" data-do="cancel-pairing">Cancel</button>
+              </div>
+            </div>
+          );
+        const h = t.info?.health;
+        const problem = healthProblem(h);
+        const facts = h
+          ? [
+              h.battery !== null && `Battery ${h.battery}%${h.charging ? ' (charging)' : ''}`,
+              h.connection === 'ethernet' ? 'Ethernet' : h.connection === 'wifi' && `Wi-Fi${h.network ? ` ${h.network}` : ''}${h.signal !== null ? `, signal ${signalWord(h.signal)}` : ''}`,
+              h.ip && `IP ${h.ip}`,
+              h.model,
+              h.serial && `Serial ${h.serial}`,
+              h.osVersion && `Software ${h.osVersion}`,
+              `Checked ${when(new Date(h.checkedAt))}`,
+            ].filter(Boolean)
+          : [];
+        const state = t.info?.paused ? 'Card paused' : problem ? problem.text : h ? 'Online' : 'Paired';
+        return (
+          <div class="device" data-id={t.id} data-name={t.name}>
+            <div>
+              <strong>{t.name}</strong> <span class:list={[problem && !t.info?.paused ? (problem.kind === 'bad' ? 'text-danger fw-semibold' : 'text-warning-emphasis fw-semibold') : 'text-body-secondary']}>· {state}</span>
+              {facts.length > 0 && <div class="text-body-secondary small">{facts.join(' · ')}</div>}
+              <label class="assign small">
+                Used on
+                <select class="form-select form-select-sm" data-assign>
+                  <option value="">Spare (not in use)</option>
+                  {kiosks.map((k) => <option value={k.id} selected={t.kioskId === k.id}>Kiosk: {k.name}</option>)}
+                </select>
+              </label>
+            </div>
+            <div class="actions">
+              <button class="btn btn-sm btn-outline-secondary" data-do="pause-card" data-value={String(!t.info?.paused)}>{t.info?.paused ? 'Resume card' : 'Pause card'}</button>
+              <button class="btn btn-sm btn-outline-secondary" data-do="rename">Rename</button>
+              <button class="btn btn-sm btn-outline-danger" data-do="remove">Remove</button>
+            </div>
+          </div>
+        );
+      })
+    }
+    <div class="actions mt-2">
+      {
+        test ? (
+          <select class="form-select form-select-sm w-auto" data-add-test aria-label="Add a test card machine">
+            <option value="">Add a test card machine…</option>
+            {TEST_DEVICES.map((d) => <option value={d.id}>{d.name}</option>)}
+          </select>
+        ) : (
+          <button class="btn btn-sm btn-primary" data-do="pair">Pair a card machine</button>
+        )
+      }
+      {!test && terminals.some((t) => t.status === 'active') && <button class="btn btn-sm btn-outline-secondary" data-do="check">Check now</button>}
+    </div>
   </section>
 
   <section class="panel">
@@ -106,14 +182,15 @@ const seen = (d: { lastSeenAt: Date | null }) =>
 
   const status = document.querySelector<HTMLElement>('[data-status]')!;
   const brandId = (document.querySelector('[data-brand]') as HTMLInputElement).value;
+  const done = ({ error }: { error?: { message: string } }) => (error ? (status.textContent = error.message) : location.reload());
 
   // Renaming and removing are confirmed in the row itself (no browser dialogs).
   document.addEventListener('click', async (e) => {
     const btn = (e.target as HTMLElement).closest('button[data-do]') as HTMLButtonElement | null;
     if (!btn) return;
-    const row = btn.closest('[data-id]') as HTMLElement;
-    const id = row.dataset.id!;
-    const name = row.dataset.name ?? '';
+    const row = btn.closest('[data-id]') as HTMLElement | null;
+    const id = row?.dataset.id ?? '';
+    const name = row?.dataset.name ?? '';
     const run = async (call: () => Promise<{ error?: { message: string } }>) => {
       btn.disabled = true;
       const { error } = await call();
@@ -128,7 +205,13 @@ const seen = (d: { lastSeenAt: Date | null }) =>
       case 'online':
         return run(() => actions.kds.setDeviceOnline({ id, online: btn.dataset.value === 'true' }));
       case 'pause-card':
-        return run(() => actions.kds.pauseCard({ kioskId: id, paused: btn.dataset.value === 'true' }));
+        return run(() => actions.kds.pauseCard({ id, paused: btn.dataset.value === 'true' }));
+      case 'pair':
+        return run(() => actions.kds.pairTerminal({}));
+      case 'cancel-pairing':
+        return run(() => actions.kds.removeDevice({ id }));
+      case 'check':
+        return run(() => actions.kds.checkTerminals({}));
       case 'test-print':
         return run(() => actions.kds.testPrint({ id }));
       case 'rename': {
@@ -141,7 +224,7 @@ const seen = (d: { lastSeenAt: Date | null }) =>
         input.focus();
         box.querySelector('button')!.addEventListener('click', () => {
           const value = input.value.trim();
-          if (value) void actions.kds.renameDevice({ id, name: value }).then(({ error }) => (error ? (status.textContent = error.message) : location.reload()));
+          if (value) void actions.kds.renameDevice({ id, name: value }).then(done);
         });
         return;
       }
@@ -155,12 +238,30 @@ const seen = (d: { lastSeenAt: Date | null }) =>
         return run(() => actions.kds.removeDevice({ id }));
     }
   });
+
+  document.addEventListener('change', (e) => {
+    const el = e.target as HTMLSelectElement;
+    if (el.matches('[data-assign]')) void actions.kds.assignTerminal({ id: (el.closest('[data-id]') as HTMLElement).dataset.id!, kioskId: el.value || null }).then(done);
+    if (el.matches('[data-add-test]') && el.value) void actions.kds.addTestTerminal({ testDeviceId: el.value }).then(done);
+  });
+
+  // While a pairing code is showing, ask Square every few seconds in case its "paired" notification is slow.
+  const pairing = document.querySelector<HTMLElement>('[data-pairing]');
+  if (pairing)
+    window.setInterval(async () => {
+      const { data } = await actions.kds.checkPairing({ id: pairing.dataset.pairing! });
+      if (data === 'paired') location.reload();
+      if (data === 'expired') status.textContent = 'That code expired: tap New code.';
+    }, 4000);
 </script>
 
 <style>
   .device { display: flex; flex-wrap: wrap; gap: .5rem 1rem; justify-content: space-between; align-items: center; padding: .75rem 0; border-top: 1px solid var(--bs-border-color); }
   .device:first-of-type { border-top: 0; }
-  .actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .actions { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
   .code { font-family: var(--bs-font-monospace); letter-spacing: .15em; }
+  .pair-code { font-family: var(--bs-font-monospace); font-size: 2rem; font-weight: 700; letter-spacing: .2em; }
+  .assign { display: flex; align-items: center; gap: .5rem; margin-top: .4rem; color: var(--bs-secondary-color); }
+  .assign select { width: auto; }
   :global(.rename) { display: inline-flex; gap: .4rem; }
 </style>

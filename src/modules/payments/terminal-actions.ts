@@ -1,30 +1,35 @@
 import { defineAction } from 'astro:actions';
 import { z } from 'astro/zod';
 import { guarded, STAFF_ROLES } from '~/server/actions';
-import { checkPairing, pairTestDevice, setCardPaused, startPairing, unpairTerminal } from './terminals';
+import { addTestTerminal, assignTerminal, checkPairing, setTerminalPaused, startPairing, syncTerminalHealth } from './terminals';
 
-const kioskId = z.string().min(1);
+const id = z.string().min(1);
 
-/** Pairing card machines from the KDS Devices panel (D36): any signed-in staff member. */
+/** Card machines, from Devices on the kitchen display and in the admin (D36, D40): any signed-in staff member. */
 export const kdsTerminalActions = {
   pairTerminal: defineAction({
-    input: z.object({ kioskId }),
-    handler: guarded(STAFF_ROLES, ({ kioskId }, ctx) => startPairing(ctx, kioskId)),
+    input: z.object({}),
+    handler: guarded(STAFF_ROLES, (_input, ctx) => startPairing(ctx)),
   }),
   checkPairing: defineAction({
-    input: z.object({ kioskId }),
-    handler: guarded(STAFF_ROLES, ({ kioskId }, ctx) => checkPairing(ctx, kioskId)),
+    input: z.object({ id }),
+    handler: guarded(STAFF_ROLES, ({ id }, ctx) => checkPairing(ctx, id)),
   }),
-  pairTestTerminal: defineAction({
-    input: z.object({ kioskId, testDeviceId: z.string().min(1) }),
-    handler: guarded(STAFF_ROLES, ({ kioskId, testDeviceId }, ctx) => pairTestDevice(ctx, kioskId, testDeviceId)),
+  addTestTerminal: defineAction({
+    input: z.object({ testDeviceId: id }),
+    handler: guarded(STAFF_ROLES, ({ testDeviceId }, ctx) => addTestTerminal(ctx, testDeviceId)),
+  }),
+  assignTerminal: defineAction({
+    input: z.object({ id, kioskId: id.nullable() }),
+    handler: guarded(STAFF_ROLES, ({ id, kioskId }, ctx) => assignTerminal(ctx, id, kioskId)),
   }),
   pauseCard: defineAction({
-    input: z.object({ kioskId, paused: z.boolean() }),
-    handler: guarded(STAFF_ROLES, ({ kioskId, paused }, ctx) => setCardPaused(ctx, kioskId, paused)),
+    input: z.object({ id, paused: z.boolean() }),
+    handler: guarded(STAFF_ROLES, ({ id, paused }, ctx) => setTerminalPaused(ctx, id, paused)),
   }),
-  unpairTerminal: defineAction({
-    input: z.object({ kioskId }),
-    handler: guarded(STAFF_ROLES, ({ kioskId }, ctx) => unpairTerminal(ctx, kioskId)),
+  /** Ask Square now how the card machines are, rather than wait for the next check. */
+  checkTerminals: defineAction({
+    input: z.object({}),
+    handler: guarded(STAFF_ROLES, (_input, ctx) => syncTerminalHealth(ctx)),
   }),
 };

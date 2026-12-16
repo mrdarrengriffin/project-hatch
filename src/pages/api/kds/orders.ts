@@ -8,12 +8,13 @@ import { listReasons } from '~/modules/orders/adjustments';
 import { listKitchenOrders, listRecentFailedOrders, listStatuses } from '~/modules/orders/service';
 import { orderingState } from '~/modules/sessions/service';
 import { getSettings } from '~/modules/settings/service';
-import { kdsSettings, orderingSettings } from '~/modules/settings/groups';
+import { kdsSettings, orderingSettings, paymentSettings } from '~/modules/settings/groups';
 import { listLocations, currentBrand } from '~/modules/tenancy/service';
 import { isOnline, listDevices, listKiosks, listPending } from '~/modules/devices/service';
 import { printerKey, waitingJobs } from '~/modules/printing/service';
 import { activeEnvironment } from '~/modules/payments/connections';
-import { terminalsByKiosk } from '~/modules/payments/terminals';
+import { canTakeCard, listTerminals } from '~/modules/payments/terminals';
+import { healthProblem } from '~/providers/payments/square/device-health';
 import { TEST_DEVICES } from '~/providers/payments/square/test-devices';
 import { statusProblem } from '~/providers/printers/star/cloudprnt';
 
@@ -51,7 +52,10 @@ export const GET: APIRoute = async ({ locals, url }) => {
     printerKey(ctx),
   ]);
   const queued = await waitingJobs(ctx, printers.map((p) => p.id));
-  const [terminals, mode] = await Promise.all([terminalsByKiosk(ctx), activeEnvironment(ctx)]);
+  const [terminals, mode, pay] = await Promise.all([listTerminals(ctx), activeEnvironment(ctx), getSettings(ctx, paymentSettings, chain)]);
+  const byKiosk = new Map(terminals.filter((t) => t.kioskId).map((t) => [t.kioskId!, t]));
+  // A business that has never set up a card machine and takes cash is cash only: no nagging (D40).
+  const usesCard = terminals.some((t) => t.status === 'active');
   const tickets = await listKitchenOrders(ctx, brand.id, kds.hideClosedAfterSeconds);
 
   const orders: TicketData[] = tickets.map(({ order, status, lines }) => ({
@@ -92,12 +96,26 @@ export const GET: APIRoute = async ({ locals, url }) => {
       title: `Failed payment · ${clock(f.createdAt)}`,
       text: `${CHANNELS[f.channel] ?? f.channel} card payment of £${(f.totalPence / 100).toFixed(2)} didn't go through (order not sent)`,
     })),
-    // Kiosks with no card machine in the current mode can't take card payments (D36).
+    // Kiosks that can't take card right now (D40): the kiosk shows cash only, or no payments at all.
     ...(paymentsMode() === 'simulated'
       ? []
       : kiosks
-          .filter((k) => k.status === 'active' && terminals.get(k.id)?.status !== 'active')
-          .map((k) => ({ id: `no-terminal-${k.id}-${mode}`, kind: 'warn' as const, title: `Kiosk · ${k.name}`, text: 'No card machine paired: this kiosk can only take cash. Pair one in Devices.' }))),
+          .filter((k) => k.status === 'active' && !canTakeCard(byKiosk.get(k.id)) && (usesCard || !pay.cashAccepted))
+          .map((k) => {
+            const t = byKiosk.get(k.id);
+            const why = !t ? 'No card machine assigned' : t.status !== 'active' ? `${t.name} is still pairing` : t.info?.paused ? `Card paused on ${t.name}` : `${t.name} is disconnected`;
+            return pay.cashAccepted
+              ? { id: `kiosk-card-${k.id}-${why}`, kind: 'warn' as const, title: `Kiosk · ${k.name}`, text: `${why}: cash only.` }
+              : { id: `kiosk-card-${k.id}-${why}`, kind: 'bad' as const, title: `Kiosk · ${k.name}`, text: `${why}: it can't take payments.` };
+          })),
+    // Card machine health from Square (battery, needs attention; disconnected spares). An assigned one that's
+    // disconnected is already said on its kiosk.
+    ...terminals
+      .filter((t) => t.status === 'active' && healthProblem(t.info?.health) && !(t.kioskId && t.info?.health?.status === 'offline'))
+      .map((t) => {
+        const p = healthProblem(t.info?.health)!;
+        return { id: `terminal-${t.id}-${p.text}`, kind: p.kind, title: `Card machine · ${t.name}`, text: p.text };
+      }),
     // Printer problems the printer reports itself (paper out, cover open), while it's in use.
     ...printers
       .filter((p) => p.status === 'active' && statusProblem(p.info?.status))
@@ -135,10 +153,19 @@ export const GET: APIRoute = async ({ locals, url }) => {
           status: d.status,
           online: isOnline(d),
           lastSeenAt: d.lastSeenAt?.getTime() ?? null,
-          terminal: (() => {
-            const t = terminals.get(d.id);
-            return t ? { name: t.name, paired: t.status === 'active', paused: !!t.info?.paused, code: t.pairingCode, pairBy: t.info?.pairBy ?? null } : null;
-          })(),
+          terminalId: byKiosk.get(d.id)?.id ?? null,
+        })),
+        cashAccepted: pay.cashAccepted,
+        terminals: terminals.map((t) => ({
+          id: t.id,
+          name: t.name,
+          kioskId: t.kioskId,
+          paired: t.status === 'active',
+          paused: !!t.info?.paused,
+          code: t.pairingCode,
+          pairBy: t.info?.pairBy ?? null,
+          health: t.info?.health ?? null,
+          problem: healthProblem(t.info?.health)?.text ?? null,
         })),
         printers: printers.map((d) => ({
           id: d.id,
