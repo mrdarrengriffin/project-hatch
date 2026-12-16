@@ -1,0 +1,83 @@
+# Structure: who uses Hatch, where things live, what they're called
+
+Agreed with the owner on 2026-12-16 (design Phase 1, GitHub issue #4). This is the reference for navigation, page
+structure and wording; the visual design system builds on it. The answers were a first draft before competitor
+research: the layout and names may be adjusted after that review, the rest stands.
+
+## People and screens
+
+| Who | Where | What they need |
+|---|---|---|
+| Customer | Kiosk; phone (QR, later) | Order in under a minute, never stuck, allergens visible |
+| Kitchen staff | Kitchen display (KDS tablet) | Readable at arm's length, one-tap actions, nothing to read twice |
+| Owner or manager | Admin (laptop or phone) | Change the menu, see takings, fix problems, without training |
+| Platform admin | Platform admin (later) | Set up, support and bill businesses |
+
+## Admin navigation
+
+```
+Today            open/paused/closed, takings, cash to collect, problems needing attention
+Orders
+Menu             Items · Extras · Menus · Sold out
+Stock
+Reports
+Devices          Kiosks · Kitchen displays · Printers · Card machines
+Settings         its own page with a sections menu (below)
+[Open kitchen display] [Open kiosk]   buttons in the top bar, not a sidebar group
+```
+
+Devices are managed from both the admin and the kitchen display (same actions, same rules).
+
+## Settings sections
+
+| Section | Contains | Who |
+|---|---|---|
+| Business details | Name, address, VAT number, receipt header and footer, when the business day starts | Owner |
+| Locations | Where the business trades | Owner |
+| Payments | Square account (live and test mode), live or test mode, take cash, tipping and receipt prompt on the card machine | Owner |
+| Kiosk | Welcome screen, messages (busy, paused, closed, thank you), what customers are asked, timers | Owner, manager |
+| Kitchen display | Sound, prices, tabs, compact tickets, how long finished orders stay | Owner, manager |
+| Receipts and printing | Layout, logo, copies, beeps, cash drawer, print new orders automatically | Owner, manager |
+| Order statuses | The steps an order goes through | Owner, manager |
+| Reasons | Cancel, refund and free reasons | Owner, manager |
+| VAT rates | | Owner |
+| Staff and access | Staff accounts and roles | Owner |
+
+Every setting has a plain label and one line of help. Settings live in exactly one place:
+- **Take cash** is one switch, under Payments (it replaces the kiosk's "Accept cash" and Payments' "Cash accepted").
+- **Card** has no switch: a kiosk takes card when it has a card machine paired. Staff can **Pause card** on a kiosk
+  from the kitchen display (card machine being repaired) without unpairing.
+- **Print new orders automatically** is under Receipts and printing (was Kitchen display).
+- **Menu on sale** belongs to Menu (was Ordering); kiosk messages to Kiosk (were Ordering).
+
+## Words
+
+One word per thing on every screen, receipt and report. Code may keep older names; screens may not.
+
+| Use | Instead of |
+|---|---|
+| Business | account, tenant |
+| Item | product |
+| Sizes | variations |
+| Extras | modifier lists, modifiers, options |
+| Menu | catalogue |
+| Sold out | unavailable |
+| Stock (Ingredients inside it) | inventory, "Ingredients & stock" |
+| Shift | trading session, session |
+| Open · Paused · Closed | ordering state |
+| Cancel | void |
+| Refund | |
+| Free | comp, complimentary |
+| Reason | |
+| Order status | status (alone) |
+| Kitchen display | KDS (on screen) |
+| Kiosk | |
+| Card machine | terminal, reader |
+| Devices | |
+| Location | pitch, site |
+| Test mode | sandbox (on screen) |
+
+## Still to decide
+
+- Competitor review (admin structure, settings, wording) before the visual design work.
+- Plans and add-ons (issue #5): an Add-ons area for owners and a platform admin.

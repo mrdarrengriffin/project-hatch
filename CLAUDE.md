@@ -11,8 +11,8 @@ done); next steps in `docs/roadmap.md`.** Working locally with simulated card pa
 for now (D35; the model supports several), catalogue (items, sizes, modifier lists, menus), kiosk (card, cash; kiosks join through the KDS, D32), live KDS (ordering
 open/pause/close, cash pinned, void/refund/comp), admin (orders, catalogue, stock per truck, settings, end-of-day and sales
 reports), receipt printing (Star CloudPRNT, D33). Dev logins: see the demo seed (`scripts/seed/0001_demo.sql`).
-Square: Connect Square (live or sandbox test mode, D34) works; card machine pairing,
-Terminal checkout and refunds are next.
+Square works end to end: Connect Square (live or test mode), card machines paired from the KDS, Terminal payments,
+refunds (D34-D38). Admin restructure under way (`docs/structure.md`).
 
 This file is the entry point for any new session. Read it, then only the `docs/` file the task needs.
 
@@ -127,6 +127,8 @@ host port **4380**. Bare `localhost` serves the `demo` tenant in dev; `<slug>.lo
 
 ## Docs
 - `docs/research-plan.md`: why the build paused for a redesign, and what the owner confirmed (done).
+- `docs/structure.md`: **who uses Hatch, the admin navigation, settings sections and the words to use on screen** (agreed
+  2026-12-16). Follow it for any page or label.
 - `docs/design.md`: **the design being built.** Domain model, admin sidebar, settings model, module layout, legacy
   coverage, migration steps.
 - `docs/architecture.md`: components, data flows, tenancy, offline/4G.
