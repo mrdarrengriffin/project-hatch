@@ -10,7 +10,7 @@ import { getSettings } from '~/modules/settings/service';
 import { kioskSettings, orderingSettings, paymentSettings, stockSettings } from '~/modules/settings/groups';
 import { clearSoldOut } from '~/modules/catalogue/service';
 import { getBrand } from '~/modules/tenancy/service';
-import { DEVICE_COOKIE, deviceByToken } from '~/modules/devices/service';
+import { DEVICE_COOKIE, deviceByToken, midOrder } from '~/modules/devices/service';
 import { compOrder, refundOrder, voidOrder } from './adjustments';
 import { advanceStatus, createOrder, getOrder, removeFromKitchen, setStatus, toggleLineDone } from './service';
 import { statusInput } from './inputs';
@@ -40,6 +40,8 @@ export const orderActions = {
       lines: z.array(basketLine).min(1).max(50),
       tender: z.enum(['card', 'cash']).default('card'),
       customerName: z.string().trim().max(40).optional(),
+      /** The kiosk is finishing a customer who started before staff paused or closed (D42). */
+      finishing: z.boolean().default(false),
     }),
     handler: (input, context) =>
       guarded('public', async (_: typeof input, ctx) => {
@@ -47,7 +49,9 @@ export const orderActions = {
       const device = await deviceByToken(ctx.db, ctx.tenantId, context.cookies.get(DEVICE_COOKIE)?.value);
       if (!device || device.status !== 'active' || !device.brandId) throw new AppError('This kiosk is not set up or is offline.', 'forbidden');
       const brand = await getBrand(ctx, device.brandId);
-      const session = await sessionForOrder(ctx, brand.id);
+      // Finishing: the kiosk knows it was mid-order when staff paused, or its last report says a customer was ordering
+      // (it may not have heard about the pause yet).
+      const session = await sessionForOrder(ctx, brand.id, { finishing: input.finishing || midOrder(device.info?.report) });
       const chain = { brandId: brand.id, locationId: session.locationId };
       if (input.tender === 'cash') {
         const pay = await getSettings(ctx, paymentSettings, chain);

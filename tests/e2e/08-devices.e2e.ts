@@ -6,7 +6,16 @@ test('a new tablet waits for the KDS; staff accept, rename and take it offline; 
   test.setTimeout(90_000);
   // A brand-new tablet can't take orders: it asks to join and waits.
   // A clean context: by default contexts here carry the enrolled kiosk's cookie.
-  const tablet = await (await browser.newContext({ storageState: { cookies: [], origins: [] } })).newPage();
+  // An Android tablet on 15% battery, not charging (until the test plugs it in), so its own reports carry battery and
+  // model (D41).
+  const android = 'Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+  const tabletContext = await browser.newContext({ storageState: { cookies: [], origins: [] }, userAgent: android });
+  await tabletContext.addInitScript(() => {
+    const nav = navigator as Navigator & Record<string, unknown>;
+    nav.getBattery = async () => ({ level: 0.15, charging: localStorage.getItem('e2e-charging') === 'yes' });
+    Object.defineProperty(navigator, 'userAgentData', { value: { getHighEntropyValues: async () => ({ model: 'SM-X200' }) } });
+  });
+  const tablet = await tabletContext.newPage();
   await tablet.goto('/kiosk');
   await expect(tablet).toHaveURL(/\/kiosk\/setup$/);
   const refused = await tablet.request.post('/_actions/checkout', { data: { lines: [{ variationId: 'v_cola', quantity: 1, modifierIds: [] }] } });
@@ -23,26 +32,19 @@ test('a new tablet waits for the KDS; staff accept, rename and take it offline; 
   await kds.locator('.kj', { has: kds.getByLabel(`Code ${code}`) }).getByRole('button', { name: 'Accept' }).click();
   await expect(tablet).toHaveURL(/\/kiosk$/, { timeout: 10_000 });
 
-  // The kiosk reports what it's showing and its browser (D41); Devices in the admin shows it.
-  // As an Android tablet: battery and model are shown (a desktop's pretend battery isn't).
-  const android = 'Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
-  const reported = await tablet.request.post('/api/device', {
-    headers: { 'User-Agent': android },
-    data: { battery: 15, charging: false, connection: 'wifi', screen: '1280×800', model: 'SM-X200', view: 'menu', errors: 0, lastError: null },
-  });
-  expect(reported.ok()).toBe(true);
+  // The kiosk reports what it's showing, battery and model itself (D41); Devices in the admin shows it.
   const owner = await ownerPage(browser);
-  await owner.goto('/admin/devices');
   const adminRow = owner.locator('.device', { hasText: 'Window kiosk' });
-  await expect(adminRow).toContainText('Battery 15%: plug it in');
-  await expect(adminRow).toContainText('showing the menu');
+  await expect(async () => {
+    await owner.goto('/admin/devices');
+    await expect(adminRow).toContainText('Battery 15%: plug it in', { timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
+  await expect(adminRow).toContainText('showing the welcome screen');
   await expect(adminRow).toContainText('Samsung SM-X200');
   await expect(adminRow).toContainText('Chrome 131 on Android 14');
-  // Plugged in, it's fine again.
-  await tablet.request.post('/api/device', {
-    headers: { 'User-Agent': android },
-    data: { battery: 16, charging: true, connection: 'wifi', screen: '1280×800', model: 'SM-X200', view: 'menu', errors: 0, lastError: null },
-  });
+  // Plugged in (the next check-in, here on reload), it's fine again.
+  await tablet.evaluate(() => localStorage.setItem('e2e-charging', 'yes'));
+  await tablet.reload();
 
   // Managed from the KDS: rename, take offline (the tablet says to order at the window), bring back.
   await kds.locator('[data-toggle="menu"]').click();

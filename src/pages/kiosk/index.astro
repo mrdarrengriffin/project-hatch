@@ -36,7 +36,6 @@ const [menu, location] = await Promise.all([
   loadBrandMenu(ctx, brand.id, orderingCfg.menuId),
   ordering.session?.locationId && kiosk.showLocation ? getLocation(ctx, ordering.session.locationId) : null,
 ]);
-const open = ordering.state === 'open';
 const acceptCash = pay.cashAccepted;
 // Card needs this kiosk's card machine (D36), or the simulator in development. Without one, say so instead of offering it.
 const terminal = await activeTerminal(ctx, device.id);
@@ -48,8 +47,8 @@ const payNote = !cardReady
     ? 'Cash only right now: please pay at the window.'
     : "This kiosk can't take payments right now. Please order at the window."
   : null;
-const banner =
-  ordering.state === 'paused' ? orderingCfg.pauseMessage : ordering.state === 'closed' ? orderingCfg.closedMessage : null;
+// Paused or closed (D42): a full screen once nobody is ordering; a customer mid-order finishes first, untroubled.
+const stoppedMessage = ordering.state === 'paused' ? orderingCfg.pauseMessage : ordering.state === 'closed' ? orderingCfg.closedMessage : '';
 const busy = orderingCfg.busyStatus === 'busy' ? orderingCfg.busyMessage || 'We are busy right now: orders may take a little longer.' : null;
 
 const items = menu.sections.flatMap((s) => s.items);
@@ -98,7 +97,7 @@ const splashHeading = kiosk.splashHeading || brand.name;
 ---
 
 <Base title={`${brand.name} · Order here`} device>
-  <div class="kiosk" data-simulated={useSimulator ? '' : undefined} data-card-ready={cardReady ? 'yes' : 'no'}>
+  <div class="kiosk" data-simulated={useSimulator ? '' : undefined} data-card-ready={cardReady ? 'yes' : 'no'} data-ordering={ordering.state}>
     <header class="top">
       <h1>{brand.name}{location && <small class="where"> · {location.name}</small>}</h1>
       <nav class="cats">
@@ -107,9 +106,8 @@ const splashHeading = kiosk.splashHeading || brand.name;
     </header>
 
     <div class="paused" data-banner>
-      {banner && <p>{banner}</p>}
-      {!banner && busy && <p class="busy">{busy}</p>}
-      {!banner && payNote && <p class="cash-only">{payNote}</p>}
+      {busy && <p class="busy">{busy}</p>}
+      {payNote && <p class="cash-only">{payNote}</p>}
     </div>
 
     <main class="menu">
@@ -122,7 +120,7 @@ const splashHeading = kiosk.splashHeading || brand.name;
               <div class="grid">
                 {s.items.map((i) => (
                   <div class="tile">
-                    <button class="product" data-item-id={i.id} disabled={i.soldOut || !open}>
+                    <button class="product" data-item-id={i.id} disabled={i.soldOut}>
                       {imageUrl(i.imageKey) && <img class="photo" src={imageUrl(i.imageKey)} alt="" loading="lazy" decoding="async" />}
                       {i.badge && !i.soldOut && <span class="badge">{BADGES[i.badge]}</span>}
                       <span class="name">{i.name}</span>
@@ -136,7 +134,7 @@ const splashHeading = kiosk.splashHeading || brand.name;
                       )}
                       <span class="price">{i.soldOut ? 'Sold out' : `${i.variations.length > 1 ? 'from ' : ''}${formatPence(i.fromPence)}`}</span>
                     </button>
-                    {menuData[i.id]!.quickAdd && !i.soldOut && open && (
+                    {menuData[i.id]!.quickAdd && !i.soldOut && (
                       <button class="quick" data-quick={i.id} aria-label={`Add ${i.name}`}>+ Add</button>
                     )}
                   </div>
@@ -165,6 +163,11 @@ const splashHeading = kiosk.splashHeading || brand.name;
     <p class="pre">{kiosk.splashPreheading}</p>
     <p class="heading">{splashHeading}</p>
     <p class="tap">{kiosk.splashInstruction}</p>
+  </div>
+
+  <div class="stopped" data-stopped hidden>
+    <p class="pre">{brand.name}</p>
+    <p class="heading" data-stopped-message>{stoppedMessage}</p>
   </div>
 
   <dialog id="idle-dialog">
@@ -276,6 +279,7 @@ const splashHeading = kiosk.splashHeading || brand.name;
     $('[data-total]').textContent = fmt(basket.total);
     document.querySelectorAll<HTMLButtonElement>('[data-checkout]').forEach((b) => (b.disabled = lines.length === 0));
     $('[data-clear]').hidden = lines.length === 0;
+    applyOrdering();
   }
 
   $('[data-lines]').addEventListener('click', (e) => {
@@ -436,6 +440,10 @@ const splashHeading = kiosk.splashHeading || brand.name;
     $('.cats').innerHTML = doc.querySelector('.cats')?.innerHTML ?? '';
     $('[data-banner]').innerHTML = doc.querySelector('[data-banner]')?.innerHTML ?? '';
     $('#menu-data').textContent = fresh;
+    // Paused, closed or open again: the full screen follows once nobody is ordering (D42).
+    $('.kiosk').dataset.ordering = (doc.querySelector('.kiosk') as HTMLElement | null)?.dataset.ordering ?? 'open';
+    $('[data-stopped-message]').textContent = doc.querySelector('[data-stopped-message]')?.textContent ?? '';
+    applyOrdering();
     // A card machine was paired or unpaired: the payment buttons change, so reload once nobody is mid-order.
     if ((doc.querySelector('.kiosk') as HTMLElement | null)?.dataset.cardReady !== $('.kiosk').dataset.cardReady) reloadWhenIdle();
     menu = JSON.parse(fresh);
@@ -501,9 +509,9 @@ const splashHeading = kiosk.splashHeading || brand.name;
     $('[data-cash-due]', payDialog).hidden = cashDuePence === null;
     if (cashDuePence !== null) $('[data-cash-amount]', payDialog).textContent = fmt(cashDuePence);
     setPayState('paid');
+    orderId = null;
     basket.clear();
     renderBasket();
-    orderId = null;
     if (!payDialog.open) payDialog.showModal();
     polling = window.setTimeout(resetKiosk, cfg.returnAfterSeconds * 1000);
   }
@@ -517,6 +525,8 @@ const splashHeading = kiosk.splashHeading || brand.name;
         lines: basket.lines,
         tender,
         customerName: document.querySelector<HTMLInputElement>('[data-customer-name]')?.value || undefined,
+        // Staff paused or closed while this customer was ordering: they still get to pay (D42).
+        finishing: $('.kiosk').dataset.ordering !== 'open',
       });
       btn.disabled = false;
       if (error) return notify(error.message);
@@ -525,6 +535,7 @@ const splashHeading = kiosk.splashHeading || brand.name;
       $('[data-pay-total]', payDialog).textContent = fmt(data.totalPence);
       setPayState('waiting');
       payDialog.showModal();
+      noteView();
       poll();
     }),
   );
@@ -575,6 +586,7 @@ const splashHeading = kiosk.splashHeading || brand.name;
   });
 
   payDialog.addEventListener('cancel', (e) => e.preventDefault()); // no Esc while paying
+  payDialog.addEventListener('close', () => applyOrdering());
   $('[data-done]', payDialog).addEventListener('click', resetKiosk);
   $('[data-back]', payDialog).addEventListener('click', () => payDialog.close());
   payDialog.addEventListener('click', async (e) => {
@@ -592,8 +604,23 @@ const splashHeading = kiosk.splashHeading || brand.name;
   const splash = $('[data-splash]');
   function showSplash() {
     if (cfg.splash) splash.hidden = false;
+    applyOrdering();
   }
-  splash.addEventListener('click', () => (splash.hidden = true));
+  splash.addEventListener('click', () => ((splash.hidden = true), noteView()));
+
+  // ---- Paused or closed (D42): never interrupt a customer. A kiosk with something in the basket, or paying,
+  // carries on; once it's empty again (order placed, Start again, timed out) the full screen shows.
+  const stopped = $('[data-stopped]');
+  function applyOrdering() {
+    const stop = $('.kiosk').dataset.ordering !== 'open';
+    // The order-number screen stays up too (not a customer still ordering, but don't cover it).
+    const midOrder = basket.lines.length > 0 || payDialog.open;
+    const wasStopped = !stopped.hidden;
+    stopped.hidden = !stop || midOrder;
+    if (!stopped.hidden) splash.hidden = true;
+    else if (wasStopped && cfg.splash) splash.hidden = false; // open again: back to the welcome screen
+    noteView();
+  }
 
   const idleDialog = $<HTMLDialogElement>('#idle-dialog');
   let idleTimer: number | undefined;
@@ -642,9 +669,22 @@ const splashHeading = kiosk.splashHeading || brand.name;
   };
   // The tablet's model (e.g. SM-X200), which Chrome on Android shares when asked; asked once.
   const model = nav.userAgentData?.getHighEntropyValues(['model']).then((v) => v.model || null).catch(() => null) ?? Promise.resolve(null);
+  function currentView() {
+    // Paying while a card payment is in progress (orderId); the order number afterwards means they're done.
+    if (payDialog.open) return orderId ? 'paying' : 'thanks';
+    return !stopped.hidden ? 'stopped' : !splash.hidden ? 'welcome' : basket.lines.length ? 'ordering' : 'menu';
+  }
+  // Tell Hatch straight away when a customer starts or finishes, so the KDS knows whether a pause is waiting for
+  // someone (D42). `var`: called from the basket code, which can run before this point of the script.
+  var sentView: string | undefined;
+  function noteView() {
+    if (sentView === undefined || sentView === currentView()) return;
+    void checkIn();
+  }
   async function report() {
     const battery = await nav.getBattery?.().catch(() => null);
-    const view = !splash.hidden ? 'welcome' : payDialog.open ? 'paying' : basket.lines.length ? 'ordering' : 'menu';
+    const view = currentView();
+    sentView = view;
     return {
       battery: battery ? Math.round(battery.level * 100) : null,
       charging: battery ? battery.charging : null,
@@ -802,11 +842,15 @@ const splashHeading = kiosk.splashHeading || brand.name;
   .name-input { font: inherit; min-height: 48px; padding: .3rem .6rem; border-radius: 10px; border: 2px solid var(--line); }
   .list-desc { color: var(--muted); margin: -.3rem 0 .5rem; }
   .cash-due { font-size: 1.3rem; background: #fef3c7; padding: .6rem 1rem; border-radius: 12px; }
-  .splash {
+  .splash, .stopped {
     position: fixed; inset: 0; z-index: 10; display: grid; place-content: center; text-align: center; gap: 1rem;
     background: var(--ink); color: #fff; cursor: pointer;
   }
-  .splash[hidden] { display: none; }
+  .splash[hidden], .stopped[hidden] { display: none; }
+  /* Paused or closed (D42): like the welcome screen, but nothing to tap. */
+  .stopped { cursor: default; z-index: 11; }
+  .stopped .pre { font-size: 1.5rem; opacity: .8; }
+  .stopped .heading { font-size: 3rem; font-weight: 900; max-width: 22ch; margin-inline: auto; }
   /* Cash only (no card machine, D40): said before anyone starts, not at checkout. */
   .splash-note { position: absolute; top: 2rem; left: 50%; transform: translateX(-50%); padding: .75rem 1.5rem; border-radius: 999px; background: #fef3c7; color: #78350f; font-size: 1.3rem; font-weight: 700; white-space: nowrap; }
   .splash .pre { font-size: 1.5rem; opacity: .8; }

@@ -44,25 +44,48 @@ test('the KDS pauses, resumes and closes ordering, and the kiosk follows live', 
   const kds = await staffPage(browser);
   await openKds(kds);
 
+  // Nobody ordering: the kiosk shows the paused screen at once (D42).
+  const stopped = page.locator('[data-stopped]');
   await kds.getByRole('button', { name: 'Pause', exact: true }).click();
   await expect(kds.locator('[data-ordering-state]')).toContainText('Paused');
-  await expect(page.locator('[data-banner]')).toContainText('catch up');
-  await expect(tile(page, 'Cola')).toBeDisabled();
+  await expect(stopped).toBeVisible();
+  await expect(stopped).toContainText('catch up');
 
-  await kds.getByRole('button', { name: 'Resume', exact: true }).click();
+  await kds.getByRole('button', { name: 'Unpause', exact: true }).click();
   await expect(kds.locator('[data-ordering-state]')).toContainText('Open');
-  await expect(tile(page, 'Cola')).toBeEnabled();
+  await expect(stopped).toBeHidden();
+
+  // A customer mid-order isn't interrupted: the KDS shows Pausing, which staff can cancel.
+  await page.locator('[data-splash]').click({ timeout: 2000 }).catch(() => {});
+  await addToBasket(page, 'Cola');
+  await kds.getByRole('button', { name: 'Pause', exact: true }).click();
+  await expect(kds.locator('[data-ordering-state]')).toContainText('Pausing · after the customer at E2E kiosk');
+  await expect(stopped).toBeHidden();
+  await kds.getByRole('button', { name: 'Cancel pausing' }).click();
+  await expect(kds.locator('[data-ordering-state]')).toContainText('Open');
+
+  // Paused again: the customer still pays, then the kiosk shows the paused screen.
+  await kds.getByRole('button', { name: 'Pause', exact: true }).click();
+  await expect(kds.locator('[data-ordering-state]')).toContainText('Pausing');
+  await page.getByRole('button', { name: 'Pay by card' }).click();
+  const pay = page.locator('#pay-dialog');
+  await pay.getByRole('button', { name: 'Approve' }).click();
+  await expect(pay.getByText('Your order number is')).toBeVisible();
+  await pay.getByRole('button', { name: 'New order' }).click();
+  await expect(stopped).toBeVisible();
+  await expect(kds.locator('[data-ordering-state]')).toContainText('Paused');
+  await kds.getByRole('button', { name: 'Unpause', exact: true }).click();
+  await expect(stopped).toBeHidden();
 
   await kds.getByRole('button', { name: 'Close', exact: true }).click();
   await kds.getByRole('button', { name: 'Confirm close' }).click();
   await expect(kds.locator('[data-ordering-state]')).toHaveText('Closed');
-  await expect(page.locator('[data-banner]')).toContainText('not taking orders');
-  await expect(tile(page, 'Cola')).toBeDisabled();
+  await expect(stopped).toContainText('not taking orders');
   await expectNoReload(page);
 
   // Open again at a chosen location.
   await kds.getByLabel('Location').selectOption({ label: 'Market Square' });
   await kds.getByRole('button', { name: 'Open ordering' }).click();
   await expect(kds.locator('[data-ordering-state]')).toHaveText('Open · Market Square');
-  await expect(tile(page, 'Cola')).toBeEnabled();
+  await expect(stopped).toBeHidden();
 });

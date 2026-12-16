@@ -409,3 +409,16 @@ What each device reports:
   queue. Print width now sets the receipt's columns. The raw status bytes (ASB) aren't decoded: the status code
   already covers what staff act on.
 - **Card machines:** Square's Devices API (D40).
+
+### D42. Pause and Close never interrupt a customer
+Pausing or closing ordering shows a full screen on the kiosk (the pause or closed message, like the offline
+screen), but only once nobody is using it. A kiosk with something in the basket, or taking payment, carries on: the
+customer can still pay, and the screen shows when they finish (order placed, **Start again**, or the inactivity
+timeout). The server lets that order through: the kiosk says it was finishing, or its last report (D41) shows a
+customer ordering, which covers a kiosk that hadn't yet heard about the pause. A kiosk that wasn't in use when staff
+paused can't start a new order.
+
+Kiosks report straight away when a customer starts or finishes, so the KDS knows: while one is mid-order it shows
+**Pausing · after the customer at <kiosk>** with **Cancel pausing**; then **Paused** with **Unpause**. Closing shows
+**Closing · after the customer at <kiosk>** the same way. A tablet that dies mid-order holds "Pausing" until it
+counts as not responding (90 s).

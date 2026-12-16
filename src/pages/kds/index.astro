@@ -38,7 +38,7 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
   interface Data {
     brand: { id: string; name: string; slug: string };
     settings: { sounds: boolean; showPrices: boolean; tabs: 'channel' | 'status'; compactTickets: boolean; pauseMinutes: number; autoPrint: boolean };
-    ordering: { state: 'open' | 'paused' | 'closed'; pausedUntil: number | null; locationId: string | null };
+    ordering: { state: 'open' | 'paused' | 'closed'; pausedUntil: number | null; locationId: string | null; finishing: string[] };
     locations: { id: string; name: string }[];
     statuses: Status[];
     reasons: { id: string; kind: 'void' | 'comp' | 'refund'; label: string }[];
@@ -157,7 +157,8 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
   // ---------- Bar ----------
   function orderingButtons(d: Data) {
     const o = d.ordering;
-    if (o.state === 'paused') return '<button class="kb-text solid" data-do="resume">Resume</button>';
+    // Pausing waits for a customer mid-order (D42): staff can still change their mind.
+    if (o.state === 'paused') return o.finishing.length ? '<button class="kb-text" data-do="cancel-pause">Cancel pausing</button>' : '<button class="kb-text solid" data-do="resume">Unpause</button>';
     if (o.state === 'closed') {
       const last = o.locationId ?? d.locations[0]?.id ?? '';
       return `<select class="kb-field" data-location aria-label="Location"><option value="">No location</option>${d.locations
@@ -171,11 +172,13 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
 
   function stateBadge(d: Data) {
     const o = d.ordering;
+    const after = o.finishing.length ? ` · after the customer${o.finishing.length > 1 ? 's' : ''} at ${o.finishing.map(esc).join(' and ')}` : '';
     if (o.state === 'paused') {
+      if (after) return `<span class="kb-state paused" data-ordering-state><i></i>Pausing${after}</span>`;
       const left = o.pausedUntil ? Math.max(1, Math.ceil((o.pausedUntil - Date.now()) / 60000)) : null;
       return `<span class="kb-state paused" data-ordering-state><i></i>Paused${left ? ` · back in ${left} min` : ''}</span>`;
     }
-    if (o.state === 'closed') return '<span class="kb-state closed" data-ordering-state><i></i>Closed</span>';
+    if (o.state === 'closed') return `<span class="kb-state closed" data-ordering-state><i></i>${after ? `Closing${after}` : 'Closed'}</span>`;
     const where = d.locations.find((l) => l.id === o.locationId)?.name;
     return `<span class="kb-state open" data-ordering-state><i></i>Open${where ? ` · ${esc(where)}` : ''}</span>`;
   }
@@ -663,7 +666,9 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
       case 'pause':
         return run(() => actions.kds.pauseOrdering({ brandId, minutes: data.settings.pauseMinutes }), `Ordering paused for ${data.settings.pauseMinutes} minutes`);
       case 'resume':
-        return run(() => actions.kds.resumeOrdering({ brandId }), 'Ordering resumed');
+        return run(() => actions.kds.resumeOrdering({ brandId }), 'Ordering back on');
+      case 'cancel-pause':
+        return run(() => actions.kds.resumeOrdering({ brandId }), 'Pausing cancelled');
       case 'close':
         ui.confirmClose = true;
         drawBar(data);

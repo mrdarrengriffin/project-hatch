@@ -9,7 +9,7 @@ import { orderingState } from '~/modules/sessions/service';
 import { getSettings } from '~/modules/settings/service';
 import { kdsSettings, orderingSettings, paymentSettings } from '~/modules/settings/groups';
 import { listLocations, currentBrand } from '~/modules/tenancy/service';
-import { isOnline, listDevices, listKiosks, listPending, ordersByKiosk } from '~/modules/devices/service';
+import { isOnline, listDevices, listKiosks, listPending, midOrder, ordersByKiosk } from '~/modules/devices/service';
 import { kioskState, printerState, terminalState, type DeviceState } from '~/modules/devices/health';
 import { kioskDetails, printerDetails } from '~/modules/devices/describe';
 import { printerKey, printStats, waitingJobs } from '~/modules/printing/service';
@@ -146,6 +146,8 @@ export const GET: APIRoute = async ({ locals, url }) => {
         state: ordering.state,
         pausedUntil: ordering.pausedUntil?.getTime() ?? null,
         locationId: ordering.session?.locationId ?? null,
+        // Paused or closed, but a customer is still ordering here: it takes effect when they finish (D42).
+        finishing: ordering.state === 'open' ? [] : kiosks.filter((k) => k.status === 'active' && isOnline(k) && midOrder(k.info?.report)).map((k) => k.name),
       },
       locations: locations.map((l) => ({ id: l.id, name: l.name })),
       statuses: statuses.map((s) => ({ id: s.id, name: s.name, colour: s.colour, closed: s.closed, alerting: s.alerting })),

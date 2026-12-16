@@ -20,7 +20,7 @@ export function printerDetails(p: Device, stats?: { printed: number; failed: num
 
 export function kioskDetails(k: Device, ordersToday = 0): string[] {
   const r = k.info?.report;
-  const view = r && { welcome: 'showing the welcome screen', menu: 'showing the menu', ordering: 'a customer is ordering', paying: 'waiting for payment' }[r.view];
+  const view = r && { welcome: 'showing the welcome screen', menu: 'showing the menu', ordering: 'a customer is ordering', paying: 'waiting for payment', thanks: 'showing an order number', stopped: 'showing the paused or closed screen' }[r.view];
   return [
     `${ordersToday} order${ordersToday === 1 ? '' : 's'} today`,
     view,

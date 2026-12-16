@@ -26,8 +26,8 @@ export interface KioskReport {
   model?: string | null;
   browser: string | null;
   os: string | null;
-  /** What it's showing: the welcome screen, the menu, a customer's order, or waiting for payment. */
-  view: 'welcome' | 'menu' | 'ordering' | 'paying';
+  /** What it's showing: the welcome screen, the menu, a customer's order, waiting for payment, or paused/closed. */
+  view: 'welcome' | 'menu' | 'ordering' | 'paying' | 'thanks' | 'stopped';
   /** Script errors since the page loaded, and the last one. */
   errors: number;
   lastError: string | null;

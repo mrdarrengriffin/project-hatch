@@ -97,8 +97,17 @@ export async function openSession(ctx: Ctx, brandId: string, locationId: string 
 }
 
 /** For a new order: the open session, opening one at the last location if needed. Refused while paused or closed. */
-export async function sessionForOrder(ctx: Ctx, brandId: string): Promise<TradingSession> {
+/**
+ * The session a new order goes in. Paused or closed refuses new orders, except a kiosk finishing the customer who
+ * was mid-order when staff paused or closed (D42): they never lose their basket at the till.
+ */
+export async function sessionForOrder(ctx: Ctx, brandId: string, opts: { finishing?: boolean } = {}): Promise<TradingSession> {
   const state = await orderingState(ctx, brandId);
+  if (opts.finishing && state.state !== 'open') {
+    if (state.session) return state.session;
+    const last = await recentSession(ctx, brandId);
+    if (last) return last;
+  }
   if (state.state === 'paused') throw new AppError('We are catching up with orders. Please try again in a few minutes.', 'conflict');
   if (state.state === 'closed') throw new AppError('Sorry, we are not taking orders right now.', 'conflict');
   if (state.session) return state.session;

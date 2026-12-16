@@ -24,7 +24,7 @@ const Report = z.object({
   charging: z.boolean().nullable(),
   connection: z.string().max(20).nullable(),
   screen: z.string().max(20),
-  view: z.enum(['welcome', 'menu', 'ordering', 'paying']),
+  view: z.enum(['welcome', 'menu', 'ordering', 'paying', 'thanks', 'stopped']),
   errors: z.number().int().min(0).max(100_000),
   lastError: z.string().max(200).nullable(),
   model: z.string().max(40).nullable().optional(),

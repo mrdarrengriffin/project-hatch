@@ -147,6 +147,8 @@ export async function touchDevice(db: Db, d: Device) {
   await db.update(devices).set({ lastSeenAt: new Date() }).where(eq(devices.id, d.id));
 }
 
+/** A customer is using the kiosk: something in the basket, or paying. A pause waits for them (D42). */
+export const midOrder = (r?: KioskReport) => r?.view === 'ordering' || r?.view === 'paying';
 const lowBattery = (r?: KioskReport) => !!r && r.battery !== null && r.battery <= LOW_BATTERY && r.charging === false;
 
 /**
@@ -166,7 +168,7 @@ export async function reportKiosk(ctx: Ctx, d: Device, report: KioskReport) {
   const stale = !d.lastSeenAt || Date.now() - d.lastSeenAt.getTime() >= 60_000;
   if (!changed && !stale) return;
   await ctx.db.update(devices).set({ info: { ...d.info, report }, lastSeenAt: new Date() }).where(eq(devices.id, d.id));
-  if (lowBattery(before) !== lowBattery(report) || !isOnline(d)) await announce(ctx, d.brandId);
+  if (lowBattery(before) !== lowBattery(report) || midOrder(before) !== midOrder(report) || !isOnline(d)) await announce(ctx, d.brandId);
 }
 
 /** The kiosk tab closed (it said goodbye): it shows as closed now instead of after the 90 s it would take. */
