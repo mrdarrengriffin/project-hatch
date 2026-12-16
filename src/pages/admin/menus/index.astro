@@ -1,6 +1,8 @@
 ---
 import { actions } from 'astro:actions';
 import AdminShell from '~/components/AdminShell.astro';
+import SettingsForm from '~/components/SettingsForm.astro';
+import { MENU_PART } from '~/modules/settings/sections';
 import { afterActions, noteFrom } from '~/server/admin/forms';
 import { ctxFrom } from '~/server/context';
 import { listMenus } from '~/modules/catalogue/service';
@@ -9,6 +11,7 @@ import { currentBrand } from '~/modules/tenancy/service';
 /** A brand's menus: what it sells, in what order. Locations can pick one; otherwise the default is shown. */
 const { redirect, problem } = afterActions(Astro, [
   [actions.menu.saveMenu, 'created', (d) => `/admin/menus/${(d as { id: string }).id}`],
+  [actions.settings.saveSection, 'saved'],
 ]);
 if (redirect) return Astro.redirect(redirect);
 
@@ -17,7 +20,17 @@ const brand = await currentBrand(ctx);
 const menus = await listMenus(ctx, brand.id);
 ---
 
-<AdminShell title={`Menus · ${brand.name}`} note={noteFrom(Astro.url)} problem={problem}>
+<AdminShell title="Menus" note={noteFrom(Astro.url)} problem={problem}>
+  {
+    menus.length > 1 && (
+      <SettingsForm
+        form="menu"
+        parts={[MENU_PART]}
+        choices={{ 'ordering.menuId': [{ value: '', label: 'The default menu' }, ...menus.map((m) => ({ value: m.id, label: m.name }))] }}
+        saveLabel="Save"
+      />
+    )
+  }
   <section class="panel">
     {menus.length === 0 ? (
       <p class="muted">{brand.name} has no menu yet, so its kiosk shows nothing.</p>

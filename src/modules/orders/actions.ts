@@ -207,16 +207,16 @@ export const statusActions = {
   saveStatus: defineAction({
     accept: 'form',
     input: statusInput,
-    handler: guarded(OWNER_ROLES, async (input, ctx) => ({ id: await saveStatus(ctx, input) })),
+    handler: guarded(MANAGER_ROLES, async (input, ctx) => ({ id: await saveStatus(ctx, input) })),
   }),
   moveStatus: defineAction({
     accept: 'form',
     input: z.object({ id, direction: z.enum(['up', 'down']) }),
-    handler: guarded(OWNER_ROLES, ({ id, direction }, ctx) => moveStatus(ctx, id, direction)),
+    handler: guarded(MANAGER_ROLES, ({ id, direction }, ctx) => moveStatus(ctx, id, direction)),
   }),
   deleteStatus: defineAction({
     accept: 'form',
     input: z.object({ id }),
-    handler: guarded(OWNER_ROLES, ({ id }, ctx) => deleteStatus(ctx, id)),
+    handler: guarded(MANAGER_ROLES, ({ id }, ctx) => deleteStatus(ctx, id)),
   }),
 };

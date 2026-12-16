@@ -16,7 +16,15 @@ interface Rule {
 
 /** Most specific first. Anything not listed is public (kiosk, its order polling, login). */
 const RULES: readonly Rule[] = [
-  { prefix: '/admin/settings', roles: OWNERS },
+  // Settings (docs/structure.md): owners only for these sections; managers for the rest (each section page and
+  // action checks again).
+  { prefix: '/admin/settings/business', roles: OWNERS },
+  { prefix: '/admin/settings/locations', roles: OWNERS },
+  { prefix: '/admin/settings/payments', roles: OWNERS },
+  { prefix: '/admin/settings/square', roles: OWNERS },
+  { prefix: '/admin/settings/vat', roles: OWNERS },
+  { prefix: '/admin/settings/staff', roles: OWNERS },
+  { prefix: '/admin/settings', roles: MANAGERS },
   { prefix: '/admin', roles: MANAGERS },
   { prefix: '/kds', roles: STAFF },
   { prefix: '/api/kds', roles: STAFF },
@@ -26,7 +34,7 @@ const RULES: readonly Rule[] = [
   { prefix: '/_actions/orders.', roles: MANAGERS },
   { prefix: '/_actions/inventory.', roles: MANAGERS },
   { prefix: '/_actions/menu.', roles: OWNERS },
-  { prefix: '/_actions/settings.', roles: OWNERS },
+  { prefix: '/_actions/settings.', roles: MANAGERS },
 ];
 
 function matches(path: string, prefix: string): boolean {

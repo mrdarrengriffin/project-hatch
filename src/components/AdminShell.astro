@@ -18,23 +18,27 @@ const path = Astro.url.pathname;
 
 /** Sections from docs/design.md §10; each appears here once its pages exist. */
 const sections: { label?: string; links: { href: string; label: string; match?: (p: string) => boolean }[] }[] = [
-  { links: [{ href: '/admin', label: 'Home', match: (p) => p === '/admin' }, { href: '/admin/orders', label: 'Orders' }, { href: '/admin/reports', label: 'Reports' }] },
   {
-    label: 'Catalogue',
     links: [
-      { href: '/admin/items', label: 'Items' },
-      { href: '/admin/modifiers', label: 'Modifier lists' },
-      { href: '/admin/menus', label: 'Menus' },
+      { href: '/admin', label: 'Today', match: (p) => p === '/admin' },
+      { href: '/admin/orders', label: 'Orders' },
     ],
   },
-  { label: 'Inventory', links: [{ href: '/admin/stock', label: 'Ingredients & stock' }] },
-  { label: 'Settings', links: [{ href: '/admin/settings/kiosk', label: 'Statuses, kiosk, KDS…', match: (p) => p.startsWith('/admin/settings') }] },
   {
-    label: 'Service',
+    label: 'Menu',
     links: [
-      { href: '/kds', label: 'Kitchen display', match: (p) => p === '/kds' },
+      { href: '/admin/items', label: 'Items' },
+      { href: '/admin/modifiers', label: 'Extras' },
+      { href: '/admin/menus', label: 'Menus' },
       { href: '/kds/stock', label: 'Sold out' },
-      { href: '/kiosk', label: 'Kiosk' },
+    ],
+  },
+  {
+    links: [
+      { href: '/admin/stock', label: 'Stock' },
+      { href: '/admin/reports', label: 'Reports' },
+      { href: '/admin/devices', label: 'Devices' },
+      { href: '/admin/settings', label: 'Settings', match: (p) => p.startsWith('/admin/settings') },
     ],
   },
 ];
@@ -69,7 +73,13 @@ const current = (l: { href: string; match?: (p: string) => boolean }) => (l.matc
       </form>
     </aside>
     <main class="content">
-      <h1 class="h3 mb-0">{title}</h1>
+      <header class="d-flex flex-wrap gap-2 align-items-center justify-content-between">
+        <h1 class="h3 mb-0">{title}</h1>
+        <span class="d-flex gap-2">
+          <a class="btn btn-sm btn-outline-secondary" href="/kds">Open kitchen display</a>
+          <a class="btn btn-sm btn-outline-secondary" href="/kiosk">Open kiosk</a>
+        </span>
+      </header>
       {note && <div class="alert alert-success mb-0" role="status">{note}</div>}
       {problem && <div class="alert alert-danger mb-0" role="alert">{problem.message}</div>}
       <div class="alert alert-warning mb-0" data-changed hidden>

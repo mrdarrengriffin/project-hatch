@@ -1,10 +1,10 @@
 ---
 import { actions } from 'astro:actions';
-import AdminShell from '~/components/AdminShell.astro';
+import SettingsShell from '~/components/SettingsShell.astro';
+import { sectionById } from '~/modules/settings/sections';
 import { afterActions, noteFrom } from '~/server/admin/forms';
 import { ctxFrom } from '~/server/context';
 import { listStatuses } from '~/modules/orders/service';
-import { SETTINGS_GROUPS } from '~/modules/settings/groups';
 
 /**
  * The order statuses every brand's KDS uses, in order: an order starts in the first open one, a tap moves it to
@@ -19,13 +19,7 @@ if (redirect) return Astro.redirect(redirect);
 const statuses = await listStatuses(ctxFrom(Astro.locals));
 ---
 
-<AdminShell title="Order statuses" note={noteFrom(Astro.url)} problem={problem}>
-  <nav class="d-flex flex-wrap gap-2">
-    {SETTINGS_GROUPS.map((g) => <a class="btn btn-sm btn-outline-secondary" href={`/admin/settings/${g.id}`}>{g.label}</a>)}
-    <a class="btn btn-sm btn-primary" href="/admin/settings/statuses">Order statuses</a>
-    <a class="btn btn-sm btn-outline-secondary" href="/admin/settings/receipt-logo">Receipt logo</a>
-    <a class="btn btn-sm btn-outline-secondary" href="/admin/settings/square">Square</a>
-  </nav>
+<SettingsShell section={sectionById('statuses')!} note={noteFrom(Astro.url)} problem={problem}>
 
   <section class="panel">
     <p class="muted">
@@ -67,7 +61,7 @@ const statuses = await listStatuses(ctxFrom(Astro.locals));
     <button class="btn btn-primary">Add status</button>
   </form>
   <p class="muted">New statuses go to the end of the list; move them into place with the arrows.</p>
-</AdminShell>
+</SettingsShell>
 
 <style>
   .status-row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; padding: .6rem 0; border-top: 1px solid var(--bs-border-color); }

@@ -38,9 +38,9 @@ test('a cash order goes to the kitchen pinned until the cash is collected', asyn
   // Cash is off by default: the owner turns it on.
   const owner = await ownerPage(browser);
   await owner.goto('/admin/settings/payments');
-  await owner.getByLabel('Cash accepted').check();
-  await owner.getByRole('button', { name: 'Save payments settings' }).click();
-  await expect(owner.getByRole('status')).toHaveText('Saved.');
+  await owner.getByLabel('Take cash').check();
+  await owner.getByRole('button', { name: 'Save payment settings' }).click();
+  await expect(owner.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
 
   const kds = await staffPage(browser);
   await openKds(kds);

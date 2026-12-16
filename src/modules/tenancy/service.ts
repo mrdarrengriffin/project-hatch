@@ -58,3 +58,13 @@ export async function getLocation(ctx: Ctx, id: string): Promise<Location> {
   if (!loc) throw notFound('Location');
   return loc;
 }
+
+/** Business details (Settings): the name and what receipts print. One brand per business for now (D35). */
+export async function updateBrandDetails(
+  ctx: Ctx,
+  brandId: string,
+  input: { name: string; receiptHeader: string; receiptFooter: string; vatNumber: string | null },
+): Promise<void> {
+  await getBrand(ctx, brandId);
+  await ctx.db.update(brands).set(input).where(and(eq(brands.tenantId, ctx.tenantId), eq(brands.id, brandId)));
+}

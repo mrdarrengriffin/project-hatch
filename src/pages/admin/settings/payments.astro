@@ -1,7 +1,10 @@
 ---
-import AdminShell from '~/components/AdminShell.astro';
+import SettingsShell from '~/components/SettingsShell.astro';
+import { sectionById } from '~/modules/settings/sections';
+import SettingsForm from '~/components/SettingsForm.astro';
+import { actions } from 'astro:actions';
 import { ctxFrom } from '~/server/context';
-import { SETTINGS_GROUPS } from '~/modules/settings/groups';
+import { afterActions, noteFrom } from '~/server/admin/forms';
 import { activeEnvironment, connectionLocations, listConnections } from '~/modules/payments/connections';
 import { availableEnvironments, missingConfig, type SquareEnvironment } from '~/providers/payments/square/config';
 import { currentBrand } from '~/modules/tenancy/service';
@@ -26,25 +29,21 @@ const modes = await Promise.all(
 );
 const error = Astro.url.searchParams.get('error');
 const connected = Astro.url.searchParams.has('connected');
+const saved = afterActions(Astro, [[actions.settings.saveSection, 'saved']]);
+if (saved.redirect) return Astro.redirect(saved.redirect);
 ---
 
-<AdminShell title="Square" note={connected ? 'Square connected.' : undefined} problem={error ? { message: error, fields: {} } : null}>
-  <nav class="d-flex flex-wrap gap-2">
-    {SETTINGS_GROUPS.map((g) => <a class="btn btn-sm btn-outline-secondary" href={`/admin/settings/${g.id}`}>{g.label}</a>)}
-    <a class="btn btn-sm btn-outline-secondary" href="/admin/settings/statuses">Order statuses</a>
-    <a class="btn btn-sm btn-outline-secondary" href="/admin/settings/receipt-logo">Receipt logo</a>
-    <a class="btn btn-sm btn-primary" href="/admin/settings/square">Square</a>
-  </nav>
+<SettingsShell section={sectionById('payments')!} note={connected ? 'Square connected.' : noteFrom(Astro.url)} problem={saved.problem ?? (error ? { message: error, fields: {} } : null)}>
 
+  <SettingsForm form="payments" parts={sectionById('payments')!.parts} saveLabel="Save payment settings" />
+
+  <h3 class="h5 mb-0">Square account</h3>
   <p class="muted">
     Connect your Square account: card payments on your card machines go straight to it, and Hatch never holds the money.
     Connecting sends you to Square to log in and approve Hatch; you can disconnect any time here or from your Square
     dashboard.
   </p>
-  <p>
-    In use now: <strong>{active === 'sandbox' ? 'Test mode (nobody is charged)' : 'Live'}</strong>.
-    <a href="/admin/settings/payments">Change in Payments settings</a>.
-  </p>
+  <p>In use now: <strong>{active === 'sandbox' ? 'Test mode (nobody is charged)' : 'Live'}</strong> (Mode, above).</p>
 
   {notSetUp.length > 0 && <p class="alert alert-warning">Square isn't set up on this server yet (missing: {notSetUp.join(', ')}).</p>}
 
@@ -102,7 +101,7 @@ const connected = Astro.url.searchParams.has('connected');
       </section>
     ))
   }
-</AdminShell>
+</SettingsShell>
 
 <script>
   import { actions } from 'astro:actions';

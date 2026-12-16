@@ -1,0 +1,7 @@
+---
+import { sectionsFor } from '~/modules/settings/sections';
+
+/** Settings opens on the first section this person can change. */
+const first = sectionsFor(Astro.locals.user?.role)[0];
+return Astro.redirect(first ? `/admin/settings/${first.id}` : '/admin');
+---

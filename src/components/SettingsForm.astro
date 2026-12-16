@@ -1,0 +1,81 @@
+---
+import { actions } from 'astro:actions';
+import { fieldsOf, OPTION_LABELS } from '~/modules/settings/form';
+import type { SectionPart } from '~/modules/settings/sections';
+import { getSettings } from '~/modules/settings/service';
+import { ctxFrom } from '~/server/context';
+
+/**
+ * One settings form: the parts of a Settings section (or the Stock or Menus page's own settings), each under its
+ * heading, every field with its plain label and one line of help. One Save; only the fields shown change.
+ */
+interface Props {
+  /** Section id ('kiosk', 'printing'...) or 'stock' / 'menu'. */
+  form: string;
+  parts: SectionPart[];
+  /** Choices for fields whose values come from data (e.g. which menu is on sale): `group.key` → options. */
+  choices?: Record<string, { value: string; label: string }[]>;
+  saveLabel?: string;
+}
+const { form, parts, choices = {}, saveLabel = 'Save' } = Astro.props;
+const ctx = ctxFrom(Astro.locals);
+const values = new Map<string, Record<string, unknown>>();
+for (const p of parts) if (!values.has(p.group.id)) values.set(p.group.id, (await getSettings(ctx, p.group)) as Record<string, unknown>);
+const show = (v: unknown) => (v === null || v === undefined ? '' : String(v));
+const id = (group: string, key: string) => `s-${group}-${key}`;
+---
+
+<form method="post" action={actions.settings.saveSection} class="settings-form">
+  <input type="hidden" name="section" value={form} />
+  {
+    parts.map((p) => (
+      <fieldset class="panel">
+        {p.heading && <legend class="h6">{p.heading}</legend>}
+        {fieldsOf(p.group, p.keys).map((f) => {
+          const name = `${p.group.id}.${f.key}`;
+          const value = values.get(p.group.id)?.[f.key];
+          const help = f.help && <small class="form-text">{f.help}</small>;
+          const options = choices[name];
+          if (f.input.kind === 'boolean') {
+            return (
+              <div class="field form-check">
+                <input class="form-check-input" type="checkbox" id={id(p.group.id, f.key)} name={name} checked={value === true} />
+                <label class="form-check-label" for={id(p.group.id, f.key)}>{f.label}</label>
+                {help}
+              </div>
+            );
+          }
+          if (options || f.input.kind === 'enum') {
+            const list = options ?? (f.input.kind === 'enum' ? f.input.options.map((o) => ({ value: o, label: OPTION_LABELS[o] ?? o })) : []);
+            return (
+              <div class="field">
+                <label class="form-label" for={id(p.group.id, f.key)}>{f.label}</label>
+                <select class="form-select" id={id(p.group.id, f.key)} name={name}>
+                  {list.map((o) => <option value={o.value} selected={show(value) === o.value}>{o.label}</option>)}
+                </select>
+                {help}
+              </div>
+            );
+          }
+          return (
+            <div class="field">
+              <label class="form-label" for={id(p.group.id, f.key)}>{f.label}</label>
+              <input class="form-control" id={id(p.group.id, f.key)} name={name} type={f.input.kind === 'number' ? 'number' : 'text'} value={show(value)} />
+              {help}
+            </div>
+          );
+        })}
+      </fieldset>
+    ))
+  }
+  <p><button class="btn btn-primary">{saveLabel}</button></p>
+</form>
+
+<style is:global>
+  .settings-form { display: grid; gap: 1rem; }
+  .settings-form fieldset { display: grid; gap: .9rem; margin: 0; }
+  .settings-form legend { float: none; margin-bottom: .25rem; font-weight: 700; }
+  .settings-form .field { display: grid; gap: .25rem; max-width: 36rem; }
+  .settings-form .form-check { display: block; }
+  .settings-form .form-text { display: block; color: var(--bs-secondary-color); }
+</style>

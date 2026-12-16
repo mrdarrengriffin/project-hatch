@@ -1,5 +1,6 @@
 import type { z } from 'astro/zod';
 import type { SettingsGroup } from './resolve';
+import { FIELD_TEXT } from './sections';
 
 /** How a settings field is edited, read from its Zod schema (defaults, nullables and checks unwrapped). */
 export type FieldKind =
@@ -11,6 +12,8 @@ export type FieldKind =
 export interface Field {
   key: string;
   label: string;
+  /** One line saying what the setting does (docs/structure.md). */
+  help?: string;
   input: FieldKind;
 }
 
@@ -46,22 +49,25 @@ export function humanize(key: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-export function fieldsOf(group: SettingsGroup): Field[] {
-  return Object.entries(group.schema.shape as Record<string, z.ZodType>).map(([key, schema]) => ({
-    key,
-    label: humanize(key),
-    input: kindOf(schema),
-  }));
+/** A group's fields (or just `keys`, in that order), with their plain labels and help. */
+export function fieldsOf(group: SettingsGroup, keys?: readonly string[]): Field[] {
+  const shape = group.schema.shape as Record<string, z.ZodType>;
+  return (keys ?? Object.keys(shape))
+    .filter((key) => key in shape)
+    .map((key) => {
+      const text = FIELD_TEXT[`${group.id}.${key}`];
+      return { key, label: text?.label ?? humanize(key), help: text?.help, input: kindOf(shape[key]!) };
+    });
 }
 
 /**
  * Read a settings form. At the account scope every field is posted (unchecked boxes mean off). At a narrower
  * scope a field left blank (or "inherit") isn't overridden. Returns raw values for `cleanOverrides` to validate.
  */
-export function readSettingsForm(group: SettingsGroup, form: FormData, base: boolean): Record<string, unknown> {
+export function readSettingsForm(group: SettingsGroup, form: FormData, base: boolean, keys?: readonly string[], prefix = ''): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  for (const f of fieldsOf(group)) {
-    const raw = form.get(f.key);
+  for (const f of fieldsOf(group, keys)) {
+    const raw = form.get(prefix + f.key);
     const text = typeof raw === 'string' ? raw.trim() : '';
     if (f.input.kind === 'boolean') {
       if (base) out[f.key] = raw === 'on' || raw === 'yes';
@@ -87,7 +93,7 @@ export const OPTION_LABELS: Record<string, string> = {
   quiet: 'Quiet',
   normal: 'Normal',
   busy: 'Busy',
-  brand: 'Brand logo',
-  custom: 'Custom logo',
-  none: 'None',
+  brand: 'Your business logo',
+  custom: 'A different image',
+  none: 'No logo',
 };

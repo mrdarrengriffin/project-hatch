@@ -3,6 +3,8 @@ import { actions } from 'astro:actions';
 import AdminShell from '~/components/AdminShell.astro';
 import StockCounts from '~/components/StockCounts.astro';
 import { afterActions, noteFrom } from '~/server/admin/forms';
+import SettingsForm from '~/components/SettingsForm.astro';
+import { STOCK_PART } from '~/modules/settings/sections';
 import { ctxFrom } from '~/server/context';
 import { penceToInput } from '~/modules/catalogue/inputs';
 import { listIngredients, listMovements, listStock } from '~/modules/inventory/service';
@@ -12,6 +14,7 @@ import { currentBrand } from '~/modules/tenancy/service';
 
 const ctx = ctxFrom(Astro.locals);
 const { redirect, problem } = afterActions(Astro, [
+  [actions.settings.saveSection, 'saved'],
   [actions.menu.saveIngredient, 'saved'],
   [actions.menu.archiveIngredient, 'archived'],
   [actions.stock.setCounts, 'saved'],
@@ -35,7 +38,7 @@ const costLabel = (unit: string) => (unit === 'each' ? 'each' : unit === 'g' ? '
 const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 ---
 
-<AdminShell title={`Ingredients & stock · ${brand.name}`} note={noteFrom(Astro.url)} problem={problem}>
+<AdminShell title="Stock" note={noteFrom(Astro.url)} problem={problem}>
   <section class="panel">
     <h2>Stock on {brand.name}</h2>
     <p class="muted">Stock is counted per truck. Leave a count blank if this truck doesn't track it (unlimited).</p>
@@ -142,4 +145,5 @@ const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', day: 
       )
     }
   </section>
+  <SettingsForm form="stock" parts={[STOCK_PART]} saveLabel="Save stock settings" />
 </AdminShell>

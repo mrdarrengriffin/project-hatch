@@ -1,0 +1,166 @@
+---
+import AdminShell from '~/components/AdminShell.astro';
+import { ctxFrom } from '~/server/context';
+import { isOnline, listDevices, listKiosks, listPending } from '~/modules/devices/service';
+import { terminalsByKiosk } from '~/modules/payments/terminals';
+import { activeEnvironment } from '~/modules/payments/connections';
+import { waitingJobs } from '~/modules/printing/service';
+import { statusProblem } from '~/providers/printers/star/cloudprnt';
+import { currentBrand } from '~/modules/tenancy/service';
+
+/**
+ * Devices (docs/structure.md): kiosks, printers and card machines, managed here as well as on the kitchen display
+ * (the same actions and rules). Pairing a card machine stays on the kitchen display: someone must be at the card
+ * machine to type its code.
+ */
+const ctx = ctxFrom(Astro.locals);
+const brand = await currentBrand(ctx);
+const [pending, kiosks, printers, terminals, mode] = await Promise.all([
+  listPending(ctx),
+  listKiosks(ctx, brand.id),
+  listDevices(ctx, brand.id, 'printer'),
+  terminalsByKiosk(ctx),
+  activeEnvironment(ctx),
+]);
+const queued = await waitingJobs(ctx, printers.map((p) => p.id));
+const seen = (d: { lastSeenAt: Date | null }) =>
+  isOnline(d) ? 'Online' : d.lastSeenAt ? `Last seen ${d.lastSeenAt.toLocaleString('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : 'Never seen';
+---
+
+<AdminShell title="Devices">
+  {
+    pending.length > 0 && (
+      <section class="panel">
+        <h2 class="h5">Waiting to join</h2>
+        <p class="text-body-secondary">Accept only if the code matches the one on the device's own screen (kiosks) or printed slip (printers).</p>
+        {pending.map((p) => (
+          <div class="device" data-id={p.id}>
+            <div><strong>{p.name}</strong> <span class="text-body-secondary">· {p.kind === 'printer' ? 'Printer' : 'Kiosk'} · code</span> <strong class="code">{p.pairingCode}</strong></div>
+            <div class="actions">
+              <button class="btn btn-sm btn-success" data-do="accept">Accept</button>
+              <button class="btn btn-sm btn-outline-secondary" data-do="reject">Reject</button>
+            </div>
+          </div>
+        ))}
+      </section>
+    )
+  }
+
+  <section class="panel">
+    <h2 class="h5">Kiosks</h2>
+    {kiosks.length === 0 && <p class="text-body-secondary">No kiosks yet. Open the kiosk on a tablet, give it a name, then accept it here or on the kitchen display.</p>}
+    {
+      kiosks.map((k) => {
+        const t = terminals.get(k.id);
+        const card = !t ? 'No card machine (pair one on the kitchen display)' : t.status !== 'active' ? 'Card machine waiting for its code' : `${t.name}${t.info?.paused ? ' · card paused' : ''}`;
+        return (
+          <div class="device" data-id={k.id} data-name={k.name}>
+            <div>
+              <strong>{k.name}</strong> <span class="text-body-secondary">· {k.status === 'offline' ? 'Taken offline' : seen(k)}</span>
+              <div class="text-body-secondary small">Card machine{mode === 'sandbox' ? ' (test mode)' : ''}: {card}</div>
+            </div>
+            <div class="actions">
+              {t?.status === 'active' && (
+                <button class="btn btn-sm btn-outline-secondary" data-do="pause-card" data-value={String(!t.info?.paused)}>{t.info?.paused ? 'Resume card' : 'Pause card'}</button>
+              )}
+              <button class="btn btn-sm btn-outline-secondary" data-do="online" data-value={String(k.status === 'offline')}>{k.status === 'offline' ? 'Bring online' : 'Take offline'}</button>
+              <button class="btn btn-sm btn-outline-secondary" data-do="rename">Rename</button>
+              <button class="btn btn-sm btn-outline-danger" data-do="remove">Remove</button>
+            </div>
+          </div>
+        );
+      })
+    }
+  </section>
+
+  <section class="panel">
+    <h2 class="h5">Printers</h2>
+    {printers.length === 0 && <p class="text-body-secondary">No printers yet. Set one up from the kitchen display (Devices, Add a printer).</p>}
+    {
+      printers.map((p) => {
+        const problemText = p.status === 'active' ? statusProblem(p.info?.status) : null;
+        return (
+          <div class="device" data-id={p.id} data-name={p.name}>
+            <div>
+              <strong>{p.name}</strong> <span class="text-body-secondary">· {p.status === 'offline' ? 'Taken offline' : seen(p)}</span>
+              <div class="small"><span class="text-body-secondary">{p.info?.clientType ?? 'Star CloudPRNT'}{queued.get(p.id) ? ` · ${queued.get(p.id)} waiting to print` : ''}</span>{problemText && <strong class="text-danger"> · {problemText}</strong>}</div>
+            </div>
+            <div class="actions">
+              <button class="btn btn-sm btn-outline-secondary" data-do="test-print">Test print</button>
+              <button class="btn btn-sm btn-outline-secondary" data-do="online" data-value={String(p.status === 'offline')}>{p.status === 'offline' ? 'Bring online' : 'Take offline'}</button>
+              <button class="btn btn-sm btn-outline-secondary" data-do="rename">Rename</button>
+              <button class="btn btn-sm btn-outline-danger" data-do="remove">Remove</button>
+            </div>
+          </div>
+        );
+      })
+    }
+  </section>
+
+  <p class="text-body-secondary small" role="status" data-status></p>
+  <input type="hidden" data-brand value={brand.id} />
+</AdminShell>
+
+<script>
+  import { actions } from 'astro:actions';
+
+  const status = document.querySelector<HTMLElement>('[data-status]')!;
+  const brandId = (document.querySelector('[data-brand]') as HTMLInputElement).value;
+
+  // Renaming and removing are confirmed in the row itself (no browser dialogs).
+  document.addEventListener('click', async (e) => {
+    const btn = (e.target as HTMLElement).closest('button[data-do]') as HTMLButtonElement | null;
+    if (!btn) return;
+    const row = btn.closest('[data-id]') as HTMLElement;
+    const id = row.dataset.id!;
+    const name = row.dataset.name ?? '';
+    const run = async (call: () => Promise<{ error?: { message: string } }>) => {
+      btn.disabled = true;
+      const { error } = await call();
+      if (error) (status.textContent = error.message), (btn.disabled = false);
+      else location.reload();
+    };
+    switch (btn.dataset.do) {
+      case 'accept':
+        return run(() => actions.kds.acceptDevice({ id, brandId }));
+      case 'reject':
+        return run(() => actions.kds.rejectDevice({ id }));
+      case 'online':
+        return run(() => actions.kds.setDeviceOnline({ id, online: btn.dataset.value === 'true' }));
+      case 'pause-card':
+        return run(() => actions.kds.pauseCard({ kioskId: id, paused: btn.dataset.value === 'true' }));
+      case 'test-print':
+        return run(() => actions.kds.testPrint({ id }));
+      case 'rename': {
+        const box = document.createElement('span');
+        box.className = 'rename';
+        box.innerHTML = '<input class="form-control form-control-sm" maxlength="40" aria-label="New name"><button class="btn btn-sm btn-primary">Save</button>';
+        const input = box.querySelector('input')!;
+        input.value = name;
+        btn.replaceWith(box);
+        input.focus();
+        box.querySelector('button')!.addEventListener('click', () => {
+          const value = input.value.trim();
+          if (value) void actions.kds.renameDevice({ id, name: value }).then(({ error }) => (error ? (status.textContent = error.message) : location.reload()));
+        });
+        return;
+      }
+      case 'remove':
+        if (btn.dataset.sure !== 'yes') {
+          btn.dataset.sure = 'yes';
+          btn.textContent = `Remove ${name}?`;
+          btn.classList.replace('btn-outline-danger', 'btn-danger');
+          return;
+        }
+        return run(() => actions.kds.removeDevice({ id }));
+    }
+  });
+</script>
+
+<style>
+  .device { display: flex; flex-wrap: wrap; gap: .5rem 1rem; justify-content: space-between; align-items: center; padding: .75rem 0; border-top: 1px solid var(--bs-border-color); }
+  .device:first-of-type { border-top: 0; }
+  .actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .code { font-family: var(--bs-font-monospace); letter-spacing: .15em; }
+  :global(.rename) { display: inline-flex; gap: .4rem; }
+</style>

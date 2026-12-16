@@ -5,7 +5,7 @@ import { ownerPage } from './helpers';
 test('owners connect the business to its own Square account (live or test mode)', async ({ browser }) => {
   const owner = await ownerPage(browser);
   await owner.goto('/admin/settings/square');
-  await expect(owner.getByRole('heading', { name: 'Square', exact: true })).toBeVisible();
+  await expect(owner.getByRole('heading', { name: 'Square account' })).toBeVisible();
   const connect = owner.locator('[data-env="sandbox"]').getByRole('link', { name: 'Connect test mode' });
   test.skip((await connect.count()) === 0, 'Square sandbox is not configured in .dev.vars');
 
@@ -25,13 +25,13 @@ test('owners connect the business to its own Square account (live or test mode)'
 
   // The business switches between live and test mode in Payments settings; the Square page shows which is in use.
   await owner.goto('/admin/settings/payments');
-  await owner.getByLabel('Square mode').selectOption('test');
+  await owner.getByLabel('Live or test mode').selectOption('test');
   await owner.getByRole('button', { name: /Save/ }).click();
   await owner.goto('/admin/settings/square');
   await expect(owner.getByText('In use now: Test mode (nobody is charged)')).toBeVisible();
   await expect(owner.locator('[data-env="sandbox"]')).toContainText('In use');
   await owner.goto('/admin/settings/payments');
-  await owner.getByLabel('Square mode').selectOption('live');
+  await owner.getByLabel('Live or test mode').selectOption('live');
   await owner.getByRole('button', { name: /Save/ }).click();
 
   // Staff can't start a connection.

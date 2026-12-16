@@ -64,7 +64,7 @@ test('a printer joins through the KDS, prints a test slip and new orders, and re
 
   // The owner uploads a receipt logo (converted to black and white in the browser); the test slip prints it too.
   const owner = await ownerPage(browser);
-  await owner.goto('/admin/settings/receipt-logo');
+  await owner.goto('/admin/settings/printing/logo');
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="80"><rect width="300" height="80" fill="#fff"/><rect x="10" y="10" width="280" height="60" fill="#000"/></svg>';
   await owner.locator('[data-file]').setInputFiles({ name: 'logo.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(svg) });
   await owner.getByRole('button', { name: 'Save logo' }).click();
