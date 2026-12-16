@@ -636,14 +636,14 @@ const splashHeading = kiosk.splashHeading || brand.name;
   window.addEventListener('error', (e) => (errors++, (lastError = String(e.message).slice(0, 200))));
   window.addEventListener('unhandledrejection', (e) => (errors++, (lastError = String(e.reason).slice(0, 200))));
   type Battery = { level: number; charging: boolean };
-  const nav = navigator as Navigator & { getBattery?: () => Promise<Battery>; connection?: { type?: string; effectiveType?: string } };
+  const nav = navigator as Navigator & { getBattery?: () => Promise<Battery>; connection?: { type?: string } };
   async function report() {
     const battery = await nav.getBattery?.().catch(() => null);
     const view = !splash.hidden ? 'welcome' : payDialog.open ? 'paying' : basket.lines.length ? 'ordering' : 'menu';
     return {
       battery: battery ? Math.round(battery.level * 100) : null,
       charging: battery ? battery.charging : null,
-      connection: nav.connection?.type ?? nav.connection?.effectiveType ?? null,
+      connection: nav.connection?.type ?? null, // wifi, cellular, ethernet (Android); not the speed guess
       screen: `${screen.width}×${screen.height}`,
       view,
       errors,

@@ -93,7 +93,7 @@ const test = mode === 'sandbox';
 
   <section class="panel">
     <h2 class="h5">Card machines{test && <span class="badge text-bg-warning ms-2">Test mode</span>}</h2>
-    <p class="text-body-secondary small">Pair each Square Terminal, then choose the kiosk it takes payments for. A spare stays unassigned until you need it. Battery and connection come from Square, checked every few minutes.</p>
+    <p class="text-body-secondary small">Pair each Square Terminal, then assign it to the kiosk it takes payments for. Keep a spare unassigned until you need it. Battery and connection come from Square, checked every few minutes.</p>
     {terminals.length === 0 && <p class="text-body-secondary">No card machines yet.{pay.cashAccepted && ' Kiosks take cash only.'}</p>}
     {
       terminals.map((t) => {
@@ -130,10 +130,10 @@ const test = mode === 'sandbox';
               <strong>{t.name}</strong> <span class={tone(state)}>· {state.text}</span>
               {facts.length > 0 && <div class="text-body-secondary small">{facts.join(' · ')}</div>}
               <label class="assign small">
-                Used on
+                Assigned to
                 <select class="form-select form-select-sm" data-assign>
-                  <option value="">Spare (not in use)</option>
-                  {kiosks.map((k) => <option value={k.id} selected={t.kioskId === k.id}>Kiosk: {k.name}</option>)}
+                  <option value="">Unassigned</option>
+                  {kiosks.map((k) => <option value={k.id} selected={t.kioskId === k.id}>{k.name}</option>)}
                 </select>
               </label>
             </div>

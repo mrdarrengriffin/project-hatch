@@ -128,3 +128,5 @@ input.kb-field { width: 9.5rem; }
 .kr-state { grid-column: 2 / -1; display: inline-flex; align-items: center; gap: var(--space-1); }
 .kr-state i { width: 8px; height: 8px; border-radius: 50%; background: var(--s); }
 .kr-actions { padding: 0 0 var(--space-2); background: #f5f5f4; border-radius: 0 0 var(--radius-sm) var(--radius-sm); color: var(--ink); }
+.kd-assign { display: flex; align-items: center; gap: var(--space-2); }
+.kd-assign select { flex: 1; }

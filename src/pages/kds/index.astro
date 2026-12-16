@@ -384,7 +384,7 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
   /** Card machines (D36, D40): paired on their own, each assigned to a kiosk; a spare is swapped in when one fails. */
   function terminalsHtml(d: Data) {
     const kioskOptions = (t: TerminalRow) =>
-      `<option value="">Spare (not in use)</option>` + d.devices.kiosks.map((k) => `<option value="${k.id}"${t.kioskId === k.id ? ' selected' : ''}>Kiosk: ${esc(k.name)}</option>`).join('');
+      `<option value="">Unassigned</option>` + d.devices.kiosks.map((k) => `<option value="${k.id}"${t.kioskId === k.id ? ' selected' : ''}>${esc(k.name)}</option>`).join('');
     const rows = d.devices.terminals
       .map((t) => {
         if (!t.paired)
@@ -402,7 +402,7 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
         return `<div class="kd" data-terminal="${t.id}">
           <div class="kd-head">${name}<small>${state}</small></div>
           ${healthLine(t)}
-          <select class="kb-field kd-assign" data-assign="${t.id}" aria-label="Where ${esc(t.name)} is used">${kioskOptions(t)}</select>
+          <label class="kd-term kd-assign">Assigned to <select class="kb-field" data-assign="${t.id}">${kioskOptions(t)}</select></label>
           <div class="kd-actions">
             <button class="kb-text" data-pause-card="${t.id}" data-value="${!t.paused}">${t.paused ? 'Resume card' : 'Pause card'}</button>
             ${ui.renaming === t.id ? '' : `<button class="kb-text" data-rename="${t.id}">Rename</button>`}
@@ -707,7 +707,7 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
     const test = (e.target as HTMLElement).closest('[data-test-terminal]') as HTMLSelectElement | null;
     if (test?.value) void run(() => actions.kds.addTestTerminal({ testDeviceId: test.value }), 'Test card machine added');
     const assign = (e.target as HTMLElement).closest('[data-assign]') as HTMLSelectElement | null;
-    if (assign) void run(() => actions.kds.assignTerminal({ id: assign.dataset.assign!, kioskId: assign.value || null }), assign.value ? 'Card machine assigned' : 'Card machine is now a spare');
+    if (assign) void run(() => actions.kds.assignTerminal({ id: assign.dataset.assign!, kioskId: assign.value || null }), assign.value ? 'Card machine assigned' : 'Card machine unassigned');
   });
 
   // While a pairing code is showing, ask Square every few seconds in case its "paired" notification is slow.
