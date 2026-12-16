@@ -399,7 +399,7 @@ What each device reports:
   browsers report a pretend one; iPads don't share it), model (Chrome on Android, e.g. Samsung SM-X200), connection
   type, screen size, browser and OS, what it's showing (welcome, menu, a customer ordering, waiting for payment), and
   script errors since it loaded. Saved when something changes, or once a minute. Closing the tab says goodbye
-  (), so it shows as closed within seconds; a crash or lost Wi-Fi shows after 90 s without a check-in.
+  (sendBeacon), so it shows as closed within seconds; a crash or lost Wi-Fi shows after 90 s without a check-in.
 - **Card** on a kiosk needs an assigned card machine. Hatch's development simulator only stands in for a business
   with no card machines at all. Without card, the kiosk says "Cash only right now" on the welcome screen and above
   the menu, and offers no card button.
