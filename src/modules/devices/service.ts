@@ -4,7 +4,7 @@ import type { Ctx } from '~/server/context';
 import type { Db } from '~/server/db';
 import { AppError, notFound } from '~/server/errors';
 import { notifyTruck } from '~/modules/live/notify';
-import { isOnline } from './health';
+import { isOnline, ONLINE_WITHIN_MS } from './health';
 import { LOW_BATTERY } from '~/providers/payments/square/device-health';
 
 export type Device = typeof devices.$inferSelect;
@@ -167,6 +167,17 @@ export async function reportKiosk(ctx: Ctx, d: Device, report: KioskReport) {
   if (!changed && !stale) return;
   await ctx.db.update(devices).set({ info: { ...d.info, report }, lastSeenAt: new Date() }).where(eq(devices.id, d.id));
   if (lowBattery(before) !== lowBattery(report) || !isOnline(d)) await announce(ctx, d.brandId);
+}
+
+/** The kiosk tab closed (it said goodbye): it shows as closed now instead of after the 90 s it would take. */
+export async function kioskClosed(ctx: Ctx, d: Device) {
+  const report = d.info?.report;
+  if (!report) return;
+  await ctx.db
+    .update(devices)
+    .set({ info: { ...d.info, report: { ...report, closedAt: new Date().toISOString() } }, lastSeenAt: new Date(Date.now() - ONLINE_WITHIN_MS) })
+    .where(eq(devices.id, d.id));
+  await announce(ctx, d.brandId);
 }
 
 /** Orders each kiosk took on a trading day, for Devices. */

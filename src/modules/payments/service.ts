@@ -2,14 +2,13 @@ import { and, eq, inArray, lt } from 'drizzle-orm';
 import { orderEvents, orders, payments, refunds, tenants } from '~/db/schema';
 import { ctxForTenant, type Ctx } from '~/server/context';
 import { AppError, notFound } from '~/server/errors';
-import { paymentsMode } from '~/server/config';
 import { notifyTruck } from '~/modules/live/notify';
 import { eventValues, getOrder, markOrderFailed, placeOrder, type Order } from '~/modules/orders/service';
 import { getSettings } from '~/modules/settings/service';
 import { paymentSettings } from '~/modules/settings/groups';
 import { cancelTerminalCheckout, createTerminalCheckout, getPayment, getRefund, getTerminalCheckout, refundPayment, SquareError, type TerminalCheckout as SquareCheckout } from '~/providers/payments/square/api';
 import { squareAccess } from './connections';
-import { activeTerminal } from './terminals';
+import { activeTerminal, cardSimulated } from './terminals';
 
 export type Payment = typeof payments.$inferSelect;
 
@@ -53,7 +52,7 @@ export async function startTerminalPayment(ctx: Ctx, order: Order): Promise<Term
     await ctx.db.update(payments).set({ squareCheckoutId: checkout.id }).where(eq(payments.id, payment!.id));
     return { mode: 'square', paymentId: payment!.id, checkoutId: checkout.id };
   }
-  if (paymentsMode() !== 'simulated') throw new AppError('This kiosk has no card machine. Please pay at the window.', 'conflict');
+  if (!(await cardSimulated(ctx))) throw new AppError('This kiosk has no card machine. Please pay at the window.', 'conflict');
   const [payment] = await ctx.db
     .insert(payments)
     .values({ tenantId: ctx.tenantId, brandId: order.brandId, orderId: order.id, tender: 'card_terminal', amountPence: order.totalPence, deviceId: order.deviceId, squareCheckoutId: `sim_${order.id}` })

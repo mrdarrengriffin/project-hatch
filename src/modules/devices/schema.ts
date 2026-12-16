@@ -22,6 +22,8 @@ export interface KioskReport {
   /** The browser's guess at the connection, e.g. wifi, cellular, 4g; null when it won't say. */
   connection: string | null;
   screen: string;
+  /** Tablet make and model where the browser shares it (Chrome on Android), e.g. Samsung SM-X200. */
+  model?: string | null;
   browser: string | null;
   os: string | null;
   /** What it's showing: the welcome screen, the menu, a customer's order, or waiting for payment. */
@@ -30,6 +32,8 @@ export interface KioskReport {
   errors: number;
   lastError: string | null;
   reportedAt: string;
+  /** Set when the kiosk tab was closed (it says goodbye), so screens know straight away. */
+  closedAt?: string;
 }
 
 export interface KioskInfo {

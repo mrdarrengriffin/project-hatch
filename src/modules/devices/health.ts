@@ -36,6 +36,8 @@ function notSeen(d: Device, o: StateOptions): DeviceState {
 
 export function kioskState(k: Device, o: StateOptions): DeviceState {
   if (k.status === 'offline') return { level: 'off', text: 'Taken offline' };
+  const closed = k.info?.report?.closedAt;
+  if (closed && !isOnline(k, o.now)) return { level: o.trading ? 'bad' : 'off', text: `Kiosk closed at ${clock(new Date(closed))}` };
   if (!isOnline(k, o.now)) return notSeen(k, o);
   const r = k.info?.report;
   if (r && r.battery !== null && r.battery <= LOW_BATTERY && r.charging === false) return { level: 'warn', text: `Battery ${r.battery}%: plug it in` };
@@ -61,6 +63,19 @@ export function terminalState(t: Device): DeviceState {
 export function worst(states: DeviceState[]): Level {
   for (const l of ['bad', 'warn', 'ok', 'off'] as const) if (states.some((s) => s.level === l)) return l;
   return 'off';
+}
+
+/** Tablets and phones: the only devices whose battery is worth showing (desktop browsers report a pretend one). */
+export function hasBattery(os: string | null): boolean {
+  return !!os && /^(Android|iPadOS)/.test(os);
+}
+
+/** A tablet's model code with its maker, where the code says (Samsung SM-, Lenovo TB-). */
+export function tabletName(model: string | null | undefined): string | null {
+  if (!model) return null;
+  if (/^SM-/.test(model)) return `Samsung ${model}`;
+  if (/^TB-/.test(model)) return `Lenovo ${model}`;
+  return model;
 }
 
 /** Short browser and OS names from a user agent, for the kiosk's details. */

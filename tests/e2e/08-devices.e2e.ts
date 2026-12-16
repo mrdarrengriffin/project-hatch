@@ -24,14 +24,25 @@ test('a new tablet waits for the KDS; staff accept, rename and take it offline; 
   await expect(tablet).toHaveURL(/\/kiosk$/, { timeout: 10_000 });
 
   // The kiosk reports what it's showing and its browser (D41); Devices in the admin shows it.
-  const reported = await tablet.request.post('/api/device', { data: { battery: 15, charging: false, connection: 'wifi', screen: '1280×800', view: 'menu', errors: 0, lastError: null } });
+  // As an Android tablet: battery and model are shown (a desktop's pretend battery isn't).
+  const android = 'Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+  const reported = await tablet.request.post('/api/device', {
+    headers: { 'User-Agent': android },
+    data: { battery: 15, charging: false, connection: 'wifi', screen: '1280×800', model: 'SM-X200', view: 'menu', errors: 0, lastError: null },
+  });
   expect(reported.ok()).toBe(true);
   const owner = await ownerPage(browser);
   await owner.goto('/admin/devices');
   const adminRow = owner.locator('.device', { hasText: 'Window kiosk' });
   await expect(adminRow).toContainText('Battery 15%: plug it in');
   await expect(adminRow).toContainText('showing the menu');
-  await expect(adminRow).toContainText('Chrome');
+  await expect(adminRow).toContainText('Samsung SM-X200');
+  await expect(adminRow).toContainText('Chrome 131 on Android 14');
+  // Plugged in, it's fine again.
+  await tablet.request.post('/api/device', {
+    headers: { 'User-Agent': android },
+    data: { battery: 16, charging: true, connection: 'wifi', screen: '1280×800', model: 'SM-X200', view: 'menu', errors: 0, lastError: null },
+  });
 
   // Managed from the KDS: rename, take offline (the tablet says to order at the window), bring back.
   await kds.locator('[data-toggle="menu"]').click();

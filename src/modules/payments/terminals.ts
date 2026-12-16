@@ -3,6 +3,7 @@ import { devices, tenants } from '~/db/schema';
 import { ctxForTenant, type Ctx } from '~/server/context';
 import type { Db } from '~/server/db';
 import { AppError, notFound } from '~/server/errors';
+import { paymentsMode } from '~/server/config';
 import { createDeviceCode, getDevice, getDeviceCode, SquareError } from '~/providers/payments/square/api';
 import { healthProblem, readHealth } from '~/providers/payments/square/device-health';
 import { TEST_DEVICES } from '~/providers/payments/square/test-devices';
@@ -187,6 +188,15 @@ export async function syncAllTerminalHealth(db: Db): Promise<number> {
     if (tenant) n += await syncTerminalHealth(ctxForTenant(db, tenant));
   }
   return n;
+}
+
+/**
+ * Development stand-in: Hatch's own Approve / Decline simulator takes card payments, but only for a business with no
+ * card machines at all. Once one is paired (or pairing), the real rules apply: no assigned card machine, no card.
+ */
+export async function cardSimulated(ctx: Ctx): Promise<boolean> {
+  if (paymentsMode() !== 'simulated') return false;
+  return !(await ctx.db.query.devices.findFirst({ where: and(eq(devices.tenantId, ctx.tenantId), eq(devices.kind, 'terminal')) }));
 }
 
 /** Each kiosk's assigned card machine in the current mode. */

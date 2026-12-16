@@ -1,6 +1,5 @@
 ---
 import Base from '~/layouts/Base.astro';
-import { paymentsMode } from '~/server/config';
 import { ctxFrom } from '~/server/context';
 import { imageUrl } from '~/server/media/images';
 import { ALLERGENS, BADGES, DIETARY_TAGS } from '~/modules/catalogue/labels';
@@ -11,7 +10,7 @@ import { getSettings } from '~/modules/settings/service';
 import { kioskSettings, orderingSettings, paymentSettings } from '~/modules/settings/groups';
 import { getBrand, getLocation } from '~/modules/tenancy/service';
 import { DEVICE_COOKIE, deviceByToken, touchDevice } from '~/modules/devices/service';
-import { activeTerminal } from '~/modules/payments/terminals';
+import { activeTerminal, cardSimulated } from '~/modules/payments/terminals';
 import type { MenuData } from '~/client/basket';
 
 /**
@@ -37,13 +36,12 @@ const [menu, location] = await Promise.all([
   loadBrandMenu(ctx, brand.id, orderingCfg.menuId),
   ordering.session?.locationId && kiosk.showLocation ? getLocation(ctx, ordering.session.locationId) : null,
 ]);
-const simulated = paymentsMode() === 'simulated';
 const open = ordering.state === 'open';
 const acceptCash = pay.cashAccepted;
 // Card needs this kiosk's card machine (D36), or the simulator in development. Without one, say so instead of offering it.
 const terminal = await activeTerminal(ctx, device.id);
 // The simulator's Approve/Decline only stand in when there is no real card machine.
-const useSimulator = simulated && !terminal;
+const useSimulator = !terminal && (await cardSimulated(ctx));
 const cardReady = useSimulator || !!terminal;
 const payNote = !cardReady
   ? acceptCash
@@ -111,6 +109,7 @@ const splashHeading = kiosk.splashHeading || brand.name;
     <div class="paused" data-banner>
       {banner && <p>{banner}</p>}
       {!banner && busy && <p class="busy">{busy}</p>}
+      {!banner && payNote && <p class="cash-only">{payNote}</p>}
     </div>
 
     <main class="menu">
@@ -155,7 +154,6 @@ const splashHeading = kiosk.splashHeading || brand.name;
       <p class="notice" data-notice role="status" hidden></p>
       <div class="total"><span>Total</span><span class="price" data-total>£0.00</span></div>
       {kiosk.askCustomerName && <input class="name-input" data-customer-name maxlength="40" placeholder="Your name (optional)" aria-label="Your name" />}
-      {payNote && <p class="pay-note" data-pay-note>{payNote}</p>}
       {cardReady && <button class="btn btn-primary" data-checkout="card" disabled>Pay by card</button>}
       {acceptCash && <button class="btn" data-checkout="cash" disabled>Pay cash at the window</button>}
       <button class="btn clear" data-clear hidden>Start again</button>
@@ -163,6 +161,7 @@ const splashHeading = kiosk.splashHeading || brand.name;
   </div>
 
   <div class="splash" data-splash hidden>
+    {payNote && <p class="splash-note">{payNote}</p>}
     <p class="pre">{kiosk.splashPreheading}</p>
     <p class="heading">{splashHeading}</p>
     <p class="tap">{kiosk.splashInstruction}</p>
@@ -636,7 +635,13 @@ const splashHeading = kiosk.splashHeading || brand.name;
   window.addEventListener('error', (e) => (errors++, (lastError = String(e.message).slice(0, 200))));
   window.addEventListener('unhandledrejection', (e) => (errors++, (lastError = String(e.reason).slice(0, 200))));
   type Battery = { level: number; charging: boolean };
-  const nav = navigator as Navigator & { getBattery?: () => Promise<Battery>; connection?: { type?: string } };
+  const nav = navigator as Navigator & {
+    getBattery?: () => Promise<Battery>;
+    connection?: { type?: string };
+    userAgentData?: { getHighEntropyValues(hints: string[]): Promise<{ model?: string }> };
+  };
+  // The tablet's model (e.g. SM-X200), which Chrome on Android shares when asked; asked once.
+  const model = nav.userAgentData?.getHighEntropyValues(['model']).then((v) => v.model || null).catch(() => null) ?? Promise.resolve(null);
   async function report() {
     const battery = await nav.getBattery?.().catch(() => null);
     const view = !splash.hidden ? 'welcome' : payDialog.open ? 'paying' : basket.lines.length ? 'ordering' : 'menu';
@@ -645,13 +650,15 @@ const splashHeading = kiosk.splashHeading || brand.name;
       charging: battery ? battery.charging : null,
       connection: nav.connection?.type ?? null, // wifi, cellular, ethernet (Android); not the speed guess
       screen: `${screen.width}×${screen.height}`,
+      model: ((await model) ?? '').slice(0, 40) || null,
       view,
       errors,
       lastError,
     };
   }
 
-  // Check in every 30 s ("last seen" on the KDS), and leave if staff took this kiosk offline or removed it.
+  // Check in on load and every 30 s ("last seen" on the KDS), and leave if staff took this kiosk offline or removed
+  // it. Closing the tab says goodbye, so the KDS knows within seconds rather than after 90.
   async function checkIn() {
     const res = await fetch('/api/device', { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(await report()) }).catch(() => null);
     if (!res?.ok) return;
@@ -659,7 +666,8 @@ const splashHeading = kiosk.splashHeading || brand.name;
     if (status !== 'active') location.href = '/kiosk/setup';
   }
   window.setInterval(checkIn, 30_000);
-  window.setTimeout(checkIn, 3_000);
+  void checkIn();
+  window.addEventListener('pagehide', () => navigator.sendBeacon('/api/device', new Blob([JSON.stringify({ bye: true })], { type: 'application/json' })));
 
   renderBasket();
   armIdle();
@@ -722,7 +730,6 @@ const splashHeading = kiosk.splashHeading || brand.name;
   .lines :global(small) { display: block; color: var(--muted); }
   .lines :global(.remove) { width: 40px; height: 40px; border-radius: 50%; background: var(--bg); font-size: 1.3rem; }
   .empty { color: var(--muted); flex: 1; }
-  .pay-note { margin: 0; padding: .7rem .9rem; border-radius: 12px; background: #fee2e2; color: #7f1d1d; font-weight: 600; }
   .notice { background: #fef3c7; color: #78350f; padding: .7rem .9rem; border-radius: 12px; font-weight: 600; }
   .total { display: flex; justify-content: space-between; font-size: 1.4rem; font-weight: 800; padding-top: .5rem; }
   .basket .btn-primary { min-height: 72px; font-size: 1.4rem; }
@@ -800,6 +807,8 @@ const splashHeading = kiosk.splashHeading || brand.name;
     background: var(--ink); color: #fff; cursor: pointer;
   }
   .splash[hidden] { display: none; }
+  /* Cash only (no card machine, D40): said before anyone starts, not at checkout. */
+  .splash-note { position: absolute; top: 2rem; left: 50%; transform: translateX(-50%); padding: .75rem 1.5rem; border-radius: 999px; background: #fef3c7; color: #78350f; font-size: 1.3rem; font-weight: 700; white-space: nowrap; }
   .splash .pre { font-size: 1.5rem; opacity: .8; }
   .splash .heading { font-size: 4rem; font-weight: 900; }
   .splash .tap { font-size: 1.4rem; margin-top: 2rem; animation: pulse 1.6s ease-in-out infinite; }

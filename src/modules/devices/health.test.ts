@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Device } from './service';
-import { describeAgent, kioskState, printerState, terminalState, worst } from './health';
+import { describeAgent, hasBattery, kioskState, printerState, tabletName, terminalState, worst } from './health';
 
 const now = Date.parse('2026-12-16T17:00:00Z');
 const device = (over: Partial<Device>): Device => ({ status: 'active', lastSeenAt: new Date(now - 10_000), info: null, ...over }) as Device;
@@ -37,6 +37,18 @@ describe('device status (D41)', () => {
   it('summarises by the worst', () => {
     expect(worst([{ level: 'ok', text: '' }, { level: 'warn', text: '' }])).toBe('warn');
     expect(worst([{ level: 'off', text: '' }])).toBe('off');
+  });
+
+  it('a kiosk whose tab was closed says so straight away', () => {
+    const report = { battery: null, charging: null, connection: null, screen: '', browser: null, os: null, view: 'menu' as const, errors: 0, lastError: null, reportedAt: '', closedAt: '2026-12-16T16:58:00Z' };
+    const closedTab = device({ lastSeenAt: new Date(now - 100_000), info: { report } });
+    expect(kioskState(closedTab, open)).toEqual({ level: 'bad', text: 'Kiosk closed at 16:58' });
+    expect(kioskState(closedTab, closed).level).toBe('off');
+  });
+
+  it('shows battery and model only for tablets', () => {
+    expect([hasBattery('Android 14'), hasBattery('iPadOS 17.5'), hasBattery('Windows'), hasBattery(null)]).toEqual([true, true, false, false]);
+    expect([tabletName('SM-X200'), tabletName('TB-X606F'), tabletName('Pixel Tablet'), tabletName(null)]).toEqual(['Samsung SM-X200', 'Lenovo TB-X606F', 'Pixel Tablet', null]);
   });
 
   it('names the browser and OS', () => {

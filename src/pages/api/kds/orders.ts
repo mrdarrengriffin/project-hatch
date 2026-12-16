@@ -1,6 +1,5 @@
 import type { APIRoute } from 'astro';
 import { ctxFrom } from '~/server/context';
-import { paymentsMode } from '~/server/config';
 import type { TicketData } from '~/client/kds/ticket';
 import { listStock } from '~/modules/inventory/service';
 import { formatQuantity } from '~/modules/inventory/stock';
@@ -15,7 +14,7 @@ import { kioskState, printerState, terminalState, type DeviceState } from '~/mod
 import { kioskDetails, printerDetails } from '~/modules/devices/describe';
 import { printerKey, printStats, waitingJobs } from '~/modules/printing/service';
 import { activeEnvironment } from '~/modules/payments/connections';
-import { canTakeCard, listTerminals } from '~/modules/payments/terminals';
+import { canTakeCard, cardSimulated, listTerminals } from '~/modules/payments/terminals';
 import { TEST_DEVICES } from '~/providers/payments/square/test-devices';
 import { businessDate } from '~/server/time';
 
@@ -108,7 +107,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
       text: `${CHANNELS[f.channel] ?? f.channel} card payment of £${(f.totalPence / 100).toFixed(2)} didn't go through (order not sent)`,
     })),
     // Kiosks that can't take card right now (D40): the kiosk shows cash only, or no payments at all.
-    ...(paymentsMode() === 'simulated'
+    ...((await cardSimulated(ctx))
       ? []
       : kiosks
           .filter((k) => k.status === 'active' && !canTakeCard(byKiosk.get(k.id)) && (usesCard || !pay.cashAccepted))

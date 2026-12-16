@@ -395,9 +395,14 @@ device that stops checking in is only a problem while ordering is open or paused
 The KDS reloads every two minutes as well as on events, because a device that goes quiet sends nothing.
 
 What each device reports:
-- **Kiosk tablets** check in every 30 s with a report: battery and charging (Chrome on Android only; iPads don't
-  share it), connection type, screen size, browser and OS, what it's showing (welcome, menu, a customer ordering,
-  waiting for payment), and script errors since it loaded. Saved when something changes, or once a minute.
+- **Kiosk tablets** check in on load and every 30 s with a report: battery and charging (tablets only: desktop
+  browsers report a pretend one; iPads don't share it), model (Chrome on Android, e.g. Samsung SM-X200), connection
+  type, screen size, browser and OS, what it's showing (welcome, menu, a customer ordering, waiting for payment), and
+  script errors since it loaded. Saved when something changes, or once a minute. Closing the tab says goodbye
+  (), so it shows as closed within seconds; a crash or lost Wi-Fi shows after 90 s without a check-in.
+- **Card** on a kiosk needs an assigned card machine. Hatch's development simulator only stands in for a business
+  with no card machines at all. Without card, the kiosk says "Cash only right now" on the welcome screen and above
+  the menu, and offers no card button.
 - **Printers** (CloudPRNT, checked against a real mC-Print2 on firmware 3.8): status code (211 paper low, 410 out
   of paper, 420 cover open), model, firmware, paper and print width (`PageInfo`), poll interval, and whether a
   customer display or barcode scanner is connected, plus jobs printed and failed in the last 24 hours and the

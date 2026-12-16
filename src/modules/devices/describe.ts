@@ -1,3 +1,4 @@
+import { tabletName } from './health';
 import type { Device } from './service';
 
 /**
@@ -23,6 +24,7 @@ export function kioskDetails(k: Device, ordersToday = 0): string[] {
   return [
     `${ordersToday} order${ordersToday === 1 ? '' : 's'} today`,
     view,
+    tabletName(r?.model),
     r?.battery !== null && r?.battery !== undefined && `battery ${r.battery}%${r.charging ? ' (charging)' : ''}`,
     r?.connection && r.connection !== 'unknown' && r.connection,
     [r?.browser, r?.os].filter(Boolean).join(' on ') || null,
