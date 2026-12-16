@@ -412,9 +412,9 @@ What each device reports:
 
 ### D42. Pause and Close never interrupt a customer
 Pausing or closing ordering shows a full screen on the kiosk (the pause or closed message, like the offline
-screen), but only once nobody is using it. A kiosk with something in the basket, or taking payment, carries on: the
-customer can still pay, and the screen shows when they finish (order placed, **Start again**, or the inactivity
-timeout). The server lets that order through: the kiosk says it was finishing, or its last report (D41) shows a
+screen), but only once nobody is using it. A customer is using it from their first touch (tapping the welcome screen,
+looking at an item) until they finish: order placed, **Start again**, or the inactivity timeout. Until then nothing
+changes on their screen and they can still pay. The server lets that order through: the kiosk says it was finishing, or its last report (D41) shows a
 customer ordering, which covers a kiosk that hadn't yet heard about the pause. A kiosk that wasn't in use when staff
 paused can't start a new order.
 

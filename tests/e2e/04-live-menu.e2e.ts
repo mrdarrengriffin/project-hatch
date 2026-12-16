@@ -39,7 +39,9 @@ test('price and sold-out changes reach an open kiosk without a reload', async ({
 });
 
 test('the KDS pauses, resumes and closes ordering, and the kiosk follows live', async ({ browser, page }) => {
-  await openKiosk(page);
+  // Left on its welcome screen: nobody is using it.
+  await page.goto('/kiosk');
+  await expect(page.locator('[data-splash]')).toBeVisible();
   await markNoReload(page);
   const kds = await staffPage(browser);
   await openKds(kds);
@@ -55,12 +57,18 @@ test('the KDS pauses, resumes and closes ordering, and the kiosk follows live', 
   await expect(kds.locator('[data-ordering-state]')).toContainText('Open');
   await expect(stopped).toBeHidden();
 
-  // A customer mid-order isn't interrupted: the KDS shows Pausing, which staff can cancel.
+  // A customer looking at an item isn't interrupted: the sheet stays, and the KDS shows Pausing, which staff can
+  // cancel.
   await page.locator('[data-splash]').click({ timeout: 2000 }).catch(() => {});
-  await addToBasket(page, 'Cola');
+  await tile(page, 'Margherita').click();
+  await expect(page.locator('#product-dialog')).toBeVisible();
   await kds.getByRole('button', { name: 'Pause', exact: true }).click();
   await expect(kds.locator('[data-ordering-state]')).toContainText('Pausing · after the customer at E2E kiosk');
+  await expect(page.locator('#product-dialog')).toBeVisible();
   await expect(stopped).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(stopped).toBeHidden();
+  await addToBasket(page, 'Cola');
   await kds.getByRole('button', { name: 'Cancel pausing' }).click();
   await expect(kds.locator('[data-ordering-state]')).toContainText('Open');
 

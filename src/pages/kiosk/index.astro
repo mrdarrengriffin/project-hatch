@@ -291,6 +291,7 @@ const splashHeading = kiosk.splashHeading || brand.name;
   });
   $('[data-clear]').addEventListener('click', () => {
     basket.clear();
+    engaged = false; // Start again: this customer is done (a pause can take effect now, D42)
     renderBasket();
   });
 
@@ -604,17 +605,29 @@ const splashHeading = kiosk.splashHeading || brand.name;
   const splash = $('[data-splash]');
   function showSplash() {
     if (cfg.splash) splash.hidden = false;
+    engaged = false;
     applyOrdering();
   }
   splash.addEventListener('click', () => ((splash.hidden = true), noteView()));
-
-  // ---- Paused or closed (D42): never interrupt a customer. A kiosk with something in the basket, or paying,
+  // ---- Paused or closed (D42): never interrupt a customer. One looking, choosing or paying carries on; once
+  // they finish (order placed, Start again, timed out) the full screen shows.
   // carries on; once it's empty again (order placed, Start again, timed out) the full screen shows.
   const stopped = $('[data-stopped]');
+  // A customer is here from their first touch until they finish: order placed, Start again, or the inactivity
+  // timeout. `var`: the basket code can run before this point of the script.
+  var engaged = false;
+  for (const ev of ['pointerdown', 'keydown']) {
+    document.addEventListener(ev, () => {
+      if (engaged || !stopped.hidden) return;
+      engaged = true;
+      noteView();
+    }, { passive: true });
+  }
+  productDialog.addEventListener('close', () => applyOrdering());
   function applyOrdering() {
     const stop = $('.kiosk').dataset.ordering !== 'open';
-    // The order-number screen stays up too (not a customer still ordering, but don't cover it).
-    const midOrder = basket.lines.length > 0 || payDialog.open;
+    // A customer looking, choosing or paying isn't interrupted; nor is the order-number screen.
+    const midOrder = engaged || basket.lines.length > 0 || payDialog.open || productDialog.open;
     const wasStopped = !stopped.hidden;
     stopped.hidden = !stop || midOrder;
     if (!stopped.hidden) splash.hidden = true;
@@ -672,7 +685,7 @@ const splashHeading = kiosk.splashHeading || brand.name;
   function currentView() {
     // Paying while a card payment is in progress (orderId); the order number afterwards means they're done.
     if (payDialog.open) return orderId ? 'paying' : 'thanks';
-    return !stopped.hidden ? 'stopped' : !splash.hidden ? 'welcome' : basket.lines.length ? 'ordering' : 'menu';
+    return !stopped.hidden ? 'stopped' : !splash.hidden ? 'welcome' : engaged || basket.lines.length || productDialog.open ? 'ordering' : 'menu';
   }
   // Tell Hatch straight away when a customer starts or finishes, so the KDS knows whether a pause is waiting for
   // someone (D42). `var`: called from the basket code, which can run before this point of the script.
@@ -699,11 +712,23 @@ const splashHeading = kiosk.splashHeading || brand.name;
 
   // Check in on load and every 30 s ("last seen" on the KDS), and leave if staff took this kiosk offline or removed
   // it. Closing the tab says goodbye, so the KDS knows within seconds rather than after 90.
-  async function checkIn() {
-    const res = await fetch('/api/device', { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(await report()) }).catch(() => null);
-    if (!res?.ok) return;
-    const { status } = (await res.json()) as { status: string };
-    if (status !== 'active') location.href = '/kiosk/setup';
+  // One check-in at a time, always with the latest state: two sent together could arrive out of order and leave
+  // Hatch thinking a customer had left (D42). `var`: noteView can run before this point of the script.
+  var checking: Promise<void> | null = null;
+  var checkAgain = false;
+  function checkIn(): Promise<void> {
+    if (checking) return ((checkAgain = true), checking);
+    checking = (async () => {
+      do {
+        checkAgain = false;
+        const res = await fetch('/api/device', { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(await report()) }).catch(() => null);
+        if (!res?.ok) continue;
+        const { status } = (await res.json()) as { status: string };
+        if (status !== 'active') location.href = '/kiosk/setup';
+      } while (checkAgain);
+      checking = null;
+    })();
+    return checking;
   }
   window.setInterval(checkIn, 30_000);
   void checkIn();
