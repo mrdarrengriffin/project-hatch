@@ -55,8 +55,6 @@ export const kioskSettings = defineGroup({
     thankYouMessage: text(160, 'Your order number will be called when it is ready'),
     showLocation: z.boolean().default(false),
     askCustomerName: z.boolean().default(false),
-    acceptCard: z.boolean().default(true),
-    acceptCash: z.boolean().default(false),
     quickAdd: z.boolean().default(true),
   }),
 });
@@ -87,7 +85,8 @@ export const paymentSettings = defineGroup({
     squareMode: z.enum(['live', 'test']).default('live'),
     terminalTipping: z.boolean().default(false),
     terminalReceiptPrompt: z.boolean().default(false),
-    cashAccepted: z.boolean().default(true),
+    /** Take cash: customers pay at the window (docs/structure.md). The one cash switch. */
+    cashAccepted: z.boolean().default(false),
   }),
 });
 

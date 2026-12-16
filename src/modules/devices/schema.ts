@@ -8,6 +8,8 @@ export interface TerminalInfo {
   /** Square's device code while pairing; it expires at `pairBy`. */
   deviceCodeId?: string;
   pairBy?: string;
+  /** Staff paused card on this card machine's kiosk (e.g. being repaired); pairing is kept. */
+  paused?: boolean;
 }
 import { brands, tenants } from '../tenancy/schema';
 

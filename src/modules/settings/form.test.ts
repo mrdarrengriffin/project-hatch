@@ -19,13 +19,13 @@ describe('settings forms', () => {
   });
 
   it('at the account scope, posts every field (unchecked = off)', () => {
-    const values = readSettingsForm(kioskSettings, form({ acceptCash: 'on', inactivityMinutes: '3', splashHeading: '' }), true);
-    expect(values).toMatchObject({ acceptCash: true, splash: false, inactivityMinutes: 3, splashHeading: '' });
+    const values = readSettingsForm(kioskSettings, form({ askCustomerName: 'on', inactivityMinutes: '3', splashHeading: '' }), true);
+    expect(values).toMatchObject({ askCustomerName: true, splash: false, inactivityMinutes: 3, splashHeading: '' });
     expect(() => cleanOverrides(kioskSettings, values)).not.toThrow();
   });
 
   it('at a narrower scope, only overrides what was set', () => {
-    const values = readSettingsForm(kioskSettings, form({ acceptCash: 'yes', splash: 'inherit', inactivityMinutes: '' }), false);
-    expect(values).toEqual({ acceptCash: true });
+    const values = readSettingsForm(kioskSettings, form({ askCustomerName: 'yes', splash: 'inherit', inactivityMinutes: '' }), false);
+    expect(values).toEqual({ askCustomerName: true });
   });
 });

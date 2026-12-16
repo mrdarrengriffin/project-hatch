@@ -50,8 +50,8 @@ export const orderActions = {
       const session = await sessionForOrder(ctx, brand.id);
       const chain = { brandId: brand.id, locationId: session.locationId };
       if (input.tender === 'cash') {
-        const [kiosk, pay] = await Promise.all([getSettings(ctx, kioskSettings, chain), getSettings(ctx, paymentSettings, chain)]);
-        if (!kiosk.acceptCash || !pay.cashAccepted) throw new AppError('Cash isn’t accepted here.', 'forbidden');
+        const pay = await getSettings(ctx, paymentSettings, chain);
+        if (!pay.cashAccepted) throw new AppError('Cash isn’t taken here.', 'forbidden');
       }
       const ordering = await getSettings(ctx, orderingSettings, chain);
       const menu = await loadBrandMenu(ctx, brand.id, ordering.menuId);

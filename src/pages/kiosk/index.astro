@@ -39,13 +39,13 @@ const [menu, location] = await Promise.all([
 ]);
 const simulated = paymentsMode() === 'simulated';
 const open = ordering.state === 'open';
-const acceptCash = kiosk.acceptCash && pay.cashAccepted;
+const acceptCash = pay.cashAccepted;
 // Card needs this kiosk's card machine (D36), or the simulator in development. Without one, say so instead of offering it.
 const terminal = await activeTerminal(ctx, device.id);
 // The simulator's Approve/Decline only stand in when there is no real card machine.
 const useSimulator = simulated && !terminal;
-const cardReady = kiosk.acceptCard && (useSimulator || !!terminal);
-const payNote = kiosk.acceptCard && !cardReady
+const cardReady = useSimulator || !!terminal;
+const payNote = !cardReady
   ? acceptCash
     ? "Card payments aren't available on this kiosk right now. Please pay cash at the window."
     : "This kiosk can't take payments right now. Please order at the window."

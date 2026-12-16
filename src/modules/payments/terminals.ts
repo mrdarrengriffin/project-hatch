@@ -124,10 +124,19 @@ export async function unpairTerminal(ctx: Ctx, kioskId: string) {
   await announce(ctx, k.brandId);
 }
 
-/** The card machine a kiosk takes payments on right now (paired, in the business's Square mode). */
+/** The card machine a kiosk takes payments on right now (paired, not paused, in the business's Square mode). */
 export async function activeTerminal(ctx: Ctx, kioskId: string): Promise<Device | null> {
   const t = await terminalOf(ctx, kioskId, await activeEnvironment(ctx));
-  return t?.status === 'active' ? t : null;
+  return t?.status === 'active' && !t.info?.paused ? t : null;
+}
+
+/** Staff pause or resume card on a kiosk (card machine being repaired) without unpairing it. */
+export async function setCardPaused(ctx: Ctx, kioskId: string, paused: boolean) {
+  const k = await kiosk(ctx, kioskId);
+  const t = await terminalOf(ctx, k.id, await activeEnvironment(ctx));
+  if (!t || t.status !== 'active') throw new AppError('This kiosk has no card machine paired.', 'conflict');
+  await ctx.db.update(devices).set({ info: { ...t.info, paused } }).where(eq(devices.id, t.id));
+  await announce(ctx, k.brandId);
 }
 
 /** Each kiosk's card machine in the current mode, for the KDS Devices panel. */

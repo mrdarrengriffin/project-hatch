@@ -41,7 +41,7 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
     notifications: { id: string; kind: 'warn' | 'bad'; title: string; text: string }[];
     devices: {
       pending: { id: string; kind: string; name: string; code: string | null }[];
-      kiosks: { id: string; name: string; status: 'active' | 'offline'; online: boolean; lastSeenAt: number | null; terminal: { name: string; paired: boolean; code: string | null; pairBy: string | null } | null }[];
+      kiosks: { id: string; name: string; status: 'active' | 'offline'; online: boolean; lastSeenAt: number | null; terminal: { name: string; paired: boolean; paused: boolean; code: string | null; pairBy: string | null } | null }[];
       squareMode: 'live' | 'test';
       testDevices: { id: string; name: string }[];
       printers: { id: string; name: string; status: 'active' | 'offline'; online: boolean; lastSeenAt: number | null; model: string | null; problem: string | null; queued: number }[];
@@ -351,7 +351,10 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
       return `<div class="kd-term"><span class="kd-test">TEST MODE</span> Card machine:
         <select class="kb-field" data-test-terminal="${k.id}" aria-label="Test card machine for ${esc(k.name)}"><option value="">Choose…</option>${options}</select></div>`;
     }
-    if (t?.paired) return `<p class="kd-term">Card machine: <strong>${esc(t.name)}</strong> <button class="kb-text" data-unpair="${k.id}">Unpair</button></p>`;
+    if (t?.paired)
+      return `<p class="kd-term">Card machine: <strong>${esc(t.name)}</strong>${t.paused ? ' · <strong>card paused</strong>' : ''}
+        <button class="kb-text" data-pause-card="${k.id}" data-value="${!t.paused}">${t.paused ? 'Resume card' : 'Pause card'}</button>
+        <button class="kb-text" data-unpair="${k.id}">Unpair</button></p>`;
     if (t?.code)
       return `<div class="kd-pair" data-pairing="${k.id}">
         <p>On the Square Terminal choose <strong>Sign in with device code</strong> and enter:</p>
@@ -578,6 +581,10 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
     if (d.removeYes) return (ui.confirmRemove = null), run(() => actions.kds.removeDevice({ id: d.removeYes! }), 'Removed');
     if (d.pairTerminal) return run(() => actions.kds.pairTerminal({ kioskId: d.pairTerminal! }), 'Enter the code on the Terminal');
     if (d.unpair) return run(() => actions.kds.unpairTerminal({ kioskId: d.unpair! }), 'Card machine unpaired');
+    if (d.pauseCard) {
+      const paused = d.value === 'true';
+      return run(() => actions.kds.pauseCard({ kioskId: d.pauseCard!, paused }), paused ? 'Card paused on this kiosk' : 'Card back on');
+    }
     if (d.testPrint) return run(() => actions.kds.testPrint({ id: d.testPrint! }), 'Test print sent');
     if (d.clearQueue) return run(() => actions.kds.clearPrintQueue({ id: d.clearQueue! }), 'Print queue cleared');
     if (d.copyUrl) {

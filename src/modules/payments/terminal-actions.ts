@@ -1,7 +1,7 @@
 import { defineAction } from 'astro:actions';
 import { z } from 'astro/zod';
 import { guarded, STAFF_ROLES } from '~/server/actions';
-import { checkPairing, pairTestDevice, startPairing, unpairTerminal } from './terminals';
+import { checkPairing, pairTestDevice, setCardPaused, startPairing, unpairTerminal } from './terminals';
 
 const kioskId = z.string().min(1);
 
@@ -18,6 +18,10 @@ export const kdsTerminalActions = {
   pairTestTerminal: defineAction({
     input: z.object({ kioskId, testDeviceId: z.string().min(1) }),
     handler: guarded(STAFF_ROLES, ({ kioskId, testDeviceId }, ctx) => pairTestDevice(ctx, kioskId, testDeviceId)),
+  }),
+  pauseCard: defineAction({
+    input: z.object({ kioskId, paused: z.boolean() }),
+    handler: guarded(STAFF_ROLES, ({ kioskId, paused }, ctx) => setCardPaused(ctx, kioskId, paused)),
   }),
   unpairTerminal: defineAction({
     input: z.object({ kioskId }),

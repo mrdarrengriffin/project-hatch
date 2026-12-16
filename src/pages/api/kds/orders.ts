@@ -137,7 +137,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
           lastSeenAt: d.lastSeenAt?.getTime() ?? null,
           terminal: (() => {
             const t = terminals.get(d.id);
-            return t ? { name: t.name, paired: t.status === 'active', code: t.pairingCode, pairBy: t.info?.pairBy ?? null } : null;
+            return t ? { name: t.name, paired: t.status === 'active', paused: !!t.info?.paused, code: t.pairingCode, pairBy: t.info?.pairBy ?? null } : null;
           })(),
         })),
         printers: printers.map((d) => ({

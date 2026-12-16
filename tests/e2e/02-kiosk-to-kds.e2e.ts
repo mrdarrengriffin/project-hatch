@@ -37,9 +37,9 @@ test('a declined payment can be retried from the basket', async ({ page }) => {
 test('a cash order goes to the kitchen pinned until the cash is collected', async ({ page, browser }) => {
   // Cash is off by default: the owner turns it on.
   const owner = await ownerPage(browser);
-  await owner.goto('/admin/settings/kiosk');
-  await owner.getByLabel('Accept cash').check();
-  await owner.getByRole('button', { name: 'Save kiosk settings' }).click();
+  await owner.goto('/admin/settings/payments');
+  await owner.getByLabel('Cash accepted').check();
+  await owner.getByRole('button', { name: 'Save payments settings' }).click();
   await expect(owner.getByRole('status')).toHaveText('Saved.');
 
   const kds = await staffPage(browser);
