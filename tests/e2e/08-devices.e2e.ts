@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openKds, openKiosk, staffPage } from './helpers';
+import { openKds, openKiosk, ownerPage, staffPage } from './helpers';
 
 test('a new tablet waits for the KDS; staff accept, rename and take it offline; rejected ones start again', async ({ browser, page }) => {
   // A long walk through every device state; slower when the whole suite runs.
@@ -22,6 +22,16 @@ test('a new tablet waits for the KDS; staff accept, rename and take it offline; 
   await kds.getByRole('button', { name: 'Notifications' }).click();
   await kds.locator('.kj', { has: kds.getByLabel(`Code ${code}`) }).getByRole('button', { name: 'Accept' }).click();
   await expect(tablet).toHaveURL(/\/kiosk$/, { timeout: 10_000 });
+
+  // The kiosk reports what it's showing and its browser (D41); Devices in the admin shows it.
+  const reported = await tablet.request.post('/api/device', { data: { battery: 15, charging: false, connection: 'wifi', screen: '1280×800', view: 'menu', errors: 0, lastError: null } });
+  expect(reported.ok()).toBe(true);
+  const owner = await ownerPage(browser);
+  await owner.goto('/admin/devices');
+  const adminRow = owner.locator('.device', { hasText: 'Window kiosk' });
+  await expect(adminRow).toContainText('Battery 15%: plug it in');
+  await expect(adminRow).toContainText('showing the menu');
+  await expect(adminRow).toContainText('Chrome');
 
   // Managed from the KDS: rename, take offline (the tablet says to order at the window), bring back.
   await kds.locator('[data-toggle="menu"]').click();

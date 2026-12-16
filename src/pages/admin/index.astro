@@ -5,12 +5,15 @@ import { businessDate } from '~/server/time';
 import { formatPence } from '~/modules/catalogue/pricing/price-basket';
 import { listOrders } from '~/modules/orders/service';
 import { orderingState } from '~/modules/sessions/service';
-import { listBrands, listLocations } from '~/modules/tenancy/service';
+import { currentBrand, listBrands, listLocations } from '~/modules/tenancy/service';
+import { listDevices, listKiosks } from '~/modules/devices/service';
+import { kioskState, printerState, terminalState, worst, type DeviceState } from '~/modules/devices/health';
+import { listTerminals } from '~/modules/payments/terminals';
 
-/** Today at a glance. */
+/** Today at a glance: trading, takings, and whether every device is working (D41). */
 const ctx = ctxFrom(Astro.locals);
 const today = businessDate();
-const [brands, locations] = await Promise.all([listBrands(ctx), listLocations(ctx)]);
+const [brands, locations, brand] = await Promise.all([listBrands(ctx), listLocations(ctx), currentBrand(ctx)]);
 const cards = await Promise.all(
   brands.map(async (b) => {
     const [state, orders] = await Promise.all([orderingState(ctx, b.id), listOrders(ctx, { brandId: b.id, date: today })]);
@@ -26,6 +29,18 @@ const cards = await Promise.all(
   }),
 );
 const label = { open: 'Open', paused: 'Paused', closed: 'Closed' } as const;
+
+const [kiosks, printers, terminals, ordering] = await Promise.all([listKiosks(ctx, brand.id), listDevices(ctx, brand.id, 'printer'), listTerminals(ctx), orderingState(ctx, brand.id)]);
+const trading = { trading: ordering.state !== 'closed' };
+const devices: { kind: string; name: string; state: DeviceState }[] = [
+  ...kiosks.map((k) => ({ kind: 'Kiosk', name: k.name, state: kioskState(k, trading) })),
+  ...terminals.map((t) => ({ kind: 'Card machine', name: t.name, state: terminalState(t) })),
+  ...printers.map((p) => ({ kind: 'Printer', name: p.name, state: printerState(p, trading) })),
+];
+const needing = devices.filter((d) => d.state.level === 'warn' || d.state.level === 'bad').length;
+const overall = worst(devices.map((d) => d.state));
+const summary = !devices.length ? 'No devices yet' : needing ? `${needing} need${needing === 1 ? 's' : ''} attention` : overall === 'off' ? 'All switched off' : 'All working';
+const tone = { ok: 'text-success', warn: 'text-warning-emphasis', bad: 'text-danger', off: 'text-body-secondary' } as const;
 ---
 
 <AdminShell title="Today">
@@ -41,8 +56,34 @@ const label = { open: 'Open', paused: 'Paused', closed: 'Closed' } as const;
           {c.count} orders · {formatPence(c.takings)} taken
           {c.cashDue > 0 && <strong> · {formatPence(c.cashDue)} cash to collect</strong>}
         </p>
-        <p><a href="/admin/orders">Orders</a> · <a href="/kds">Kitchen display</a> · <a href="/kiosk">Kiosk</a></p>
       </section>
     ))
   }
+
+  <section class="panel">
+    <h2 class="h5 mb-0">Devices · <span class:list={[tone[needing ? (overall === 'bad' ? 'bad' : 'warn') : overall]]}>{summary}</span></h2>
+    {
+      devices.length > 0 && (
+        <ul class="devices">
+          {devices.map((d) => (
+            <li>
+              <span class:list={['dot', d.state.level]} aria-hidden="true" />
+              <span><span class="text-body-secondary">{d.kind}</span> {d.name}</span>
+              <span class:list={['ms-auto', tone[d.state.level]]}>{d.state.text}</span>
+            </li>
+          ))}
+        </ul>
+      )
+    }
+    <p class="mb-0"><a href="/admin/devices">Manage devices</a></p>
+  </section>
 </AdminShell>
+
+<style>
+  .devices { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+  .devices li { display: flex; align-items: center; gap: .6rem; }
+  .dot { width: .6rem; height: .6rem; border-radius: 50%; background: var(--bs-secondary-color); flex: none; }
+  .dot.ok { background: var(--bs-success); }
+  .dot.warn { background: var(--bs-warning); }
+  .dot.bad { background: var(--bs-danger); }
+</style>

@@ -14,6 +14,27 @@ export interface TerminalInfo {
   /** What Square last reported about the Terminal (battery, connection), checked every few minutes (D40). */
   health?: TerminalHealth;
 }
+
+/** What a kiosk tablet tells Hatch about itself when it checks in (D41). Battery is only known on Android Chrome. */
+export interface KioskReport {
+  battery: number | null;
+  charging: boolean | null;
+  /** The browser's guess at the connection, e.g. wifi, cellular, 4g; null when it won't say. */
+  connection: string | null;
+  screen: string;
+  browser: string | null;
+  os: string | null;
+  /** What it's showing: the welcome screen, the menu, a customer's order, or waiting for payment. */
+  view: 'welcome' | 'menu' | 'ordering' | 'paying';
+  /** Script errors since the page loaded, and the last one. */
+  errors: number;
+  lastError: string | null;
+  reportedAt: string;
+}
+
+export interface KioskInfo {
+  report?: KioskReport;
+}
 import { brands, tenants } from '../tenancy/schema';
 
 export type DeviceKind = 'kiosk' | 'kds' | 'printer' | 'terminal';
@@ -46,7 +67,7 @@ export const devices = sqliteTable(
     terminalId: text('terminal_id'),
     printerId: text('printer_id'),
     /** What a printer reports about itself (D33), or a card machine's Square details (D36). */
-    info: text('info', { mode: 'json' }).$type<PrinterInfo & TerminalInfo>(),
+    info: text('info', { mode: 'json' }).$type<PrinterInfo & TerminalInfo & KioskInfo>(),
     /** A card machine's kiosk (D36). */
     kioskId: text('kiosk_id'),
     pairedAt: timestamp('paired_at'),

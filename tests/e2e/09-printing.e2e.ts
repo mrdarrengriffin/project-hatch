@@ -95,5 +95,5 @@ test('a printer joins through the KDS, prints a test slip and new orders, and re
   // Paper out shows on the KDS.
   await printer.poll('410 Paper Empty');
   await kds.getByRole('button', { name: 'Notifications' }).click();
-  await expect(kds.locator('.km-right')).toContainText('Paper Empty');
+  await expect(kds.locator('.km-right')).toContainText('Out of paper');
 });

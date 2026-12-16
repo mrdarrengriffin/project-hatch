@@ -385,3 +385,22 @@ webhook), so the cron checks every 5 minutes and staff can press **Check now**. 
 dBm, shown as strong / OK / weak. The KDS bell warns when a card machine is disconnected, low on battery (20% or less
 and not charging) or needs attention, and when a kiosk can't take card. A business with no card machines that takes
 cash is cash only: no warning. Later: Square's `PING` terminal action for an on-demand reading.
+
+### D41. One status per device, from everything each device can tell us
+Every kiosk, card machine and printer has one status, worked out on the server by `src/modules/devices/health.ts`
+and shown the same way on the KDS, in Devices and on Today: **ok**, **warn** (needs attention soon: paper low,
+battery 20% or less and not charging), **bad** (stops it working: out of paper, cover open, disconnected, not
+responding) or **off** (expected: taken offline, card paused, or switched off while the business is closed). A
+device that stops checking in is only a problem while ordering is open or paused; the KDS bell shows warn and bad.
+The KDS reloads every two minutes as well as on events, because a device that goes quiet sends nothing.
+
+What each device reports:
+- **Kiosk tablets** check in every 30 s with a report: battery and charging (Chrome on Android only; iPads don't
+  share it), connection type, screen size, browser and OS, what it's showing (welcome, menu, a customer ordering,
+  waiting for payment), and script errors since it loaded. Saved when something changes, or once a minute.
+- **Printers** (CloudPRNT, checked against a real mC-Print2 on firmware 3.8): status code (211 paper low, 410 out
+  of paper, 420 cover open), model, firmware, paper and print width (`PageInfo`), poll interval, and whether a
+  customer display or barcode scanner is connected, plus jobs printed and failed in the last 24 hours and the
+  queue. Print width now sets the receipt's columns. The raw status bytes (ASB) aren't decoded: the status code
+  already covers what staff act on.
+- **Card machines:** Square's Devices API (D40).

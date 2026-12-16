@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { row, wrap } from '../document';
-import { columnsFor, parsePoll, pollResponse, renderJob, statusProblem, updateInfo } from './cloudprnt';
+import { columnsFor, parsePoll, pollResponse, printerProblem, renderJob, statusProblem, updateInfo } from './cloudprnt';
 import { renderStarPrnt, STARPRNT } from './starprnt';
 import { orderReceipt } from '~/modules/printing/receipt';
 
@@ -45,27 +45,48 @@ describe('CloudPRNT', () => {
   it('reads a poll and what the printer says about itself', () => {
     expect(poll.mac).toBe('00:11:62:aa:bb:cc');
     expect(poll.status).toBe('200 OK');
-    expect(updateInfo(null, poll)).toEqual({ status: '200 OK', clientType: 'Star mC-Print2', encodings: ['application/vnd.star.starprnt', 'text/plain'] });
+    expect(updateInfo(null, poll)).toEqual({ status: '200 OK', clientType: 'Star mC-Print2', encodings: ['application/vnd.star.starprnt', 'text/plain'], accessories: { display: false, scanner: false } });
     expect(parsePoll({ printerMAC: 'nope' })).toBeNull();
   });
+  // A real mC-Print2 poll (firmware 3.8), answering the second round of questions.
+  const real = parsePoll({
+    status: '29 a 2 0 0 0 0 2 0 0 0 0',
+    printerMAC: '00:11:62:1c:95:9c',
+    statusCode: '200%20OK',
+    printingInProgress: false,
+    clientAction: [
+      { request: 'ClientVersion', result: '3.8' },
+      { request: 'GetPollInterval', result: '5' },
+      { request: 'PageInfo', result: { paperWidth: '58', printWidth: '48', horizontalResolution: '8', verticalResolution: '8' } },
+    ],
+    display: [{ name: 'MainDisplay', status: { connected: false } }],
+    barcodeReader: [{ name: 'MainBCR', status: { connected: true, claimed: false } }],
+  })!;
+  it('reads paper width, poll interval and accessories', () => {
+    expect(updateInfo({ clientType: 'Star mC-Print2' }, real)).toMatchObject({ clientVersion: '3.8', pollSeconds: 5, paperWidthMm: 58, printWidthMm: 48, accessories: { display: false, scanner: true } });
+  });
   it('asks what the printer is until it knows, and offers jobs with a token', () => {
-    expect(pollResponse(null, null)).toMatchObject({ jobReady: false, clientAction: [{ request: 'ClientType' }, { request: 'ClientVersion' }, { request: 'Encodings' }] });
-    const info = updateInfo(null, poll);
+    expect(pollResponse(null, null)).toMatchObject({ jobReady: false, clientAction: [{ request: 'ClientType' }, { request: 'ClientVersion' }, { request: 'Encodings' }, { request: 'PageInfo' }, { request: 'GetPollInterval' }] });
+    const info = updateInfo(updateInfo(null, poll), real);
     expect(pollResponse('job-1', info)).toEqual({ jobReady: true, mediaTypes: [STARPRNT, 'text/plain'], jobToken: 'job-1', deleteMethod: 'DELETE' });
   });
-  it('uses 32 columns on the mC-Print2 and 48 otherwise', () => {
+  it('uses 32 columns on 58 mm paper and 48 on 80 mm', () => {
     expect(columnsFor({ clientType: 'Star mC-Print2' })).toBe(32);
     expect(columnsFor({ clientType: 'Star mC-Print3' })).toBe(48);
+    expect(columnsFor({ clientType: 'Star mC-Print3', printWidthMm: 72 })).toBe(48);
+    expect(columnsFor({ clientType: 'Star TSP100', printWidthMm: 48 })).toBe(32);
   });
   it('renders plain text when asked', () => {
     const job = renderJob({ blocks: [{ type: 'text', text: 'Hello', align: 'center' }] }, { clientType: 'Star mC-Print2' }, 'text/plain');
     expect(job.contentType).toContain('text/plain');
     expect(text(job.body)).toBe(`${' '.repeat(13)}Hello\n`);
   });
-  it('reports problems but not OK or paper-low', () => {
-    expect(statusProblem('200 OK')).toBeNull();
-    expect(statusProblem('211 Paper Low')).toBeNull();
-    expect(statusProblem('410 Paper Empty')).toBe('Paper Empty');
+  it('warns about paper low and reports problems in plain words', () => {
+    expect(printerProblem('200 OK')).toBeNull();
+    expect(printerProblem('211 Paper Low')).toEqual({ kind: 'warn', text: 'Paper low' });
+    expect(printerProblem('410 Paper Empty')).toEqual({ kind: 'bad', text: 'Out of paper' });
+    expect(statusProblem('420 Cover Open')).toBe('Cover open');
+    expect(statusProblem('520 Timeout')).toBe('Timeout');
   });
 });
 

@@ -1,9 +1,11 @@
 import { and, asc, count, eq, gt, inArray, lt, or } from 'drizzle-orm';
-import { devices, printJobs, type DeviceKind, type DeviceStatus } from '~/db/schema';
+import { devices, orders, printJobs, type DeviceKind, type DeviceStatus, type KioskReport } from '~/db/schema';
 import type { Ctx } from '~/server/context';
 import type { Db } from '~/server/db';
 import { AppError, notFound } from '~/server/errors';
 import { notifyTruck } from '~/modules/live/notify';
+import { isOnline } from './health';
+import { LOW_BATTERY } from '~/providers/payments/square/device-health';
 
 export type Device = typeof devices.$inferSelect;
 
@@ -13,8 +15,6 @@ export const DEVICE_COOKIE = 'hatch-device';
 export const PENDING_TTL_MS = 30 * 60_000;
 /** At most this many tablets can be waiting at once per business, so nobody can flood the KDS. */
 export const MAX_PENDING = 5;
-/** A kiosk counts as online when it was seen this recently (it checks in every 30 seconds). */
-export const ONLINE_WITHIN_MS = 90_000;
 
 const toHex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 
@@ -35,9 +35,7 @@ async function announce(ctx: Ctx, brandId: string | null) {
   await notifyTruck(ctx.tenantId, { type: 'device.changed', brandId });
 }
 
-export function isOnline(d: Pick<Device, 'lastSeenAt'>, now = Date.now()): boolean {
-  return !!d.lastSeenAt && now - d.lastSeenAt.getTime() < ONLINE_WITHIN_MS;
-}
+export { isOnline, ONLINE_WITHIN_MS } from './health';
 
 /** The device a tablet's cookie belongs to, if any. */
 export async function deviceByToken(db: Db, tenantId: string, token: string | undefined): Promise<Device | null> {
@@ -147,6 +145,38 @@ export async function renameDevice(ctx: Ctx, id: string, name: string) {
 export async function touchDevice(db: Db, d: Device) {
   if (d.lastSeenAt && Date.now() - d.lastSeenAt.getTime() < 60_000) return;
   await db.update(devices).set({ lastSeenAt: new Date() }).where(eq(devices.id, d.id));
+}
+
+const lowBattery = (r?: KioskReport) => !!r && r.battery !== null && r.battery <= LOW_BATTERY && r.charging === false;
+
+/**
+ * A kiosk checks in with its report (D41). Saved when something staff care about changed (screen, charging,
+ * connection, errors, battery by 5%) or once a minute for "last seen"; screens are told when it comes back after
+ * going quiet or its battery goes low.
+ */
+export async function reportKiosk(ctx: Ctx, d: Device, report: KioskReport) {
+  const before = d.info?.report;
+  const changed =
+    !before ||
+    before.view !== report.view ||
+    before.charging !== report.charging ||
+    before.connection !== report.connection ||
+    before.errors !== report.errors ||
+    Math.abs((before.battery ?? -100) - (report.battery ?? -100)) >= 5;
+  const stale = !d.lastSeenAt || Date.now() - d.lastSeenAt.getTime() >= 60_000;
+  if (!changed && !stale) return;
+  await ctx.db.update(devices).set({ info: { ...d.info, report }, lastSeenAt: new Date() }).where(eq(devices.id, d.id));
+  if (lowBattery(before) !== lowBattery(report) || !isOnline(d)) await announce(ctx, d.brandId);
+}
+
+/** Orders each kiosk took on a trading day, for Devices. */
+export async function ordersByKiosk(ctx: Ctx, businessDate: string): Promise<Map<string, number>> {
+  const rows = await ctx.db
+    .select({ deviceId: orders.deviceId, n: count() })
+    .from(orders)
+    .where(and(eq(orders.tenantId, ctx.tenantId), eq(orders.businessDate, businessDate)))
+    .groupBy(orders.deviceId);
+  return new Map(rows.filter((r) => r.deviceId).map((r) => [r.deviceId!, r.n]));
 }
 
 /** Cron: forget join requests nobody accepted, and rejected ones. */

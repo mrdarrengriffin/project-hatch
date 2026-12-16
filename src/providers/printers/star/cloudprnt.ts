@@ -16,14 +16,22 @@ export interface PrinterInfo {
   encodings?: string[];
   /** Last status, e.g. "200 OK" or "410 Paper Empty". */
   status?: string;
+  /** Paper and printable width in mm (PageInfo), e.g. 58 and 48. */
+  paperWidthMm?: number;
+  printWidthMm?: number;
+  /** How often it polls, in seconds (GetPollInterval). */
+  pollSeconds?: number;
+  /** Accessories on its USB port, as the printer reports them in every poll. */
+  accessories?: { display: boolean; scanner: boolean };
 }
 
 export interface Poll {
   mac: string;
   status: string;
   printing: boolean;
-  /** Answers to info we asked for (ClientType, Encodings, ...). */
+  /** Answers to info we asked for (ClientType, Encodings, ...); object answers (PageInfo) as JSON. */
   answers: Record<string, string>;
+  accessories: { display: boolean; scanner: boolean };
 }
 
 const MAC = /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i;
@@ -36,24 +44,43 @@ export function parsePoll(body: unknown): Poll | null {
   const answers: Record<string, string> = {};
   if (Array.isArray(b.clientAction)) {
     for (const a of b.clientAction as { request?: unknown; result?: unknown }[]) {
-      if (typeof a?.request === 'string' && a.result !== undefined) answers[a.request] = String(a.result);
+      if (typeof a?.request === 'string' && a.result !== undefined) answers[a.request] = typeof a.result === 'object' ? JSON.stringify(a.result) : String(a.result);
     }
   }
-  return { mac, status: decodeURIComponent(String(b.statusCode ?? '')), printing: b.printingInProgress === true, answers };
+  // e.g. "display": [{ "name": "MainDisplay", "status": { "connected": false } }], and the same for "barcodeReader".
+  const connected = (v: unknown) => Array.isArray(v) && v.some((x) => (x as { status?: { connected?: unknown } })?.status?.connected === true);
+  return {
+    mac,
+    status: decodeURIComponent(String(b.statusCode ?? '')),
+    printing: b.printingInProgress === true,
+    answers,
+    accessories: { display: connected(b.display), scanner: connected(b.barcodeReader) },
+  };
 }
 
 /** Fold a poll into what we know about the printer. */
 export function updateInfo(info: PrinterInfo | null, poll: Poll): PrinterInfo {
-  const next: PrinterInfo = { ...info, status: poll.status || info?.status };
+  const next: PrinterInfo = { ...info, status: poll.status || info?.status, accessories: poll.accessories };
   if (poll.answers.ClientType) next.clientType = poll.answers.ClientType;
   if (poll.answers.ClientVersion) next.clientVersion = poll.answers.ClientVersion;
   if (poll.answers.Encodings) next.encodings = poll.answers.Encodings.split(';').map((s) => s.trim()).filter(Boolean);
+  if (poll.answers.GetPollInterval && Number(poll.answers.GetPollInterval) > 0) next.pollSeconds = Number(poll.answers.GetPollInterval);
+  if (poll.answers.PageInfo) {
+    try {
+      const p = JSON.parse(poll.answers.PageInfo) as { paperWidth?: string; printWidth?: string };
+      if (Number(p.paperWidth) > 0) next.paperWidthMm = Number(p.paperWidth);
+      if (Number(p.printWidth) > 0) next.printWidthMm = Number(p.printWidth);
+    } catch {
+      // Not JSON: older firmware; keep what we had.
+    }
+  }
   return next;
 }
 
-/** Ask the printer what it is once, so jobs use the right width and format. */
+/** Ask the printer what it is once, so jobs use the right width and format and Devices can describe it. */
 export function infoRequests(info: PrinterInfo | null): { request: string }[] | undefined {
-  return info?.clientType && info.encodings ? undefined : [{ request: 'ClientType' }, { request: 'ClientVersion' }, { request: 'Encodings' }];
+  if (info?.clientType && info.encodings && info.printWidthMm && info.pollSeconds) return undefined;
+  return [{ request: 'ClientType' }, { request: 'ClientVersion' }, { request: 'Encodings' }, { request: 'PageInfo' }, { request: 'GetPollInterval' }];
 }
 
 export function pollResponse(jobToken: string | null, info: PrinterInfo | null) {
@@ -67,6 +94,7 @@ export function pollResponse(jobToken: string | null, info: PrinterInfo | null) 
 
 /** Characters per line: 58 mm printers (mC-Print2) fit 32, 80 mm ones 48. */
 export function columnsFor(info: PrinterInfo | null): number {
+  if (info?.printWidthMm) return info.printWidthMm <= 48 ? 32 : 48;
   return /mC-Print2/i.test(info?.clientType ?? '') ? 32 : 48;
 }
 
@@ -98,9 +126,18 @@ export function renderJob(doc: PrintDocument, info: PrinterInfo | null, type: st
   return { contentType: STARPRNT, body: renderStarPrnt(doc, columns), headers };
 }
 
+const PROBLEMS: Record<string, string> = { '211': 'Paper low', '410': 'Out of paper', '420': 'Cover open' };
+
+/** What a printer's status means for staff: paper low is a warning (it still prints); 4xx and 5xx stop it. */
+export function printerProblem(status: string | undefined): { kind: 'warn' | 'bad'; text: string } | null {
+  if (!status) return null;
+  const code = status.slice(0, 3);
+  if (code === '211') return { kind: 'warn', text: PROBLEMS[code]! };
+  if (status.startsWith('2')) return null;
+  return { kind: 'bad', text: PROBLEMS[code] ?? (status.replace(/^\d+\s*/, '') || status) };
+}
+
 /** A human label for a printer status, or null when all is well. */
 export function statusProblem(status: string | undefined): string | null {
-  if (!status || status.startsWith('2')) return null;
-  const text = status.replace(/^\d+\s*/, '');
-  return text || status;
+  return printerProblem(status)?.text ?? null;
 }

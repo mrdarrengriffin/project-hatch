@@ -31,6 +31,10 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
   import { elapsed, ticketHtml, urgency, waited, type TicketData } from '~/client/kds/ticket';
 
   interface Status { id: string; name: string; colour: string; closed: boolean; alerting: boolean }
+  /** A device's one status (D41), worked out on the server. */
+  interface DeviceState { level: 'ok' | 'warn' | 'bad' | 'off'; text: string }
+  const stateHtml = (s: DeviceState) => `<span class="kd-dot ${s.level}"></span><span class="kd-state ${s.level}">${esc(s.text)}</span>`;
+  const detailsHtml = (lines: string[]) => (lines.length ? `<p class="kd-term">${lines.map(esc).join(' · ')}</p>` : '');
   interface Data {
     brand: { id: string; name: string; slug: string };
     settings: { sounds: boolean; showPrices: boolean; tabs: 'channel' | 'status'; compactTickets: boolean; pauseMinutes: number; autoPrint: boolean };
@@ -41,7 +45,7 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
     notifications: { id: string; kind: 'warn' | 'bad'; title: string; text: string }[];
     devices: {
       pending: { id: string; kind: string; name: string; code: string | null }[];
-      kiosks: { id: string; name: string; status: 'active' | 'offline'; online: boolean; lastSeenAt: number | null; terminalId: string | null }[];
+      kiosks: { id: string; name: string; status: 'active' | 'offline'; online: boolean; lastSeenAt: number | null; terminalId: string | null; state: DeviceState; details: string[] }[];
       cashAccepted: boolean;
       terminals: {
         id: string;
@@ -52,11 +56,11 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
         code: string | null;
         pairBy: string | null;
         health: { status: string; battery: number | null; charging: boolean | null; connection: 'wifi' | 'ethernet' | null; network: string | null; signal: number | null; model: string | null; checkedAt: string } | null;
-        problem: string | null;
+        state: DeviceState;
       }[];
       squareMode: 'live' | 'test';
       testDevices: { id: string; name: string }[];
-      printers: { id: string; name: string; status: 'active' | 'offline'; online: boolean; lastSeenAt: number | null; model: string | null; problem: string | null; queued: number }[];
+      printers: { id: string; name: string; status: 'active' | 'offline'; online: boolean; lastSeenAt: number | null; state: DeviceState; details: string[]; queued: number }[];
       printerUrl: string;
     };
     orders: TicketData[];
@@ -126,7 +130,9 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
 
   // ---------- Loading ----------
   let hideTimer = 0;
+  let loadedAt = 0;
   async function reload() {
+    loadedAt = Date.now();
     const res = await fetch(`/api/kds/orders`, { cache: 'no-store' }).catch(() => null);
     if (res?.status === 401) return void (location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`);
     if (!res?.ok) return;
@@ -388,13 +394,7 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
             <p class="kd-term">Waiting for the Terminal${t.pairBy ? ` · code works until ${new Date(t.pairBy).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : ''}</p>
             <div class="kd-actions"><button class="kb-text" data-pair-terminal>New code</button><button class="kb-text" data-remove-yes="${t.id}">Cancel</button></div>
           </div>`;
-        const state = t.paused
-          ? '<span class="kd-dot off"></span>Card paused'
-          : t.problem
-            ? `<span class="kd-dot bad"></span>${esc(t.problem)}`
-            : t.health
-              ? '<span class="kd-dot on"></span>Online'
-              : '<span class="kd-dot on"></span>Paired';
+        const state = stateHtml(t.state);
         const name =
           ui.renaming === t.id
             ? `<input class="kb-field" data-rename-input value="${esc(t.name)}" maxlength="40" aria-label="Card machine name"><button class="kb-text go" data-rename-save="${t.id}">Save</button>`
@@ -430,12 +430,7 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
   function devicesHtml(d: Data) {
     const rows = d.devices.kiosks
       .map((k) => {
-        const state =
-          k.status === 'offline'
-            ? '<span class="kd-dot off"></span>Taken offline'
-            : k.online
-              ? '<span class="kd-dot on"></span>Online'
-              : `<span class="kd-dot"></span>Not seen ${ago(k.lastSeenAt)}`;
+        const state = stateHtml(k.state);
         const name =
           ui.renaming === k.id
             ? `<input class="kb-field" data-rename-input value="${esc(k.name)}" maxlength="40" aria-label="Kiosk name"><button class="kb-text go" data-rename-save="${k.id}">Save</button>`
@@ -443,6 +438,7 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
         return `<div class="kd" data-kiosk="${k.id}">
           <div class="kd-head">${name}<small>${state}</small></div>
           ${kioskCardLine(d, k)}
+          ${detailsHtml(k.details)}
           <div class="kd-actions">
             <button class="kb-text" data-online="${k.id}" data-value="${k.status === 'offline'}">${k.status === 'offline' ? 'Bring online' : 'Take offline'}</button>
             ${ui.renaming === k.id ? '' : `<button class="kb-text" data-rename="${k.id}">Rename</button>`}
@@ -453,21 +449,14 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
       .join('');
     const printers = d.devices.printers
       .map((p) => {
-        const state =
-          p.status === 'offline'
-            ? '<span class="kd-dot off"></span>Taken offline'
-            : p.problem
-              ? `<span class="kd-dot bad"></span>${esc(p.problem)}`
-              : p.online
-                ? '<span class="kd-dot on"></span>Online'
-                : `<span class="kd-dot"></span>Not seen ${ago(p.lastSeenAt)}`;
+        const state = stateHtml(p.state);
         const name =
           ui.renaming === p.id
             ? `<input class="kb-field" data-rename-input value="${esc(p.name)}" maxlength="40" aria-label="Printer name"><button class="kb-text go" data-rename-save="${p.id}">Save</button>`
             : `<strong>${esc(p.name)}</strong>`;
         return `<div class="kd" data-printer="${p.id}">
           <div class="kd-head">${name}<small>${state}</small></div>
-          <p class="kd-term">${esc(p.model ?? 'Star CloudPRNT')}${p.queued ? ` · ${p.queued} waiting to print` : ''}</p>
+          ${detailsHtml(p.details)}
           <div class="kd-actions">
             <button class="kb-text" data-test-print="${p.id}">Test print</button>
             ${p.queued ? `<button class="kb-text" data-clear-queue="${p.id}">Clear queue</button>` : ''}
@@ -786,7 +775,9 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
   }, 1000);
   window.setInterval(() => {
     if (!ui.data) return;
+    // A device that goes quiet sends no event, so look again every two minutes (D41).
     if (ui.data.ordering.state === 'paused' && ui.data.ordering.pausedUntil && Date.now() >= ui.data.ordering.pausedUntil) reload();
+    else if (Date.now() - loadedAt > 120_000) reload();
     else if (!ui.confirmClose && !ui.menu && !ui.notes && !ui.devices) drawBar(ui.data);
   }, 30_000);
 

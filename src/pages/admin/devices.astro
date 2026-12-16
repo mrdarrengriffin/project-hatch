@@ -1,14 +1,17 @@
 ---
 import AdminShell from '~/components/AdminShell.astro';
 import { ctxFrom } from '~/server/context';
-import { isOnline, listDevices, listKiosks, listPending } from '~/modules/devices/service';
+import { listDevices, listKiosks, listPending, ordersByKiosk } from '~/modules/devices/service';
+import { kioskState, printerState, terminalState, type DeviceState } from '~/modules/devices/health';
+import { kioskDetails, printerDetails } from '~/modules/devices/describe';
 import { listTerminals } from '~/modules/payments/terminals';
 import { activeEnvironment } from '~/modules/payments/connections';
-import { waitingJobs } from '~/modules/printing/service';
+import { printStats, waitingJobs } from '~/modules/printing/service';
+import { orderingState } from '~/modules/sessions/service';
 import { getSettings } from '~/modules/settings/service';
 import { paymentSettings } from '~/modules/settings/groups';
-import { statusProblem } from '~/providers/printers/star/cloudprnt';
-import { healthProblem, signalWord } from '~/providers/payments/square/device-health';
+import { signalWord } from '~/providers/payments/square/device-health';
+import { businessDate } from '~/server/time';
 import { TEST_DEVICES } from '~/providers/payments/square/test-devices';
 import { currentBrand } from '~/modules/tenancy/service';
 
@@ -26,9 +29,16 @@ const [pending, kiosks, printers, terminals, mode, pay] = await Promise.all([
   activeEnvironment(ctx),
   getSettings(ctx, paymentSettings, { brandId: brand.id }),
 ]);
-const queued = await waitingJobs(ctx, printers.map((p) => p.id));
+const printerIds = printers.map((p) => p.id);
+const [queued, printed, kioskOrders, ordering] = await Promise.all([
+  waitingJobs(ctx, printerIds),
+  printStats(ctx, printerIds, new Date(Date.now() - 24 * 3600_000)),
+  ordersByKiosk(ctx, businessDate()),
+  orderingState(ctx, brand.id),
+]);
+const trading = { trading: ordering.state !== 'closed' };
 const when = (d: Date) => d.toLocaleString('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-const seen = (d: { lastSeenAt: Date | null }) => (isOnline(d) ? 'Online' : d.lastSeenAt ? `Last seen ${when(d.lastSeenAt)}` : 'Never seen');
+const tone = (s: DeviceState) => ({ ok: 'text-success', warn: 'text-warning-emphasis fw-semibold', bad: 'text-danger fw-semibold', off: 'text-body-secondary' })[s.level];
 const terminalOf = (kioskId: string) => terminals.find((t) => t.kioskId === kioskId);
 const test = mode === 'sandbox';
 ---
@@ -61,11 +71,14 @@ const test = mode === 'sandbox';
         const card = !t
           ? `none · ${pay.cashAccepted ? 'cash only' : 'no payments'}`
           : `${t.name}${t.info?.paused ? ' · card paused' : t.status !== 'active' ? ' · pairing' : t.info?.health?.status === 'offline' ? ' · disconnected' : ''}`;
+        const state = kioskState(k, trading);
         return (
           <div class="device" data-id={k.id} data-name={k.name}>
             <div>
-              <strong>{k.name}</strong> <span class="text-body-secondary">· {k.status === 'offline' ? 'Taken offline' : seen(k)}</span>
+              <strong>{k.name}</strong> <span class={tone(state)}>· {state.text}</span>
               <div class="text-body-secondary small">Card machine: {card}</div>
+              <div class="text-body-secondary small">{kioskDetails(k, kioskOrders.get(k.id)).join(' · ')}</div>
+              {k.info?.report?.lastError && <div class="small text-danger-emphasis">Last error: {k.info.report.lastError}</div>}
             </div>
             <div class="actions">
               <button class="btn btn-sm btn-outline-secondary" data-do="online" data-value={String(k.status === 'offline')}>{k.status === 'offline' ? 'Bring online' : 'Take offline'}</button>
@@ -99,7 +112,7 @@ const test = mode === 'sandbox';
             </div>
           );
         const h = t.info?.health;
-        const problem = healthProblem(h);
+        const state = terminalState(t);
         const facts = h
           ? [
               h.battery !== null && `Battery ${h.battery}%${h.charging ? ' (charging)' : ''}`,
@@ -111,11 +124,10 @@ const test = mode === 'sandbox';
               `Checked ${when(new Date(h.checkedAt))}`,
             ].filter(Boolean)
           : [];
-        const state = t.info?.paused ? 'Card paused' : problem ? problem.text : h ? 'Online' : 'Paired';
         return (
           <div class="device" data-id={t.id} data-name={t.name}>
             <div>
-              <strong>{t.name}</strong> <span class:list={[problem && !t.info?.paused ? (problem.kind === 'bad' ? 'text-danger fw-semibold' : 'text-warning-emphasis fw-semibold') : 'text-body-secondary']}>· {state}</span>
+              <strong>{t.name}</strong> <span class={tone(state)}>· {state.text}</span>
               {facts.length > 0 && <div class="text-body-secondary small">{facts.join(' · ')}</div>}
               <label class="assign small">
                 Used on
@@ -154,12 +166,12 @@ const test = mode === 'sandbox';
     {printers.length === 0 && <p class="text-body-secondary">No printers yet. Set one up from the kitchen display (Devices, Add a printer).</p>}
     {
       printers.map((p) => {
-        const problemText = p.status === 'active' ? statusProblem(p.info?.status) : null;
+        const state = printerState(p, trading);
         return (
           <div class="device" data-id={p.id} data-name={p.name}>
             <div>
-              <strong>{p.name}</strong> <span class="text-body-secondary">· {p.status === 'offline' ? 'Taken offline' : seen(p)}</span>
-              <div class="small"><span class="text-body-secondary">{p.info?.clientType ?? 'Star CloudPRNT'}{queued.get(p.id) ? ` · ${queued.get(p.id)} waiting to print` : ''}</span>{problemText && <strong class="text-danger"> · {problemText}</strong>}</div>
+              <strong>{p.name}</strong> <span class={tone(state)}>· {state.text}</span>
+              <div class="text-body-secondary small">{printerDetails(p, printed.get(p.id), queued.get(p.id)).join(' · ')}</div>
             </div>
             <div class="actions">
               <button class="btn btn-sm btn-outline-secondary" data-do="test-print">Test print</button>

@@ -10,13 +10,14 @@ import { orderingState } from '~/modules/sessions/service';
 import { getSettings } from '~/modules/settings/service';
 import { kdsSettings, orderingSettings, paymentSettings } from '~/modules/settings/groups';
 import { listLocations, currentBrand } from '~/modules/tenancy/service';
-import { isOnline, listDevices, listKiosks, listPending } from '~/modules/devices/service';
-import { printerKey, waitingJobs } from '~/modules/printing/service';
+import { isOnline, listDevices, listKiosks, listPending, ordersByKiosk } from '~/modules/devices/service';
+import { kioskState, printerState, terminalState, type DeviceState } from '~/modules/devices/health';
+import { kioskDetails, printerDetails } from '~/modules/devices/describe';
+import { printerKey, printStats, waitingJobs } from '~/modules/printing/service';
 import { activeEnvironment } from '~/modules/payments/connections';
 import { canTakeCard, listTerminals } from '~/modules/payments/terminals';
-import { healthProblem } from '~/providers/payments/square/device-health';
 import { TEST_DEVICES } from '~/providers/payments/square/test-devices';
-import { statusProblem } from '~/providers/printers/star/cloudprnt';
+import { businessDate } from '~/server/time';
 
 const CHANNELS: Record<string, string> = { kiosk: 'Kiosk', qr: 'Click & Collect', web: 'Click & Collect', staff: 'Staff' };
 const clock = (d: Date) => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' });
@@ -51,8 +52,18 @@ export const GET: APIRoute = async ({ locals, url }) => {
     listDevices(ctx, brand.id, 'printer'),
     printerKey(ctx),
   ]);
-  const queued = await waitingJobs(ctx, printers.map((p) => p.id));
-  const [terminals, mode, pay] = await Promise.all([listTerminals(ctx), activeEnvironment(ctx), getSettings(ctx, paymentSettings, chain)]);
+  const printerIds = printers.map((p) => p.id);
+  const [queued, printed, kioskOrders, terminals, mode, pay] = await Promise.all([
+    waitingJobs(ctx, printerIds),
+    printStats(ctx, printerIds, new Date(Date.now() - 24 * 3600_000)),
+    ordersByKiosk(ctx, businessDate()),
+    listTerminals(ctx),
+    activeEnvironment(ctx),
+    getSettings(ctx, paymentSettings, chain),
+  ]);
+  // Devices are expected on while trading (D41): one switched off after closing isn't a problem.
+  const trading = { trading: ordering.state !== 'closed' };
+  const alert = (s: DeviceState) => s.level === 'warn' || s.level === 'bad';
   const byKiosk = new Map(terminals.filter((t) => t.kioskId).map((t) => [t.kioskId!, t]));
   // A business that has never set up a card machine and takes cash is cash only: no nagging (D40).
   const usesCard = terminals.some((t) => t.status === 'active');
@@ -108,18 +119,17 @@ export const GET: APIRoute = async ({ locals, url }) => {
               ? { id: `kiosk-card-${k.id}-${why}`, kind: 'warn' as const, title: `Kiosk · ${k.name}`, text: `${why}: cash only.` }
               : { id: `kiosk-card-${k.id}-${why}`, kind: 'bad' as const, title: `Kiosk · ${k.name}`, text: `${why}: it can't take payments.` };
           })),
-    // Card machine health from Square (battery, needs attention; disconnected spares). An assigned one that's
-    // disconnected is already said on its kiosk.
-    ...terminals
-      .filter((t) => t.status === 'active' && healthProblem(t.info?.health) && !(t.kioskId && t.info?.health?.status === 'offline'))
-      .map((t) => {
-        const p = healthProblem(t.info?.health)!;
-        return { id: `terminal-${t.id}-${p.text}`, kind: p.kind, title: `Card machine · ${t.name}`, text: p.text };
-      }),
-    // Printer problems the printer reports itself (paper out, cover open), while it's in use.
-    ...printers
-      .filter((p) => p.status === 'active' && statusProblem(p.info?.status))
-      .map((p) => ({ id: `printer-${p.id}-${p.info?.status}`, kind: 'bad' as const, title: `Printer · ${p.name}`, text: statusProblem(p.info?.status)! })),
+    // Device problems (D41): the same status Devices shows. A disconnected card machine on a kiosk is already said
+    // on the kiosk; one still pairing isn't a problem.
+    ...[
+      ...kiosks.map((k) => ({ d: k, title: `Kiosk · ${k.name}`, s: kioskState(k, trading) })),
+      ...terminals
+        .filter((t) => t.status === 'active' && !(t.kioskId && t.info?.health?.status === 'offline'))
+        .map((t) => ({ d: t, title: `Card machine · ${t.name}`, s: terminalState(t) })),
+      ...printers.map((p) => ({ d: p, title: `Printer · ${p.name}`, s: printerState(p, trading) })),
+    ]
+      .filter(({ s }) => alert(s))
+      .map(({ d, title, s }) => ({ id: `device-${d.id}-${s.text}`, kind: s.level as 'warn' | 'bad', title, text: s.text })),
   ];
 
   return Response.json(
@@ -154,6 +164,8 @@ export const GET: APIRoute = async ({ locals, url }) => {
           online: isOnline(d),
           lastSeenAt: d.lastSeenAt?.getTime() ?? null,
           terminalId: byKiosk.get(d.id)?.id ?? null,
+          state: kioskState(d, trading),
+          details: kioskDetails(d, kioskOrders.get(d.id)),
         })),
         cashAccepted: pay.cashAccepted,
         terminals: terminals.map((t) => ({
@@ -165,7 +177,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
           code: t.pairingCode,
           pairBy: t.info?.pairBy ?? null,
           health: t.info?.health ?? null,
-          problem: healthProblem(t.info?.health)?.text ?? null,
+          state: terminalState(t),
         })),
         printers: printers.map((d) => ({
           id: d.id,
@@ -173,8 +185,8 @@ export const GET: APIRoute = async ({ locals, url }) => {
           status: d.status,
           online: isOnline(d),
           lastSeenAt: d.lastSeenAt?.getTime() ?? null,
-          model: d.info?.clientType ?? null,
-          problem: statusProblem(d.info?.status),
+          state: printerState(d, trading),
+          details: printerDetails(d, printed.get(d.id), queued.get(d.id)),
           queued: queued.get(d.id) ?? 0,
         })),
         // Where printers are pointed (CloudPRNT). On a phone or laptop address staff swap the host for one the

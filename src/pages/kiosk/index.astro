@@ -629,13 +629,37 @@ const splashHeading = kiosk.splashHeading || brand.name;
   });
   for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, armIdle, { passive: true });
 
+  // What this tablet tells Hatch about itself (D41): shown in Devices, and the KDS warns about a low battery.
+  // Battery is only available in Chrome on Android; iPads and other browsers leave it blank.
+  let errors = 0;
+  let lastError: string | null = null;
+  window.addEventListener('error', (e) => (errors++, (lastError = String(e.message).slice(0, 200))));
+  window.addEventListener('unhandledrejection', (e) => (errors++, (lastError = String(e.reason).slice(0, 200))));
+  type Battery = { level: number; charging: boolean };
+  const nav = navigator as Navigator & { getBattery?: () => Promise<Battery>; connection?: { type?: string; effectiveType?: string } };
+  async function report() {
+    const battery = await nav.getBattery?.().catch(() => null);
+    const view = !splash.hidden ? 'welcome' : payDialog.open ? 'paying' : basket.lines.length ? 'ordering' : 'menu';
+    return {
+      battery: battery ? Math.round(battery.level * 100) : null,
+      charging: battery ? battery.charging : null,
+      connection: nav.connection?.type ?? nav.connection?.effectiveType ?? null,
+      screen: `${screen.width}×${screen.height}`,
+      view,
+      errors,
+      lastError,
+    };
+  }
+
   // Check in every 30 s ("last seen" on the KDS), and leave if staff took this kiosk offline or removed it.
-  window.setInterval(async () => {
-    const res = await fetch('/api/device', { cache: 'no-store' }).catch(() => null);
+  async function checkIn() {
+    const res = await fetch('/api/device', { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(await report()) }).catch(() => null);
     if (!res?.ok) return;
     const { status } = (await res.json()) as { status: string };
     if (status !== 'active') location.href = '/kiosk/setup';
-  }, 30_000);
+  }
+  window.setInterval(checkIn, 30_000);
+  window.setTimeout(checkIn, 3_000);
 
   renderBasket();
   armIdle();

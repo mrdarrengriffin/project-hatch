@@ -1,4 +1,4 @@
-import { and, asc, count, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, count, eq, gte, inArray, isNull } from 'drizzle-orm';
 import { devices, printJobs, receiptLogos, tenants } from '~/db/schema';
 import type { Ctx } from '~/server/context';
 import { AppError, notFound } from '~/server/errors';
@@ -187,6 +187,23 @@ export async function waitingJobs(ctx: Ctx, deviceIds: string[]): Promise<Map<st
     .where(and(inArray(printJobs.deviceId, deviceIds), inArray(printJobs.state, ['queued', 'sent'])))
     .groupBy(printJobs.deviceId);
   return new Map(rows.map((r) => [r.deviceId, r.n]));
+}
+
+/** Jobs each printer printed and failed since a time, for Devices. */
+export async function printStats(ctx: Ctx, deviceIds: string[], since: Date): Promise<Map<string, { printed: number; failed: number }>> {
+  const out = new Map<string, { printed: number; failed: number }>();
+  if (!deviceIds.length) return out;
+  const rows = await ctx.db
+    .select({ deviceId: printJobs.deviceId, state: printJobs.state, n: count() })
+    .from(printJobs)
+    .where(and(inArray(printJobs.deviceId, deviceIds), inArray(printJobs.state, ['printed', 'failed']), gte(printJobs.createdAt, since)))
+    .groupBy(printJobs.deviceId, printJobs.state);
+  for (const r of rows) {
+    const s = out.get(r.deviceId) ?? { printed: 0, failed: 0 };
+    s[r.state as 'printed' | 'failed'] = r.n;
+    out.set(r.deviceId, s);
+  }
+  return out;
 }
 
 /** Staff clear a stuck queue (e.g. after a long paper-out): waiting jobs are cancelled, not printed. */
