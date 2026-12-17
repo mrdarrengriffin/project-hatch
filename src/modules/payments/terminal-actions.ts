@@ -1,6 +1,6 @@
 import { defineAction } from 'astro:actions';
 import { z } from 'astro/zod';
-import { guarded, KITCHEN } from '~/server/actions';
+import { guarded, kitchen } from '~/server/actions';
 import { addTestTerminal, assignTerminal, checkPairing, setTerminalPaused, startPairing, syncTerminalHealth } from './terminals';
 
 const id = z.string().min(1);
@@ -9,27 +9,27 @@ const id = z.string().min(1);
 export const kdsTerminalActions = {
   pairTerminal: defineAction({
     input: z.object({}),
-    handler: guarded(KITCHEN, (_input, ctx) => startPairing(ctx)),
+    handler: guarded(kitchen('devices'), (_input, ctx) => startPairing(ctx)),
   }),
   checkPairing: defineAction({
     input: z.object({ id }),
-    handler: guarded(KITCHEN, ({ id }, ctx) => checkPairing(ctx, id)),
+    handler: guarded(kitchen('devices'), ({ id }, ctx) => checkPairing(ctx, id)),
   }),
   addTestTerminal: defineAction({
     input: z.object({ testDeviceId: id }),
-    handler: guarded(KITCHEN, ({ testDeviceId }, ctx) => addTestTerminal(ctx, testDeviceId)),
+    handler: guarded(kitchen('devices'), ({ testDeviceId }, ctx) => addTestTerminal(ctx, testDeviceId)),
   }),
   assignTerminal: defineAction({
     input: z.object({ id, kioskId: id.nullable() }),
-    handler: guarded(KITCHEN, ({ id, kioskId }, ctx) => assignTerminal(ctx, id, kioskId)),
+    handler: guarded(kitchen('devices'), ({ id, kioskId }, ctx) => assignTerminal(ctx, id, kioskId)),
   }),
   pauseCard: defineAction({
     input: z.object({ id, paused: z.boolean() }),
-    handler: guarded(KITCHEN, ({ id, paused }, ctx) => setTerminalPaused(ctx, id, paused)),
+    handler: guarded(kitchen('devices'), ({ id, paused }, ctx) => setTerminalPaused(ctx, id, paused)),
   }),
   /** Ask Square now how the card machines are, rather than wait for the next check. */
   checkTerminals: defineAction({
     input: z.object({}),
-    handler: guarded(KITCHEN, (_input, ctx) => syncTerminalHealth(ctx)),
+    handler: guarded(kitchen('devices'), (_input, ctx) => syncTerminalHealth(ctx)),
   }),
 };

@@ -1,28 +1,25 @@
 import { ActionError, type ActionAPIContext } from 'astro:actions';
-import type { Role } from '~/db/schema';
+import { allows, type Need } from '~/modules/staff/permissions';
 import { ctxFrom, type Ctx } from './context';
 import { AppError } from './errors';
 
-import { MANAGER_ROLES } from './auth/guard';
-export { MANAGER_ROLES, OWNER_ROLES, STAFF_ROLES } from './auth/guard';
+/** Who may call an action: a signed-in person with this need, and/or the paired KDS (D43). */
+export interface Access {
+  need: Need;
+  kds?: boolean;
+}
 
-/** Who may call an action: these roles, or also a paired KDS screen (D43). */
-export type Access = readonly Role[] | { roles: readonly Role[]; kds: true };
-
-/** Kitchen actions: the paired KDS, and managers working from the admin (devices, stock). */
-export const KITCHEN: Access = { roles: MANAGER_ROLES, kds: true };
+/** People in the admin who meet `need`. */
+export const can = (need: Need): Access => ({ need });
+/** The paired KDS, or people in the admin who meet `need` (devices, stock, orders). */
+export const kitchen = (need: Need): Access => ({ need, kds: true });
 
 /** Second line of defence behind the middleware's path guard. */
 export function requireAccess(locals: App.Locals, access: Access) {
-  const roles = 'kds' in access ? access.roles : access;
-  if ('kds' in access && locals.device?.kind === 'kds' && locals.device.status === 'active') return;
+  if (access.kds && locals.device?.kind === 'kds' && locals.device.status === 'active') return;
   const { user } = locals;
   if (!user) throw new ActionError({ code: 'UNAUTHORIZED', message: 'Please sign in.' });
-  if (!roles.includes(user.role)) throw new ActionError({ code: 'FORBIDDEN', message: 'Not allowed.' });
-}
-
-export function requireRole(user: App.Locals['user'], roles: readonly Role[]) {
-  requireAccess({ user, device: null } as App.Locals, roles);
+  if (!allows(user, access.need)) throw new ActionError({ code: 'FORBIDDEN', message: 'You don’t have access to do that.' });
 }
 
 const ACTION_CODES = {

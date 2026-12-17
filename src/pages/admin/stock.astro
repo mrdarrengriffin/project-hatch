@@ -1,5 +1,6 @@
 ---
 import { actions } from 'astro:actions';
+import { allows } from '~/modules/staff/permissions';
 import AdminShell from '~/components/AdminShell.astro';
 import StockCounts from '~/components/StockCounts.astro';
 import { afterActions, noteFrom } from '~/server/admin/forms';
@@ -24,7 +25,8 @@ if (redirect) return Astro.redirect(redirect);
 
 const brand = await currentBrand(ctx);
 const [ingredients, stock, moves, waste] = await Promise.all([listIngredients(ctx), listStock(ctx, brand.id), listMovements(ctx, brand.id, 50), listReasons(ctx, 'waste')]);
-const isOwner = Astro.locals.user?.role === 'owner' || Astro.locals.user?.role === 'platform';
+// Ingredients and their costs are part of the menu (recipes): they need "Edit items, extras, menus and recipes" (D43).
+const canEditMenu = allows(Astro.locals.user, 'menu');
 const kindLabel: Record<string, string> = {
   sale: 'Sale',
   void_restock: 'Void (put back)',
@@ -83,15 +85,15 @@ const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', day: 
               <td colspan="5">
                 <form method="post" action={actions.menu.saveIngredient} class="row">
                   <input type="hidden" name="id" value={i.id} />
-                  <input name="name" value={i.name} required maxlength="80" aria-label="Name" disabled={!isOwner} />
-                  <select name="unit" aria-label="Unit" disabled={!isOwner}>
+                  <input name="name" value={i.name} required maxlength="80" aria-label="Name" disabled={!canEditMenu} />
+                  <select name="unit" aria-label="Unit" disabled={!canEditMenu}>
                     {(['each', 'g', 'ml'] as const).map((u) => <option value={u} selected={u === i.unit}>{u}</option>)}
                   </select>
-                  <input name="unitCost" inputmode="decimal" value={i.unitCostPence === null ? '' : penceToInput(i.unitCostPence)} placeholder={costLabel(i.unit)} aria-label={`Cost ${costLabel(i.unit)}`} disabled={!isOwner} />
-                  <input name="lowStockAt" type="number" min="0" value={i.lowStockAt ?? ''} placeholder="no warning" aria-label="Warn at" disabled={!isOwner} />
-                  {isOwner && <button class="btn small">Save</button>}
+                  <input name="unitCost" inputmode="decimal" value={i.unitCostPence === null ? '' : penceToInput(i.unitCostPence)} placeholder={costLabel(i.unit)} aria-label={`Cost ${costLabel(i.unit)}`} disabled={!canEditMenu} />
+                  <input name="lowStockAt" type="number" min="0" value={i.lowStockAt ?? ''} placeholder="no warning" aria-label="Warn at" disabled={!canEditMenu} />
+                  {canEditMenu && <button class="btn small">Save</button>}
                 </form>
-                {isOwner && (
+                {canEditMenu && (
                   <form method="post" action={actions.menu.archiveIngredient} class="inline" data-confirm={`Archive ${i.name}? It comes off every recipe.`}>
                     <input type="hidden" name="id" value={i.id} />
                     <button class="btn small danger">Archive</button>
@@ -104,7 +106,7 @@ const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', day: 
       </tbody>
     </table>
     {
-      isOwner && (
+      canEditMenu && (
         <form method="post" action={actions.menu.saveIngredient} class="row">
           <label>New ingredient <input name="name" required maxlength="80" placeholder="e.g. Brioche buns" /></label>
           <label>

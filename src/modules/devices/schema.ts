@@ -39,6 +39,11 @@ export interface KioskReport {
 export interface KioskInfo {
   report?: KioskReport;
 }
+
+/** A KDS unlocked with the screen PIN stays unlocked until then (D43). */
+export interface KdsInfo {
+  unlockedUntil?: string;
+}
 import { brands, tenants } from '../tenancy/schema';
 
 export type DeviceKind = 'kiosk' | 'kds' | 'printer' | 'terminal';
@@ -71,7 +76,7 @@ export const devices = sqliteTable(
     terminalId: text('terminal_id'),
     printerId: text('printer_id'),
     /** What a printer reports about itself (D33), or a card machine's Square details (D36). */
-    info: text('info', { mode: 'json' }).$type<PrinterInfo & TerminalInfo & KioskInfo>(),
+    info: text('info', { mode: 'json' }).$type<PrinterInfo & TerminalInfo & KioskInfo & KdsInfo>(),
     /** A card machine's kiosk (D36). */
     kioskId: text('kiosk_id'),
     pairedAt: timestamp('paired_at'),

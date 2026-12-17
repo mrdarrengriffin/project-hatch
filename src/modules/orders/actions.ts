@@ -1,13 +1,15 @@
 import { defineAction } from 'astro:actions';
 import { z } from 'astro/zod';
-import { guarded, MANAGER_ROLES, OWNER_ROLES, KITCHEN } from '~/server/actions';
+import { can, guarded, kitchen } from '~/server/actions';
 import { AppError } from '~/server/errors';
 import { loadBrandMenu } from '~/modules/catalogue/menu';
 import { MAX_LINE_QUANTITY, priceBasket, PricingError } from '~/modules/catalogue/pricing/price-basket';
 import { cancelTerminalPayment, collectCash, payByCash, startTerminalPayment } from '~/modules/payments/service';
 import { closeSession, openSession, pauseOrdering, resumeOrdering, sessionForOrder } from '~/modules/sessions/service';
 import { getSettings } from '~/modules/settings/service';
-import { kioskSettings, orderingSettings, paymentSettings, stockSettings } from '~/modules/settings/groups';
+import { accessSettings, kioskSettings, orderingSettings, paymentSettings, stockSettings } from '~/modules/settings/groups';
+import { approverByPin } from '~/modules/staff/service';
+import type { Ctx } from '~/server/context';
 import { clearSoldOut } from '~/modules/catalogue/service';
 import { getBrand } from '~/modules/tenancy/service';
 import { DEVICE_COOKIE, deviceByToken, midOrder } from '~/modules/devices/service';
@@ -99,69 +101,86 @@ export const kioskPaymentActions = {
   }),
 };
 
+const KDS_RULE = { cancel: 'kdsCancel', refund: 'kdsRefund', comp: 'kdsComp' } as const;
+const KDS_WORD = { cancel: 'cancel orders', refund: 'refund orders', comp: 'give orders free' } as const;
+
+/**
+ * On the KDS, cancel, refund and free follow the business's rules (Staff and access, D43); a refund may need an owner's
+ * or manager's PIN, and is then recorded as theirs. People in the admin are checked by their permission instead.
+ */
+async function kdsMay(ctx: Ctx, what: keyof typeof KDS_RULE, pin?: string): Promise<Ctx> {
+  // From the KDS (its cookie), its rules apply even if someone is also signed in on that tablet.
+  if (!ctx.device) return ctx;
+  const rules = await getSettings(ctx, accessSettings);
+  if (!rules[KDS_RULE[what]]) throw new AppError(`The kitchen display can’t ${KDS_WORD[what]}. Do it in the admin, or change this in Staff and access.`, 'forbidden');
+  if (what !== 'refund' || !rules.kdsRefundPin) return ctx;
+  const approver = await approverByPin(ctx, ctx.device, pin);
+  return { ...ctx, user: { id: approver.id, name: approver.name, email: approver.email, role: approver.role, tenantId: approver.tenantId, can: [] } };
+}
+
 export const kdsActions = {
   removeFromKitchen: defineAction({
     input: z.object({ orderId: z.string().min(1) }),
-    handler: guarded(KITCHEN, ({ orderId }, ctx) => removeFromKitchen(ctx, orderId)),
+    handler: guarded(kitchen('orders'), ({ orderId }, ctx) => removeFromKitchen(ctx, orderId)),
   }),
   /** Tap on a ticket: move the order to its next status. */
   advance: defineAction({
     input: z.object({ orderId: id }),
-    handler: guarded(KITCHEN, async ({ orderId }, ctx) => {
+    handler: guarded(kitchen('orders'), async ({ orderId }, ctx) => {
       const order = await advanceStatus(ctx, orderId);
       return { orderId: order.id, statusId: order.statusId };
     }),
   }),
   setStatus: defineAction({
     input: z.object({ orderId: id, statusId: id }),
-    handler: guarded(KITCHEN, ({ orderId, statusId }, ctx) => setStatus(ctx, orderId, statusId)),
+    handler: guarded(kitchen('orders'), ({ orderId, statusId }, ctx) => setStatus(ctx, orderId, statusId)),
   }),
   toggleLine: defineAction({
     input: z.object({ lineId: id }),
-    handler: guarded(KITCHEN, ({ lineId }, ctx) => toggleLineDone(ctx, lineId)),
+    handler: guarded(kitchen('orders'), ({ lineId }, ctx) => toggleLineDone(ctx, lineId)),
   }),
   collectCash: defineAction({
     input: z.object({ orderId: id }),
-    handler: guarded(KITCHEN, ({ orderId }, ctx) => collectCash(ctx, orderId)),
+    handler: guarded(kitchen('orders'), ({ orderId }, ctx) => collectCash(ctx, orderId)),
   }),
   void: defineAction({
     input: adjustment,
-    handler: guarded(KITCHEN, (input, ctx) => voidOrder(ctx, input)),
+    handler: guarded(kitchen('refunds'), async (input, ctx) => voidOrder(await kdsMay(ctx, 'cancel'), input)),
   }),
   comp: defineAction({
     input: adjustment,
-    handler: guarded(KITCHEN, (input, ctx) => compOrder(ctx, input)),
+    handler: guarded(kitchen('refunds'), async (input, ctx) => compOrder(await kdsMay(ctx, 'comp'), input)),
   }),
   /** Money back for the whole order (staff meals: cash orders refunded with "Staff meal"). */
   refund: defineAction({
-    input: adjustment,
-    handler: guarded(KITCHEN, (input, ctx) => refundOrder(ctx, input)),
+    input: adjustment.extend({ pin: z.string().regex(/^\d{4,6}$/).optional() }),
+    handler: guarded(kitchen('refunds'), async ({ pin, ...input }, ctx) => refundOrder(await kdsMay(ctx, 'refund', pin), input)),
   }),
 
   openOrdering: defineAction({
     input: z.object({ brandId: id, locationId: z.string().nullable(), floatPence: z.number().int().min(0).max(1_000_000).default(0) }),
-    handler: guarded(KITCHEN, async ({ brandId, locationId, floatPence }, ctx) => {
+    handler: guarded(kitchen('orders'), async ({ brandId, locationId, floatPence }, ctx) => {
       await getBrand(ctx, brandId);
       await openSession(ctx, brandId, locationId, false, floatPence);
     }),
   }),
   pauseOrdering: defineAction({
     input: z.object({ brandId: id, minutes: z.number().int().min(1).max(240).nullable() }),
-    handler: guarded(KITCHEN, async ({ brandId, minutes }, ctx) => {
+    handler: guarded(kitchen('orders'), async ({ brandId, minutes }, ctx) => {
       await getBrand(ctx, brandId);
       await pauseOrdering(ctx, brandId, minutes);
     }),
   }),
   resumeOrdering: defineAction({
     input: z.object({ brandId: id }),
-    handler: guarded(KITCHEN, async ({ brandId }, ctx) => {
+    handler: guarded(kitchen('orders'), async ({ brandId }, ctx) => {
       await getBrand(ctx, brandId);
       await resumeOrdering(ctx, brandId);
     }),
   }),
   closeOrdering: defineAction({
     input: z.object({ brandId: id, countedCashPence: z.number().int().min(0).nullable().default(null) }),
-    handler: guarded(KITCHEN, async ({ brandId, countedCashPence }, ctx) => {
+    handler: guarded(kitchen('orders'), async ({ brandId, countedCashPence }, ctx) => {
       await getBrand(ctx, brandId);
       const session = await closeSession(ctx, brandId, countedCashPence);
       const { clearSoldOutAtClose } = await getSettings(ctx, stockSettings, { brandId, locationId: session.locationId });
@@ -176,7 +195,7 @@ export const adminOrderActions = {
   setStatus: defineAction({
     accept: 'form',
     input: z.object({ orderId: id, statusId: id }),
-    handler: guarded(MANAGER_ROLES, ({ orderId, statusId }, ctx) => setStatus(ctx, orderId, statusId)),
+    handler: guarded(can('orders'), ({ orderId, statusId }, ctx) => setStatus(ctx, orderId, statusId)),
   }),
   refund: defineAction({
     accept: 'form',
@@ -187,22 +206,22 @@ export const adminOrderActions = {
       restock: z.preprocess((v) => v === 'on' || v === true, z.boolean()),
       note: z.string().trim().max(200).optional(),
     }),
-    handler: guarded(MANAGER_ROLES, ({ amount, ...input }, ctx) => refundOrder(ctx, { ...input, amountPence: amount })),
+    handler: guarded(can('refunds'), ({ amount, ...input }, ctx) => refundOrder(ctx, { ...input, amountPence: amount })),
   }),
   void: defineAction({
     accept: 'form',
     input: z.object({ orderId: id, reasonId: id, restock: z.preprocess((v) => v === 'on' || v === true, z.boolean()), note: z.string().trim().max(200).optional() }),
-    handler: guarded(MANAGER_ROLES, (input, ctx) => voidOrder(ctx, input)),
+    handler: guarded(can('refunds'), (input, ctx) => voidOrder(ctx, input)),
   }),
   comp: defineAction({
     accept: 'form',
     input: z.object({ orderId: id, reasonId: id, note: z.string().trim().max(200).optional() }),
-    handler: guarded(MANAGER_ROLES, (input, ctx) => compOrder(ctx, input)),
+    handler: guarded(can('refunds'), (input, ctx) => compOrder(ctx, input)),
   }),
   collectCash: defineAction({
     accept: 'form',
     input: z.object({ orderId: id }),
-    handler: guarded(MANAGER_ROLES, ({ orderId }, ctx) => collectCash(ctx, orderId)),
+    handler: guarded(can('orders'), ({ orderId }, ctx) => collectCash(ctx, orderId)),
   }),
 };
 
@@ -211,16 +230,16 @@ export const statusActions = {
   saveStatus: defineAction({
     accept: 'form',
     input: statusInput,
-    handler: guarded(MANAGER_ROLES, async (input, ctx) => ({ id: await saveStatus(ctx, input) })),
+    handler: guarded(can('settings'), async (input, ctx) => ({ id: await saveStatus(ctx, input) })),
   }),
   moveStatus: defineAction({
     accept: 'form',
     input: z.object({ id, direction: z.enum(['up', 'down']) }),
-    handler: guarded(MANAGER_ROLES, ({ id, direction }, ctx) => moveStatus(ctx, id, direction)),
+    handler: guarded(can('settings'), ({ id, direction }, ctx) => moveStatus(ctx, id, direction)),
   }),
   deleteStatus: defineAction({
     accept: 'form',
     input: z.object({ id }),
-    handler: guarded(MANAGER_ROLES, ({ id }, ctx) => deleteStatus(ctx, id)),
+    handler: guarded(can('settings'), ({ id }, ctx) => deleteStatus(ctx, id)),
   }),
 };

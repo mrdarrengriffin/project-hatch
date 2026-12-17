@@ -2,9 +2,16 @@ import { defineMiddleware } from 'astro:middleware';
 import { loadSessionUser } from '~/server/auth/auth';
 import { canAccess, isApiPath, isKdsPath, ruleFor } from '~/server/auth/guard';
 import { DEV_FALLBACK_TENANT, PLATFORM_SLUG } from '~/server/config';
+import { ctxForTenant } from '~/server/context';
 import { getDb } from '~/server/db';
 import { findTenantBySlug, tenantSlugFromHost } from '~/modules/tenancy/service';
 import { DEVICE_COOKIE, deviceByToken, touchDevice } from '~/modules/devices/service';
+import { getSettings } from '~/modules/settings/service';
+import { accessSettings } from '~/modules/settings/groups';
+import { isLocked } from '~/modules/staff/service';
+
+/** What a locked KDS may still reach: its own page (which shows the lock screen) and the unlock call. */
+const UNLOCKING = new Set(['/kds', '/api/kds/unlock']);
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const db = getDb();
@@ -17,6 +24,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const tenant = slug ? await findTenantBySlug(db, slug) : null;
   if (!tenant) return new Response('Unknown truck', { status: 404 });
   context.locals.tenant = tenant;
+  // Staff and access (D43): what managers and staff may do, and the KDS's screen PIN. Read once, when needed.
+  let access: ReturnType<typeof getSettings<typeof accessSettings>> | undefined;
+  const accessOf = () => (access ??= getSettings(ctxForTenant(db, tenant), accessSettings));
 
   const path = context.url.pathname;
   const needsAuth = ruleFor(path) !== null;
@@ -28,12 +38,12 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // actions (public ones like checkout check roles themselves, e.g. a staff comp).
   const loadUser = needsAuth || !isApiPath(path) || path.startsWith('/_actions/');
   const userId = loadUser ? await context.session?.get('userId') : undefined;
-  context.locals.user = userId ? await loadSessionUser(db, tenant.id, userId) : null;
+  context.locals.user = userId ? await loadSessionUser(db, tenant.id, userId, accessOf) : null;
 
-  if (!canAccess(path, { role: context.locals.user?.role, kds: !!context.locals.device })) {
+  if (!canAccess(path, { user: context.locals.user, kds: !!context.locals.device })) {
     const signedIn = !!context.locals.user;
     // The KDS pages: a screen that isn't paired (or was removed) goes to pairing, whoever is signed in.
-    if (!isApiPath(path) && ruleFor(path)?.roles.length === 0) return context.redirect('/pair');
+    if (!isApiPath(path) && ruleFor(path)?.need === null) return context.redirect('/pair');
     if (isApiPath(path)) {
       return Response.json(
         { error: signedIn ? 'forbidden' : 'unauthorised' },
@@ -42,6 +52,12 @@ export const onRequest = defineMiddleware(async (context, next) => {
     }
     if (signedIn) return new Response('You do not have access to this page.', { status: 403 });
     return context.redirect(`/login?next=${encodeURIComponent(path + context.url.search)}`);
+  }
+
+  // A KDS with a screen PIN shows only its lock screen until someone unlocks it (D43).
+  const device = context.locals.device;
+  if (device && !UNLOCKING.has(path) && isLocked(device, (await accessOf()).kdsPinHash)) {
+    return isApiPath(path) ? Response.json({ error: 'locked' }, { status: 423 }) : context.redirect('/kds');
   }
   return next();
 });

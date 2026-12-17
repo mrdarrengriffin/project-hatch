@@ -23,7 +23,9 @@ test('the admin is for people and the KDS for its paired screen: signing in open
   expect((await owner.request.get('/api/kds/orders')).status()).toBe(403);
 
   const staff = await staffPage(browser);
-  expect((await staff.request.get('/admin')).status()).toBe(403);
+  // Staff see orders by default, not takings and reports (Staff and access).
+  expect((await staff.request.get('/admin/orders')).status()).toBe(200);
+  expect((await staff.request.get('/admin/reports')).status()).toBe(403);
 
   // The paired screen opens the KDS, but not the admin.
   const kds = await kdsPage(browser);

@@ -2,10 +2,11 @@ import { and, count, eq, gt, isNull, lt, or } from 'drizzle-orm';
 import { loginFailures, users, type Role } from '~/db/schema';
 import type { Db } from '~/server/db';
 import { decoyHash, hashPassword, verifyPassword } from '~/server/auth/password';
+import { permissionsFor, type Permission, type RolePermissions } from '~/modules/staff/permissions';
 
 export type User = typeof users.$inferSelect;
-/** What pages and actions see as `locals.user`. */
-export type SessionUser = Pick<User, 'id' | 'name' | 'email' | 'role' | 'tenantId'>;
+/** What pages and actions see as `locals.user`: who, and what they may do here (D43). */
+export type SessionUser = Pick<User, 'id' | 'name' | 'email' | 'role' | 'tenantId'> & { can: Permission[] };
 
 export const MAX_FAILURES = 10;
 export const FAILURE_WINDOW_MS = 15 * 60 * 1000;
@@ -55,12 +56,15 @@ export async function authenticate(db: Db, tenantId: string, rawEmail: string, p
   return { ok: true, user };
 }
 
-/** The signed-in user for this request, or null if the session's user is gone, disabled or from another truck. */
-export async function loadSessionUser(db: Db, tenantId: string, userId: string): Promise<SessionUser | null> {
+/**
+ * The signed-in user for this request, or null if the session's user is gone, disabled or from another truck.
+ * `chosen` is what the business lets managers and staff do (its Staff and access settings).
+ */
+export async function loadSessionUser(db: Db, tenantId: string, userId: string, chosen: () => Promise<Record<'manager' | 'staff', RolePermissions>>): Promise<SessionUser | null> {
   const user = await db.query.users.findFirst({ where: eq(users.id, userId) });
   if (!user || user.disabled) return null;
   if (user.role !== 'platform' && user.tenantId !== tenantId) return null;
-  return { id: user.id, name: user.name, email: user.email, role: user.role, tenantId: user.tenantId };
+  return { id: user.id, name: user.name, email: user.email, role: user.role, tenantId: user.tenantId, can: permissionsFor(user.role, await chosen()) };
 }
 
 export async function countTenantUsers(db: Db, tenantId: string): Promise<number> {

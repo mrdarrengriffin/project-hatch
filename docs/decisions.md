@@ -424,7 +424,7 @@ Kiosks report straight away when a customer starts or finishes, so the KDS knows
 counts as not responding (90 s).
 
 ### D43. Staff and access: people sign into the admin; the KDS is a paired device
-Agreed 2026-12-17; to build next. Replaces staff signing into the KDS with the admin login.
+Agreed and built 2026-12-17. Replaces staff signing into the KDS with the admin login.
 
 - **The admin is for people.** Each person has their own account (email and password) and one role: owner,
   manager or staff. Each role has a set of permission toggles with sensible defaults, such as see takings and
@@ -443,3 +443,14 @@ Agreed 2026-12-17; to build next. Replaces staff signing into the KDS with the a
   join-request spam; this replaces the tablet-asks-to-join flow of D32. The first KDS is paired from the admin.
   Printers keep their printed claim code (D33): they can't type, and they can only call in with the business's
   secret printer address.
+
+How it's built:
+- **Permissions:** See orders; Cancel, refund and give orders free; See takings and reports; Edit items, extras, menus
+  and recipes; Stock counts, deliveries and sold out; Pair and manage devices; Change settings. Defaults: managers
+  everything but the menu; staff orders and stock. Stored in the `access` settings group; paths (`guard.ts`) and
+  each action (`guarded(can(...))`, `kitchen(...)` for ones the KDS also uses) check them. The sidebar shows only
+  what a person can open, and Today hides takings without reports.
+- **KDS:** its cookie is checked only on kitchen paths; `ctx.device` is the KDS when it acts. Its rules apply on
+  the server even if someone is also signed in on that tablet. A refund approved by PIN is recorded under the
+  approver. Wrong PINs: 5 per KDS in 15 minutes. A locked KDS gets 423 from its API until unlocked (12 hours).
+- **Pairing codes:** 6 digits, one open code per kind, used once; 10 wrong codes per address in 10 minutes.

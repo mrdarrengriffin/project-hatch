@@ -8,9 +8,9 @@ It replaces a legacy system built in 2020-22 on WordPress + WooCommerce (a set o
 kitchen display, one WordPress site per client). Trucks still run that system daily. Hatch must reach feature
 parity, then clients move across. Status: **rebuilt on the redesigned domain model (`docs/design.md`, steps 1-7
 done); next steps in `docs/roadmap.md`.** Working locally with simulated card payments: one brand per business
-for now (D35; the model supports several), catalogue (items, sizes, modifier lists, menus), kiosk (card, cash; kiosks join through the KDS, D32), live KDS (ordering
+for now (D35; the model supports several), catalogue (items, sizes, modifier lists, menus), kiosk (card, cash; kiosks and the KDS pair by a code from the admin or KDS, D43), live KDS (ordering
 open/pause/close, cash pinned, void/refund/comp), admin (orders, catalogue, stock per truck, settings, end-of-day and sales
-reports), receipt printing (Star CloudPRNT, D33). Dev logins: see the demo seed (`scripts/seed/0001_demo.sql`).
+reports), receipt printing (Star CloudPRNT, D33). Dev logins: see the demo seed (`scripts/seed/0001_demo.sql`); staff and access with role permissions (D43).
 Square works end to end: Connect Square (live or test mode), card machines paired from the KDS, Terminal payments,
 refunds (D34-D38). Admin restructure under way (`docs/structure.md`).
 

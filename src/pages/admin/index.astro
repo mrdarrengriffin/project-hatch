@@ -9,6 +9,7 @@ import { currentBrand, listBrands, listLocations } from '~/modules/tenancy/servi
 import { listDevices, listKiosks } from '~/modules/devices/service';
 import { kioskState, printerState, terminalState, worst, type DeviceState } from '~/modules/devices/health';
 import { listTerminals } from '~/modules/payments/terminals';
+import { allows } from '~/modules/staff/permissions';
 
 /** Today at a glance: trading, takings, and whether every device is working (D41). */
 const ctx = ctxFrom(Astro.locals);
@@ -29,6 +30,8 @@ const cards = await Promise.all(
   }),
 );
 const label = { open: 'Open', paused: 'Paused', closed: 'Closed' } as const;
+// Takings are for people who may see takings and reports (D43).
+const seesTakings = allows(Astro.locals.user, 'reports');
 
 const [kiosks, printers, terminals, ordering] = await Promise.all([listKiosks(ctx, brand.id), listDevices(ctx, brand.id, 'printer'), listTerminals(ctx), orderingState(ctx, brand.id)]);
 const trading = { trading: ordering.state !== 'closed' };
@@ -53,8 +56,8 @@ const tone = { ok: 'text-success', warn: 'text-warning-emphasis', bad: 'text-dan
           {!c.state.session && c.state.state === 'open' && <span class="muted"> (opens with the first order)</span>}
         </p>
         <p>
-          {c.count} orders · {formatPence(c.takings)} taken
-          {c.cashDue > 0 && <strong> · {formatPence(c.cashDue)} cash to collect</strong>}
+          {c.count} orders{seesTakings && <> · {formatPence(c.takings)} taken</>}
+          {seesTakings && c.cashDue > 0 && <strong> · {formatPence(c.cashDue)} cash to collect</strong>}
         </p>
       </section>
     ))
@@ -75,7 +78,7 @@ const tone = { ok: 'text-success', warn: 'text-warning-emphasis', bad: 'text-dan
         </ul>
       )
     }
-    <p class="mb-0"><a href="/admin/devices">Manage devices</a></p>
+    {allows(Astro.locals.user, 'devices') && <p class="mb-0"><a href="/admin/devices">Manage devices</a></p>}
   </section>
 </AdminShell>
 

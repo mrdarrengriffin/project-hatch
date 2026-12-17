@@ -30,15 +30,16 @@ current code, which is being restructured (`docs/research-plan.md`).
 | End-of-day report | MVP | Core | Built on screen and printable from the browser, per trading session with float and counted cash (D30). Receipt-printer version comes with CloudPRNT |
 | Itemised sales reports | MVP | Core | Built: any date range per brand, items with cost and margin, CSV export, printable. Per-location filter to do |
 | Order history in admin | MVP | Core | Built: filters, detail, timeline |
-| Staff sign-in and roles | MVP | Core | Built (D19). Staff management page to do |
+| Staff sign-in and roles | MVP | Core | Built (D19, D43): owner, manager, staff; Settings → Staff and access adds people, changes roles, sets passwords and PINs, stops sign-ins, and chooses what managers and staff can do (seven permissions) |
 | Receipt printing (Star CloudPRNT) | MVP | Core provider | Built (D33): printers join through the KDS with a printed code; auto-print new orders, reprint, test print, paper-out alerts. Receipt editor, logos and kitchen/customer copies to do |
-| Kiosk devices | MVP | Core | Built (D32): tablets ask to join, staff accept on the KDS; rename, offline, remove, last seen. Card machine pairing with Square |
+| Kiosk devices | MVP | Core | Built (D32, D43): staff open a 6-digit pairing code in the admin or on the KDS and type it on the tablet (/pair); rename, offline, remove, last seen. Card machine pairing with Square |
 | Multi-tenant platform admin | MVP | Core | Create tenants, connect Square, devices |
 
 ## New
 | Feature | Phase | Where | Notes |
 |---|---|---|---|
 | Live KDS over WebSockets | MVP | Core | Built; replaces the legacy polling |
+| KDS as a paired device | MVP | Core | Built (D43): paired by code like a kiosk, no sign-in; rules for cancel, refund and free (refunds can need an owner's or manager's PIN); optional screen PIN with Lock screen |
 | Live menu updates | MVP | Core | Built (D21) |
 | Ingredient stock with recipes | MVP | Core | Built (D22). Legacy only had per-product counters |
 | Short daily order numbers | MVP | Core | Built. Legacy used long post ids |

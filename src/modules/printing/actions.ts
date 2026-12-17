@@ -1,6 +1,6 @@
 import { defineAction } from 'astro:actions';
 import { z } from 'astro/zod';
-import { guarded, MANAGER_ROLES, KITCHEN } from '~/server/actions';
+import { can, guarded, kitchen } from '~/server/actions';
 import { clearQueue, removeReceiptLogo, reprintOrder, saveReceiptLogo, setAutoPrint, testPrint } from './service';
 
 const id = z.string().min(1);
@@ -9,19 +9,19 @@ const id = z.string().min(1);
 export const kdsPrintActions = {
   testPrint: defineAction({
     input: z.object({ id }),
-    handler: guarded(KITCHEN, ({ id }, ctx) => testPrint(ctx, id)),
+    handler: guarded(kitchen('devices'), ({ id }, ctx) => testPrint(ctx, id)),
   }),
   clearPrintQueue: defineAction({
     input: z.object({ id }),
-    handler: guarded(KITCHEN, ({ id }, ctx) => clearQueue(ctx, id)),
+    handler: guarded(kitchen('devices'), ({ id }, ctx) => clearQueue(ctx, id)),
   }),
   setAutoPrint: defineAction({
     input: z.object({ brandId: id, on: z.boolean() }),
-    handler: guarded(KITCHEN, ({ brandId, on }, ctx) => setAutoPrint(ctx, brandId, on)),
+    handler: guarded(kitchen('orders'), ({ brandId, on }, ctx) => setAutoPrint(ctx, brandId, on)),
   }),
   reprint: defineAction({
     input: z.object({ orderId: id }),
-    handler: guarded(KITCHEN, ({ orderId }, ctx) => reprintOrder(ctx, orderId)),
+    handler: guarded(kitchen('orders'), ({ orderId }, ctx) => reprintOrder(ctx, orderId)),
   }),
 };
 
@@ -31,10 +31,10 @@ const bitmap = z.object({ width: z.number().int(), height: z.number().int(), dat
 export const receiptLogoActions = {
   saveReceiptLogo: defineAction({
     input: z.object({ brandId: id.nullable(), narrow: bitmap, wide: bitmap }),
-    handler: guarded(MANAGER_ROLES, ({ brandId, narrow, wide }, ctx) => saveReceiptLogo(ctx, brandId, { narrow, wide })),
+    handler: guarded(can('settings'), ({ brandId, narrow, wide }, ctx) => saveReceiptLogo(ctx, brandId, { narrow, wide })),
   }),
   removeReceiptLogo: defineAction({
     input: z.object({ brandId: id.nullable() }),
-    handler: guarded(MANAGER_ROLES, ({ brandId }, ctx) => removeReceiptLogo(ctx, brandId)),
+    handler: guarded(can('settings'), ({ brandId }, ctx) => removeReceiptLogo(ctx, brandId)),
   }),
 };

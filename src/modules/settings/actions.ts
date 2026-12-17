@@ -1,6 +1,7 @@
 import { defineAction } from 'astro:actions';
 import { z } from 'astro/zod';
-import { MANAGER_ROLES, OWNER_ROLES } from '~/server/actions';
+import { can } from '~/server/actions';
+import { allows } from '~/modules/staff/permissions';
 import { AppError } from '~/server/errors';
 import { menuWrite } from '~/modules/catalogue/actions';
 import { currentBrand, updateBrandDetails } from '~/modules/tenancy/service';
@@ -19,7 +20,7 @@ export const settingsActions = {
       receiptFooter: z.string().trim().max(200).default(''),
       vatNumber: z.string().trim().max(20).default(''),
     }),
-    handler: menuWrite(OWNER_ROLES, async (input, ctx) => {
+    handler: menuWrite(can('owner'), async (input, ctx) => {
       const brand = await currentBrand(ctx);
       await updateBrandDetails(ctx, brand.id, { ...input, vatNumber: input.vatNumber || null });
     }),
@@ -31,10 +32,10 @@ export const settingsActions = {
   saveSection: defineAction({
     accept: 'form',
     input: z.instanceof(FormData),
-    handler: menuWrite(MANAGER_ROLES, async (form: FormData, ctx) => {
+    handler: menuWrite(can('signedIn'), async (form: FormData, ctx) => {
       const found = formParts(String(form.get('section') ?? ''));
       if (!found) throw new AppError('Unknown settings.');
-      if (found.access === 'owner' && !OWNER_ROLES.includes(ctx.user!.role)) throw new AppError('Only the owner can change these settings.', 'forbidden');
+      if (!allows(ctx.user, found.need)) throw new AppError(found.need === 'owner' ? 'Only the owner can change these settings.' : 'You don’t have access to change these settings.', 'forbidden');
       const byGroup = new Map<string, { group: SectionPart['group']; keys: string[] }>();
       for (const p of found.parts) {
         const g = byGroup.get(p.group.id) ?? { group: p.group, keys: [] };

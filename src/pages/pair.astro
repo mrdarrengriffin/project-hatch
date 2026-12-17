@@ -20,10 +20,7 @@ if (device?.kind === 'kiosk' && (device.status === 'active' || device.status ===
   <main class="setup">
     <form method="post" action={actions.pairWithCode} class="card">
       <h1>Pair this device</h1>
-      <p class="muted">
-        In the admin (Devices) or on the kitchen display (menu, Devices), choose <strong>Pair a kiosk</strong> or
-        <strong>Pair a kitchen display</strong>, then enter the code it shows.
-      </p>
+      <p class="muted">In the admin (Devices) or on the kitchen display (menu, Devices), choose <strong>Pair a kiosk</strong> or <strong>Pair a kitchen display</strong>, then enter the code it shows.</p>
       <label>
         Code
         <input name="code" required inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456" autofocus />

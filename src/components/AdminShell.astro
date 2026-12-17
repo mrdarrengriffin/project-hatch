@@ -2,6 +2,8 @@
 import 'bootstrap/dist/css/bootstrap.min.css';
 import Base from '~/layouts/Base.astro';
 import type { FormProblem } from '~/server/admin/forms';
+import { allows, type Need } from '~/modules/staff/permissions';
+import { sectionsFor } from '~/modules/settings/sections';
 
 /**
  * Frame for the back office: sidebar, title, a flash note and any form problem. Styling is Bootstrap's CSS
@@ -17,31 +19,34 @@ const { tenant, user } = Astro.locals;
 const path = Astro.url.pathname;
 
 /** Sections from docs/design.md §10; each appears here once its pages exist. */
-const sections: { label?: string; links: { href: string; label: string; match?: (p: string) => boolean }[] }[] = [
+type Link = { href: string; label: string; need?: Need; match?: (p: string) => boolean };
+const allSections: { label?: string; links: Link[] }[] = [
   {
     links: [
       { href: '/admin', label: 'Today', match: (p) => p === '/admin' },
-      { href: '/admin/orders', label: 'Orders' },
+      { href: '/admin/orders', label: 'Orders', need: 'orders' },
     ],
   },
   {
     label: 'Menu',
     links: [
-      { href: '/admin/items', label: 'Items' },
-      { href: '/admin/modifiers', label: 'Extras' },
-      { href: '/admin/menus', label: 'Menus' },
-      { href: '/kds/stock', label: 'Sold out' },
+      { href: '/admin/items', label: 'Items', need: 'menu' },
+      { href: '/admin/modifiers', label: 'Extras', need: 'menu' },
+      { href: '/admin/menus', label: 'Menus', need: 'menu' },
+      { href: '/kds/stock', label: 'Sold out', need: 'stock' },
     ],
   },
   {
     links: [
-      { href: '/admin/stock', label: 'Stock' },
-      { href: '/admin/reports', label: 'Reports' },
-      { href: '/admin/devices', label: 'Devices' },
-      { href: '/admin/settings', label: 'Settings', match: (p) => p.startsWith('/admin/settings') },
+      { href: '/admin/stock', label: 'Stock', need: 'stock' },
+      { href: '/admin/reports', label: 'Reports', need: 'reports' },
+      { href: '/admin/devices', label: 'Devices', need: 'devices' },
+      ...(sectionsFor(user).length ? [{ href: '/admin/settings', label: 'Settings', match: (p: string) => p.startsWith('/admin/settings') }] : []),
     ],
   },
 ];
+// Only what this person can open (D43).
+const sections = allSections.map((s) => ({ ...s, links: s.links.filter((l) => !l.need || allows(user, l.need)) })).filter((s) => s.links.length);
 const current = (l: { href: string; match?: (p: string) => boolean }) => (l.match ? l.match(path) : path.startsWith(l.href));
 ---
 
@@ -89,9 +94,11 @@ const current = (l: { href: string; match?: (p: string) => boolean }) => (l.matc
 <script>
   import { watchMenu } from '~/client/menu-live';
 
-  // Another device changed the menu: reload to show it, unless the owner is part-way through typing here.
+  // Another device changed the menu: reload to show it, unless the owner is part-way through typing here, or a form
+  // is being sent (reloading then would throw away its result).
   let dirty = false;
   document.addEventListener('input', () => (dirty = true));
+  document.addEventListener('submit', () => (dirty = true));
   // Load the page again with a plain GET: reloading a page that came back from a form (an error shown) would post the
   // form again, and could save something twice.
   const refresh = () => {

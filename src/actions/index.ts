@@ -6,11 +6,12 @@ import { deviceActions, kdsDeviceActions } from '~/modules/devices/actions';
 import { kdsPrintActions, receiptLogoActions } from '~/modules/printing/actions';
 import { squareSettingsActions } from '~/modules/payments/connection-actions';
 import { kdsTerminalActions } from '~/modules/payments/terminal-actions';
+import { staffActions } from '~/modules/staff/actions';
 
 /**
  * Astro's action registry: each module defines its own actions; this only names them. The namespace sets the
- * path guard (`src/server/auth/guard.ts`): `menu.*`/`settings.*` owners, `orders.*`/`inventory.*` managers, `kds.*`/`stock.*`
- * staff; `checkout` is public and checks comps itself.
+ * path guard (`src/server/auth/guard.ts`), and each action checks the exact permission (D43); `kds.*`/`stock.*` are also
+ * the paired KDS's; `checkout` is public.
  */
 export const server = {
   ...orderActions,
@@ -22,4 +23,5 @@ export const server = {
   inventory: inventoryActions,
   stock: { ...soldOutActions, ...countActions },
   settings: { ...settingsActions, ...statusActions, ...receiptLogoActions, ...squareSettingsActions },
+  staff: staffActions,
 };

@@ -18,6 +18,8 @@ export const users = sqliteTable(
     name: text('name').notNull(),
     role: text('role').$type<Role>().notNull(),
     passwordHash: text('password_hash').notNull(),
+    /** Owners and managers: a short PIN that approves refunds on the KDS when the business asks for one (D43). */
+    pinHash: text('pin_hash'),
     disabled: bool('disabled', false),
     createdAt: createdAt(),
     lastLoginAt: timestamp('last_login_at'),

@@ -1,7 +1,7 @@
 import { defineAction } from 'astro:actions';
 import { env } from 'cloudflare:workers';
 
-import { guarded, KITCHEN, OWNER_ROLES, type Access } from '~/server/actions';
+import { can, guarded, kitchen, type Access } from '~/server/actions';
 import type { Ctx } from '~/server/context';
 import { deleteImages, storeImage } from '~/server/media/images';
 import { notifyTruck } from '~/modules/live/notify';
@@ -56,7 +56,7 @@ async function withPhoto(
   }
 }
 
-const O = OWNER_ROLES;
+const O = can('menu');
 
 /** Owner-only catalogue editing. Every write is scoped to the signed-in tenant inside the service. */
 export const catalogueActions = {
@@ -143,7 +143,7 @@ export const soldOutActions = {
   setSoldOut: defineAction({
     accept: 'form',
     input: soldOutInput,
-    handler: menuWrite(KITCHEN, async ({ brandId, target, targetId, soldOut }, ctx) => {
+    handler: menuWrite(kitchen('stock'), async ({ brandId, target, targetId, soldOut }, ctx) => {
       await getBrand(ctx, brandId);
       await cat.setSoldOut(ctx, brandId, target, targetId, soldOut);
     }),

@@ -1,5 +1,6 @@
 import { z } from 'astro/zod';
 import { defineGroup } from './resolve';
+import { DEFAULT_PERMISSIONS, PERMISSION_KEYS, type Permission } from '../staff/permissions';
 
 /**
  * Every settings group, from `docs/design.md` §9 (most fields come from the legacy kiosk, KDS, payment and
@@ -118,6 +119,34 @@ export const stockSettings = defineGroup({
   }),
 });
 
+/** One role's choices: every permission, defaulting to Hatch's. */
+const rolePermissions = (role: 'manager' | 'staff') =>
+  z
+    .object(Object.fromEntries(PERMISSION_KEYS.map((p) => [p, z.boolean().default(DEFAULT_PERMISSIONS[role][p])])) as Record<Permission, z.ZodDefault<z.ZodBoolean>>)
+    .default(DEFAULT_PERMISSIONS[role]);
+
+/**
+ * Staff and access (D43): what managers and staff can do in the admin, and what the kitchen display may do. Edited on
+ * its own page (Settings, Staff and access), owners only.
+ */
+export const accessSettings = defineGroup({
+  id: 'access',
+  label: 'Staff and access',
+  scopes: ['account'],
+  schema: z.object({
+    manager: rolePermissions('manager'),
+    staff: rolePermissions('staff'),
+    /** What the KDS may do with orders. */
+    kdsCancel: z.boolean().default(true),
+    kdsRefund: z.boolean().default(true),
+    kdsComp: z.boolean().default(true),
+    /** A refund on the KDS asks for an owner's or manager's PIN, and records who approved it. */
+    kdsRefundPin: z.boolean().default(false),
+    /** Hash of the optional screen PIN that unlocks the KDS; null when there is none. */
+    kdsPinHash: z.string().nullable().default(null),
+  }),
+});
+
 export const SETTINGS_GROUPS = [
   businessSettings,
   orderingSettings,
@@ -126,4 +155,5 @@ export const SETTINGS_GROUPS = [
   paymentSettings,
   printingSettings,
   stockSettings,
+  accessSettings,
 ] as const;

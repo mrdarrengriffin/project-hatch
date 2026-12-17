@@ -1,23 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import { fieldsOf } from './form';
 import { kdsSettings, kioskSettings, paymentSettings } from './groups';
-import { canOpen, canSave, formParts, SECTIONS, sectionsFor } from './sections';
+import { canOpen, formParts, SECTIONS, sectionsFor } from './sections';
+import { DEFAULT_PERMISSIONS, permissionsFor } from '../staff/permissions';
 
 describe('settings sections (docs/structure.md)', () => {
-  it('owners see every section; managers the day-to-day ones; staff none', () => {
-    expect(sectionsFor('owner').map((s) => s.id)).toEqual(SECTIONS.map((s) => s.id));
-    expect(sectionsFor('manager').map((s) => s.id)).toEqual(['kiosk', 'kitchen-display', 'printing', 'statuses', 'reasons']);
-    expect(sectionsFor('staff')).toEqual([]);
-    expect(canOpen('manager', SECTIONS.find((s) => s.id === 'payments')!)).toBe(false);
+  const person = (role: 'owner' | 'manager' | 'staff') => ({ role, can: permissionsFor(role, DEFAULT_PERMISSIONS) });
+
+  it('owners see every section; managers the day-to-day ones; staff none (by default)', () => {
+    expect(sectionsFor(person('owner')).map((s) => s.id)).toEqual(SECTIONS.map((s) => s.id));
+    expect(sectionsFor(person('manager')).map((s) => s.id)).toEqual(['kiosk', 'kitchen-display', 'printing', 'statuses', 'reasons']);
+    expect(sectionsFor(person('staff'))).toEqual([]);
+    expect(canOpen(person('manager'), SECTIONS.find((s) => s.id === 'payments')!)).toBe(false);
   });
 
-  it('managers may only save fields shown in their sections, or the Stock and Menus settings', () => {
-    expect(canSave('manager', 'kiosk', ['splashHeading', 'askCustomerName'])).toBe(true);
-    expect(canSave('manager', 'kds', ['autoPrint'])).toBe(true);
-    expect(canSave('manager', 'payments', ['cashAccepted'])).toBe(false);
-    expect(canSave('manager', 'stock', ['clearSoldOutAtClose'])).toBe(true);
-    expect(canSave('staff', 'kiosk', ['splashHeading'])).toBe(false);
-    expect(canSave('owner', 'payments', ['squareMode'])).toBe(true);
+  it('saving the Stock and Menus pages’ settings needs stock and menu; sections need settings or the owner', () => {
+    expect(formParts('stock')!.need).toBe('stock');
+    expect(formParts('menu')!.need).toBe('menu');
+    expect(formParts('kiosk')!.need).toBe('settings');
+    expect(formParts('payments')!.need).toBe('owner');
   });
 
   it('puts every setting somewhere on screen, exactly once', () => {

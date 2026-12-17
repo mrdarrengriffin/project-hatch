@@ -7,7 +7,7 @@ import { listReasons } from '~/modules/orders/adjustments';
 import { listKitchenOrders, listRecentFailedOrders, listStatuses } from '~/modules/orders/service';
 import { orderingState } from '~/modules/sessions/service';
 import { getSettings } from '~/modules/settings/service';
-import { kdsSettings, orderingSettings, paymentSettings } from '~/modules/settings/groups';
+import { accessSettings, kdsSettings, orderingSettings, paymentSettings } from '~/modules/settings/groups';
 import { listLocations, currentBrand } from '~/modules/tenancy/service';
 import { isOnline, listDevices, listKiosks, listPairing, listPending, midOrder, ordersByKiosk, PAIR_TTL_MS } from '~/modules/devices/service';
 import { kioskState, printerState, terminalState, type DeviceState } from '~/modules/devices/health';
@@ -52,7 +52,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
     printerKey(ctx),
   ]);
   const printerIds = printers.map((p) => p.id);
-  const [queued, printed, kioskOrders, terminals, mode, pay, screens, pairing] = await Promise.all([
+  const [queued, printed, kioskOrders, terminals, mode, pay, screens, pairing, access] = await Promise.all([
     waitingJobs(ctx, printerIds),
     printStats(ctx, printerIds, new Date(Date.now() - 24 * 3600_000)),
     ordersByKiosk(ctx, businessDate()),
@@ -61,6 +61,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
     getSettings(ctx, paymentSettings, chain),
     listDevices(ctx, brand.id, 'kds'),
     listPairing(ctx),
+    getSettings(ctx, accessSettings),
   ]);
   // Devices are expected on while trading (D41): one switched off after closing isn't a problem.
   const trading = { trading: ordering.state !== 'closed' };
@@ -144,6 +145,8 @@ export const GET: APIRoute = async ({ locals, url }) => {
         autoPrint: kds.autoPrint,
         pauseMinutes: orderingCfg.pauseMinutes,
       },
+      // What this KDS may do with orders, set in Staff and access (D43).
+      rules: { cancel: access.kdsCancel, refund: access.kdsRefund, comp: access.kdsComp, refundPin: access.kdsRefundPin, screenPin: !!access.kdsPinHash },
       ordering: {
         state: ordering.state,
         pausedUntil: ordering.pausedUntil?.getTime() ?? null,

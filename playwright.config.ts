@@ -16,7 +16,8 @@ export default defineConfig({
   retries: 0,
   forbidOnly: !!process.env.CI,
   reporter: [['line']],
-  timeout: 30_000,
+  // Most flows are long walks (kiosk → KDS → admin) on one dev server, run one at a time.
+  timeout: 60_000,
   expect: { timeout: 7_000 },
   use: {
     baseURL: BASE_URL,

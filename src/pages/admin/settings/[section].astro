@@ -8,7 +8,7 @@ import { canOpen, sectionById } from '~/modules/settings/sections';
 /** A Settings section that is just settings, in plain words with help (docs/structure.md). */
 const section = sectionById(Astro.params.section ?? '');
 if (!section) return new Response('Not found', { status: 404 });
-if (!canOpen(Astro.locals.user?.role, section)) return new Response('You do not have access to these settings.', { status: 403 });
+if (!canOpen(Astro.locals.user, section)) return new Response('You do not have access to these settings.', { status: 403 });
 const { redirect, problem } = afterActions(Astro, [[actions.settings.saveSection, 'saved']]);
 if (redirect) return Astro.redirect(redirect);
 ---

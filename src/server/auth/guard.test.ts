@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { canAccess, safeNextPath } from '~/server/auth/guard';
 import { normaliseEmail } from '~/server/auth/auth';
+import { DEFAULT_PERMISSIONS, permissionsFor } from '~/modules/staff/permissions';
 
 describe('canAccess', () => {
   // [path, role of a signed-in person, from a paired KDS screen, allowed]
@@ -20,15 +21,23 @@ describe('canAccess', () => {
     ['/api/kds/ticket', null, true, true],
     ['/kds/stock', null, true, true],
     ['/kds/stock', 'manager', false, true],
-    ['/kds/stock', 'staff', false, false],
+    ['/kds/stock', 'staff', false, true],
     ['/_actions/kds.advance', null, false, false],
-    ['/_actions/kds.advance', 'staff', false, false],
     ['/_actions/kds.advance', null, true, true],
-    // Managers manage devices and stock from the admin with the same actions.
+    // Kitchen actions are also the admin's (devices, stock); each action checks the exact permission itself.
     ['/_actions/kds.renameDevice', 'manager', false, true],
     ['/_actions/stock.setCounts', 'manager', false, true],
     ['/_actions/stock.setSoldOut', null, true, true],
-    ['/admin', 'staff', false, false],
+    // With Hatch's default choices: staff see orders and stock, not reports, the menu or settings sections.
+    ['/admin', 'staff', false, true],
+    ['/admin/orders', 'staff', false, true],
+    ['/admin/reports', 'staff', false, false],
+    ['/admin/reports', 'manager', false, true],
+    ['/admin/items', 'manager', false, false],
+    ['/admin/devices', 'staff', false, false],
+    ['/admin/settings/staff', 'manager', false, false],
+    ['/admin/settings/staff', 'owner', false, true],
+    ['/_actions/staff.addStaff', 'manager', false, false],
     ['/admin', null, true, false],
     ['/_actions/menu.saveProduct', 'staff', false, false],
     ['/_actions/menu.saveProduct', null, true, false],
@@ -40,7 +49,8 @@ describe('canAccess', () => {
     ['/kdsx', null, false, true],
     ['/administrator', null, false, true],
   ] as const)('%s as %s (KDS %s) → %s', (path, role, kds, allowed) => {
-    expect(canAccess(path, { role, kds })).toBe(allowed);
+    const user = role ? { role, can: permissionsFor(role, DEFAULT_PERMISSIONS) } : null;
+    expect(canAccess(path, { user, kds })).toBe(allowed);
   });
 });
 

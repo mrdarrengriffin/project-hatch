@@ -57,6 +57,13 @@
       "when": 1797369385886,
       "tag": "0007_terminal_checkouts",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797514158614,
+      "tag": "0008_user_pins",
+      "breakpoints": true
     }
   ]
 }

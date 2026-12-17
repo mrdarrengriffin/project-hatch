@@ -1,4 +1,4 @@
-import type { Role } from '~/db/schema';
+import { allows, type Need } from '../staff/permissions';
 import type { SettingsGroup } from './resolve';
 import { businessSettings, kdsSettings, kioskSettings, orderingSettings, paymentSettings, printingSettings, stockSettings } from './groups';
 
@@ -97,32 +97,25 @@ export function sectionById(id: string): Section | undefined {
   return SECTIONS.find((s) => s.id === id);
 }
 
-/** The settings a form saves: a Settings section, or the Stock or Menus page's own settings. */
-export function formParts(id: string): { parts: SectionPart[]; access: SectionAccess } | null {
-  if (id === 'stock') return { parts: [STOCK_PART], access: 'manager' };
-  if (id === 'menu') return { parts: [MENU_PART], access: 'manager' };
+/** What opening a section needs (D43): the owner's own sections, or "Change settings" for the rest. */
+export const sectionNeed = (s: Section): Need => (s.access === 'owner' ? 'owner' : 'settings');
+
+/** The settings a form saves, and what saving them needs: a Settings section, or the Stock or Menus page's own. */
+export function formParts(id: string): { parts: SectionPart[]; need: Need } | null {
+  if (id === 'stock') return { parts: [STOCK_PART], need: 'stock' };
+  if (id === 'menu') return { parts: [MENU_PART], need: 'menu' };
   const s = sectionById(id);
-  return s ? { parts: s.parts, access: s.access } : null;
+  return s ? { parts: s.parts, need: sectionNeed(s) } : null;
 }
 
-export function canOpen(role: Role | null | undefined, section: Section): boolean {
-  if (role === 'owner' || role === 'platform') return true;
-  return role === 'manager' && section.access === 'manager';
+type Person = Parameters<typeof allows>[0];
+
+export function canOpen(user: Person, section: Section): boolean {
+  return allows(user, sectionNeed(section));
 }
 
-export function sectionsFor(role: Role | null | undefined): Section[] {
-  return SECTIONS.filter((s) => canOpen(role, s));
-}
-
-/** Whether this role may save these fields of a group: they must sit in a section the role can open (or Stock/Menu for managers). */
-export function canSave(role: Role | null | undefined, groupId: string, keys: string[]): boolean {
-  if (role === 'owner' || role === 'platform') return true;
-  if (role !== 'manager') return false;
-  const allowed = new Set<string>();
-  for (const part of [...SECTIONS.filter((s) => s.access === 'manager').flatMap((s) => s.parts), STOCK_PART, MENU_PART]) {
-    if (part.group.id === groupId) part.keys.forEach((k) => allowed.add(k));
-  }
-  return keys.length > 0 && keys.every((k) => allowed.has(k));
+export function sectionsFor(user: Person): Section[] {
+  return SECTIONS.filter((s) => canOpen(user, s));
 }
 
 /** Label and one line of help for every setting, in plain words (docs/structure.md). Keyed `group.key`. */

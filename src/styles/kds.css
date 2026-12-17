@@ -130,3 +130,11 @@ input.kb-field { width: 9.5rem; }
 .kr-actions { padding: 0 0 var(--space-2); background: #f5f5f4; border-radius: 0 0 var(--radius-sm) var(--radius-sm); color: var(--ink); }
 .kd-assign { display: flex; align-items: center; gap: var(--space-2); }
 .kd-assign select { flex: 1; }
+
+/* PIN box (D43): the lock screen, and a manager's PIN for a refund. Below "Tap anywhere", above everything else. */
+.kds-lock { position: absolute; inset: 0; z-index: 7; display: grid; place-items: center; padding: var(--space-5); background: rgb(0 0 0 / .8); }
+.kl-card { width: min(360px, 100%); display: grid; gap: var(--space-3); padding: var(--space-6); border-radius: var(--radius-lg); background: var(--night-2); color: var(--night-ink); box-shadow: var(--shadow-2); }
+.kl-title { font-size: var(--text-lg); font-weight: var(--weight-bold); text-align: center; }
+.kl-pin { font-family: var(--font-mono); font-size: var(--text-2xl); letter-spacing: .3em; text-align: center; min-height: 56px; }
+.kl-error { min-height: 1.2em; color: var(--red); text-align: center; }
+.kl-actions { display: flex; justify-content: flex-end; gap: var(--space-2); }

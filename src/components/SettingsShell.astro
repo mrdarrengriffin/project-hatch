@@ -13,8 +13,8 @@ interface Props {
   problem?: FormProblem | null;
 }
 const { section, note, problem } = Astro.props;
-const role = Astro.locals.user?.role;
-const visible = SECTIONS.filter((s) => canOpen(role, s));
+const { user } = Astro.locals;
+const visible = SECTIONS.filter((s) => canOpen(user, s));
 ---
 
 <AdminShell title="Settings" note={note} problem={problem}>

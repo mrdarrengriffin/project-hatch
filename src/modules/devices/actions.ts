@@ -1,6 +1,6 @@
 import { defineAction } from 'astro:actions';
 import { z } from 'astro/zod';
-import { asAction, guarded, KITCHEN } from '~/server/actions';
+import { asAction, guarded, kitchen } from '~/server/actions';
 import { ctxFrom } from '~/server/context';
 import { currentBrand, getBrand } from '~/modules/tenancy/service';
 import { acceptDevice, DEVICE_COOKIE, deviceByToken, pairWithCode, rejectDevice, removeDevice, renameDevice, setDeviceStatus, startDevicePairing } from './service';
@@ -33,7 +33,7 @@ export const kdsDeviceActions = {
   /** Open a code for a new kiosk or KDS to type. */
   startPairing: defineAction({
     input: z.object({ kind: z.enum(['kiosk', 'kds']) }),
-    handler: guarded(KITCHEN, async ({ kind }, ctx) => {
+    handler: guarded(kitchen('devices'), async ({ kind }, ctx) => {
       const brand = ctx.device?.brandId ? await getBrand(ctx, ctx.device.brandId) : await currentBrand(ctx);
       const d = await startDevicePairing(ctx, kind, brand.id);
       return { id: d.id, code: d.pairingCode };
@@ -41,25 +41,25 @@ export const kdsDeviceActions = {
   }),
   acceptDevice: defineAction({
     input: z.object({ id, brandId: id }),
-    handler: guarded(KITCHEN, async ({ id, brandId }, ctx) => {
+    handler: guarded(kitchen('devices'), async ({ id, brandId }, ctx) => {
       await getBrand(ctx, brandId);
       await acceptDevice(ctx, id, brandId);
     }),
   }),
   rejectDevice: defineAction({
     input: z.object({ id }),
-    handler: guarded(KITCHEN, ({ id }, ctx) => rejectDevice(ctx, id)),
+    handler: guarded(kitchen('devices'), ({ id }, ctx) => rejectDevice(ctx, id)),
   }),
   removeDevice: defineAction({
     input: z.object({ id }),
-    handler: guarded(KITCHEN, ({ id }, ctx) => removeDevice(ctx, id)),
+    handler: guarded(kitchen('devices'), ({ id }, ctx) => removeDevice(ctx, id)),
   }),
   setDeviceOnline: defineAction({
     input: z.object({ id, online: z.boolean() }),
-    handler: guarded(KITCHEN, ({ id, online }, ctx) => setDeviceStatus(ctx, id, online ? 'active' : 'offline')),
+    handler: guarded(kitchen('devices'), ({ id, online }, ctx) => setDeviceStatus(ctx, id, online ? 'active' : 'offline')),
   }),
   renameDevice: defineAction({
     input: z.object({ id, name }),
-    handler: guarded(KITCHEN, ({ id, name }, ctx) => renameDevice(ctx, id, name)),
+    handler: guarded(kitchen('devices'), ({ id, name }, ctx) => renameDevice(ctx, id, name)),
   }),
 };
