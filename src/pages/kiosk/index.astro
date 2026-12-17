@@ -471,7 +471,10 @@ const splashHeading = kiosk.splashHeading || brand.name;
     const photo = $<HTMLImageElement>('[data-p-photo]', productDialog);
     if (item.imageUrl) photo.src = item.imageUrl;
     photo.hidden = !item.imageUrl;
-    $('[data-p-tags]', productDialog).innerHTML = item.tags.map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join('');
+    // Coloured like the photo labels: spicy red, the rest (vegetarian, vegan, gluten free) green.
+    const tagsEl = $('[data-p-tags]', productDialog);
+    tagsEl.innerHTML = item.tags.map((t) => `<span class="tag${t === 'Spicy' ? ' hot' : ''}">${escapeHtml(t)}</span>`).join('');
+    tagsEl.hidden = !item.tags.length;
   }
 
   const chosenIds = () => [...groupsEl.querySelectorAll<HTMLInputElement>('input:checked')].map((i) => i.value);
@@ -1068,9 +1071,12 @@ const splashHeading = kiosk.splashHeading || brand.name;
   /* Cash only: cash is the main button. */
   [data-checkout='card'][hidden] + .go.alt:not(:disabled) { height: 76px; font-size: 21px; background: var(--accent); color: var(--accent-ink); }
   .clear { height: 44px; color: var(--muted); font-weight: 600; }
+  .sh-l .tags { display: flex; flex-wrap: wrap; gap: 6px; }
   .isheet :global(.tag) {
-    padding: .15rem .5rem; border-radius: 999px; background: #dcfce7; color: #166534; font-size: .75rem; font-weight: 600;
+    padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 700;
+    color: var(--ok-fg); background: color-mix(in srgb, var(--ok-fg) 12%, transparent);
   }
+  .isheet :global(.tag.hot) { color: var(--hit); background: color-mix(in srgb, var(--hit) 12%, transparent); }
 
   /* Item sheet */
   #product-dialog { width: min(1160px, 94vw); max-width: none; height: min(728px, 92dvh); max-height: none; border-radius: 26px; overflow: hidden; }
