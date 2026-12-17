@@ -2,7 +2,7 @@
 import Base from '~/layouts/Base.astro';
 import { ctxFrom } from '~/server/context';
 import { imageUrl } from '~/server/media/images';
-import { ALLERGENS, BADGES, DIETARY_TAGS } from '~/modules/catalogue/labels';
+import { ALLERGEN_SHORT, ALLERGENS, BADGES, DIETARY_TAGS } from '~/modules/catalogue/labels';
 import { loadBrandMenu } from '~/modules/catalogue/menu';
 import { formatPence } from '~/modules/catalogue/pricing/price-basket';
 import { orderingState } from '~/modules/sessions/service';
@@ -56,6 +56,21 @@ const stoppedMessage = ordering.state === 'paused' ? orderingCfg.pauseMessage : 
 const busy = orderingCfg.busyStatus === 'busy' ? orderingCfg.busyMessage || 'We are busy right now: orders may take a little longer.' : null;
 
 const items = menu.sections.flatMap((s) => s.items);
+const sections = menu.sections.filter((s) => s.items.length);
+// Popular dishes lead the menu (the items marked Popular), once each even when in two sections.
+const popular = [...new Map(items.filter((i) => i.badge === 'popular').map((i) => [i.id, i])).values()];
+const dishCount = new Set(items.map((i) => i.id)).size;
+const initials = brand.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+// The corner label on a photo: New or Sale, else the first dietary tag (Popular has its own section).
+const flagFor = (i: (typeof items)[number]) =>
+  i.badge && i.badge !== 'popular' ? { text: BADGES[i.badge].replace('!', ''), kind: i.badge } : i.tags[0] ? { text: DIETARY_TAGS[i.tags[0]], kind: i.tags[0] } : null;
+const priceFor = (i: (typeof items)[number]) => `${i.variations.length > 1 ? 'from ' : ''}${formatPence(i.fromPence)}`;
+const icon = {
+  plus: 'M12 5v14M5 12h14',
+  star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',
+  shield: 'M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z',
+  bag: 'M5 8h14l-1 12H6zM9 8V6a3 3 0 016 0v2',
+};
 // Display data only: the server re-prices everything at checkout.
 const menuData: MenuData = Object.fromEntries(
   items.map((i) => [
@@ -68,6 +83,7 @@ const menuData: MenuData = Object.fromEntries(
       tags: i.tags.map((t) => DIETARY_TAGS[t]),
       quickAdd: i.quickAdd && kiosk.quickAdd && i.variations.length === 1 && i.lists.every((l) => l.minSelect === 0),
       soldOut: i.soldOut,
+      imageUrl: imageUrl(i.imageKey),
       variations: i.variations.map((v) => ({ id: v.id, name: v.name, pricePence: v.pricePence, soldOut: v.soldOut })),
       lists: i.lists.map((l) => ({
         id: l.id,
@@ -104,11 +120,26 @@ const splashHeading = kiosk.splashHeading || brand.name;
   {testMode && <TestModeBanner show fixed />}
   <div class:list={['kiosk', { 'is-test': testMode }]} data-simulated={useSimulator ? '' : undefined} data-card-ready={cardReady ? 'yes' : 'no'} data-ordering={ordering.state}>
     <header class="top">
-      <h1>{brand.name}{location && <small class="where"> · {location.name}</small>}</h1>
-      <nav class="cats">
-        {menu.sections.filter((s) => s.items.length).map((s) => <a href={`#sec-${s.id}`}>{s.name}</a>)}
-      </nav>
+      <div class="mark" aria-hidden="true">{initials}</div>
+      <h1>{brand.name} <small>{location && `${location.name} · `}Full menu · {dishCount} {dishCount === 1 ? 'dish' : 'dishes'}</small></h1>
     </header>
+    {/* Jumps to a section; the one in view is marked as the menu scrolls. */}
+    <nav class="tabs" data-tabs>
+      {popular.length > 0 && (
+        <button class="tab" data-jump="popular">
+          <span class="tab-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d={icon.star} /></svg></span>Popular
+        </button>
+      )}
+      {sections.map((s) => {
+        const photo = s.items.map((i) => imageUrl(i.imageKey)).find(Boolean);
+        return (
+          <button class="tab" data-jump={s.id}>
+            {photo ? <img src={photo} alt="" /> : <span class="tab-icon">{s.name[0]}</span>}
+            {s.name}
+          </button>
+        );
+      })}
+    </nav>
 
     <div class="paused" data-banner>
       {busy && <p class="busy">{busy}</p>}
@@ -116,51 +147,81 @@ const splashHeading = kiosk.splashHeading || brand.name;
     </div>
 
     <main class="menu">
-      {
-        menu.sections
-          .filter((s) => s.items.length)
-          .map((s) => (
-            <section id={`sec-${s.id}`}>
-              <h2>{s.name}</h2>
-              <div class="grid">
-                {s.items.map((i) => (
-                  <div class="tile">
-                    <button class="product" data-item-id={i.id} disabled={i.soldOut}>
-                      {imageUrl(i.imageKey) && <img class="photo" src={imageUrl(i.imageKey)} alt="" loading="lazy" decoding="async" />}
-                      {i.badge && !i.soldOut && <span class="badge">{BADGES[i.badge]}</span>}
-                      <span class="name">{i.name}</span>
-                      <span class="desc">{i.description}</span>
-                      {i.tags.length > 0 && (
-                        <span class="tags">
-                          {i.tags.map((t) => (
-                            <span class="tag">{DIETARY_TAGS[t]}</span>
-                          ))}
-                        </span>
-                      )}
-                      <span class="price">{i.soldOut ? 'Sold out' : `${i.variations.length > 1 ? 'from ' : ''}${formatPence(i.fromPence)}`}</span>
+      {popular.length > 0 && (
+        <section class="sec" id="sec-popular">
+          <h2>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d={icon.star} /></svg>
+            Popular <small>{popular.length} {popular.length === 1 ? 'dish' : 'dishes'}</small>
+          </h2>
+          <div class="pop">
+            {popular.map((i) => (
+              <button class="pc" data-item-id={i.id} disabled={i.soldOut}>
+                {imageUrl(i.imageKey) && <img class="pim" src={imageUrl(i.imageKey)} alt="" loading="lazy" decoding="async" />}
+                <span class="price pp">{priceFor(i)}</span>
+                <span class="pb">
+                  {i.soldOut && <span class="pw">Sold out today</span>}
+                  <span class="pn">{i.name}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+      {sections.map((s) => (
+        <section class="sec" id={`sec-${s.id}`}>
+          <h2>{s.name} <small>{s.items.length} {s.items.length === 1 ? 'dish' : 'dishes'}</small></h2>
+          <div class="rows">
+            {s.items.map((i) => {
+              const photo = imageUrl(i.imageKey);
+              const flag = flagFor(i);
+              return (
+                <div class="tile">
+                  <button class="mr" data-item-id={i.id} disabled={i.soldOut}>
+                    <span class="phw">
+                      {photo ? <img class="ph" src={photo} alt="" loading="lazy" decoding="async" /> : <span class="ph none">{i.name[0]}</span>}
+                      {i.soldOut ? <span class="so">Sold out today</span> : flag && <span class:list={['flag', flag.kind]}>{flag.text}</span>}
+                    </span>
+                    <span class="bd">
+                      <span class="head"><span class="nm">{i.name}</span><span class="price">{priceFor(i)}</span></span>
+                      {i.description && <span class="ds">{i.description}</span>}
+                      <span class="algw">
+                        {i.allergens.length ? i.allergens.map((a) => <span>{ALLERGEN_SHORT[a]}</span>) : <span class="ok">No declared allergens</span>}
+                      </span>
+                    </span>
+                  </button>
+                  {menuData[i.id]!.quickAdd && !i.soldOut && (
+                    <button class="quick" data-quick={i.id} aria-label={`Add ${i.name}`}>
+                      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d={icon.plus} /></svg>
                     </button>
-                    {menuData[i.id]!.quickAdd && !i.soldOut && (
-                      <button class="quick" data-quick={i.id} aria-label={`Add ${i.name}`}>+ Add</button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </section>
-          ))
-      }
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+      <p class="end">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d={icon.shield} /></svg>
+        That's the whole menu. Not sure about an allergen? Ask us at the window.
+      </p>
     </main>
 
     <aside class="basket">
-      <h2>Your order</h2>
+      <div class="bk-h"><h2>Your order</h2><span data-count></span></div>
       <ul class="lines" data-lines></ul>
-      <p class="empty" data-empty>Tap an item to add it.</p>
-      <p class="notice" data-notice role="status" hidden></p>
-      <div class="total"><span>Total</span><span class="price" data-total>£0.00</span></div>
-      {kiosk.askCustomerName && <input class="name-input" data-customer-name maxlength="40" placeholder="Your name (optional)" aria-label="Your name" />}
-      {/* Both always there, hidden when not taken: a card machine assigned on the KDS shows up without a reload. */}
-      <button class="btn btn-primary" data-checkout="card" disabled hidden={!cardReady}>Pay by card</button>
-      <button class="btn" data-checkout="cash" disabled hidden={!acceptCash}>Pay cash at the window</button>
-      <button class="btn clear" data-clear hidden>Start again</button>
+      <div class="bk-empty" data-empty>
+        <span><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d={icon.bag} /></svg></span>
+        Your order is empty.<br />Tap a dish to add it.
+      </div>
+      <div class="bk-f">
+        <p class="notice" data-notice role="status" hidden></p>
+        <div class="total"><span>Total</span><span class="price" data-total>£0.00</span></div>
+        {kiosk.askCustomerName && <input class="name-input" data-customer-name maxlength="40" placeholder="Your name (optional)" aria-label="Your name" />}
+        {/* Both always there, hidden when not taken: a card machine assigned on the KDS shows up without a reload. */}
+        <button class="go" data-checkout="card" disabled hidden={!cardReady}>Pay by card</button>
+        <button class="go alt" data-checkout="cash" disabled hidden={!acceptCash}>Pay cash at the window</button>
+        <button class="clear" data-clear hidden>Start again</button>
+      </div>
     </aside>
   </div>
 
@@ -269,19 +330,36 @@ const splashHeading = kiosk.splashHeading || brand.name;
   const allergenText = (keys: string[]) => (keys.length ? `Contains: ${keys.map((k) => cfg.allergenNames[k] ?? k).join(', ')}.` : 'No declared allergens.');
 
   // ---- Basket panel
+  const svg = (d: string, size = 18) =>
+    `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+  const ICON = {
+    plus: 'M12 5v14M5 12h14',
+    minus: 'M5 12h14',
+    trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
+  };
   function renderBasket() {
     const lines = basket.lines;
     $('[data-lines]').innerHTML = lines
       .map((l, i) => {
         const names = basket.modifierNames(l);
-        return `<li>
-          <div><strong>${l.quantity} × ${escapeHtml(basket.lineName(l))}</strong>${names.length ? `<small>${names.map(escapeHtml).join(' · ')}</small>` : ''}</div>
+        const photo = basket.item(l)?.imageUrl;
+        return `<li class="ln">
+          ${photo ? `<img src="${escapeHtml(photo)}" alt="">` : '<span class="ln-ph"></span>'}
+          <div><b>${escapeHtml(basket.lineName(l))}</b>${names.length ? `<small>${names.map(escapeHtml).join(' · ')}</small>` : ''}
+            <div class="step">
+              <button data-step="-1" data-line="${i}" aria-label="${l.quantity > 1 ? 'One fewer' : 'Remove'}">${svg(l.quantity > 1 ? ICON.minus : ICON.trash)}</button>
+              <em>${l.quantity}</em>
+              <button data-step="1" data-line="${i}" aria-label="One more">${svg(ICON.plus)}</button>
+            </div>
+          </div>
           <span class="price">${fmt(basket.lineTotal(l))}</span>
-          <button class="remove" data-remove="${i}" aria-label="Remove">×</button>
         </li>`;
       })
       .join('');
+    const count = lines.reduce((n, l) => n + l.quantity, 0);
+    $('[data-count]').textContent = count ? `${count} item${count === 1 ? '' : 's'}` : '';
     $('[data-empty]').hidden = lines.length > 0;
+    $('[data-lines]').hidden = lines.length === 0;
     $('[data-total]').textContent = fmt(basket.total);
     document.querySelectorAll<HTMLButtonElement>('[data-checkout]').forEach((b) => (b.disabled = lines.length === 0));
     $('[data-clear]').hidden = lines.length === 0;
@@ -289,9 +367,9 @@ const splashHeading = kiosk.splashHeading || brand.name;
   }
 
   $('[data-lines]').addEventListener('click', (e) => {
-    const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-remove]');
+    const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-step]');
     if (btn) {
-      basket.remove(Number(btn.dataset.remove));
+      basket.step(Number(btn.dataset.line), Number(btn.dataset.step) as 1 | -1);
       renderBasket();
     }
   });
@@ -413,6 +491,30 @@ const splashHeading = kiosk.splashHeading || brand.name;
     const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-item-id]');
     if (btn && !btn.disabled) openItem(btn.dataset.itemId!);
   });
+  // ---- Section tabs: tap to jump; the one in view is marked as the menu scrolls.
+  const menuEl = $('.menu');
+  let spyPaused = 0;
+  function sectionInView(): string | undefined {
+    const secs = [...menuEl.querySelectorAll<HTMLElement>('.sec[id]')];
+    if (menuEl.scrollTop > 0 && menuEl.scrollTop + menuEl.clientHeight >= menuEl.scrollHeight - 2) return secs.at(-1)?.id.slice(4);
+    let cur = secs[0]?.id.slice(4);
+    for (const s of secs) if (s.offsetTop - 72 <= menuEl.scrollTop) cur = s.id.slice(4);
+    return cur;
+  }
+  function markTab(id = sectionInView()) {
+    document.querySelectorAll<HTMLElement>('[data-jump]').forEach((t) => t.classList.toggle('on', t.dataset.jump === id));
+  }
+  $('[data-tabs]').addEventListener('click', (e) => {
+    const tab = (e.target as HTMLElement).closest<HTMLElement>('[data-jump]');
+    const sec = tab && document.getElementById(`sec-${tab.dataset.jump}`);
+    if (!tab || !sec) return;
+    markTab(tab.dataset.jump);
+    spyPaused = Date.now() + 900; // let the smooth scroll land before following it again
+    menuEl.scrollTo({ top: sec === menuEl.querySelector('.sec') ? 0 : sec.offsetTop, behavior: 'smooth' });
+  });
+  menuEl.addEventListener('scroll', () => Date.now() > spyPaused && markTab(), { passive: true });
+  markTab();
+
   sizesEl.addEventListener('change', refreshSheet);
   groupsEl.addEventListener('change', refreshSheet);
 
@@ -448,10 +550,9 @@ const splashHeading = kiosk.splashHeading || brand.name;
       el.innerHTML = html;
       return true;
     };
-    const menuEl = $('.menu');
     const scroll = menuEl.scrollTop;
     if (swap('.menu')) menuEl.scrollTo({ top: scroll, behavior: 'instant' });
-    swap('.cats');
+    if (swap('[data-tabs]')) markTab();
     swap('[data-banner]');
     $('#menu-data').textContent = fresh;
     const next = doc.querySelector<HTMLElement>('.kiosk');
@@ -757,64 +858,122 @@ const splashHeading = kiosk.splashHeading || brand.name;
 </script>
 
 <style>
+  /* The working kiosk design (lab round 4): categories across the top, one scrolling menu, the basket on the right. */
+  :global(:root) {
+    --bg: #f4f4f2; --surface: #fff; --ink: #16181b; --muted: #686c73; --line: #e4e4e0; --soft: #f0f0ed;
+    --hit: #c8231a; --ok-fg: #17663b; --warn-bg: #fff4d6; --warn-fg: #6a4b00;
+  }
   .kiosk {
     display: grid;
-    grid-template-columns: 1fr 360px;
-    grid-template-rows: auto auto 1fr;
-    grid-template-areas: 'top basket' 'paused basket' 'menu basket';
+    grid-template-columns: minmax(0, 1fr) 330px;
+    grid-template-rows: auto auto auto 1fr;
+    grid-template-areas: 'top basket' 'tabs basket' 'paused basket' 'menu basket';
     height: 100dvh;
   }
-  .top { grid-area: top; padding: 1.25rem 1.5rem .75rem; display: grid; gap: .75rem; }
-  .top h1 { font-size: 1.75rem; }
-  .cats { display: flex; gap: .5rem; overflow-x: auto; }
-  .cats a {
-    padding: .6rem 1.1rem; border-radius: 999px; background: var(--surface); box-shadow: var(--shadow);
-    color: inherit; text-decoration: none; font-weight: 600; white-space: nowrap;
+  .top { grid-area: top; display: flex; align-items: center; gap: 14px; padding: 16px 24px 12px; }
+  .mark {
+    width: 52px; height: 52px; border-radius: 14px; flex: none; display: grid; place-items: center;
+    background: var(--accent); color: var(--accent-ink); font-size: 20px; font-weight: 800; letter-spacing: -.02em;
   }
-  .paused { grid-area: paused; margin: 0 1.5rem; padding: 1rem; border-radius: var(--radius); background: #fef3c7; font-weight: 600; }
-  .menu { grid-area: menu; overflow-y: auto; padding: 0 1.5rem 2rem; scroll-behavior: smooth; }
-  .menu section { padding-top: 1rem; }
-  .menu h2 { font-size: 1.25rem; margin-bottom: .75rem; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .9rem; }
-  .product {
-    display: grid; gap: .35rem; align-content: start; text-align: left; min-height: 140px;
-    padding: 1rem; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow);
-    transition: transform .08s;
+  .top h1 { font-size: 28px; font-weight: 800; letter-spacing: -.025em; display: flex; align-items: baseline; gap: 12px; }
+  .top h1 small { font-size: 16px; font-weight: 600; color: var(--muted); letter-spacing: 0; }
+
+  .tabs { grid-area: tabs; display: flex; gap: 8px; padding: 0 24px 12px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+  .tabs :global(.tab) {
+    flex: none; display: inline-flex; align-items: center; gap: 8px; height: 52px; padding: 0 16px 0 6px;
+    border-radius: 999px; background: var(--surface); border: 1.5px solid var(--line);
+    font-weight: 600; font-size: 16px; color: var(--muted); transition: background .15s, color .15s, border-color .15s;
   }
-  .product:active:not(:disabled) { transform: scale(.97); }
-  .product:disabled { opacity: .5; }
-  .product .name { font-weight: 700; font-size: 1.1rem; }
-  .product .desc { color: var(--muted); font-size: .9rem; }
-  .product { position: relative; }
-  .product .price { margin-top: auto; font-weight: 700; color: var(--accent); }
-  .product .photo {
-    width: calc(100% + 2rem); margin: -1rem -1rem .25rem; aspect-ratio: 4 / 3; object-fit: cover;
-    border-radius: var(--radius) var(--radius) 0 0; background: var(--line);
+  .tabs :global(.tab img), .tabs :global(.tab-icon) { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; }
+  .tabs :global(.tab-icon) { display: grid; place-items: center; background: var(--soft); color: var(--ink); font-weight: 700; }
+  .tabs :global(.tab:active) { transform: scale(.97); }
+  .tabs :global(.tab.on) { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .tabs :global(.tab.on .tab-icon) { background: rgb(255 255 255 / .14); color: #fff; }
+
+  .paused { grid-area: paused; margin: 12px 24px 0; padding: 12px 16px; border-radius: 12px; background: var(--warn-bg); color: var(--warn-fg); font-weight: 600; }
+  .menu { grid-area: menu; position: relative; overflow-y: auto; padding: 0 24px 24px; scrollbar-width: none; overscroll-behavior: contain; }
+  .menu :global(.sec h2) { padding: 20px 0 12px; font-size: 20px; font-weight: 800; letter-spacing: -.01em; display: flex; align-items: center; gap: 8px; }
+  .menu :global(.sec h2 small) { font-size: 14px; font-weight: 600; color: var(--muted); letter-spacing: 0; margin-left: 2px; }
+  .menu :global(.sec h2 svg) { color: var(--accent); }
+  .menu :global(.end) { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 32px 0 8px; color: var(--muted); font-size: 14px; font-weight: 600; }
+
+  /* Popular: photo cards */
+  .menu :global(.pop) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .menu :global(.pc) { position: relative; height: 150px; border-radius: 16px; overflow: hidden; background: #2a2b2e; color: #fff; text-align: left; transition: transform .12s; }
+  .menu :global(.pc .pim) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .menu :global(.pc::after) { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgb(0 0 0 / 0) 30%, rgb(0 0 0 / .74)); }
+  .menu :global(.pc:active:not(:disabled)) { transform: scale(.97); }
+  .menu :global(.pc .pb) { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+  .menu :global(.pc .pn) { font-weight: 700; font-size: 16px; line-height: 1.2; text-shadow: 0 1px 2px rgb(0 0 0 / .35); }
+  .menu :global(.pc .pw) { background: var(--ink); color: #fff; border-radius: 999px; padding: 3px 9px; font-size: 12px; font-weight: 700; }
+  .menu :global(.pc .pp) { position: absolute; top: 8px; right: 8px; z-index: 1; background: var(--surface); color: var(--ink); border-radius: 999px; padding: 4px 10px; font-size: 15px; font-weight: 800; }
+  .menu :global(.pc:disabled .pim) { filter: grayscale(1); opacity: .6; }
+
+  /* Sections: two-up rows, photo left, name and price, two-line description, allergen tags under a hairline */
+  .menu :global(.rows) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .menu :global(.tile) { position: relative; display: grid; }
+  .menu :global(.mr) {
+    display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 14px; padding: 10px 14px 12px 10px; text-align: left;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 16px; transition: transform .12s, border-color .12s;
   }
-  .badge {
-    position: absolute; top: .6rem; right: .6rem; padding: .2rem .55rem; border-radius: 999px;
-    background: var(--ink); color: #fff; font-size: .75rem; font-weight: 700;
+  .menu :global(.mr:active:not(:disabled)) { transform: scale(.98); border-color: color-mix(in srgb, var(--ink) 30%, var(--line)); }
+  .menu :global(.mr .phw) { position: relative; width: 120px; height: 120px; border-radius: 12px; overflow: hidden; }
+  .menu :global(.mr .ph) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: var(--soft); }
+  .menu :global(.mr .ph.none) { display: grid; place-items: center; font-size: 40px; font-weight: 800; color: color-mix(in srgb, var(--muted) 45%, transparent); }
+  .menu :global(.flag) { position: absolute; top: 6px; left: 6px; background: var(--surface); color: var(--ink); border-radius: 999px; padding: 3px 8px; font-size: 11px; font-weight: 700; }
+  .menu :global(.flag.new) { color: var(--accent); }
+  .menu :global(.flag.sale), .menu :global(.flag.spicy) { color: var(--hit); }
+  .menu :global(.flag.vegetarian), .menu :global(.flag.vegan), .menu :global(.flag.gluten-free) { color: var(--ok-fg); }
+  .menu :global(.mr .bd) { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding-top: 2px; }
+  .menu :global(.mr .head) { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .menu :global(.mr .nm) { font-size: 17px; font-weight: 600; line-height: 1.25; text-wrap: balance; }
+  .menu :global(.mr .price) { font-size: 18px; font-weight: 800; line-height: 1.25; white-space: nowrap; }
+  .menu :global(.mr .ds) { font-size: 13px; color: var(--muted); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .menu :global(.algw) { display: flex; flex-wrap: wrap; gap: 3px 5px; margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line); font-size: 10.5px; }
+  .menu :global(.algw span) { padding: 1px 6px; border-radius: 4px; background: var(--soft); color: var(--muted); font-weight: 500; white-space: nowrap; }
+  .menu :global(.algw .ok) { background: none; padding-left: 0; color: var(--ok-fg); font-weight: 600; }
+  .menu :global(.mr:disabled .ph) { filter: grayscale(1) brightness(.8); }
+  .menu :global(.mr:disabled .nm), .menu :global(.mr:disabled .price) { color: var(--muted); }
+  .menu :global(.mr .so) { position: absolute; left: 6px; right: 6px; bottom: 6px; text-align: center; background: var(--ink); color: #fff; border-radius: 999px; padding: 4px 0; font-size: 11px; font-weight: 700; }
+  /* Quick add: a round + on the photo's corner. */
+  .menu :global(.quick) {
+    position: absolute; left: 80px; top: 80px; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--accent); color: var(--accent-ink); box-shadow: 0 2px 8px rgb(0 0 0 / .25);
   }
-  .tags { display: flex; flex-wrap: wrap; gap: .3rem; }
-  .tag, .sheet :global(.tag) {
+  .menu :global(.quick:active) { transform: scale(.92); }
+
+  .basket { grid-area: basket; display: flex; flex-direction: column; min-height: 0; background: var(--surface); border-left: 1px solid var(--line); }
+  .bk-h { padding: 24px 22px 12px; display: flex; justify-content: space-between; align-items: baseline; }
+  .bk-h h2 { font-size: 22px; font-weight: 800; }
+  .bk-h span { color: var(--muted); font-weight: 600; }
+  .lines { list-style: none; margin: 0; padding: 0 14px; overflow-y: auto; flex: 1; scrollbar-width: none; }
+  .lines :global(.ln) { display: grid; grid-template-columns: 52px 1fr auto; gap: 12px; padding: 12px 8px; border-bottom: 1px solid var(--line); align-items: center; }
+  .lines :global(.ln img), .lines :global(.ln-ph) { width: 52px; height: 52px; border-radius: 12px; object-fit: cover; background: var(--soft); }
+  .lines :global(.ln b) { display: block; font-size: 16px; font-weight: 600; }
+  .lines :global(.ln small) { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; }
+  .lines :global(.ln .price) { font-size: 16px; font-weight: 800; text-align: right; }
+  .lines :global(.step) { display: flex; align-items: center; gap: 4px; margin-top: 8px; }
+  .lines :global(.step button) { width: 40px; height: 40px; border-radius: 50%; background: var(--soft); display: grid; place-items: center; }
+  .lines :global(.step button:active) { filter: brightness(.92); }
+  .lines :global(.step em) { font-style: normal; font-weight: 700; min-width: 26px; text-align: center; }
+  .bk-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 30px; text-align: center; color: var(--muted); font-size: 17px; line-height: 1.4; }
+  .bk-empty span { width: 72px; height: 72px; border-radius: 50%; background: var(--soft); display: grid; place-items: center; }
+  .bk-f { display: grid; gap: 10px; padding: 16px 20px 20px; border-top: 1px solid var(--line); }
+  .notice { background: var(--warn-bg); color: var(--warn-fg); padding: 10px 12px; border-radius: 12px; font-size: 14px; font-weight: 600; }
+  .total { display: flex; justify-content: space-between; align-items: baseline; font-size: 18px; font-weight: 600; margin-bottom: 4px; }
+  .total .price { font-size: 30px; font-weight: 800; }
+  .go {
+    width: 100%; height: 76px; border-radius: 16px; background: var(--accent); color: var(--accent-ink);
+    font-size: 21px; font-weight: 700; transition: transform .12s, filter .12s;
+  }
+  .go:active:not(:disabled) { transform: scale(.98); filter: brightness(.92); }
+  .go:disabled { background: var(--soft); color: var(--muted); cursor: default; }
+  .go.alt { height: 60px; font-size: 18px; background: var(--ink); color: #fff; }
+  .go.alt:disabled { background: var(--soft); color: var(--muted); }
+  .clear { height: 44px; color: var(--muted); font-weight: 600; }
+  .sheet :global(.tag) {
     padding: .15rem .5rem; border-radius: 999px; background: #dcfce7; color: #166534; font-size: .75rem; font-weight: 600;
   }
-
-  .basket {
-    grid-area: basket; display: flex; flex-direction: column; gap: .75rem;
-    padding: 1.25rem; background: var(--surface); border-left: 1px solid var(--line);
-  }
-  .lines { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; display: grid; align-content: start; gap: .5rem; }
-  .lines :global(li) {
-    display: grid; grid-template-columns: 1fr auto auto; gap: .5rem; align-items: center;
-    padding: .6rem 0; border-bottom: 1px solid var(--line);
-  }
-  .lines :global(small) { display: block; color: var(--muted); }
-  .lines :global(.remove) { width: 40px; height: 40px; border-radius: 50%; background: var(--bg); font-size: 1.3rem; }
-  .empty { color: var(--muted); flex: 1; }
-  .notice { background: #fef3c7; color: #78350f; padding: .7rem .9rem; border-radius: 12px; font-weight: 600; }
-  .total { display: flex; justify-content: space-between; font-size: 1.4rem; font-weight: 800; padding-top: .5rem; }
-  .basket .btn-primary { min-height: 72px; font-size: 1.4rem; }
 
   .sheet { padding: 1.5rem; display: grid; gap: 1rem; }
   #product-dialog { width: min(760px, 94vw); }
@@ -868,19 +1027,16 @@ const splashHeading = kiosk.splashHeading || brand.name;
   }
   .sim p { width: 100%; color: var(--muted); font-size: .85rem; }
 
+  /* Narrower screens (portrait tablets): one row per dish, three popular cards, the basket below. */
+  @media (max-width: 1100px) {
+    .menu :global(.rows) { grid-template-columns: minmax(0, 1fr); }
+    .menu :global(.pop) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
   @media (max-width: 800px) {
-    .kiosk { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr auto; grid-template-areas: 'top' 'paused' 'menu' 'basket'; }
+    .kiosk { grid-template-columns: 1fr; grid-template-rows: auto auto auto 1fr auto; grid-template-areas: 'top' 'tabs' 'paused' 'menu' 'basket'; }
     .basket { border-left: 0; border-top: 1px solid var(--line); max-height: 45dvh; }
   }
-  .where { font-size: 1rem; font-weight: 600; color: var(--muted); }
   .paused:empty { display: none; }
-  .paused .busy { font-weight: 600; }
-  .tile { position: relative; display: grid; }
-  .quick {
-    position: absolute; right: .6rem; bottom: .6rem; padding: .45rem .8rem; border-radius: 999px;
-    background: var(--accent); color: var(--accent-ink); font-weight: 700;
-  }
-  .basket .btn:not(.btn-primary):not(.clear) { min-height: 60px; }
   .name-input { font: inherit; min-height: 48px; padding: .3rem .6rem; border-radius: 10px; border: 2px solid var(--line); }
   .list-desc { color: var(--muted); margin: -.3rem 0 .5rem; }
   .cash-due { font-size: 1.3rem; background: #fef3c7; padding: .6rem 1rem; border-radius: 12px; }

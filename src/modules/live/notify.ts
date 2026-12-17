@@ -1,5 +1,7 @@
 import { exports } from 'cloudflare:workers';
 import { AUDIENCE_HEADER, type Audience, type TruckEvent } from '~/modules/live/events';
+import { reportProblem } from '~/modules/problems/service';
+import { getDb } from '~/server/db';
 
 function hub(tenantId: string) {
   return exports.TruckHub.getByName(tenantId);
@@ -10,7 +12,7 @@ export async function notifyTruck(tenantId: string, event: TruckEvent): Promise<
   try {
     await hub(tenantId).broadcast(event);
   } catch (error) {
-    console.error('KDS broadcast failed', { tenantId, event, error });
+    await reportProblem(getDb(), tenantId, 'live', `Telling the screens about ${event.type} failed`, error);
   }
 }
 

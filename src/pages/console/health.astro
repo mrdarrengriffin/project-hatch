@@ -1,0 +1,84 @@
+---
+import ConsoleShell from '~/components/ConsoleShell.astro';
+import ProblemList from '~/components/ProblemList.astro';
+import { healthBoard } from '~/modules/console/health';
+import { cronCheck } from '~/modules/console/health-rules';
+import { lastCronRun } from '~/modules/problems/heartbeat';
+import { recentProblems } from '~/modules/problems/service';
+import { getDb } from '~/server/db';
+
+/** Every business at once, worst first (issue #12): devices, Square, recent problems, and the scheduled job. */
+const db = getDb();
+const [rows, lastRun, problems] = await Promise.all([healthBoard(db), lastCronRun(), recentProblems(db, { limit: 30 })]);
+const cron = cronCheck(lastRun);
+const names = new Map(rows.map((r) => [r.tenant.id, r.name]));
+const tone = { ok: 'text-success', warn: 'text-warning-emphasis', bad: 'text-danger', off: 'text-body-secondary' } as const;
+const dot = { ok: 'bg-success', warn: 'bg-warning', bad: 'bg-danger', off: 'bg-secondary-subtle' } as const;
+const trading = { open: 'Open', paused: 'Paused', closed: 'Closed' } as const;
+const ago = (d: Date) => {
+  const m = Math.floor((Date.now() - d.getTime()) / 60_000);
+  if (m < 60) return `${Math.max(m, 0)} min ago`;
+  if (m < 48 * 60) return `${Math.floor(m / 60)} h ago`;
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Europe/London' });
+};
+const needing = rows.filter((r) => r.level === 'bad' || r.level === 'warn').length;
+---
+
+<ConsoleShell title="Health">
+  <section class="panel">
+    <p>
+      <strong>{needing ? `${needing} ${needing === 1 ? 'business needs' : 'businesses need'} attention` : 'Everything looks fine'}</strong>
+      <span class="muted"> · {rows.length} {rows.length === 1 ? 'business' : 'businesses'}</span>
+    </p>
+    <p>Scheduled job: <span class={tone[cron.level]}>{cron.text}</span></p>
+  </section>
+
+  <section class="panel">
+    <table>
+      <thead>
+        <tr><th></th><th>Business</th><th>Ordering</th><th>Devices</th><th>Square</th><th>Problems</th><th>Last order</th></tr>
+      </thead>
+      <tbody>
+        {
+          rows.map((r) => (
+            <tr>
+              <td><span class:list={['health-dot', dot[r.level]]} title={r.level} /></td>
+              <td>
+                <a href={`/businesses/${r.tenant.id}`}>{r.name}</a>
+                {r.tenant.status !== 'active' && <span class="pill ms-1">{r.tenant.status}</span>}
+                {r.failed && <div class="field-error">Couldn’t check: {r.failed}</div>}
+              </td>
+              <td>{r.trading ? trading[r.trading] : '–'}</td>
+              <td>
+                {r.devices ? (
+                  <details>
+                    <summary class:list={[tone[r.devices.needing ? (r.devices.overall === 'bad' ? 'bad' : 'warn') : r.devices.overall]]}>{r.devices.summary}</summary>
+                    <ul class="mb-0 ps-3 small">
+                      {r.devices.devices.map((d) => (
+                        <li>{d.kind} {d.name}: <span class={tone[d.state.level]}>{d.state.text}</span></li>
+                      ))}
+                    </ul>
+                  </details>
+                ) : (
+                  '–'
+                )}
+              </td>
+              <td class={tone[r.square.level]}>{r.square.text}</td>
+              <td class={tone[r.problems.level]}>{r.problems.text}</td>
+              <td>{r.lastOrderAt ? ago(r.lastOrderAt) : <span class="muted">Never</span>}</td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </section>
+
+  <section class="panel">
+    <h2>Recent problems</h2>
+    <ProblemList problems={problems} names={names} />
+  </section>
+</ConsoleShell>
+
+<style>
+  .health-dot { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; }
+</style>

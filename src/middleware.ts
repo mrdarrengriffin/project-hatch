@@ -1,15 +1,27 @@
+import type { MiddlewareNext } from 'astro';
 import { defineMiddleware } from 'astro:middleware';
 import { loadPlatformUser, loadSessionUser } from '~/server/auth/auth';
 import { canAccess, isApiPath, isKdsPath, ruleFor } from '~/server/auth/guard';
 import { consoleNeedsSignIn, consolePage, isConsolePath } from '~/modules/console/routing';
 import { CONSOLE_SLUG, DEV_FALLBACK_TENANT, PLATFORM_SLUG } from '~/server/config';
 import { ctxForTenant } from '~/server/context';
-import { getDb } from '~/server/db';
+import { getDb, type Db } from '~/server/db';
+import { reportProblem } from '~/modules/problems/service';
 import { findTenantBySlug, tenantSlugFromHost } from '~/modules/tenancy/service';
 import { DEVICE_COOKIE, deviceByToken, touchDevice } from '~/modules/devices/service';
 import { getSettings } from '~/modules/settings/service';
 import { accessSettings } from '~/modules/settings/groups';
 import { isLocked } from '~/modules/staff/service';
+
+/** Runs the request; one that crashes is kept as a problem for the Console's health board (issue #12), then rethrown. */
+async function kept(next: MiddlewareNext, db: Db, tenantId: string | null, request: Request): Promise<Response> {
+  try {
+    return await next();
+  } catch (err) {
+    await reportProblem(db, tenantId, 'error', `${request.method} ${new URL(request.url).pathname} failed`, err);
+    throw err;
+  }
+}
 
 /** What a locked KDS may still reach: its own page (which shows the lock screen) and the unlock call. */
 const UNLOCKING = new Set(['/kds', '/api/kds/unlock']);
@@ -20,7 +32,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // The platform host (`auth.<domain>`) isn't a business: it only serves Square's OAuth return and webhooks, which
   // find their business themselves (signed state, merchant id). Nothing else is served there.
   if (slug === PLATFORM_SLUG) {
-    return context.url.pathname.startsWith('/api/square/') ? next() : new Response('Not found', { status: 404 });
+    return context.url.pathname.startsWith('/api/square/') ? kept(next, db, null, context.request) : new Response('Not found', { status: 404 });
   }
   // The Console (`console.<domain>`, issue #12): platform users only, no business. Its pages have no `locals.tenant`.
   if (slug === CONSOLE_SLUG) {
@@ -78,5 +90,5 @@ export const onRequest = defineMiddleware(async (context, next) => {
   if (device && !UNLOCKING.has(path) && isLocked(device, (await accessOf()).kdsPinHash)) {
     return isApiPath(path) ? Response.json({ error: 'locked' }, { status: 423 }) : context.redirect('/kds');
   }
-  return next();
+  return kept(next, db, tenant.id, context.request);
 });

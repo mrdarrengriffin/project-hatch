@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import { ctxFrom } from '~/server/context';
 import { parsePoll, pollResponse, renderJob } from '~/providers/printers/star/cloudprnt';
 import { checkPrinterKey, finishJob, printerByMac, printerPolled, takeJob } from '~/modules/printing/service';
+import { reportProblem } from '~/modules/problems/service';
 
 /**
  * Star CloudPRNT endpoint (D33). Printers are set up to poll `/api/cloudprnt/<printer key>` on the business's
@@ -20,7 +21,7 @@ export const POST: APIRoute = async ({ locals, params, request }) => {
     const { device, job } = await printerPolled(ctx, poll);
     return json(pollResponse(job?.id ?? null, device.info));
   } catch (err) {
-    console.error('cloudprnt: poll failed', err);
+    await reportProblem(ctx.db, ctx.tenantId, 'printing', 'A printer poll failed', err);
     return json({ jobReady: false });
   }
 };

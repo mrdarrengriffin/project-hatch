@@ -10,6 +10,7 @@ import { getBrand } from '~/modules/tenancy/service';
 import { getSettings } from '~/modules/settings/service';
 import { paymentSettings } from '~/modules/settings/groups';
 import { isTestMode } from './flags';
+import { reportProblem } from '~/modules/problems/service';
 
 /**
  * Each brand's own Square account (D34). The business connects it with Square's OAuth ("Connect Square"); Hatch
@@ -211,7 +212,7 @@ export async function refreshDueConnections(db: Db): Promise<number> {
       await refresh(db, c);
       n++;
     } catch (err) {
-      console.error('square: refresh failed', c.id, err);
+      await reportProblem(db, c.tenantId, 'square', 'Refreshing the Square connection failed', err);
     }
   }
   return n;
@@ -242,7 +243,7 @@ export async function disconnect(ctx: Ctx, brandId: string, environment: SquareE
     try {
       await revokeToken(appFor(c.environment), await decryptSecret(c.accessToken, key()));
     } catch (err) {
-      console.error('square: revoke failed (removing anyway)', err);
+      await reportProblem(ctx.db, ctx.tenantId, 'square', 'Telling Square to drop access failed (removed here anyway)', err);
     }
   }
   await ctx.db.delete(paymentConnections).where(eq(paymentConnections.id, c.id));

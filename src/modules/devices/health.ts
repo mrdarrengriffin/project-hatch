@@ -65,6 +65,27 @@ export function worst(states: DeviceState[]): Level {
   return 'off';
 }
 
+export interface DeviceSummary {
+  /** How many need attention (warn or bad). */
+  needing: number;
+  overall: Level;
+  summary: string;
+}
+
+/** The line for a set of device states. */
+export function summarise(states: DeviceState[]): DeviceSummary {
+  const needing = states.filter((s) => s.level === 'warn' || s.level === 'bad').length;
+  const overall = worst(states);
+  const summary = !states.length
+    ? 'No devices yet'
+    : needing
+      ? `${needing} need${needing === 1 ? 's' : ''} attention`
+      : overall === 'off'
+        ? 'All switched off'
+        : 'All working';
+  return { needing, overall, summary };
+}
+
 /** Tablets and phones: the only devices whose battery is worth showing (desktop browsers report a pretend one). */
 export function hasBattery(os: string | null): boolean {
   return !!os && /^(Android|iPadOS)/.test(os);

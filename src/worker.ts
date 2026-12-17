@@ -9,6 +9,8 @@ import { expirePendingDevices } from '~/modules/devices/service';
 import { refreshDueConnections } from '~/modules/payments/connections';
 import { syncAllPendingRefunds } from '~/modules/payments/service';
 import { syncAllTerminalHealth } from '~/modules/payments/terminals';
+import { markCronRun } from '~/modules/problems/heartbeat';
+import { purgeOldProblems, reportProblem } from '~/modules/problems/service';
 import { DEV_FALLBACK_TENANT } from '~/server/config';
 import { findTenantBySlug, tenantSlugFromHost } from '~/modules/tenancy/service';
 
@@ -37,25 +39,38 @@ const worker: ExportedHandler<Env> = {
 
   async scheduled(_controller, _env, ctx): Promise<void> {
     const db = getDb();
+    // Each job on its own: one failing is kept for the Console's health board (issue #12) and doesn't stop the rest.
+    const job = (name: string, run: () => Promise<unknown>) =>
+      run().catch((err) => reportProblem(db, null, 'cron', `Scheduled job "${name}" failed`, err));
     ctx.waitUntil(
       Promise.all([
-        expireStaleOpenOrders(db).then((count) => {
-          if (count) console.log(`Expired ${count} unpaid orders`);
-        }),
-        closeStaleSessions(db).then((count) => {
-          if (count) console.log(`Closed ${count} sessions left open`);
-        }),
-        expirePendingDevices(db),
+        markCronRun(),
+        job('expire unpaid orders', () =>
+          expireStaleOpenOrders(db).then((count) => {
+            if (count) console.log(`Expired ${count} unpaid orders`);
+          }),
+        ),
+        job('close sessions', () =>
+          closeStaleSessions(db).then((count) => {
+            if (count) console.log(`Closed ${count} sessions left open`);
+          }),
+        ),
+        job('expire pending devices', () => expirePendingDevices(db)),
         // Square tokens last 30 days; refresh weekly so they never lapse (D34).
-        refreshDueConnections(db).then((count) => {
-          if (count) console.log(`Refreshed ${count} Square connections`);
-        }),
+        job('refresh Square', () =>
+          refreshDueConnections(db).then((count) => {
+            if (count) console.log(`Refreshed ${count} Square connections`);
+          }),
+        ),
         // Card refunds Square's webhook didn't settle (D38).
-        syncAllPendingRefunds(db).then((count) => {
-          if (count) console.log(`Settled ${count} pending refunds`);
-        }),
-        syncAllTerminalHealth(db),
-        purgeOldLoginFailures(db),
+        job('settle refunds', () =>
+          syncAllPendingRefunds(db).then((count) => {
+            if (count) console.log(`Settled ${count} pending refunds`);
+          }),
+        ),
+        job('card machine health', () => syncAllTerminalHealth(db)),
+        job('clear old sign-in failures', () => purgeOldLoginFailures(db)),
+        job('clear old problems', () => purgeOldProblems(db)),
       ]),
     );
   },

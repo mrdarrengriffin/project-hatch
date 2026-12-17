@@ -17,6 +17,24 @@ export const ALLERGENS = {
 } as const;
 export type Allergen = keyof typeof ALLERGENS;
 
+/** One-word names for tight spaces (kiosk menu tags); the full names above stay the legal wording. */
+export const ALLERGEN_SHORT: Record<Allergen, string> = {
+  celery: 'Celery',
+  gluten: 'Gluten',
+  crustaceans: 'Crustaceans',
+  eggs: 'Eggs',
+  fish: 'Fish',
+  lupin: 'Lupin',
+  milk: 'Milk',
+  molluscs: 'Molluscs',
+  mustard: 'Mustard',
+  nuts: 'Nuts',
+  peanuts: 'Peanuts',
+  sesame: 'Sesame',
+  soya: 'Soya',
+  sulphites: 'Sulphites',
+};
+
 export const DIETARY_TAGS = {
   vegetarian: 'Vegetarian',
   vegan: 'Vegan',

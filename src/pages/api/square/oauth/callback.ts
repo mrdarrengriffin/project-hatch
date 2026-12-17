@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import { getDb } from '~/server/db';
 import { AppError } from '~/server/errors';
 import { finishConnect } from '~/modules/payments/connections';
+import { reportProblem } from '~/modules/problems/service';
 
 /**
  * Square sends a business owner here after they approve (or decline) Hatch: the one return address registered on
@@ -12,7 +13,7 @@ export const GET: APIRoute = async ({ url, redirect }) => {
   try {
     return redirect(await finishConnect(getDb(), url.searchParams), 303);
   } catch (err) {
-    console.error('square: connect failed', err);
+    await reportProblem(getDb(), null, 'square', 'Connecting a Square account failed', err);
     const message = err instanceof AppError ? err.message : 'Connecting to Square failed. Please try again from the admin.';
     const safe = message.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
     return new Response(`<!doctype html><meta charset="utf-8"><title>Square</title><p style="font:16px system-ui;margin:2rem">${safe}</p>`, {

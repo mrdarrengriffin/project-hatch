@@ -8,6 +8,7 @@ import type { TerminalCheckout } from '~/providers/payments/square/api';
 import { ctxForTenant } from '~/server/context';
 import { devicePaired } from '~/modules/payments/terminals';
 import { notifyTruck } from '~/modules/live/notify';
+import { reportProblem } from '~/modules/problems/service';
 
 /**
  * Square's webhooks for every business (D34, D36), on the platform host: the one notification URL registered for
@@ -36,7 +37,7 @@ async function verified(url: URL, body: string, signature: string): Promise<bool
 export const POST: APIRoute = async ({ request, url }) => {
   const body = await request.text();
   if (!(await verified(url, body, request.headers.get('x-square-hmacsha256-signature') ?? ''))) {
-    console.warn('square: webhook with a bad signature ignored');
+    await reportProblem(getDb(), null, 'square', 'A webhook with a bad signature was ignored');
     return new Response('Bad signature', { status: 401 });
   }
   let event: SquareEvent;

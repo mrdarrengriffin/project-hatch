@@ -1,0 +1,36 @@
+---
+import type { Problem } from '~/modules/problems/service';
+
+/** Problems for the Console (issue #12), newest first. `names` adds a business column (the health board). */
+interface Props {
+  problems: Problem[];
+  names?: Map<string, string>;
+}
+const { problems, names } = Astro.props;
+const when = (d: Date) => d.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' });
+---
+
+{
+  problems.length ? (
+    <table>
+      <thead>
+        <tr><th>When</th>{names && <th>Business</th>}<th>Area</th><th>What happened</th></tr>
+      </thead>
+      <tbody>
+        {problems.map((p) => (
+          <tr>
+            <td class="text-nowrap">{when(p.at)}</td>
+            {names && <td>{p.tenantId ? names.get(p.tenantId) ?? p.tenantId : <span class="muted">Not known</span>}</td>}
+            <td><span class="pill">{p.source}</span></td>
+            <td>
+              {p.message}
+              {p.detail && <div class="muted small">{p.detail}</div>}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  ) : (
+    <p class="muted">No problems in the last 30 days.</p>
+  )
+}

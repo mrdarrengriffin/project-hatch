@@ -11,6 +11,7 @@ import { getTicket } from '~/modules/orders/service';
 import { getOverrides, getSettings, saveOverrides } from '~/modules/settings/service';
 import { kdsSettings, printingSettings } from '~/modules/settings/groups';
 import { claimSlip, orderReceipt, testSlip } from './receipt';
+import { reportProblem } from '~/modules/problems/service';
 
 export type PrintJob = typeof printJobs.$inferSelect;
 
@@ -160,7 +161,7 @@ export async function printNewOrder(ctx: Ctx, orderId: string, brandId: string) 
       await queue(ctx, p, 'receipt', doc, orderId);
     }
   } catch (err) {
-    console.error('printing: could not queue order', orderId, err);
+    await reportProblem(ctx.db, ctx.tenantId, 'printing', `Queuing order ${orderId} to print failed`, err);
   }
 }
 

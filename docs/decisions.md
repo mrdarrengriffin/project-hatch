@@ -498,3 +498,10 @@ stay per host) holding the user, the business and the start time. A platform use
 that business and for at most 4 hours; Leave or sign out ends it. The admin shows a banner throughout. **Nothing about
 a visit is recorded** and the owner isn't asked first (the owner's call, 2026-12-17: no legal need, as far as we know;
 revisit if support staff get Console access).
+**Health and problems:** failures that don't stop anyone (a Square refresh, a print job that couldn't be queued, a
+broadcast to the screens, a crashed request, a failed cron job) go through `reportProblem`, which still writes to the
+Worker log and also keeps a row in `problems` (business id when known, never what a customer typed; 30 days). The
+Console's Health page shows every business worst first, reusing the device summary from the owner's Today page
+(`devicesAtAGlance`), so both always agree, plus Square's connection, problems in the last 24 hours, the last order
+and when the scheduled job last ran (a KV key it writes each run). No alerts yet: email for serious problems comes
+later (agreed 2026-12-17).

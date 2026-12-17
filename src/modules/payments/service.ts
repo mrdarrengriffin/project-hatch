@@ -9,6 +9,7 @@ import { paymentSettings } from '~/modules/settings/groups';
 import { cancelTerminalCheckout, createTerminalCheckout, getPayment, getRefund, getTerminalCheckout, refundPayment, SquareError, type TerminalCheckout as SquareCheckout } from '~/providers/payments/square/api';
 import { squareAccess } from './connections';
 import { activeTerminal, cardSimulated } from './terminals';
+import { reportProblem } from '~/modules/problems/service';
 
 export type Payment = typeof payments.$inferSelect;
 
@@ -95,7 +96,7 @@ export async function settleCheckout(ctx: Ctx, payment: Payment, checkout: Squar
       const { app, token } = await squareAccess(ctx, payment.brandId);
       tipPence = (await getPayment(app, token, squarePaymentId)).tip_money?.amount ?? 0;
     } catch (err) {
-      console.error('square: could not read the tip (recording the payment anyway)', err);
+      await reportProblem(ctx.db, ctx.tenantId, 'payments', 'Reading the tip from Square failed (payment recorded without it)', err);
     }
     await completeTerminalPayment(ctx, payment.orderId, squarePaymentId, tipPence);
   } else if (checkout.status === 'CANCELED') {
@@ -265,7 +266,7 @@ export async function syncPendingRefunds(ctx: Ctx, orderIds?: string[]): Promise
       if (await refundUpdated(ctx.db, r.id, r.status)) changed++;
       else console.log('square: refund still', r.status, refund.id);
     } catch (err) {
-      console.error('square: refund check failed', refund.id, err);
+      await reportProblem(ctx.db, ctx.tenantId, 'payments', 'Checking a refund with Square failed', err);
     }
   }
   return changed;

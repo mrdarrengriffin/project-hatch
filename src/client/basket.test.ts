@@ -89,4 +89,19 @@ describe('Basket', () => {
     expect(b.setMenu(menu({ price: 700 }))).toEqual([]);
     expect(b.total).toBe(700);
   });
+
+  it('steps a line up and down, removing it at none, never past 50', () => {
+    const b = new Basket('k', menu());
+    b.add(line);
+    b.step(0, 1);
+    expect(b.lines[0]!.quantity).toBe(2);
+    b.step(0, -1);
+    b.step(0, -1);
+    expect(b.lines).toEqual([]);
+    b.add({ ...line, quantity: 50 });
+    b.step(0, 1);
+    expect(b.lines[0]!.quantity).toBe(50);
+    b.step(3, 1); // no such line: nothing happens
+    expect(b.lines).toHaveLength(1);
+  });
 });

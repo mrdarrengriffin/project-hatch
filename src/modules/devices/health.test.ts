@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Device } from './service';
-import { describeAgent, hasBattery, kioskState, printerState, tabletName, terminalState, worst } from './health';
+import { describeAgent, hasBattery, kioskState, printerState, summarise, tabletName, terminalState, worst } from './health';
 
 const now = Date.parse('2026-12-16T17:00:00Z');
 const device = (over: Partial<Device>): Device => ({ status: 'active', lastSeenAt: new Date(now - 10_000), info: null, ...over }) as Device;
@@ -54,5 +54,16 @@ describe('device status (D41)', () => {
   it('names the browser and OS', () => {
     expect(describeAgent('Mozilla/5.0 (Linux; Android 14; SM-X200) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36')).toEqual({ browser: 'Chrome 131', os: 'Android 14' });
     expect(describeAgent('Mozilla/5.0 (iPad; CPU OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1')).toEqual({ browser: 'Safari 17.5', os: 'iPadOS 17.5' });
+  });
+});
+
+describe('summarise', () => {
+  const s = (level: 'ok' | 'warn' | 'bad' | 'off') => ({ level, text: '' });
+  it('says what needs attention, or that all is well', () => {
+    expect(summarise([]).summary).toBe('No devices yet');
+    expect(summarise([s('ok'), s('off')]).summary).toBe('All working');
+    expect(summarise([s('off')]).summary).toBe('All switched off');
+    expect(summarise([s('bad'), s('warn'), s('ok')])).toEqual({ needing: 2, overall: 'bad', summary: '2 need attention' });
+    expect(summarise([s('warn')]).summary).toBe('1 needs attention');
   });
 });

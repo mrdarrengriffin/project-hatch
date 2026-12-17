@@ -15,6 +15,7 @@ import { AppError, notFound } from '~/server/errors';
 import { notifyTruck } from '~/modules/live/notify';
 import type { IngredientInput, MovementInput, RecipeLineInput } from './inputs';
 import { crossedLowStock, type StockUse } from './stock';
+import { reportProblem } from '~/modules/problems/service';
 
 export type Ingredient = typeof ingredients.$inferSelect;
 type Batch = [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]];
@@ -219,7 +220,7 @@ export async function takeOrderStock(ctx: Ctx, brandId: string, orderId: string,
       });
     }
   } catch (error) {
-    console.error('Taking stock failed', { orderId, error });
+    await reportProblem(ctx.db, ctx.tenantId, 'stock', `Taking stock for order ${orderId} failed`, error);
   }
 }
 

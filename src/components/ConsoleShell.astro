@@ -19,7 +19,10 @@ const { user } = Astro.locals;
 const path = Astro.originPathname;
 
 /** Areas from issue #12; each appears here once its pages exist. */
-const links = [{ href: '/businesses', label: 'Businesses', match: (p: string) => p === '/' || p.startsWith('/businesses') }];
+const links = [
+  { href: '/businesses', label: 'Businesses', match: (p: string) => p === '/' || p.startsWith('/businesses') },
+  { href: '/health', label: 'Health', match: (p: string) => p.startsWith('/health') },
+];
 ---
 
 <Base title={`${title} · Console`}>

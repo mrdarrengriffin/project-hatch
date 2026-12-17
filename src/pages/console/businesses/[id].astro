@@ -1,6 +1,8 @@
 ---
 import ConsoleShell from '~/components/ConsoleShell.astro';
 import InviteLink from '~/components/InviteLink.astro';
+import ProblemList from '~/components/ProblemList.astro';
+import { recentProblems } from '~/modules/problems/service';
 import { BUSINESS_STATUSES } from '~/db/schema';
 import { businessDetailsInput, ownerInviteInput } from '~/modules/console/inputs';
 import { businessOrigin } from '~/modules/console/routing';
@@ -59,6 +61,7 @@ if (Astro.request.method === 'POST') {
 const business = (await load())!;
 const { tenant, owners, invites } = business;
 const origin = businessOrigin(Astro.url, tenant.slug);
+const problems = await recentProblems(db, { tenantId: id });
 const note = noteFrom(Astro.url);
 const date = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/London' });
 const when = (d: Date) => d.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' });
@@ -140,5 +143,10 @@ const statusLabel = (s: string) => s[0]!.toUpperCase() + s.slice(1);
         <div><button class="btn btn-primary">Make invite link</button></div>
       </form>
     </details>
+  </section>
+
+  <section class="panel">
+    <h2>Recent problems</h2>
+    <ProblemList problems={problems} />
   </section>
 </ConsoleShell>

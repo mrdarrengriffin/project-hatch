@@ -7,9 +7,7 @@ import { listOrders } from '~/modules/orders/service';
 import { splitTestOrders } from '~/modules/reports/summarise';
 import { orderingState } from '~/modules/sessions/service';
 import { currentBrand, listBrands, listLocations } from '~/modules/tenancy/service';
-import { listDevices, listKiosks } from '~/modules/devices/service';
-import { kioskState, printerState, terminalState, worst, type DeviceState } from '~/modules/devices/health';
-import { listTerminals } from '~/modules/payments/terminals';
+import { devicesAtAGlance } from '~/modules/devices/glance';
 import { allows } from '~/modules/staff/permissions';
 
 /** Today at a glance: trading, takings, and whether every device is working (D41). */
@@ -37,16 +35,8 @@ const label = { open: 'Open', paused: 'Paused', closed: 'Closed' } as const;
 // Takings are for people who may see takings and reports (D43).
 const seesTakings = allows(Astro.locals.user, 'reports');
 
-const [kiosks, printers, terminals, ordering] = await Promise.all([listKiosks(ctx, brand.id), listDevices(ctx, brand.id, 'printer'), listTerminals(ctx), orderingState(ctx, brand.id)]);
-const trading = { trading: ordering.state !== 'closed' };
-const devices: { kind: string; name: string; state: DeviceState }[] = [
-  ...kiosks.map((k) => ({ kind: 'Kiosk', name: k.name, state: kioskState(k, trading) })),
-  ...terminals.map((t) => ({ kind: 'Card machine', name: t.name, state: terminalState(t) })),
-  ...printers.map((p) => ({ kind: 'Printer', name: p.name, state: printerState(p, trading) })),
-];
-const needing = devices.filter((d) => d.state.level === 'warn' || d.state.level === 'bad').length;
-const overall = worst(devices.map((d) => d.state));
-const summary = !devices.length ? 'No devices yet' : needing ? `${needing} need${needing === 1 ? 's' : ''} attention` : overall === 'off' ? 'All switched off' : 'All working';
+const ordering = await orderingState(ctx, brand.id);
+const { devices, needing, overall, summary } = await devicesAtAGlance(ctx, brand.id, ordering.state !== 'closed');
 const tone = { ok: 'text-success', warn: 'text-warning-emphasis', bad: 'text-danger', off: 'text-body-secondary' } as const;
 ---
 

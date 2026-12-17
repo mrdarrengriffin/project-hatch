@@ -40,6 +40,8 @@ export interface MenuDataItem {
   tags: string[];
   quickAdd: boolean;
   soldOut: boolean;
+  /** For the basket line's thumbnail. */
+  imageUrl?: string | null;
   variations: MenuDataVariation[];
   lists: MenuDataList[];
 }
@@ -134,6 +136,20 @@ export class Basket {
     if (same) same.quantity = Math.min(50, same.quantity + line.quantity);
     else this.#lines.push({ ...line, modifierIds: [...line.modifierIds] });
     this.#save();
+  }
+
+  /** One more or one fewer of a line; down to none removes it. */
+  step(index: number, by: 1 | -1) {
+    const line = this.#lines[index];
+    if (!line) return;
+    line.quantity = Math.min(50, line.quantity + by);
+    if (line.quantity < 1) this.#lines.splice(index, 1);
+    this.#save();
+  }
+
+  /** The line's item, for its photo. */
+  item(line: BasketLineInput): MenuDataItem | undefined {
+    return findVariation(this.menu, line.variationId)?.item;
   }
 
   remove(index: number) {
