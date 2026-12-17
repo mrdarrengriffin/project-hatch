@@ -145,6 +145,7 @@ host port **4380**. Bare `localhost` serves the `demo` tenant in dev; `<slug>.lo
 - `docs/printing.md`: what the Star CloudPRNT printers can do (fonts, widths, images, codes, accessories) and how Hatch
   uses them; the reference for receipt design.
 - `docs/hosting-model.md`: AGPL-3.0 + paid hosted service, self-hosting.
+- `docs/ai-photos.md`: AI menu photo research (#11): models tested, prompting lessons, the pipeline to build, prompts.
 
 ## Working rules
 - **Git:** commits and PRs carry only the user as author: no Claude co-author trailers, no "Generated with"

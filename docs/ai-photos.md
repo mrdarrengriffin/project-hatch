@@ -1,0 +1,193 @@
+# AI menu photos: what we tested and what we learned
+
+Research for issue #11 (paid AI add-ons), done 2026-12-17. Nothing is built in the app yet; this is the evidence
+and the design to build from. Where the settings live (which model each feature uses) is issue #12.
+
+## Goal
+
+One button, "Enhance photo", that turns a truck's own phone photo into a clean, consistent menu photo in the style of
+a big chain's menu board: **enhance, don't invent.** The food, its portion and the packaging it's served in stay
+what the customer actually gets (ASA/CAP rules on food that misrepresents the product). Staff approve every result;
+the original is always kept.
+
+The target look (agreed during testing): the food and its container on **plain white, or transparent** where the
+model supports it, no shadow, evenly lit, consistently framed across the whole menu.
+
+A second look is worth keeping as a style a business can choose instead: **"warm"**, the food on a light natural wood
+surface against a plain warm off-white backdrop. It came from the first test round (an earlier, simpler prompt), and
+FLUX.2 max's results were the favourites: the food sits on the table at a natural, appetising angle, which a cut-out on
+white can't give. Each menu would use one style for every item. The warm prompt hasn't had the later fixes yet
+(packaging named, sauce drops, no sharpening), so it needs the same rounds before it's used.
+
+## How we tested
+
+- **11 real photos from two trucks:** polished cut-outs on white (burger, loaded fries, fried chicken) and typical
+  phone photos (kraft bowl on a steel counter, polystyrene clamshell with sauce sachets, card trays, a takeaway box,
+  a dark close-up of a stew, an already-good plate of plantain as a control). Kept outside the repo.
+- **12 image-editing models, all through Cloudflare's AI Gateway** (`/ai/run`, one Cloudflare API token). The
+  gateway serves Cloudflare's own models and third-party ones (Black Forest Labs, Google, OpenAI, ByteDance, Pruna)
+  with billing through Cloudflare ("unified billing": credit is bought in the AI Gateway dashboard). Real
+  per-request costs come from the gateway logs (`/ai-gateway/gateways/{id}/logs`, `cost` per request).
+- **A local harness and viewer** (kept outside the repo, with the photos): runs every photo through every model with
+  one prompt, then a page in the design lab compares them (by photo, by model, a before/after slider, scores).
+- **Six prompt rounds** (below), judged by eye on the riskiest photos, plus an edge-strength measurement for
+  oversharpening.
+
+## Models
+
+| Model | Relative cost per image | Verdict | Why |
+|---|---|---|---|
+| FLUX.2 max (Black Forest Labs) | Highest of the shortlist | **Shortlist** | Most natural detail (least oversharpening); slowest (25-75 s) |
+| FLUX 3.1 Image (Black Forest Labs) | Low | **Shortlist** | Faithful, quick (~8 s). Ignores conditional rules (cut a close-up into a blob), so it needs the right prompt per photo |
+| Nano Banana 2 (Google) | Mid-high | **Shortlist** | Faithful once told sauce drops are food (it added drops before) |
+| Nano Banana 3 (Google) | Mid | **Shortlist** | Faithful; returns **real transparent PNGs** |
+| GPT Image 2.6 Flare (OpenAI) | Mid | Dropped | Transparent and faithful, but crops tight to the container |
+| GPT Image 2.6 Sunburst (OpenAI) | Mid | Dropped | Same results as Flare at medium quality |
+| Nano Banana Pro (Google) | Highest overall | Dropped | Most expensive, no better for this job |
+| Nano Banana 2 Lite (Google) | Low-mid | Dropped | Weaker results |
+| Seedream 5.5 (ByteDance) | Low | Dropped | Weaker results |
+| FLUX 3 Image Klein (Black Forest Labs) | Lowest | Dropped | Weaker results; only accepts image URLs, not uploaded data |
+| FLUX.1 Kontext pro (Black Forest Labs) | Mid | Dropped | Weaker results |
+| P-Image-Edit (Pruna) | Lowest | Dropped | **Invented food** (mustard on fried chicken) and swapped a kraft bowl for a metal one; only accepts URLs |
+
+Exact per-image prices are on each model's page in Cloudflare's docs and in the gateway logs. Every shortlisted model
+costs pennies per image; testing all 12 on 11 photos was the expensive part, not the feature.
+
+Not tested: running models on our own hardware. Open-weight FLUX models run on a desktop GPU and are useful for free
+prompt experiments, but serving customers stays on Cloudflare (stack rule; a GPU box costs more than the gateway at
+our volume, and the Google and OpenAI models aren't available locally).
+
+## What we learned about prompting
+
+From the vendors' own editing guides (Black Forest Labs, Google, OpenAI) and food photography practice, confirmed by
+what went wrong in each round:
+
+1. **Split PRESERVE from CHANGE.** List what must stay the same, then "change only" the rest (OpenAI's and fal's
+   recommended pattern). A single paragraph of "improve this, keep that" let models drift.
+2. **Name the packaging.** "A white polystyrene clamshell stays a white polystyrene clamshell, a kraft paper bowl
+   stays a kraft paper bowl… never replace the container with a plate or a metal bowl." Before this, models swapped
+   containers. After it, every shortlisted model kept every container on every photo.
+3. **Ban extra food explicitly.** "No extra sauce, drizzle, garnish, herbs, seeds, cheese or condiments."
+4. **Loose sauce drops and crumbs are food, not mess.** Asking to "clean crumbs and spills around the food" made the
+   transparent models delete a burger's styled sauce drops, while another model added new ones. Fixed by saying they
+   are part of the styling (same number, size, position, none added) and cleaning mess off the container only.
+5. **Describe the shot like a photographer.** Light placement (softbox upper left at 45°, fill card right, soft back
+   light), lens (100 mm), perspective corrected, neutral white balance. This is what gives the consistent "studio"
+   look.
+6. **Don't ask for sharpness or clarity.** "f/11, sharp front to back" and "more clarity" made results crunchy and
+   over-processed, worst on small photos, where models invent the missing detail. Asking for natural, soft detail
+   ("do not sharpen, no halos, no HDR look, keep it smooth rather than inventing detail") helped some models (FLUX 3.1
+   about a quarter less edge strength) and not others (the Nano Bananas), so it's only a partial fix (see below).
+7. **No shadow from the model.** Each model drew a different shadow. Asking for flat white with no shadow gives a
+   consistent cut-out; if a menu wants a shadow, code adds the same one to every item.
+8. **Don't make the model decide.** "If it's a close-up, keep the crop" inside the main prompt was followed by three
+   models and ignored by FLUX 3.1, which cut the stew into a blob on white. A separate close-up prompt with nothing
+   about backgrounds or framing fixed it.
+9. **Some photos can't be fixed by any prompt.** A close-up with no container in view gave every model nothing to go
+   on: each invented a different bowl or tub until the close-up prompt stopped them. A very small source photo
+   (about 450 px) always comes back with invented texture.
+
+## The design to build
+
+**No special settings per photo**: every decision about a photo is made automatically.
+
+1. **Check the photo first** (cheap vision model, fractions of a penny): is the whole dish in view or is it a
+   close-up? Is it too small (under about 800 px) or blurry? Small or blurry photos get a friendly "a larger, sharper
+   photo will give a much better result" instead of a poor enhancement (and don't use up an allowance).
+2. **Pick the prompt from the check:** normal photo, studio prompt (white, or transparent on models that support
+   it); close-up, the close-up prompt.
+3. **Enhance** with the model set for the platform (issue #12), possibly two versions to choose from.
+4. **Finish in code, the same for every item:** trim to the food and its container, then scale and centre with the
+   same margin (models frame inconsistently, so framing is not left to them); clean near-transparent haze from
+   transparent results (one model left a 2-5 % background haze); add a shadow only if the menu's style asks for one.
+5. **Staff approve:** before and after side by side; the original is kept and can be restored.
+
+Still to try:
+
+- **Faithful upscaling of small photos first** (e.g. Recraft Crisp Upscale on the gateway), so the editing model has
+  less detail to invent.
+- **The final studio prompt across all photos** with the four shortlisted models, then choose the default model.
+- **The automatic photo check** (step 1): prompt and model for the vision check, tested on the same photos.
+- **The warm style with the studio fixes**: the studio prompt's PRESERVE list and detail rules with the warm wood
+  surface and backdrop as the background, on FLUX.2 max first.
+
+Before building: a decision in `docs/decisions.md` on calling third-party models (Google, Black Forest Labs, OpenAI)
+through Cloudflare's AI Gateway. It stays inside Cloudflare for hosting and billing, but the models are other
+companies' services.
+
+## The prompts
+
+As used in the last round. In the app, the close-up check chooses between them; the studio prompt's background line
+depends on whether the model returns transparency.
+
+### Studio (normal photos)
+
+```text
+Edit this photo into a professional commercial menu photograph of the same meal, in the style of a big fast-food chain's menu board: clean, bright, appetising and true to the product.
+
+PRESERVE exactly, do not change:
+- The food: the same items, portion size, quantity, ingredients, toppings and sauces, in the same places. Do not add, remove, swap, rearrange or "improve" any food. No extra sauce, drizzle, garnish, herbs, seeds, cheese or condiments.
+- Sauce drips, drops and splashes, crumbs and loose pieces of topping lying next to the food in the original photo are part of the food styling, not mess: keep every one of them with the same number, size, colour and position, and do not add any new ones.
+- The container and packaging the food is served in: the same box, tray, bowl, plate, wrapper, paper liner or napkin, with the same material, colour, pattern, shape and size. A white polystyrene clamshell stays a white polystyrene clamshell, a kraft paper bowl stays a kraft paper bowl, a card tray stays a card tray, checked paper stays checked paper. Never replace the container with a plate, a metal bowl or any other dish. If the food has no container, do not add one.
+- The shape and proportions of the food and container, and a viewpoint close to the original.
+
+CHANGE only:
+- Background: <WHITE or TRANSPARENT, below>
+- Remove everything that is not the food or its container: hands, worktops, steel counters, other dishes, sauce sachets and cutlery lying beside it, receipts, stickers and clutter.
+- Tidy without redesigning: clean grease marks, smudges and spills off the container only, never off the food or the sauce drops beside it; smooth badly crumpled paper a little; keep every material as it is.
+- Lighting: bright, even commercial studio lighting. A large softbox key light from the upper left at about 45 degrees, a white fill card on the right to open up the shadows, and a soft back light for a gentle rim of light around the edges. Natural specular highlights on sauces, glazes and fried coatings. No harsh shadows, no colour cast.
+- Camera: as if shot on a full-frame camera with a 100mm lens, the whole meal in focus; no motion blur and no wide-angle distortion. Straighten and level the shot and correct the phone camera's perspective.
+- Detail: natural and soft, like a clean professional photo, keeping the original's level of detail. Do not sharpen: no crunchy edges, sharpening halos, HDR look, gritty texture or invented fine detail. If the original is small or soft, keep it smooth rather than inventing detail.
+- Colour: neutral white balance, true-to-life and appetising, with gentle contrast. Not oversaturated, not glossy plastic, not CGI.
+- Framing: centre the food and its container in a square frame, filling about 80% of the width, with even space on every side and nothing cut off.
+
+The result must look like a real photograph of this exact meal as a customer would receive it. Photorealistic.
+```
+
+WHITE:
+
+```text
+a flat, pure white (#FFFFFF) background with no shadow at all: no cast shadow, contact shadow, reflection or gradient under or around the food. No horizon line, table edge, wall or props.
+```
+
+WARM (first-round wording, to be brought up to date; liked on FLUX.2 max):
+
+```text
+a plain, warm off-white seamless backdrop on a light natural wood surface
+```
+
+TRANSPARENT (with the model's transparent-background option on, e.g. `background: "transparent"`, PNG output):
+
+```text
+remove the background surface completely. Return the food, its container and any sauce drops or crumbs from the original that sit beside it on a fully transparent background, with clean, crisp edges and no shadow, halo or white fringe.
+```
+
+### Close-up (the food fills the frame, no dish in view)
+
+```text
+Improve this close-up food photo for a restaurant menu, keeping it a close-up.
+
+PRESERVE exactly, do not change:
+- The crop, framing and composition: the food fills the frame and runs off the edges, exactly as in the original. Do not zoom out, do not show a container, bowl, plate or background, do not cut the food out and do not add borders or rounded edges.
+- The food: the same pieces, sizes, positions, sauce, herbs and garnish. Do not add, remove, swap or rearrange anything.
+
+CHANGE only:
+- Lighting: bright, soft, even studio light from the upper left with gentle natural highlights on sauces and glazes. No harsh shadows, no colour cast.
+- Colour: neutral white balance, true-to-life and appetising, with gentle contrast. Not oversaturated, not glossy plastic, not CGI.
+- Detail: natural and soft, keeping the original's level of detail. Do not sharpen: no crunchy edges, halos, HDR look or invented fine detail.
+
+The result must look like a real photograph of this exact dish. Photorealistic.
+```
+
+## Sources
+
+- Black Forest Labs: [Kontext editing guide](https://docs.bfl.ai/guides/prompting_guide_kontext_i2i),
+  [single-reference editing](https://docs.bfl.ai/guides/prompting_editing_single_reference)
+- Google: [Nano Banana prompting guide](https://cloud.google.com/blog/products/ai-machine-learning/ultimate-prompting-guide-for-nano-banana),
+  [DeepMind prompt guide](https://deepmind.google/models/nano-banana/prompt-guide/)
+- OpenAI: [GPT Image 2.6 prompting guide](https://developers.openai.com/api/docs/guides/image-prompting?model=gpt-image-2.6);
+  fal: [GPT Image 2 prompting](https://fal.ai/learn/tools/prompting-gpt-image-2)
+- Food photography: [Toast](https://pos.toasttab.com/blog/on-the-line/food-photography-tips),
+  [DoorDash](https://get.doordash.com/blog/menu-photography)
+- Cloudflare: [model catalogue](https://developers.cloudflare.com/ai/models/),
+  [Workers AI pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/)
