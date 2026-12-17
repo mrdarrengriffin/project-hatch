@@ -16,7 +16,7 @@ import type { Channel } from './schema';
  * Dev only: fill the KDS with believable orders from the real menu (a mix of sizes, extras, quantities, ages,
  * statuses, channels and a couple of cash orders). Nothing is printed and nothing is charged.
  */
-const NAMES = ['Sam', 'Priya', 'Jo', 'Alex', 'Mia', 'Tom', 'Leah', 'Omar', '', 'Ruby', 'Dev', ''];
+const NAMES = ['Sam', 'Priya', 'Jo', 'Alex', 'Mia', 'Tom', 'Kit', 'Omar', '', 'Ruby', 'Dev', ''];
 
 /** A random pick that meets each list's minimum (defaults first) and sometimes adds an optional extra. */
 function pickModifiers(item: CatalogItem, rand: () => number): string[] {
