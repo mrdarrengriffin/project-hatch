@@ -56,6 +56,7 @@ export const SECTIONS: Section[] = [
     parts: [
       { group: kioskSettings, heading: 'Welcome screen', keys: ['splash', 'splashLogo', 'splashPreheading', 'splashHeading', 'splashInstruction'] },
       { group: orderingSettings, heading: 'When you are busy, paused or closed', keys: ['busyStatus', 'busyMessage', 'pauseMinutes', 'pauseMessage', 'closedMessage'] },
+      { group: kioskSettings, heading: 'Day or night', keys: ['theme', 'nightFrom', 'dayFrom'] },
       { group: kioskSettings, heading: 'Ordering', keys: ['askCustomerName', 'showLocation', 'quickAdd'] },
       { group: kioskSettings, heading: 'After ordering', keys: ['thankYouHeading', 'thankYouMessage', 'returnAfterOrderSeconds'] },
       { group: kioskSettings, heading: 'If nobody touches the screen', keys: ['inactivityMinutes', 'inactivityWarningSeconds'] },
@@ -137,6 +138,9 @@ export const FIELD_TEXT: Record<string, { label: string; help?: string }> = {
   'ordering.pauseMinutes': { label: 'Pause for (minutes)', help: 'How long the kitchen display\'s Pause button stops new orders.' },
   'ordering.pauseMessage': { label: 'Message while paused', help: 'Shown on the kiosk while ordering is paused.' },
   'ordering.closedMessage': { label: 'Message while closed', help: 'Shown on the kiosk when ordering is closed.' },
+  'kiosk.theme': { label: 'Colours', help: 'Night is darker and easier on the eyes after dark. Customers can still switch with the sun and moon on the kiosk.' },
+  'kiosk.nightFrom': { label: 'Night starts at', help: 'Automatic only. 24-hour time, e.g. 18:00.' },
+  'kiosk.dayFrom': { label: 'Day starts at', help: 'Automatic only. 24-hour time, e.g. 06:00.' },
   'kiosk.askCustomerName': { label: 'Ask for the customer\'s name', help: 'Shown on the kitchen display and receipt so you can call it out.' },
   'kiosk.showLocation': { label: 'Show where you are trading', help: 'e.g. "Today at Market Square" on the kiosk.' },
   'kiosk.quickAdd': { label: 'One tap to add simple items', help: 'Items with one size and no required extras go straight into the basket.' },

@@ -14,6 +14,7 @@ import { activeTerminal, cardSimulated } from '~/modules/payments/terminals';
 import { inTestMode } from '~/modules/payments/connections';
 import TestModeBanner from '~/components/TestModeBanner.astro';
 import type { MenuData } from '~/client/basket';
+import { isNight, londonTime } from '~/client/theme';
 
 /**
  * The self-service kiosk. Each tablet is a device accepted on the KDS (D32); it takes its brand from there, and a
@@ -70,7 +71,11 @@ const icon = {
   star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',
   shield: 'M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z',
   bag: 'M5 8h14l-1 12H6zM9 8V6a3 3 0 016 0v2',
+  sun: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
+  moon: 'M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z',
 };
+// Day or night now (kiosk.theme), set before first paint so the page never flashes the other one.
+const night = isNight(kiosk.theme, kiosk.nightFrom, kiosk.dayFrom, londonTime());
 // Display data only: the server re-prices everything at checkout.
 const menuData: MenuData = Object.fromEntries(
   items.map((i) => [
@@ -112,16 +117,22 @@ const config = {
   inactivitySeconds: kiosk.inactivityMinutes * 60,
   warningSeconds: kiosk.inactivityWarningSeconds,
   returnAfterSeconds: kiosk.returnAfterOrderSeconds,
+  theme: { setting: kiosk.theme, nightFrom: kiosk.nightFrom, dayFrom: kiosk.dayFrom },
 };
 const splashHeading = kiosk.splashHeading || brand.name;
 ---
 
 <Base title={`${brand.name} · Order here`} device>
+  <script is:inline define:vars={{ night }}>document.documentElement.dataset.theme = night ? 'night' : 'day';</script>
   {testMode && <TestModeBanner show fixed />}
   <div class:list={['kiosk', { 'is-test': testMode }]} data-simulated={useSimulator ? '' : undefined} data-card-ready={cardReady ? 'yes' : 'no'} data-ordering={ordering.state}>
     <header class="top">
       <div class="mark" aria-hidden="true">{initials}</div>
       <h1>{brand.name} <small>{location && `${location.name} · `}Full menu · {dishCount} {dishCount === 1 ? 'dish' : 'dishes'}</small></h1>
+      <div class="dn" role="group" aria-label="Day or night">
+        <button data-theme-pick="day" aria-label="Day"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d={icon.sun} /></svg></button>
+        <button data-theme-pick="night" aria-label="Night"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icon.moon} /></svg></button>
+      </div>
     </header>
     {/* Jumps to a section; the one in view is marked as the menu scrolls. */}
     <nav class="tabs" data-tabs>
@@ -340,6 +351,7 @@ const splashHeading = kiosk.splashHeading || brand.name;
   import { actions } from 'astro:actions';
   import { Basket, type MenuData, type MenuDataItem, type MenuDataList } from '~/client/basket';
   import { watchMenu } from '~/client/menu-live';
+  import { isNight, londonTime, type ThemeSetting } from '~/client/theme';
   import { combinedAllergens } from '~/modules/catalogue/pricing/price-basket';
 
   const cfg = JSON.parse(document.getElementById('kiosk-config')!.textContent!) as {
@@ -349,6 +361,7 @@ const splashHeading = kiosk.splashHeading || brand.name;
     inactivitySeconds: number;
     warningSeconds: number;
     returnAfterSeconds: number;
+    theme: { setting: ThemeSetting; nightFrom: string; dayFrom: string };
   };
   let menu: MenuData = JSON.parse(document.getElementById('menu-data')!.textContent!);
   const basket = new Basket(cfg.basketKey, menu);
@@ -589,6 +602,9 @@ const splashHeading = kiosk.splashHeading || brand.name;
     if (swap('[data-tabs]')) markTab();
     swap('[data-banner]');
     $('#menu-data').textContent = fresh;
+    // Settings changed (e.g. day or night): follow the new choice.
+    const freshCfg = doc.getElementById('kiosk-config')?.textContent;
+    if (freshCfg) ((cfg.theme = (JSON.parse(freshCfg) as typeof cfg).theme), applyTheme());
     const next = doc.querySelector<HTMLElement>('.kiosk');
     const kiosk = $('.kiosk');
     // Paused, closed or open again: the full screen follows once nobody is ordering (D42).
@@ -766,11 +782,28 @@ const splashHeading = kiosk.splashHeading || brand.name;
     poll();
   });
 
+  // ---- Day or night (kiosk.theme): the setting decides, checked every minute on Automatic. A customer's tap on the
+  // sun or moon lasts until they finish.
+  let picked: 'day' | 'night' | null = null;
+  function applyTheme() {
+    const night = picked ? picked === 'night' : isNight(cfg.theme.setting, cfg.theme.nightFrom, cfg.theme.dayFrom, londonTime());
+    document.documentElement.dataset.theme = night ? 'night' : 'day';
+    document.querySelectorAll<HTMLElement>('[data-theme-pick]').forEach((b) => b.classList.toggle('on', b.dataset.themePick === (night ? 'night' : 'day')));
+  }
+  $('.dn').addEventListener('click', (e) => {
+    const pick = (e.target as HTMLElement).closest<HTMLElement>('[data-theme-pick]')?.dataset.themePick;
+    if (pick === 'day' || pick === 'night') ((picked = pick), applyTheme());
+  });
+  window.setInterval(applyTheme, 60_000);
+  applyTheme();
+
   // ---- Splash screen and inactivity reset
   const splash = $('[data-splash]');
   function showSplash() {
     if (cfg.splash) splash.hidden = false;
     engaged = false;
+    picked = null; // the next customer starts on the truck's choice
+    applyTheme();
     applyOrdering();
   }
   splash.addEventListener('click', () => ((splash.hidden = true), noteView()));
@@ -907,9 +940,21 @@ const splashHeading = kiosk.splashHeading || brand.name;
 <style>
   /* The working kiosk design (lab round 4): categories across the top, one scrolling menu, the basket on the right. */
   :global(:root) {
-    --bg: #f4f4f2; --surface: #fff; --ink: #16181b; --muted: #686c73; --line: #e4e4e0; --soft: #f0f0ed;
+    --bg: #f4f4f2; --surface: #fff; --surface2: #f7f7f5; --ink: #16181b; --on-ink: #fff; --muted: #686c73; --line: #e4e4e0; --soft: #f0f0ed;
     --hit: #c8231a; --ok-fg: #17663b; --warn-bg: #fff4d6; --warn-fg: #6a4b00;
   }
+  /* Night (setting kiosk.theme): warm dark surfaces, light ink. */
+  :global(:root[data-theme='night']) {
+    --bg: #14110f; --surface: #1e1a17; --surface2: #191512; --ink: #f6ebdd; --on-ink: #14110f; --muted: #b5a898; --line: #3a322c; --soft: #2a2420;
+    --hit: #f0575c; --ok-fg: #8fd9a8; --warn-bg: #3a2a10; --warn-fg: #ffd596;
+    color-scheme: dark;
+  }
+  :global(:root[data-theme='night'] dialog) { background: var(--surface); }
+  :global(:root[data-theme='night'] dialog::backdrop) { background: rgb(0 0 0 / .62); }
+  :global(:root[data-theme='night']) .menu :global(.mr:not(:disabled) .ph) { filter: brightness(.92); }
+  :global(:root[data-theme='night']) .menu :global(.mr:disabled .ph) { filter: grayscale(1) brightness(.45); }
+  :global(:root[data-theme='night']) .menu :global(.flag) { background: rgb(20 17 15 / .85); }
+  :global(body) { transition: background-color .3s, color .3s; }
   .kiosk {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 330px;
@@ -924,6 +969,9 @@ const splashHeading = kiosk.splashHeading || brand.name;
   }
   .top h1 { font-size: 28px; font-weight: 800; letter-spacing: -.025em; display: flex; align-items: baseline; gap: 12px; }
   .top h1 small { font-size: 16px; font-weight: 600; color: var(--muted); letter-spacing: 0; }
+  .dn { margin-left: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; width: 112px; padding: 4px; border-radius: 999px; background: var(--soft); }
+  .dn button { height: 44px; border-radius: 999px; display: grid; place-items: center; color: var(--muted); transition: background .15s, color .15s; }
+  .dn button.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / .15); }
 
   .tabs { grid-area: tabs; display: flex; gap: 8px; padding: 0 24px 12px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
   .tabs :global(.tab) {
@@ -934,8 +982,8 @@ const splashHeading = kiosk.splashHeading || brand.name;
   .tabs :global(.tab img), .tabs :global(.tab-icon) { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; }
   .tabs :global(.tab-icon) { display: grid; place-items: center; background: var(--soft); color: var(--ink); font-weight: 700; }
   .tabs :global(.tab:active) { transform: scale(.97); }
-  .tabs :global(.tab.on) { background: var(--ink); border-color: var(--ink); color: #fff; }
-  .tabs :global(.tab.on .tab-icon) { background: rgb(255 255 255 / .14); color: #fff; }
+  .tabs :global(.tab.on) { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
+  .tabs :global(.tab.on .tab-icon) { background: color-mix(in srgb, var(--on-ink) 14%, transparent); color: var(--on-ink); }
 
   .paused { grid-area: paused; margin: 12px 24px 0; padding: 12px 16px; border-radius: 12px; background: var(--warn-bg); color: var(--warn-fg); font-weight: 600; }
   .menu { grid-area: menu; position: relative; overflow-y: auto; padding: 0 24px 24px; scrollbar-width: none; overscroll-behavior: contain; }
@@ -952,7 +1000,7 @@ const splashHeading = kiosk.splashHeading || brand.name;
   .menu :global(.pc:active:not(:disabled)) { transform: scale(.97); }
   .menu :global(.pc .pb) { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
   .menu :global(.pc .pn) { font-weight: 700; font-size: 16px; line-height: 1.2; text-shadow: 0 1px 2px rgb(0 0 0 / .35); }
-  .menu :global(.pc .pw) { background: var(--ink); color: #fff; border-radius: 999px; padding: 3px 9px; font-size: 12px; font-weight: 700; }
+  .menu :global(.pc .pw) { background: var(--ink); color: var(--on-ink); border-radius: 999px; padding: 3px 9px; font-size: 12px; font-weight: 700; }
   .menu :global(.pc .pp) { position: absolute; top: 8px; right: 8px; z-index: 1; background: var(--surface); color: var(--ink); border-radius: 999px; padding: 4px 10px; font-size: 15px; font-weight: 800; }
   .menu :global(.pc:disabled .pim) { filter: grayscale(1); opacity: .6; }
 
@@ -981,7 +1029,7 @@ const splashHeading = kiosk.splashHeading || brand.name;
   .menu :global(.algw .ok) { background: none; padding-left: 0; color: var(--ok-fg); font-weight: 600; }
   .menu :global(.mr:disabled .ph) { filter: grayscale(1) brightness(.8); }
   .menu :global(.mr:disabled .nm), .menu :global(.mr:disabled .price) { color: var(--muted); }
-  .menu :global(.mr .so) { position: absolute; left: 6px; right: 6px; bottom: 6px; text-align: center; background: var(--ink); color: #fff; border-radius: 999px; padding: 4px 0; font-size: 11px; font-weight: 700; }
+  .menu :global(.mr .so) { position: absolute; left: 6px; right: 6px; bottom: 6px; text-align: center; background: var(--ink); color: var(--on-ink); border-radius: 999px; padding: 4px 0; font-size: 11px; font-weight: 700; }
   /* Quick add: a round + on the photo's corner. */
   .menu :global(.quick) {
     position: absolute; left: 80px; top: 80px; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
@@ -1015,7 +1063,7 @@ const splashHeading = kiosk.splashHeading || brand.name;
   }
   .go:active:not(:disabled) { transform: scale(.98); filter: brightness(.92); }
   .go:disabled { background: var(--soft); color: var(--muted); cursor: default; }
-  .go.alt { height: 60px; font-size: 18px; background: var(--ink); color: #fff; }
+  .go.alt { height: 60px; font-size: 18px; background: var(--ink); color: var(--on-ink); }
   .go.alt:disabled { background: var(--soft); color: var(--muted); }
   /* Cash only: cash is the main button. */
   [data-checkout='card'][hidden] + .go.alt:not(:disabled) { height: 76px; font-size: 21px; background: var(--accent); color: var(--accent-ink); }
@@ -1027,7 +1075,7 @@ const splashHeading = kiosk.splashHeading || brand.name;
   /* Item sheet */
   #product-dialog { width: min(1160px, 94vw); max-width: none; height: min(728px, 92dvh); max-height: none; border-radius: 26px; overflow: hidden; }
   .isheet { height: 100%; display: grid; grid-template-columns: 420px minmax(0, 1fr); }
-  .sh-l { background: #f7f7f5; display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: none; }
+  .sh-l { background: var(--surface2); display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: none; }
   .sh-ph { width: 100%; height: 300px; object-fit: cover; flex: none; }
   .sh-l .tx { padding: 22px 26px; display: grid; gap: 8px; align-content: start; }
   .sh-l h2 { font-size: 30px; font-weight: 800; letter-spacing: -.025em; line-height: 1.1; }
@@ -1056,8 +1104,8 @@ const splashHeading = kiosk.splashHeading || brand.name;
   .groups :global(.choice-price) { color: var(--muted); font-weight: 700; }
   .groups :global(.choice-ic) { display: contents; }
   .groups :global(.choice-ic svg:last-child) { display: none; }
-  .groups :global(.choice:has(input:checked)) { background: var(--ink); border-color: var(--ink); color: #fff; }
-  .groups :global(.choice:has(input:checked) .choice-price) { color: rgb(255 255 255 / .8); }
+  .groups :global(.choice:has(input:checked)) { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
+  .groups :global(.choice:has(input:checked) .choice-price) { color: color-mix(in srgb, var(--on-ink) 80%, transparent); }
   .groups :global(.choice:has(input:checked) .choice-ic svg) { display: none; }
   .groups :global(.choice:has(input:checked) .choice-ic svg:last-child) { display: block; }
   .groups :global(.choice:has(input:disabled)) { opacity: .4; }
@@ -1128,7 +1176,7 @@ const splashHeading = kiosk.splashHeading || brand.name;
   .mini :global(img), .mini :global(li > span) { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; background: var(--soft); flex: none; }
   .mini :global(b) { margin-left: auto; }
   .mini :global(.sum) { padding-top: 10px; border-top: 1px solid var(--line); font-weight: 700; font-size: 18px; }
-  .num-r .go { margin-top: auto; background: var(--ink); color: #fff; }
+  .num-r .go { margin-top: auto; background: var(--ink); color: var(--on-ink); }
   .failed { flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center; padding: 40px; }
   .failed h2 { font-size: 48px; font-weight: 800; letter-spacing: -.03em; }
   .failed p { font-size: 20px; color: var(--muted); }
@@ -1161,7 +1209,7 @@ const splashHeading = kiosk.splashHeading || brand.name;
   .kiosk.is-test { padding-top: 2rem; }
   .splash, .stopped {
     position: fixed; inset: 0; z-index: 10; display: grid; place-content: center; text-align: center; gap: 1rem;
-    background: var(--ink); color: #fff; cursor: pointer;
+    background: #16181b; color: #fff; cursor: pointer;
   }
   .splash[hidden], .stopped[hidden] { display: none; }
   /* Paused or closed (D42): like the welcome screen, but nothing to tap. */

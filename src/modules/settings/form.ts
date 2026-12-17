@@ -49,9 +49,11 @@ export function humanize(key: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+const shapeOf = (group: SettingsGroup) => group.schema.shape as Record<string, z.ZodType>;
+
 /** A group's fields (or just `keys`, in that order), with their plain labels and help. */
 export function fieldsOf(group: SettingsGroup, keys?: readonly string[]): Field[] {
-  const shape = group.schema.shape as Record<string, z.ZodType>;
+  const shape = shapeOf(group);
   return (keys ?? Object.keys(shape))
     .filter((key) => key in shape)
     .map((key) => {
@@ -75,8 +77,9 @@ export function readSettingsForm(group: SettingsGroup, form: FormData, base: boo
       continue;
     }
     if (!base && (text === '' || text === 'inherit')) continue;
-    // A blank number or choice can't be stored; leaving it out keeps the default.
+    // A blank number, choice or formatted text (e.g. a time) can't be stored; leaving it out keeps the default.
     if (text === '' && (f.input.kind === 'number' || f.input.kind === 'enum')) continue;
+    if (text === '' && f.input.kind === 'string' && !f.input.nullable && !shapeOf(group)[f.key]!.safeParse('').success) continue;
     if (f.input.kind === 'number') out[f.key] = Number(text);
     else if (f.input.kind === 'string' && f.input.nullable && text === '') out[f.key] = null;
     else out[f.key] = text;
@@ -96,4 +99,7 @@ export const OPTION_LABELS: Record<string, string> = {
   brand: 'Your business logo',
   custom: 'A different image',
   none: 'No logo',
+  day: 'Day: light',
+  night: 'Night: dark',
+  auto: 'Automatic: night between the times below',
 };

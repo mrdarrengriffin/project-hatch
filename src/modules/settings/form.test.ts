@@ -24,6 +24,12 @@ describe('settings forms', () => {
     expect(() => cleanOverrides(kioskSettings, values)).not.toThrow();
   });
 
+  it('keeps the default for a blank time, rather than failing', () => {
+    const values = readSettingsForm(kioskSettings, form({ nightFrom: '', dayFrom: '07:30' }), true);
+    expect(values).not.toHaveProperty('nightFrom');
+    expect(values.dayFrom).toBe('07:30');
+  });
+
   it('at a narrower scope, only overrides what was set', () => {
     const values = readSettingsForm(kioskSettings, form({ askCustomerName: 'yes', splash: 'inherit', inactivityMinutes: '' }), false);
     expect(values).toEqual({ askCustomerName: true });

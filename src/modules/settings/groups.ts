@@ -57,6 +57,10 @@ export const kioskSettings = defineGroup({
     showLocation: z.boolean().default(false),
     askCustomerName: z.boolean().default(false),
     quickAdd: z.boolean().default(true),
+    /** Light or dark kiosk; auto switches to night between the two times (Europe/London). */
+    theme: z.enum(['day', 'night', 'auto']).default('day'),
+    nightFrom: z.string().regex(/^\d{2}:\d{2}$/).default('18:00'),
+    dayFrom: z.string().regex(/^\d{2}:\d{2}$/).default('06:00'),
   }),
 });
 
