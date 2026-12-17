@@ -5,6 +5,8 @@ import { BUSINESS_STATUSES } from '~/db/schema';
 import { businessDetailsInput, ownerInviteInput } from '~/modules/console/inputs';
 import { businessOrigin } from '~/modules/console/routing';
 import { getBusiness, inviteOwner, updateBusinessDetails } from '~/modules/console/service';
+import { listSupportVisits, newSupportVisit } from '~/modules/console/support';
+import { visitState } from '~/modules/console/visits';
 import { inviteLink } from '~/modules/staff/invites';
 import { noteFrom, zodProblem, type FormProblem } from '~/server/admin/forms';
 import { getDb } from '~/server/db';
@@ -36,6 +38,11 @@ if (Astro.request.method === 'POST') {
       await updateBusinessDetails(db, id, parsed.data);
       return Astro.redirect(`/businesses/${id}?note=saved`);
     }
+  } else if (intent === 'support') {
+    // Support access: a one-time link into the business's admin, logged as a visit.
+    const token = await newSupportVisit(db, id, Astro.locals.user!.id);
+    const { tenant } = (await load())!;
+    return Astro.redirect(`${businessOrigin(Astro.url, tenant.slug)}/support/enter?token=${encodeURIComponent(token)}`);
   } else if (intent === 'invite') {
     inviteValues.name = String(form.get('name') ?? '').slice(0, 100);
     inviteValues.email = String(form.get('email') ?? '').slice(0, 200);
@@ -53,6 +60,7 @@ if (Astro.request.method === 'POST') {
 const business = (await load())!;
 const { tenant, owners, invites } = business;
 const origin = businessOrigin(Astro.url, tenant.slug);
+const visits = (await listSupportVisits(db, id)).filter((v) => visitState(v) !== 'waiting');
 const note = noteFrom(Astro.url);
 const date = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/London' });
 const when = (d: Date) => d.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' });
@@ -60,7 +68,10 @@ const statusLabel = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 ---
 
 <ConsoleShell title={tenant.name} note={note} problem={problem}>
-  <a slot="actions" class="btn" href="/businesses">All businesses</a>
+  <div slot="actions" class="d-flex gap-2">
+    <form method="post"><input type="hidden" name="intent" value="support" /><button class="btn btn-primary">Open admin</button></form>
+    <a class="btn" href="/businesses">All businesses</a>
+  </div>
 
   {invited && <InviteLink {...invited} />}
 
@@ -131,5 +142,38 @@ const statusLabel = (s: string) => s[0]!.toUpperCase() + s.slice(1);
         <div><button class="btn btn-primary">Make invite link</button></div>
       </form>
     </details>
+  </section>
+
+  <section class="panel">
+    <h2>Support visits</h2>
+    <p class="muted">Each time someone opened this business's admin from the Console, and what they changed.</p>
+    {
+      visits.length ? (
+        <table>
+          <thead><tr><th>Who</th><th>Started</th><th>Ended</th><th>Changes</th></tr></thead>
+          <tbody>
+            {visits.map((v) => (
+              <tr>
+                <td>{v.userName}</td>
+                <td>{when(v.startedAt!)}</td>
+                <td>{v.endedAt ? when(v.endedAt) : visitState(v) === 'open' ? <span class="pill">Still open</span> : <span class="muted">Timed out</span>}</td>
+                <td>
+                  {v.changes.length ? (
+                    <details>
+                      <summary>{v.changes.length} {v.changes.length === 1 ? 'change' : 'changes'}</summary>
+                      <ul class="mb-0">{v.changes.map((c) => <li><code>{c.what}</code> <span class="muted">{when(c.at)}</span></li>)}</ul>
+                    </details>
+                  ) : (
+                    <span class="muted">None</span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p class="muted">No visits yet.</p>
+      )
+    }
   </section>
 </ConsoleShell>

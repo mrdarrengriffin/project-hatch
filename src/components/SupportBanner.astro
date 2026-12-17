@@ -1,0 +1,30 @@
+---
+/**
+ * Shown across a business's admin while a platform user is in it from the Console (issue #12): who they are, that
+ * changes are logged, and the way out.
+ */
+const { user, tenant } = Astro.locals;
+---
+
+{
+  user?.supportVisitId && (
+    <div class="support-visit" role="status">
+      <span><strong>Support visit:</strong> you're in {tenant.name}'s admin as {user.name}. Every change is logged.</span>
+      <form method="post" action="/support/leave"><button>Leave</button></form>
+    </div>
+  )
+}
+
+<style>
+  .support-visit {
+    display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; justify-content: center;
+    padding: 0.4rem 1rem; background: #4c1d95; color: #fff; font-size: 0.95rem;
+  }
+  .support-visit form { margin: 0; }
+  /* Its own look: the kiosk's global .btn styles would otherwise make it kiosk-sized. */
+  .support-visit button {
+    padding: 0.15rem 0.8rem; font: inherit; font-weight: 600; color: #4c1d95; background: #fff;
+    border: 0; border-radius: 0.375rem; cursor: pointer;
+  }
+  .support-visit button:hover { background: #ede9fe; }
+</style>

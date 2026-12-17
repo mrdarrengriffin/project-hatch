@@ -59,3 +59,13 @@ export async function verifyValue<T>(signed: string, secret: string): Promise<T 
   const ok = await crypto.subtle.verify('HMAC', await hmacKey(secret), unb64url(sig), enc.encode(payload));
   return ok ? (JSON.parse(new TextDecoder().decode(unb64url(payload))) as T) : null;
 }
+
+/** A random token for a one-time link (32 bytes, base64url). */
+export function randomToken(): string {
+  return b64url(crypto.getRandomValues(new Uint8Array(32)));
+}
+
+/** What the database keeps instead of a one-time link's token: SHA-256, base64url. */
+export async function tokenHash(token: string): Promise<string> {
+  return b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(token))));
+}

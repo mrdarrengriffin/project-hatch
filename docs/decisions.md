@@ -491,3 +491,9 @@ Console pages handle their own form posts (as the sign-in page does) rather than
 business-scoped and aren't served on the Console address. A new business gets its owner by an **invite link**
 (`/welcome?token=…` on its own address, 7 days, used once, only a hash stored), copied from the Console and sent by
 hand until email sending exists.
+**Support access:** platform users no longer sign in on a business's own login page. They open a business from the
+Console, which makes a `support_visits` row and hands over with a one-time token (60 seconds, hash stored, swapped
+for a session by one conditional update). Inside the business a platform user counts as signed in only while that
+visit is open (until Leave or sign out, at most 4 hours). The middleware logs every non-read request made during a
+visit to `support_changes`, by action name or page path, never the values typed. The admin shows a banner throughout.
+No permission prompt for the owner (agreed 2026-12-17): the log is the safeguard.

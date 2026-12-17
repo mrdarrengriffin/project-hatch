@@ -1,0 +1,13 @@
+---
+import { CONSOLE_SLUG } from '~/server/config';
+import { endSupportVisit } from '~/modules/console/support';
+import { consoleOrigin } from '~/modules/console/visits';
+import { getDb } from '~/server/db';
+
+// Ends a support visit (issue #12) and goes back to the business's page in the Console. POST only, like sign out.
+if (Astro.request.method !== 'POST') return Astro.redirect('/admin');
+const visitId = await Astro.session?.get('supportVisitId');
+if (visitId) await endSupportVisit(getDb(), visitId);
+Astro.session?.destroy();
+return Astro.redirect(`${consoleOrigin(Astro.url, CONSOLE_SLUG)}/businesses/${Astro.locals.tenant.id}`);
+---

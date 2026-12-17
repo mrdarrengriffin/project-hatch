@@ -7,6 +7,7 @@ import { allows, type Need } from '~/modules/staff/permissions';
 import { sectionsFor } from '~/modules/settings/sections';
 import { ctxFrom } from '~/server/context';
 import { inTestMode } from '~/modules/payments/connections';
+import SupportBanner from './SupportBanner.astro';
 import TestModeBanner from './TestModeBanner.astro';
 
 /**
@@ -57,6 +58,7 @@ const current = (l: { href: string; match?: (p: string) => boolean }) => (l.matc
 ---
 
 <Base title={`${title} · ${tenant.name}`}>
+  <SupportBanner />
   {testMode && <TestModeBanner show detail="orders taken now are left out of reports. Switch in Settings, Payments." />}
   <div class="admin">
     <aside class="sidebar bg-body-tertiary border-end">

@@ -1,7 +1,7 @@
 import { and, eq, gt, isNull } from 'drizzle-orm';
 import { invites, users } from '~/db/schema';
 import { createUser, normaliseEmail, type User } from '~/server/auth/auth';
-import { b64url } from '~/server/crypto';
+import { randomToken, tokenHash } from '~/server/crypto';
 import type { Db } from '~/server/db';
 import { AppError } from '~/server/errors';
 
@@ -9,16 +9,6 @@ export type Invite = typeof invites.$inferSelect;
 
 /** How long an invite link works. */
 export const INVITE_DAYS = 7;
-
-/** A new random token for an invite link (32 bytes, base64url). */
-export function newInviteToken(): string {
-  return b64url(crypto.getRandomValues(new Uint8Array(32)));
-}
-
-/** What the database keeps instead of the token. */
-export async function hashInviteToken(token: string): Promise<string> {
-  return b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))));
-}
 
 /** The welcome page's address on the business's own subdomain. */
 export function inviteLink(businessOrigin: string, token: string): string {
@@ -31,13 +21,13 @@ export async function newOwnerInvite(
   input: { name: string; email: string },
   now = Date.now(),
 ): Promise<{ token: string; row: typeof invites.$inferInsert }> {
-  const token = newInviteToken();
+  const token = randomToken();
   const row = {
     tenantId,
     email: normaliseEmail(input.email),
     name: input.name.trim(),
     role: 'owner' as const,
-    tokenHash: await hashInviteToken(token),
+    tokenHash: await tokenHash(token),
     expiresAt: new Date(now + INVITE_DAYS * 24 * 60 * 60 * 1000),
   };
   return { token, row };
@@ -54,7 +44,7 @@ export async function findInvite(db: Db, tenantId: string, token: string, now = 
   const invite = await db.query.invites.findFirst({
     where: and(
       eq(invites.tenantId, tenantId),
-      eq(invites.tokenHash, await hashInviteToken(token)),
+      eq(invites.tokenHash, await tokenHash(token)),
       isNull(invites.acceptedAt),
       gt(invites.expiresAt, new Date(now)),
     ),

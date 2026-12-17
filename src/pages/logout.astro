@@ -1,5 +1,13 @@
 ---
+import { endSupportVisit } from '~/modules/console/support';
+import { getDb } from '~/server/db';
+
 // POST only, so a link or image elsewhere can't sign staff out. Astro's origin check covers cross-site posts.
-if (Astro.request.method === 'POST') Astro.session?.destroy();
+if (Astro.request.method === 'POST') {
+  // Signing out of a support visit (issue #12) ends it too.
+  const visitId = await Astro.session?.get('supportVisitId');
+  if (visitId) await endSupportVisit(getDb(), visitId);
+  Astro.session?.destroy();
+}
 return Astro.redirect(Astro.request.method === 'POST' ? '/login' : '/');
 ---

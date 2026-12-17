@@ -1,0 +1,23 @@
+---
+import AuthCard from '~/components/AuthCard.astro';
+import Base from '~/layouts/Base.astro';
+import { enterSupportVisit } from '~/modules/console/support';
+import { getDb } from '~/server/db';
+
+// The Console's hand-over link (issue #12): a one-time token, valid for a minute, starts a logged support visit.
+const { tenant } = Astro.locals;
+const visit = await enterSupportVisit(getDb(), tenant.id, Astro.url.searchParams.get('token') ?? '');
+if (visit) {
+  await Astro.session?.regenerate();
+  Astro.session?.set('userId', visit.userId);
+  Astro.session?.set('supportVisitId', visit.id);
+  return Astro.redirect('/admin');
+}
+Astro.response.status = 404;
+---
+
+<Base title={`Support · ${tenant.name}`}>
+  <AuthCard title="This support link has expired" subtitle={tenant.name}>
+    <p>Links from the Console work once, for a minute. Open the business again from the Console.</p>
+  </AuthCard>
+</Base>
