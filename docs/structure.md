@@ -11,7 +11,7 @@ research: the layout and names may be adjusted after that review, the rest stand
 | Customer | Kiosk; phone (QR, later) | Order in under a minute, never stuck, allergens visible |
 | Kitchen staff | Kitchen display (KDS tablet) | Readable at arm's length, one-tap actions, nothing to read twice |
 | Owner or manager | Admin (laptop or phone) | Change the menu, see takings, fix problems, without training |
-| Platform admin | Platform admin (later) | Set up, support and bill businesses |
+| Platform admin | Console (`console.<domain>`, later, issue #12) | Set up, support and bill businesses; see every truck's health |
 
 ## Admin navigation
 
@@ -80,4 +80,4 @@ One word per thing on every screen, receipt and report. Code may keep older name
 ## Still to decide
 
 - Competitor review (admin structure, settings, wording) before the visual design work.
-- Plans and add-ons (issue #5): an Add-ons area for owners and a platform admin.
+- Plans and add-ons (issue #5): an Add-ons area for owners, and plans managed in the Console (issue #12).
