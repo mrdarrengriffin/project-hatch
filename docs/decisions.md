@@ -422,3 +422,24 @@ Kiosks report straight away when a customer starts or finishes, so the KDS knows
 **Pausing · after the customer at <kiosk>** with **Cancel pausing**; then **Paused** with **Unpause**. Closing shows
 **Closing · after the customer at <kiosk>** the same way. A tablet that dies mid-order holds "Pausing" until it
 counts as not responding (90 s).
+
+### D43. Staff and access: people sign into the admin; the KDS is a paired device
+Agreed 2026-12-17; to build next. Replaces staff signing into the KDS with the admin login.
+
+- **The admin is for people.** Each person has their own account (email and password) and one role: owner,
+  manager or staff. Each role has a set of permission toggles with sensible defaults, such as see takings and
+  reports, edit the menu, refund, and change settings. A business can change them, so nothing is hard-coded.
+  Signing into the admin never signs you into a KDS, and the other way round.
+- **The KDS is a device, not a login.** Trucks share one screen between two or three people, so the KDS is paired
+  like a kiosk and has no user. One set of KDS rules per business, set in the admin: can refund, can cancel, can
+  comp, show prices. A KDS can have an optional screen PIN that locks it. If a tablet is stolen, removing the device
+  in the admin locks it out at once.
+- **Refunds can need a manager PIN** (a toggle, off by default; may be removed later). Owners and managers set a
+  personal PIN in the admin. When the toggle is on, a refund on the KDS asks for one, and the refund records who
+  approved it.
+- **Pairing starts on the trusted side.** Staff press "Pair a kiosk" or "Pair a KDS" in the admin or the KDS menu.
+  That shows a code, which works once and expires after about 10 minutes, and it is typed into the new device: the
+  same pattern as the Square Terminal (D40). Wrong guesses are limited. Nothing can ask to join uncalled, which stops
+  join-request spam; this replaces the tablet-asks-to-join flow of D32. The first KDS is paired from the admin.
+  Printers keep their printed claim code (D33): they can't type, and they can only call in with the business's
+  secret printer address.

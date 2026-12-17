@@ -29,14 +29,18 @@ End of day per trading session (takings, tenders, tips, voids / refunds / comps 
 margin, cash-up against float and counted cash), the same figures for any date range, items CSV, print from the
 browser (D30). Float on Open and cash count on Close from the KDS.
 
+## Done: devices, printing and Square, steps 8-10 (2026-12-15 to 12-17)
+Kiosks join through the KDS (D32); Star CloudPRNT receipts, logo, auto-print, reprint and printer health (D33, D41);
+Square OAuth, Terminal payments, webhooks and refunds (D34-D38); card machines as devices assigned to kiosks, with
+health (D40); one status per device on the KDS, Devices and Today (D41); pause and close wait for a customer (D42).
+
 ## Next
-1. **Devices (step 8):** pairing codes, device tokens for kiosks and KDS screens (replacing `?brand=`), device
-   settings (KDS sounds/prices become device settings), last seen.
-2. **Staff management:** add, disable, reset; brand access; roles including manager.
-3. **Admin for the remaining lists:** locations (hours, closures), reasons, tax rates, brands. (Order statuses: done.)
-4. **Printing (step 9):** CloudPRNT queue, receipts, auto-print, reprint, clear queue, end-of-day print.
-5. **Square (step 10):** OAuth per brand, Terminal checkouts (tips, receipt prompt), webhooks, refunds.
-6. **Legacy importer (step 11):** WooCommerce products, extras and costs into the catalogue.
+1. **Staff and access (D43):** admin accounts with roles and permission toggles; the KDS as a paired device with
+   its own rules, optional screen PIN and manager PIN for refunds; pairing by a code shown in the admin or KDS.
+2. **Remaining settings pages:** locations (hours, closures), reasons, VAT rates.
+3. **Words on screen:** rename to the agreed words in .
+4. **Later (issues):** pause from the admin (#8), legacy importer (#9), several printers (#6), Square sandbox e2e
+   (#7), design system (#4), plugins (#5).
 
 ## Phase 2: Migrate clients
 - Import each client's catalogue and settings; run Hatch alongside the legacy system for a service or two, then
