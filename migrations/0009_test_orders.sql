@@ -1,0 +1,1 @@
+ALTER TABLE `orders` ADD `test` integer DEFAULT false NOT NULL;

@@ -166,7 +166,7 @@ export async function saveVariation(ctx: Ctx, input: VariationInput): Promise<st
   if (!item) throw notFound('Item');
   if (input.taxRateId) {
     const rate = await ctx.db.select({ id: taxRates.id }).from(taxRates).where(and(eq(taxRates.tenantId, ctx.tenantId), eq(taxRates.id, input.taxRateId)));
-    if (!rate.length) throw notFound('Tax rate');
+    if (!rate.length) throw notFound('VAT rate');
   }
   const others = item.variations.filter((v) => v.id !== input.id);
   if (others.length > 0 && !input.name) throw new AppError('Name each size when an item has more than one (e.g. Regular, Large).');
@@ -231,7 +231,7 @@ export async function saveModifierList(ctx: Ctx, input: ModifierListInput): Prom
   const fields = { name: input.name, description: input.description, minSelect: input.minSelect, maxSelect: input.maxSelect, display: input.display };
   if (input.id) {
     const list = await getModifierList(ctx, input.id);
-    if (!list) throw notFound('Modifier list');
+    if (!list) throw notFound('Extras');
     const problem = defaultsProblem(input.maxSelect, list.modifiers.filter((m) => m.isDefault).length);
     if (problem) throw new AppError(problem);
     await ctx.db.update(modifierLists).set(fields).where(and(eq(modifierLists.tenantId, ctx.tenantId), eq(modifierLists.id, input.id)));
@@ -244,7 +244,7 @@ export async function saveModifierList(ctx: Ctx, input: ModifierListInput): Prom
 /** Delete a list: unlinked from items, its modifiers archived (history keeps their names). Returns photos to delete. */
 export async function deleteModifierList(ctx: Ctx, id: string): Promise<string[]> {
   const list = await getModifierList(ctx, id);
-  if (!list) throw notFound('Modifier list');
+  if (!list) throw notFound('Extras');
   const t = ctx.tenantId;
   const ids = list.modifiers.map((m) => m.id);
   await ctx.db.batch([
@@ -262,7 +262,7 @@ export async function deleteModifierList(ctx: Ctx, id: string): Promise<string[]
 
 export async function saveModifier(ctx: Ctx, input: Omit<ModifierInput, 'image' | 'removeImage'>, imageKey: string | null | undefined) {
   const list = await getModifierList(ctx, input.listId);
-  if (!list) throw notFound('Modifier list');
+  if (!list) throw notFound('Extras');
   const others = list.modifiers.filter((m) => m.id !== input.id);
   if (input.isDefault) {
     const problem = defaultsProblem(list.maxSelect, others.filter((m) => m.isDefault).length + 1);
@@ -279,7 +279,7 @@ export async function saveModifier(ctx: Ctx, input: Omit<ModifierInput, 'image' 
   };
   if (input.id) {
     const old = list.modifiers.find((m) => m.id === input.id);
-    if (!old) throw notFound('Option');
+    if (!old) throw notFound('Extra');
     await ctx.db.update(modifiers).set(fields).where(and(eq(modifiers.tenantId, ctx.tenantId), eq(modifiers.id, input.id)));
     return { id: input.id, oldImageKey: old.imageKey };
   }
@@ -292,13 +292,13 @@ export async function saveModifier(ctx: Ctx, input: Omit<ModifierInput, 'image' 
 
 export async function moveModifier(ctx: Ctx, id: string, direction: 'up' | 'down') {
   const [m] = await ctx.db.select().from(modifiers).where(and(eq(modifiers.tenantId, ctx.tenantId), eq(modifiers.id, id)));
-  if (!m) throw notFound('Option');
+  if (!m) throw notFound('Extra');
   await move(ctx, modifiers, and(eq(modifiers.listId, m.listId), eq(modifiers.archived, false))!, id, direction);
 }
 
 export async function archiveModifier(ctx: Ctx, id: string): Promise<string | null> {
   const [m] = await ctx.db.select().from(modifiers).where(and(eq(modifiers.tenantId, ctx.tenantId), eq(modifiers.id, id)));
-  if (!m) throw notFound('Option');
+  if (!m) throw notFound('Extra');
   const t = ctx.tenantId;
   await ctx.db.batch([
     ctx.db.update(modifiers).set({ archived: true, imageKey: null }).where(eq(modifiers.id, id)),
@@ -320,7 +320,7 @@ export async function itemOverrides(ctx: Ctx, itemId: string) {
 
 export async function linkList(ctx: Ctx, itemId: string, listId: string) {
   if (!(await getItem(ctx, itemId))) throw notFound('Item');
-  if (!(await getModifierList(ctx, listId))) throw notFound('Modifier list');
+  if (!(await getModifierList(ctx, listId))) throw notFound('Extras');
   const sort = (await itemLists(ctx, itemId)).length;
   await ctx.db.insert(itemModifierLists).values({ tenantId: ctx.tenantId, itemId, listId, sort }).onConflictDoNothing();
 }
@@ -347,14 +347,14 @@ export async function setListRules(ctx: Ctx, itemId: string, listId: string, min
     .set({ minSelect, maxSelect })
     .where(and(eq(itemModifierLists.tenantId, ctx.tenantId), eq(itemModifierLists.itemId, itemId), eq(itemModifierLists.listId, listId)))
     .returning({ itemId: itemModifierLists.itemId });
-  if (!res.length) throw notFound('List on this item');
+  if (!res.length) throw notFound('Extras on this item');
 }
 
 /** Set (or clear, when nothing differs from the list) one modifier's override on one item. */
 export async function setOverride(ctx: Ctx, input: OverrideInput) {
   if (!(await getItem(ctx, input.itemId))) throw notFound('Item');
   const [m] = await ctx.db.select({ id: modifiers.id }).from(modifiers).where(and(eq(modifiers.tenantId, ctx.tenantId), eq(modifiers.id, input.modifierId)));
-  if (!m) throw notFound('Option');
+  if (!m) throw notFound('Extra');
   const isDefault = input.isDefault === 'inherit' ? null : input.isDefault === 'yes';
   const key = and(eq(itemModifierOverrides.tenantId, ctx.tenantId), eq(itemModifierOverrides.itemId, input.itemId), eq(itemModifierOverrides.modifierId, input.modifierId));
   if (input.price === null && isDefault === null && !input.hidden) {

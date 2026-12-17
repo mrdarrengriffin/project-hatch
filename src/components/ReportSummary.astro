@@ -8,13 +8,14 @@ interface Props {
   vatRegistered: boolean;
 }
 const { summary: s, vatRegistered } = Astro.props;
-const tenderName: Record<string, string> = { card_terminal: 'Card (terminal)', card_online: 'Card (online)', cash: 'Cash' };
-const kindName: Record<string, string> = { void: 'Void', refund: 'Refund', comp: 'Comp' };
+const tenderName: Record<string, string> = { card_terminal: 'Card machine', card_online: 'Card (online)', cash: 'Cash' };
+const kindName: Record<string, string> = { void: 'Cancel', refund: 'Refund', comp: 'Free' };
 const pct = (part: number, whole: number) => (whole > 0 ? `${Math.round((part / whole) * 100)}%` : '–');
 ---
 
 <section class="panel report">
   <h2>Takings</h2>
+  {s.testOrders > 0 && <p class="muted">{s.testOrders} test {s.testOrders === 1 ? 'order' : 'orders'} not counted (taken in test mode).</p>}
   <table>
     <tbody>
       <tr><th>Orders</th><td class="price">{s.orders} <span class="muted">({s.salesOrders} paid)</span></td></tr>
@@ -51,7 +52,7 @@ const pct = (part: number, whole: number) => (whole > 0 ? `${Math.round((part / 
 </section>
 
 <section class="panel report">
-  <h2>Voids, refunds and comps</h2>
+  <h2>Cancelled, refunded and free</h2>
   {s.adjustments.length === 0 ? <p class="muted">None.</p> : (
     <table>
       <thead><tr><th>Kind</th><th>Reason</th><th>Count</th><th>Value</th></tr></thead>
@@ -62,7 +63,7 @@ const pct = (part: number, whole: number) => (whole > 0 ? `${Math.round((part / 
       </tbody>
     </table>
   )}
-  <p class="muted">Comps given away: {formatPence(s.compsPence)} at menu price, {formatPence(s.compCostPence)} at cost. Voided: {formatPence(s.voidsPence)}.</p>
+  <p class="muted">Given free: {formatPence(s.compsPence)} at menu price, {formatPence(s.compCostPence)} at cost. Cancelled: {formatPence(s.voidsPence)}.</p>
 </section>
 
 <section class="panel report">

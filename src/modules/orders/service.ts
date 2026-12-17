@@ -22,6 +22,8 @@ import type { PricedBasket } from '~/modules/catalogue/pricing/types';
 import { takeOrderStock } from '~/modules/inventory/service';
 import { notifyTruck } from '~/modules/live/notify';
 import { printNewOrder } from '~/modules/printing/service';
+import { inTestMode } from '~/modules/payments/connections';
+import { refundFlag, type RefundFlag } from '~/modules/payments/flags';
 import type { TradingSession } from '~/modules/sessions/service';
 
 export const MAX_ORDER_NUMBER = 999;
@@ -68,6 +70,7 @@ export async function createOrder(ctx: Ctx, input: NewOrder): Promise<Order> {
       totalPence: basket.totalPence,
       costPence: basket.costPence,
       stockUsed: basket.stockUsed,
+      test: await inTestMode(ctx),
     }),
   ];
   basket.lines.forEach((line, i) => {
@@ -224,7 +227,7 @@ async function kitchenOrder(ctx: Ctx, orderId: string): Promise<Order> {
 export async function removeFromKitchen(ctx: Ctx, orderId: string) {
   const order = await kitchenOrder(ctx, orderId);
   const closed = (await listStatuses(ctx)).find((s) => s.closed);
-  if (!closed) throw new AppError('Add a status that ends an order (e.g. Collected) in the admin first.', 'conflict');
+  if (!closed) throw new AppError('Add an order status that ends an order (e.g. Collected) in the admin first.', 'conflict');
   if (order.statusId !== closed.id) await changeStatus(ctx, order, closed.id);
   // Gone now, not after the KDS's usual linger for closed orders: that window counts from the status change.
   await ctx.db.update(orders).set({ statusChangedAt: new Date(0) }).where(eq(orders.id, order.id));
@@ -243,7 +246,7 @@ export async function advanceStatus(ctx: Ctx, orderId: string): Promise<Order> {
 /** KDS order menu: set any status. */
 export async function setStatus(ctx: Ctx, orderId: string, statusId: string) {
   const order = await kitchenOrder(ctx, orderId);
-  if (!(await listStatuses(ctx)).some((s) => s.id === statusId)) throw notFound('Status');
+  if (!(await listStatuses(ctx)).some((s) => s.id === statusId)) throw notFound('Order status');
   if (order.statusId !== statusId) await changeStatus(ctx, order, statusId);
 }
 
@@ -315,6 +318,22 @@ export async function ordersWithPendingRefunds(ctx: Ctx, orderIds: string[]): Pr
     .innerJoin(payments, eq(payments.id, refunds.paymentId))
     .where(and(eq(refunds.tenantId, ctx.tenantId), eq(refunds.state, 'pending'), inArray(payments.orderId, orderIds)));
   return new Set(rows.map((r) => r.orderId));
+}
+
+/** Of these orders, those whose card refund is pending or failed (the KDS ticket says so). */
+export async function refundFlags(ctx: Ctx, orderIds: string[]): Promise<Map<string, RefundFlag>> {
+  if (!orderIds.length) return new Map();
+  const rows = await ctx.db
+    .select({ orderId: payments.orderId, state: refunds.state, createdAt: refunds.createdAt })
+    .from(refunds)
+    .innerJoin(payments, eq(payments.id, refunds.paymentId))
+    .where(and(eq(refunds.tenantId, ctx.tenantId), inArray(payments.orderId, orderIds)));
+  const flags = new Map<string, RefundFlag>();
+  for (const id of new Set(rows.map((r) => r.orderId))) {
+    const flag = refundFlag(rows.filter((r) => r.orderId === id));
+    if (flag) flags.set(id, flag);
+  }
+  return flags;
 }
 
 /** Card payments that failed recently (the KDS notifies staff: the customer may still be waiting). */

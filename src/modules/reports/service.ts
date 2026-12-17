@@ -2,7 +2,7 @@ import { and, desc, eq, gte, inArray, isNotNull, lte, type SQL } from 'drizzle-o
 import { adjustments, orderLines, orders, payments, refunds, tradingSessions } from '~/db/schema';
 import type { Ctx } from '~/server/context';
 import { notFound } from '~/server/errors';
-import { expectedCash, summarise, type Summary } from './summarise';
+import { expectedCash, splitTestOrders, summarise, type Summary } from './summarise';
 
 export interface ReportScope {
   brandId?: string | null;
@@ -19,9 +19,10 @@ export async function buildReport(ctx: Ctx, scope: ReportScope): Promise<Summary
   if (scope.sessionId) where.push(eq(orders.sessionId, scope.sessionId));
   if (scope.from) where.push(gte(orders.businessDate, scope.from));
   if (scope.to) where.push(lte(orders.businessDate, scope.to));
-  const rows = await ctx.db.select().from(orders).where(and(...where));
+  // Test-mode orders (D44) are left out of every figure; the report says how many.
+  const { real: rows, testOrders } = splitTestOrders(await ctx.db.select().from(orders).where(and(...where)));
   const ids = rows.map((o) => o.id);
-  if (!ids.length) return summarise({ orders: [], payments: [], refunds: [], adjustments: [], lines: [] });
+  if (!ids.length) return summarise({ orders: [], payments: [], refunds: [], adjustments: [], lines: [], testOrders });
 
   // D1 limits bound parameters per query; chunk the id lists.
   const chunks: string[][] = [];
@@ -49,6 +50,7 @@ export async function buildReport(ctx: Ctx, scope: ReportScope): Promise<Summary
     refunds: refundRows.map((r) => ({ ...r, tender: tenderOf.get(r.paymentId) ?? 'unknown' })),
     adjustments: adjs,
     lines,
+    testOrders,
   });
 }
 
@@ -66,7 +68,7 @@ export async function listSessions(ctx: Ctx, brandId: string, limit = 60): Promi
 /** The end-of-day report: one trading session's figures, with the cash-up. */
 export async function sessionReport(ctx: Ctx, sessionId: string) {
   const session = await ctx.db.query.tradingSessions.findFirst({ where: and(eq(tradingSessions.tenantId, ctx.tenantId), eq(tradingSessions.id, sessionId)) });
-  if (!session) throw notFound('Session');
+  if (!session) throw notFound('Shift');
   const summary = await buildReport(ctx, { sessionId });
   const expected = expectedCash(session.openingFloatPence, summary);
   return {

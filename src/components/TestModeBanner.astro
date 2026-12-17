@@ -1,0 +1,37 @@
+---
+/**
+ * The test-mode strip (D44): shown on the kiosk, KDS and admin while Square is in test mode, so nobody mistakes a
+ * training or demo order for a real one. `show` false renders it hidden (the KDS turns it on from its data);
+ * `fixed` pins it across the top of a full-screen page.
+ */
+interface Props {
+  show: boolean;
+  fixed?: boolean;
+  detail?: string;
+}
+const { show, fixed = false, detail } = Astro.props;
+---
+
+<div class:list={['test-mode', { 'test-mode--fixed': fixed }]} role="status" data-test-mode hidden={!show}>
+  <strong>TEST MODE: no real payments</strong>{detail && <span> · {detail}</span>}
+</div>
+
+<style>
+  .test-mode {
+    padding: 0.35rem 1rem;
+    text-align: center;
+    font-weight: 600;
+    color: #111;
+    background: repeating-linear-gradient(-45deg, #f59e0b 0 14px, #fbbf24 14px 28px);
+    border-bottom: 2px solid #111;
+  }
+  .test-mode strong { letter-spacing: 0.04em; }
+  .test-mode[hidden] { display: none; }
+  .test-mode--fixed {
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 1000;
+    height: var(--test-mode-height, 2rem);
+    pointer-events: none;
+  }
+</style>

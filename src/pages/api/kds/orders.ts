@@ -4,7 +4,7 @@ import type { TicketData } from '~/client/kds/ticket';
 import { listStock } from '~/modules/inventory/service';
 import { formatQuantity } from '~/modules/inventory/stock';
 import { listReasons } from '~/modules/orders/adjustments';
-import { listKitchenOrders, listRecentFailedOrders, listStatuses } from '~/modules/orders/service';
+import { listKitchenOrders, listRecentFailedOrders, listStatuses, refundFlags } from '~/modules/orders/service';
 import { orderingState } from '~/modules/sessions/service';
 import { getSettings } from '~/modules/settings/service';
 import { accessSettings, kdsSettings, orderingSettings, paymentSettings } from '~/modules/settings/groups';
@@ -13,7 +13,7 @@ import { isOnline, listDevices, listKiosks, listPairing, listPending, midOrder, 
 import { kioskState, printerState, terminalState, type DeviceState } from '~/modules/devices/health';
 import { kioskDetails, printerDetails } from '~/modules/devices/describe';
 import { printerKey, printStats, waitingJobs } from '~/modules/printing/service';
-import { activeEnvironment } from '~/modules/payments/connections';
+import { activeEnvironment, inTestMode } from '~/modules/payments/connections';
 import { canTakeCard, cardSimulated, listTerminals } from '~/modules/payments/terminals';
 import { TEST_DEVICES } from '~/providers/payments/square/test-devices';
 import { businessDate } from '~/server/time';
@@ -70,6 +70,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
   // A business that has never set up a card machine and takes cash is cash only: no nagging (D40).
   const usesCard = terminals.some((t) => t.status === 'active');
   const tickets = await listKitchenOrders(ctx, brand.id, kds.hideClosedAfterSeconds);
+  const [refundsByOrder, testMode] = await Promise.all([refundFlags(ctx, tickets.map((t) => t.order.id)), inTestMode(ctx)]);
 
   const orders: TicketData[] = tickets.map(({ order, status, lines }) => ({
     id: order.id,
@@ -84,6 +85,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
     totalPence: order.totalPence,
     placedAt: order.placedAt?.getTime() ?? null,
     collectAt: null,
+    refund: refundsByOrder.get(order.id) ?? null,
     lines: lines.map((l) => ({
       id: l.id,
       name: l.variationName ? `${l.itemName} (${l.variationName})` : l.itemName,
@@ -137,6 +139,8 @@ export const GET: APIRoute = async ({ locals, url }) => {
   return Response.json(
     {
       brand: { id: brand.id, name: brand.name, slug: brand.slug },
+      // Test mode (D44): Square sandbox, no real payments; the KDS shows a banner.
+      testMode,
       settings: {
         sounds: kds.sounds,
         showPrices: kds.showPrices,

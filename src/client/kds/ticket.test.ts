@@ -1,5 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { elapsed, waited } from './ticket';
+import { elapsed, refundText, ticketHtml, waited, type TicketData } from './ticket';
+
+describe('refund on the ticket', () => {
+  const t: TicketData = {
+    id: 'o1', number: 12, customerName: 'Sam', channel: 'Kiosk', statusName: 'New', statusColour: '#000', alerting: false,
+    closed: false, paymentState: 'part_refunded', totalPence: 1000, placedAt: null, lines: [],
+  };
+  const opts = { showPrices: false, now: 0 };
+  it('names the refund state', () => {
+    expect(refundText('pending')).toBe('Refund pending');
+    expect(refundText('failed')).toBe('Refund failed');
+    expect(refundText(null)).toBe('');
+    expect(refundText(undefined)).toBe('');
+  });
+  it('shows it on the status line and as a compact chip', () => {
+    expect(ticketHtml({ ...t, refund: 'pending' }, { ...opts, density: 'comfortable' })).toContain('Part refunded £10.00 · <b class="kt-refund kt-refund--pending">Refund pending</b>');
+    expect(ticketHtml({ ...t, refund: 'failed' }, { ...opts, density: 'compact' })).toContain('kt-chip--refund-failed">Refund failed</span>');
+  });
+  it('says nothing when there is no refund problem', () => {
+    expect(ticketHtml(t, { ...opts, density: 'comfortable' })).not.toContain('Refund ');
+    expect(ticketHtml(t, { ...opts, density: 'compact' })).not.toContain('kt-chip--refund');
+  });
+});
 
 const placed = 1_000_000_000_000;
 const after = (s: number) => placed + s * 1000;

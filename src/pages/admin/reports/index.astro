@@ -37,8 +37,8 @@ const csv = `/api/reports/items.csv?from=${from}&to=${to}`;
   <ReportSummary summary={summary} vatRegistered={!!brand.vatNumber} />
 
   <section class="panel no-print">
-    <h2>End of day (by trading session)</h2>
-    {sessions.length === 0 ? <p class="muted">No sessions yet.</p> : (
+    <h2>End of day (by shift)</h2>
+    {sessions.length === 0 ? <p class="muted">No shifts yet.</p> : (
       <table>
         <thead><tr><th>Day</th><th>Location</th><th>Opened</th><th>Closed</th><th>Cash counted</th></tr></thead>
         <tbody>

@@ -15,15 +15,17 @@ const STATES: Record<string, string> = {
   paid: 'Paid',
   part_refunded: 'Part refunded',
   refunded: 'Refunded',
-  voided: 'Voided',
-  comped: 'Comped',
+  voided: 'Cancelled',
+  comped: 'Free',
 };
 const stateParam = Astro.url.searchParams.get('state');
 const state = stateParam && stateParam in STATES ? (stateParam as PaymentState) : null;
 const rows = await listOrders(ctx, { brandId: brand.id, date, state });
 const pendingRefund = await ordersWithPendingRefunds(ctx, rows.map((r) => r.order.id));
 const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit' });
-const total = rows.filter((r) => r.order.paymentState === 'paid' || r.order.paymentState === 'part_refunded').reduce((s, r) => s + r.order.totalPence, 0);
+// Test-mode orders (D44) are listed with a Test badge but aren't money taken.
+const total = rows.filter((r) => !r.order.test && (r.order.paymentState === 'paid' || r.order.paymentState === 'part_refunded')).reduce((s, r) => s + r.order.totalPence, 0);
+const testCount = rows.filter((r) => r.order.test).length;
 ---
 
 <AdminShell title={`Orders · ${brand.name}`}>
@@ -41,15 +43,15 @@ const total = rows.filter((r) => r.order.paymentState === 'paid' || r.order.paym
   </form>
 
   <section class="panel">
-    <p class="muted">{rows.length} orders · {formatPence(total)} paid (before refunds)</p>
+    <p class="muted">{rows.length} orders · {formatPence(total)} paid (before refunds){testCount > 0 && ` · ${testCount} test not counted`}</p>
     {
       rows.length > 0 && (
         <table>
-          <thead><tr><th>No.</th><th>Time</th><th>Channel</th><th>Status</th><th>Payment</th><th>Total</th></tr></thead>
+          <thead><tr><th>No.</th><th>Time</th><th>Channel</th><th>Order status</th><th>Payment</th><th>Total</th></tr></thead>
           <tbody>
             {rows.map(({ order, status }) => (
               <tr>
-                <td><a href={`/admin/orders/${order.id}`}><strong>{order.number ?? '–'}</strong></a></td>
+                <td><a href={`/admin/orders/${order.id}`}><strong>{order.number ?? '–'}</strong></a>{order.test && <span class="badge text-bg-warning ms-1">Test</span>}</td>
                 <td>{time.format(order.placedAt ?? order.createdAt)}</td>
                 <td>{order.channel}</td>
                 <td>{status && <span class="pill" style={`background:${status.colour};color:#fff`}>{status.name}</span>}</td>

@@ -17,13 +17,13 @@ const rule = (l: { minSelect: number; maxSelect: number }) =>
   l.minSelect === 0 ? `optional, up to ${l.maxSelect}` : l.minSelect === l.maxSelect ? `choose ${l.minSelect}` : `choose ${l.minSelect}–${l.maxSelect}`;
 ---
 
-<AdminShell title="Modifier lists" note={noteFrom(Astro.url)} problem={problem}>
+<AdminShell title="Extras"note={noteFrom(Astro.url)} problem={problem}>
   <section class="panel">
     {lists.length === 0 ? (
       <p class="muted">No lists yet.</p>
     ) : (
       <table>
-        <thead><tr><th>List</th><th>Rule</th><th>Options</th><th>Items</th></tr></thead>
+        <thead><tr><th>List</th><th>Rule</th><th>Extras</th><th>Items</th></tr></thead>
         <tbody>
           {lists.map((l) => (
             <tr>

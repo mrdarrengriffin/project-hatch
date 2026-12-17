@@ -9,7 +9,7 @@ import { getBrand, listLocations } from '~/modules/tenancy/service';
 /** End-of-day report for one trading session: takings, tenders, voids/refunds/comps, items and the cash-up. */
 const ctx = ctxFrom(Astro.locals);
 const report = await sessionReport(ctx, Astro.params.session!).catch(() => null);
-if (!report) return new Response('Session not found', { status: 404 });
+if (!report) return new Response('Shift not found', { status: 404 });
 const { session, summary, cash } = report;
 const [brand, locations] = await Promise.all([getBrand(ctx, session.brandId), listLocations(ctx)]);
 const location = locations.find((l) => l.id === session.locationId)?.name;

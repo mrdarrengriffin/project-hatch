@@ -4,6 +4,9 @@ import Base from '~/layouts/Base.astro';
 import type { FormProblem } from '~/server/admin/forms';
 import { allows, type Need } from '~/modules/staff/permissions';
 import { sectionsFor } from '~/modules/settings/sections';
+import { ctxFrom } from '~/server/context';
+import { inTestMode } from '~/modules/payments/connections';
+import TestModeBanner from './TestModeBanner.astro';
 
 /**
  * Frame for the back office: sidebar, title, a flash note and any form problem. Styling is Bootstrap's CSS
@@ -47,10 +50,13 @@ const allSections: { label?: string; links: Link[] }[] = [
 ];
 // Only what this person can open (D43).
 const sections = allSections.map((s) => ({ ...s, links: s.links.filter((l) => !l.need || allows(user, l.need)) })).filter((s) => s.links.length);
+// Square test mode (D44): said on every admin page, so test orders are never mistaken for takings.
+const testMode = await inTestMode(ctxFrom(Astro.locals));
 const current = (l: { href: string; match?: (p: string) => boolean }) => (l.match ? l.match(path) : path.startsWith(l.href));
 ---
 
 <Base title={`${title} · ${tenant.name}`}>
+  {testMode && <TestModeBanner show detail="orders taken now are left out of reports. Switch in Settings, Payments." />}
   <div class="admin">
     <aside class="sidebar bg-body-tertiary border-end">
       <div class="fw-semibold fs-5 mb-2">{tenant.name}</div>

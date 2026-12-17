@@ -19,7 +19,7 @@ export async function saveStatus(ctx: Ctx, input: StatusInput): Promise<string> 
   const all = await listStatuses(ctx);
   const fields = { name: input.name, colour: input.colour, alerting: input.alerting, closed: input.closed, customerVisible: input.customerVisible };
   const next = input.id ? all.map((s) => (s.id === input.id ? { ...s, ...fields } : s)) : [...all, { ...fields } as OrderStatus];
-  if (input.id && !all.some((s) => s.id === input.id)) throw notFound('Status');
+  if (input.id && !all.some((s) => s.id === input.id)) throw notFound('Order status');
   const problem = statusProblem(next);
   if (problem && all.length > 0) throw new AppError(problem);
   let id = input.id;
@@ -44,11 +44,11 @@ export async function moveStatus(ctx: Ctx, id: string, direction: 'up' | 'down')
 /** Only a status no order has ever had can be deleted (history refers to it); rename it instead. */
 export async function deleteStatus(ctx: Ctx, id: string) {
   const all = await listStatuses(ctx);
-  if (!all.some((s) => s.id === id)) throw notFound('Status');
+  if (!all.some((s) => s.id === id)) throw notFound('Order status');
   const problem = statusProblem(all.filter((s) => s.id !== id));
   if (problem) throw new AppError(problem);
   const [used] = await ctx.db.select({ n: count() }).from(orders).where(and(eq(orders.tenantId, ctx.tenantId), eq(orders.statusId, id)));
-  if (used!.n > 0) throw new AppError('Orders have this status, so it stays for their history. Rename or recolour it instead.', 'conflict');
+  if (used!.n > 0) throw new AppError('Orders have this order status, so it stays for their history. Rename or recolour it instead.', 'conflict');
   await ctx.db.delete(orderStatuses).where(and(eq(orderStatuses.tenantId, ctx.tenantId), eq(orderStatuses.id, id)));
   const rest = (await listStatuses(ctx)).map((s) => s.id);
   await ctx.db.batch(rest.map((sid, i) => ctx.db.update(orderStatuses).set({ sort: i }).where(eq(orderStatuses.id, sid))) as unknown as Batch);

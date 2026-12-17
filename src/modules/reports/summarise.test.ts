@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { expectedCash, summarise, toCsv } from './summarise';
+import { expectedCash, splitTestOrders, summarise, toCsv } from './summarise';
 
 const order = (id: string, paymentState: string, totalPence: number, costPence = 0, taxPence = 0) => ({ id, paymentState, totalPence, taxPence, tipPence: 0, costPence });
 const line = (orderId: string, itemName: string, quantity: number, linePence: number, costPence: number, variationName = '') => ({
@@ -97,5 +97,18 @@ describe('cash and CSV', () => {
 
   it('quotes CSV fields that need it', () => {
     expect(toCsv(['Item', 'Qty'], [['Fries, large', 2], ['Say "hi"', 1]])).toBe('Item,Qty\r\n"Fries, large",2\r\n"Say ""hi""",1\r\n');
+  });
+});
+
+describe('test orders', () => {
+  it('takes test-mode orders out and counts them', () => {
+    const { real, testOrders } = splitTestOrders([{ ...order('a', 'paid', 500), test: false }, { ...order('b', 'paid', 700), test: true }, { ...order('c', 'paid', 300), test: false }]);
+    expect(real.map((o) => o.id)).toEqual(['a', 'c']);
+    expect(testOrders).toBe(1);
+  });
+  it('reports the count left out, and none by default', () => {
+    const empty = { orders: [], payments: [], refunds: [], adjustments: [], lines: [] };
+    expect(summarise({ ...empty, testOrders: 3 }).testOrders).toBe(3);
+    expect(summarise(empty).testOrders).toBe(0);
   });
 });

@@ -4,6 +4,7 @@ import { ctxFrom } from '~/server/context';
 import { businessDate } from '~/server/time';
 import { formatPence } from '~/modules/catalogue/pricing/price-basket';
 import { listOrders } from '~/modules/orders/service';
+import { splitTestOrders } from '~/modules/reports/summarise';
 import { orderingState } from '~/modules/sessions/service';
 import { currentBrand, listBrands, listLocations } from '~/modules/tenancy/service';
 import { listDevices, listKiosks } from '~/modules/devices/service';
@@ -17,7 +18,9 @@ const today = businessDate();
 const [brands, locations, brand] = await Promise.all([listBrands(ctx), listLocations(ctx), currentBrand(ctx)]);
 const cards = await Promise.all(
   brands.map(async (b) => {
-    const [state, orders] = await Promise.all([orderingState(ctx, b.id), listOrders(ctx, { brandId: b.id, date: today })]);
+    const [state, all] = await Promise.all([orderingState(ctx, b.id), listOrders(ctx, { brandId: b.id, date: today })]);
+    // Test-mode orders (D44) aren't takings: left out, and counted separately.
+    const { real: orders, testOrders } = splitTestOrders(all.map((r) => ({ ...r, test: r.order.test })));
     const sum = (f: (o: (typeof orders)[number]['order']) => boolean) => orders.filter((r) => f(r.order)).reduce((s, r) => s + r.order.totalPence, 0);
     return {
       brand: b,
@@ -26,6 +29,7 @@ const cards = await Promise.all(
       count: orders.filter((r) => r.order.paymentState !== 'voided').length,
       takings: sum((o) => o.paymentState === 'paid' || o.paymentState === 'part_refunded'),
       cashDue: sum((o) => o.paymentState === 'awaiting_cash'),
+      testOrders,
     };
   }),
 );
@@ -58,6 +62,7 @@ const tone = { ok: 'text-success', warn: 'text-warning-emphasis', bad: 'text-dan
         <p>
           {c.count} orders{seesTakings && <> · {formatPence(c.takings)} taken</>}
           {seesTakings && c.cashDue > 0 && <strong> · {formatPence(c.cashDue)} cash to collect</strong>}
+          {c.testOrders > 0 && <span class="muted"> · {c.testOrders} test {c.testOrders === 1 ? 'order' : 'orders'} not counted</span>}
         </p>
       </section>
     ))

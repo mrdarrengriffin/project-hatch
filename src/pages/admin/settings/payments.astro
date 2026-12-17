@@ -51,7 +51,7 @@ if (saved.redirect) return Astro.redirect(saved.redirect);
     modes.map(({ environment, c, locations, inUse }) => (
       <section class="panel" data-env={environment} data-brand={brand.id}>
         <h2 class="h5">
-          {environment === 'sandbox' ? 'Test mode (Square sandbox)' : 'Live'}
+          {environment === 'sandbox' ? 'Test mode (nobody is charged)' : 'Live'}
           {inUse && <span class="badge text-bg-success ms-2">In use</span>}
         </h2>
         {!c && <p>Not connected.</p>}
@@ -85,14 +85,14 @@ if (saved.redirect) return Astro.redirect(saved.redirect);
         </p>
         {environment === 'sandbox' && (
           <details>
-            <summary>Connect test mode with a sandbox access token instead</summary>
+            <summary>Connect test mode with an access token instead</summary>
             <p class="muted">
-              Square's sandbox login only works with its test seller dashboard open (developer.squareup.com, Sandbox test
+              Square's test-mode login only works with its test seller dashboard open (developer.squareup.com, Sandbox test
               accounts, Open in Square Dashboard). Or copy the sandbox access token from your app (Credentials, Sandbox) and
               paste it here.
             </p>
             <p class="d-flex gap-2">
-              <input class="form-control" type="password" autocomplete="off" placeholder="Sandbox access token" data-token aria-label="Sandbox access token" />
+              <input class="form-control" type="password" autocomplete="off" placeholder="Test access token" data-token aria-label="Test access token" />
               <button class="btn btn-outline-secondary" data-save-token>Connect</button>
             </p>
           </details>

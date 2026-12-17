@@ -52,7 +52,7 @@ const name = new Map(items.map((i) => [i.id, i.name]));
               <button class="btn small" name="direction" value="up" disabled={si === 0} aria-label={`Move ${s.name} up`}>↑</button>
               <button class="btn small" name="direction" value="down" disabled={si === menu.sections.length - 1} aria-label={`Move ${s.name} down`}>↓</button>
             </form>
-            <form method="post" action={actions.menu.deleteSection} class="inline" data-confirm={`Delete the ${s.name} section? Its items stay in the catalogue.`}>
+            <form method="post" action={actions.menu.deleteSection} class="inline" data-confirm={`Delete the ${s.name} section? Its items are not deleted.`}>
               <input type="hidden" name="id" value={s.id} />
               <button class="btn small danger">Delete</button>
             </form>

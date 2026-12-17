@@ -2,6 +2,7 @@
 import '~/styles/kds-ticket.css';
 import '~/styles/kds.css';
 import Screen from '~/layouts/Screen.astro';
+import TestModeBanner from '~/components/TestModeBanner.astro';
 import { ctxFrom } from '~/server/context';
 import { currentBrand } from '~/modules/tenancy/service';
 
@@ -12,9 +13,12 @@ import { currentBrand } from '~/modules/tenancy/service';
 const brand = await currentBrand(ctxFrom(Astro.locals));
 ---
 
-<Screen title={`KDS · ${brand.name}`}>
+<Screen title={`Kitchen display · ${brand.name}`}>
   <div class="kds" data-brand={brand.slug} data-brand-id={brand.id}>
-    <div class="kb-wrap" data-bar></div>
+    <div class="kds-top">
+      <TestModeBanner show={false} />
+      <div class="kb-wrap" data-bar></div>
+    </div>
     <main class="kds-board" data-board></main>
     <div class="kds-shade" data-shade hidden></div>
     <div class="kp" data-pop hidden></div>
@@ -35,6 +39,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
   const detailsHtml = (lines: string[]) => (lines.length ? `<p class="kd-term">${lines.map(esc).join(' · ')}</p>` : '');
   interface Data {
     brand: { id: string; name: string; slug: string };
+    testMode: boolean;
     settings: { sounds: boolean; showPrices: boolean; tabs: 'channel' | 'status'; compactTickets: boolean; pauseMinutes: number; autoPrint: boolean };
     ordering: { state: 'open' | 'paused' | 'closed'; pausedUntil: number | null; locationId: string | null; finishing: string[] };
     locations: { id: string; name: string }[];
@@ -319,7 +324,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     if (d.devices.printers.some((p) => p.status === 'active')) parts.push('<button class="kp-item" data-reprint>Reprint receipt</button>');
     if (live && !o.closed && d.rules.cancel) parts.push(`<p class="km-title">Cancel order (not made)</p><p class="kp-hint">Money back, or cash due cancelled. Leaves the kitchen.</p>${reasons('void', 'danger')}`);
     if (live && o.paymentState !== 'comped' && d.rules.refund) parts.push(`<p class="km-title">Refund (keep the order)</p><p class="kp-hint">Money back to the card, or cash handed back.${d.rules.refundPin ? ' Needs an owner’s or manager’s PIN.' : ''}</p>${reasons('refund', '')}`);
-    if (live && d.rules.comp) parts.push(`<p class="km-title">Free (comp)</p><p class="kp-hint">Given free. Any money taken goes back.</p>${reasons('comp', '')}`);
+    if (live && d.rules.comp) parts.push(`<p class="km-title">Free</p><p class="kp-hint">Given free. Any money taken goes back.</p>${reasons('comp', '')}`);
     if (!parts.length) return '<p class="kn-empty">Nothing left to do with this order.</p>';
     return parts.join('');
   }
@@ -329,7 +334,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     if (!data) return '<p class="kn-empty">Loading…</p>';
     const q = ui.recentQ.trim().toLowerCase();
     const list = data.orders.filter((o) => !q || String(o.number ?? '').startsWith(q) || o.customerName.toLowerCase().includes(q));
-    if (!list.length) return `<p class="kn-empty">${q ? 'No order matches.' : 'No orders yet this session.'}</p>`;
+    if (!list.length) return `<p class="kn-empty">${q ? 'No order matches.' : 'No orders yet this shift.'}</p>`;
     const soon = Date.now() - 30 * 60_000;
     let html = '';
     let heading = '';
@@ -356,7 +361,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
 
   function recentHtml(d: Data) {
     const s = ui.recentData?.session;
-    const since = !s ? '' : s.closedAt ? `Last session · closed ${hhmm(s.closedAt)}` : `This session · since ${hhmm(s.openedAt)}`;
+    const since = !s ? '' : s.closedAt ? `Last shift · closed ${hhmm(s.closedAt)}` : `This shift · since ${hhmm(s.openedAt)}`;
     void d;
     return `<div class="km km-right km-wide kr-panel"><p class="km-title">Recent orders${since ? ` · ${esc(since)}` : ''}</p>
       <input class="kb-field kr-search" data-recent-q inputmode="numeric" placeholder="Order number or name" aria-label="Find an order" value="${esc(ui.recentQ)}">
@@ -391,9 +396,9 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
       .map((t) => {
         if (!t.paired)
           return `<div class="kd kd-pair" data-pairing="${t.id}">
-            <p>On the Square Terminal choose <strong>Sign in with device code</strong> and enter:</p>
+            <p>On the card machine choose <strong>Sign in with device code</strong> and enter:</p>
             <p class="kd-code" aria-label="Device code ${esc(t.code ?? '')}">${esc(t.code ?? '')}</p>
-            <p class="kd-term">Waiting for the Terminal${t.pairBy ? ` · code works until ${new Date(t.pairBy).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : ''}</p>
+            <p class="kd-term">Waiting for the card machine${t.pairBy ? ` · code works until ${new Date(t.pairBy).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : ''}</p>
             <div class="kd-actions"><button class="kb-text" data-pair-terminal>New code</button><button class="kb-text" data-remove-yes="${t.id}">Cancel</button></div>
           </div>`;
         const state = stateHtml(t.state);
@@ -535,8 +540,10 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     else if (ui.selected) closePop();
   }
 
+  const testBanner = $('[data-test-mode]');
   function draw() {
     if (!ui.data) return;
+    testBanner.hidden = !ui.data.testMode;
     drawBar(ui.data);
     drawBoard(ui.data);
   }
@@ -615,14 +622,14 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     const reasons = (kind: 'void' | 'comp' | 'refund', cls: string) =>
       d.reasons.filter((r) => r.kind === kind).map((r) => `<button class="kp-item ${cls}" data-${kind}="${r.id}">${esc(r.label)}</button>`).join('');
     const reprint = d.devices.printers.some((p) => p.status === 'active') ? '<button class="kp-item" data-reprint>Reprint receipt</button>' : '';
-    pop.innerHTML = `${reprint}<p class="km-title">Order ${o.number ?? ''} · set status</p>${d.statuses
+    pop.innerHTML = `${reprint}<p class="km-title">Order ${o.number ?? ''} · set order status</p>${d.statuses
       .filter((s) => s.name !== o.statusName)
       .map((s) => `<button class="kp-item" data-set="${s.id}"><i style="--s:${s.colour}"></i>${esc(s.name)}</button>`)
       .join('')}
       ${o.paymentState === 'refunded' ? '<p class="km-title">Refunded in full</p><button class="kp-item" data-remove-order>Remove from kitchen</button>' : ''}
       ${o.paymentState === 'refunded' || !d.rules.cancel ? '' : `<p class="km-title">Cancel order (not made)</p><p class="kp-hint">Money back to the card, or cash due cancelled. Leaves the kitchen.</p>${reasons('void', 'danger')}`}
       ${o.paymentState === 'comped' || o.paymentState === 'refunded' || !d.rules.refund ? '' : `<p class="km-title">Refund (keep the order)</p><p class="kp-hint">Money back, but the order is still made or kept: staff meal, unhappy customer.${d.rules.refundPin ? ' Needs an owner’s or manager’s PIN.' : ''}</p>${reasons('refund', '')}`}
-      ${o.paymentState === 'comped' || o.paymentState === 'refunded' || !d.rules.comp ? '' : `<p class="km-title">Free (comp)</p><p class="kp-hint">Given free. Any money taken goes back.</p>${reasons('comp', '')}`}`;
+      ${o.paymentState === 'comped' || o.paymentState === 'refunded' || !d.rules.comp ? '' : `<p class="km-title">Free</p><p class="kp-hint">Given free. Any money taken goes back.</p>${reasons('comp', '')}`}`;
     pop.hidden = false;
     const t = ticket.getBoundingClientRect();
     const sc = root.getBoundingClientRect();
@@ -717,7 +724,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     if (d.remove) return (ui.confirmRemove = d.remove), draw();
     if (d.removeYes) return (ui.confirmRemove = null), run(() => actions.kds.removeDevice({ id: d.removeYes! }), 'Removed');
     if (d.pairKind) return run(() => actions.kds.startPairing({ kind: d.pairKind as 'kiosk' | 'kds' }), 'Enter the code on the new device');
-    if (d.pairTerminal !== undefined) return run(() => actions.kds.pairTerminal({}), 'Enter the code on the Terminal');
+    if (d.pairTerminal !== undefined) return run(() => actions.kds.pairTerminal({}), 'Enter the code on the card machine');
     if (d.checkTerminals !== undefined) return run(() => actions.kds.checkTerminals({}), 'Checked with Square');
     if (d.pauseCard) {
       const paused = d.value === 'true';
@@ -749,7 +756,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     if (d.reprint !== undefined) return closePop(), run(() => actions.kds.reprint({ orderId }), 'Sent to the printer');
     if (d.removeOrder !== undefined) return closePop(), run(() => actions.kds.removeFromKitchen({ orderId }), 'Removed from the kitchen');
     if (d.void) return closePop(), run(() => actions.kds.void({ orderId, reasonId: d.void! }), 'Order cancelled');
-    if (d.comp) return closePop(), run(() => actions.kds.comp({ orderId, reasonId: d.comp! }), 'Order comped');
+    if (d.comp) return closePop(), run(() => actions.kds.comp({ orderId, reasonId: d.comp! }), 'Order made free');
     if (d.refund) return closePop(), void refund(orderId, d.refund);
     switch (d.do) {
       case 'pause':

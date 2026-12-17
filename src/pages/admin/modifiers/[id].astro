@@ -32,7 +32,7 @@ const allergenOptions = Object.entries(ALLERGENS) as [Allergen, string][];
 ---
 
 <AdminShell title={list.name} note={noteFrom(Astro.url)} problem={problem}>
-  <p><a href="/admin/modifiers">← All modifier lists</a> · used on {list.itemCount} item{list.itemCount === 1 ? '' : 's'}</p>
+  <p><a href="/admin/modifiers">← All extras</a> · used on {list.itemCount} item{list.itemCount === 1 ? '' : 's'}</p>
   {listWarnings(list).map((w) => <p class="warn">{w}</p>)}
 
   <form method="post" action={actions.menu.saveList} class="panel">
@@ -55,7 +55,7 @@ const allergenOptions = Object.entries(ALLERGENS) as [Allergen, string][];
   </form>
 
   <section class="panel">
-    <h2>Options</h2>
+    <h2>Extras</h2>
     {
       list.modifiers.map((m, i) => {
         const recipe = recipes.get(m.id) ?? [];
@@ -76,14 +76,14 @@ const allergenOptions = Object.entries(ALLERGENS) as [Allergen, string][];
                 <summary>More: description, allergens, photo</summary>
                 <label>Short description <input name="shortDescription" value={m.shortDescription} maxlength="120" /></label>
                 <fieldset>
-                  <legend>Allergens this option adds</legend>
+                  <legend>Allergens this extra adds</legend>
                   {allergenOptions.map(([key, label]) => (
                     <label class="check"><input type="checkbox" name="allergens" value={key} checked={mine.has(key)} /> {label}</label>
                   ))}
                 </fieldset>
                 <PhotoInput imageKey={m.imageKey} />
               </details>
-              <p><button class="btn small">Save option</button></p>
+              <p><button class="btn small">Save extra</button></p>
             </form>
             <details>
               <summary>Stock it adds or takes away ({recipe.length ? recipe.map((r) => `${r.qty > 0 ? '+' : ''}${r.qty} ${r.name}`).join(', ') : 'none'})</summary>
@@ -108,11 +108,11 @@ const allergenOptions = Object.entries(ALLERGENS) as [Allergen, string][];
     <form method="post" action={actions.menu.saveModifier} enctype="multipart/form-data" class="option">
       <input type="hidden" name="listId" value={list.id} />
       <div class="row">
-        <label>New option <input name="name" required maxlength="80" placeholder="e.g. Bacon" /></label>
+        <label>New extra <input name="name" required maxlength="80" placeholder="e.g. Bacon" /></label>
         <label>Price (£) <input name="price" value="0.00" required inputmode="decimal" /></label>
         <label class="check"><input type="checkbox" name="isDefault" /> Pre-selected</label>
       </div>
-      <p><button class="btn">Add option</button></p>
+      <p><button class="btn">Add extra</button></p>
     </form>
   </section>
 

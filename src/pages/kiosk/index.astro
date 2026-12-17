@@ -11,6 +11,8 @@ import { kioskSettings, orderingSettings, paymentSettings } from '~/modules/sett
 import { getBrand, getLocation } from '~/modules/tenancy/service';
 import { DEVICE_COOKIE, deviceByToken, touchDevice } from '~/modules/devices/service';
 import { activeTerminal, cardSimulated } from '~/modules/payments/terminals';
+import { inTestMode } from '~/modules/payments/connections';
+import TestModeBanner from '~/components/TestModeBanner.astro';
 import type { MenuData } from '~/client/basket';
 
 /**
@@ -42,6 +44,8 @@ const terminal = await activeTerminal(ctx, device.id);
 // The simulator's Approve/Decline only stand in when there is no real card machine.
 const useSimulator = !terminal && (await cardSimulated(ctx));
 const cardReady = useSimulator || !!terminal;
+// Square test mode (D44): a strip across the top on every screen, the splash included.
+const testMode = await inTestMode(ctx);
 const payNote = !cardReady
   ? acceptCash
     ? 'Cash only right now: please pay at the window.'
@@ -97,7 +101,8 @@ const splashHeading = kiosk.splashHeading || brand.name;
 ---
 
 <Base title={`${brand.name} · Order here`} device>
-  <div class="kiosk" data-simulated={useSimulator ? '' : undefined} data-card-ready={cardReady ? 'yes' : 'no'} data-ordering={ordering.state}>
+  {testMode && <TestModeBanner show fixed />}
+  <div class:list={['kiosk', { 'is-test': testMode }]} data-simulated={useSimulator ? '' : undefined} data-card-ready={cardReady ? 'yes' : 'no'} data-ordering={ordering.state}>
     <header class="top">
       <h1>{brand.name}{location && <small class="where"> · {location.name}</small>}</h1>
       <nav class="cats">
@@ -879,6 +884,8 @@ const splashHeading = kiosk.splashHeading || brand.name;
   .name-input { font: inherit; min-height: 48px; padding: .3rem .6rem; border-radius: 10px; border: 2px solid var(--line); }
   .list-desc { color: var(--muted); margin: -.3rem 0 .5rem; }
   .cash-due { font-size: 1.3rem; background: #fef3c7; padding: .6rem 1rem; border-radius: 12px; }
+  /* Room for the test-mode strip (D44). */
+  .kiosk.is-test { padding-top: 2rem; }
   .splash, .stopped {
     position: fixed; inset: 0; z-index: 10; display: grid; place-content: center; text-align: center; gap: 1rem;
     background: var(--ink); color: #fff; cursor: pointer;

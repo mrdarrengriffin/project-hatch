@@ -60,8 +60,8 @@ export async function saveOverrides(
   scopeId: string,
   values: Record<string, unknown>,
 ) {
-  if (!group.scopes.includes(scope)) throw new AppError(`${group.label} settings can't be set per ${scope}.`);
-  if (scope === 'account' && scopeId !== ctx.tenantId) throw new AppError('Wrong account.', 'forbidden');
+  if (!group.scopes.includes(scope)) throw new AppError(`${group.label} settings can't be set per ${scope === 'account' ? 'business' : scope}.`);
+  if (scope === 'account' && scopeId !== ctx.tenantId) throw new AppError('Wrong business.', 'forbidden');
   const clean = cleanOverrides(group, values);
   const key = and(
     eq(settings.tenantId, ctx.tenantId),

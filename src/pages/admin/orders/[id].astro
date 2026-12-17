@@ -33,7 +33,7 @@ const refundLabel = (r: (typeof refunds)[number]) =>
 const [reasons, refundable, statuses] = await Promise.all([listReasons(ctx), refundableAmount(ctx, order.id), listStatuses(ctx)]);
 const open = PLACED_STATES.includes(order.paymentState);
 const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
-const tender: Record<string, string> = { card_terminal: 'Card (terminal)', card_online: 'Card (online)', cash: 'Cash' };
+const tender: Record<string, string> = { card_terminal: 'Card machine', card_online: 'Card (online)', cash: 'Cash' };
 const byKind = (k: string) => reasons.filter((r) => r.kind === k);
 ---
 
@@ -42,8 +42,9 @@ const byKind = (k: string) => reasons.filter((r) => r.kind === k);
 
   <section class="panel">
     <p>
-      <strong>{order.paymentState.replace('_', ' ')}{refundPending && ' · pending at Square'}</strong>{' '}
+      <strong>{({ voided: 'cancelled', comped: 'free' } as Record<string, string>)[order.paymentState] ?? order.paymentState.replace('_', ' ')}{refundPending && ' · pending at Square'}</strong>{' '}
       {status && <span class="pill" style={`background:${status.colour};color:#fff`}>{status.name}</span>}
+      {order.test && <span class="badge text-bg-warning">Test: not in reports</span>}
       <span class="muted"> · {order.channel} · {order.businessDate}{order.customerName && ` · ${order.customerName}`}</span>
     </p>
     <table>
@@ -73,13 +74,13 @@ const byKind = (k: string) => reasons.filter((r) => r.kind === k);
 
   <section class="panel">
     <h2>Payments</h2>
-    {payments.length === 0 && <p class="muted">None{order.paymentState === 'comped' ? ' (comped)' : ''}.</p>}
+    {payments.length === 0 && <p class="muted">None{order.paymentState === 'comped' ? ' (free)' : ''}.</p>}
     {payments.map((p) => <p>{tender[p.tender]} · {formatPence(p.amountPence)}{p.tipPence ? ` + ${formatPence(p.tipPence)} tip` : ''} · {p.state}</p>)}
     {
       adjustments.map((a) => {
         // The money that went back for this adjustment, and where it stands with Square.
         const back = refunds.filter((r) => r.adjustmentId === a.id);
-        const kind = { void: 'Cancelled', refund: 'Refund', comp: 'Free (comp)' }[a.kind] ?? a.kind;
+        const kind = { void: 'Cancelled', refund: 'Refund', comp: 'Free' }[a.kind] ?? a.kind;
         return (
           <p class:list={[{ 'text-danger': back.some((r) => r.state === 'failed' || hatchOnly(r)) }]}>
             <strong>{kind}</strong> · {formatPence(a.amountPence)} · {a.reasonLabel}{a.note && ` · ${a.note}`}{a.restock ? ' · stock put back' : ''}
@@ -97,10 +98,10 @@ const byKind = (k: string) => reasons.filter((r) => r.kind === k);
         <form method="post" action={actions.orders.setStatus} class="row">
           <input type="hidden" name="orderId" value={order.id} />
           <label>
-            Status
+            Order status
             <select name="statusId">{statuses.map((s) => <option value={s.id} selected={s.id === order.statusId}>{s.name}</option>)}</select>
           </label>
-          <button class="btn">Set status</button>
+          <button class="btn">Set order status</button>
         </form>
         {order.paymentState === 'awaiting_cash' && (
           <form method="post" action={actions.orders.collectCash}>
@@ -108,11 +109,11 @@ const byKind = (k: string) => reasons.filter((r) => r.kind === k);
             <button class="btn btn-primary">Cash collected ({formatPence(order.totalPence)})</button>
           </form>
         )}
-        <form method="post" action={actions.orders.void} class="row" data-confirm="Void this order?">
+        <form method="post" action={actions.orders.void} class="row" data-confirm="Cancel this order?">
           <input type="hidden" name="orderId" value={order.id} />
-          <label>Void (cancelled before it was made) <select name="reasonId">{byKind('void').map((r) => <option value={r.id}>{r.label}</option>)}</select></label>
+          <label>Cancel (before it was made) <select name="reasonId">{byKind('void').map((r) => <option value={r.id}>{r.label}</option>)}</select></label>
           <label class="check"><input type="checkbox" name="restock" checked /> Put stock back</label>
-          <button class="btn danger">Void</button>
+          <button class="btn danger">Cancel order</button>
         </form>
         {refundable > 0 && (
           <form method="post" action={actions.orders.refund} class="row" data-confirm="Refund this order?">
@@ -123,10 +124,10 @@ const byKind = (k: string) => reasons.filter((r) => r.kind === k);
             <button class="btn danger">Refund</button>
           </form>
         )}
-        <form method="post" action={actions.orders.comp} class="row" data-confirm="Comp this order? Any payment is refunded.">
+        <form method="post" action={actions.orders.comp} class="row" data-confirm="Make this order free? Any payment is refunded.">
           <input type="hidden" name="orderId" value={order.id} />
-          <label>Comp (given free) <select name="reasonId">{byKind('comp').map((r) => <option value={r.id}>{r.label}</option>)}</select></label>
-          <button class="btn">Comp</button>
+          <label>Free <select name="reasonId">{byKind('comp').map((r) => <option value={r.id}>{r.label}</option>)}</select></label>
+          <button class="btn">Make free</button>
         </form>
       </section>
     )
@@ -137,7 +138,7 @@ const byKind = (k: string) => reasons.filter((r) => r.kind === k);
     <table>
       <tbody>
         {events.map((e) => (
-          <tr><td>{time.format(e.at)}</td><td>{e.kind.replace('_', ' ')}</td><td class="muted">{e.data ? JSON.stringify(e.data) : ''}</td></tr>
+          <tr><td>{time.format(e.at)}</td><td>{({ voided: 'cancelled', comped: 'made free', status_changed: 'order status changed' } as Record<string, string>)[e.kind] ?? e.kind.replace('_', ' ')}</td><td class="muted">{e.data ? JSON.stringify(e.data) : ''}</td></tr>
         ))}
       </tbody>
     </table>

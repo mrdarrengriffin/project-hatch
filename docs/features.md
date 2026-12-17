@@ -22,6 +22,7 @@ current code, which is being restructured (`docs/research-plan.md`).
 | Several brands / Square accounts per business | MVP | Core | Built: brands with their own menus, stock, numbers and takings. Square connection per brand to do |
 | Locations (pitches), opening hours, closures | MVP | Core | Weekly hours (split sessions), closing days, current location, products per location |
 | Square Terminal payments | MVP | Core | Device pairing, checkout, webhook result; optional tipping |
+| Square test mode | MVP | Core | Built (D44): a TEST MODE strip on kiosk, KDS and admin; orders taken in test mode are marked and left out of reports and takings |
 | Cash payments | MVP | Core | Built: to the kitchen at once, pinned on the KDS until collected |
 | Custom order statuses | MVP | Core | Built: per account, with alerting / closed flags; managed under Settings → Order statuses; set from the KDS or the admin order page |
 | Kitchen display (KDS) | MVP | Core | Built and redesigned (D31): legacy-style ticket with live timer and compact mode, T2 bar, tabs by order type or status, notifications (low stock, failed payments), ticket menu for status / void / comp |

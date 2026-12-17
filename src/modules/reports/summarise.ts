@@ -8,6 +8,8 @@
  * - **VAT** is the VAT inside gross (refunds aren't split by rate yet).
  * - **Cost** counts everything that was made and handed over: sales and comps (voids were never made).
  * - **Margin** = net − VAT − cost of sales.
+ * - **Test orders** (taken in Square test mode, D44) count in nothing: `splitTestOrders` takes them out first and
+ *   the report says how many were left out.
  */
 
 export interface ReportOrder {
@@ -48,6 +50,8 @@ export interface ReportLine {
 
 export interface Summary {
   orders: number;
+  /** Orders taken in test mode in the same scope, not counted in any figure. */
+  testOrders: number;
   salesOrders: number;
   grossPence: number;
   refundsPence: number;
@@ -75,6 +79,8 @@ export function summarise(input: {
   refunds: readonly ReportRefund[];
   adjustments: readonly ReportAdjustment[];
   lines: readonly ReportLine[];
+  /** How many test orders were left out (see `splitTestOrders`). */
+  testOrders?: number;
 }): Summary {
   const sales = input.orders.filter((o) => SALES.has(o.paymentState));
   const saleIds = new Set(sales.map((o) => o.id));
@@ -123,6 +129,7 @@ export function summarise(input: {
   const comped = input.orders.filter((o) => o.paymentState === 'comped');
   return {
     orders: input.orders.length,
+    testOrders: input.testOrders ?? 0,
     salesOrders: sales.length,
     grossPence,
     refundsPence,
@@ -139,6 +146,12 @@ export function summarise(input: {
     adjustments: [...adjustmentMap.values()].sort((a, b) => kindOrder[a.kind]! - kindOrder[b.kind]! || b.amountPence - a.amountPence),
     items: [...itemMap.values()].sort((a, b) => b.salesPence - a.salesPence || b.quantity - a.quantity),
   };
+}
+
+/** Real orders, and how many were test orders (D44): reports count only the real ones. */
+export function splitTestOrders<T extends { test?: boolean }>(orders: readonly T[]): { real: T[]; testOrders: number } {
+  const real = orders.filter((o) => !o.test);
+  return { real, testOrders: orders.length - real.length };
 }
 
 /** Cash that should be in the till: float + cash taken − cash given back. */

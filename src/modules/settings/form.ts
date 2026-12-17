@@ -87,7 +87,7 @@ export function readSettingsForm(group: SettingsGroup, form: FormData, base: boo
 /** Friendly names for choice values in settings forms (others show as they are). */
 export const OPTION_LABELS: Record<string, string> = {
   live: 'Live: real card payments',
-  test: 'Test mode: Square sandbox, nobody is charged',
+  test: 'Test mode: nobody is charged',
   channel: 'Order type (all, kiosk, click & collect)',
   status: 'Order status (new, preparing, ready)',
   quiet: 'Quiet',

@@ -454,3 +454,17 @@ How it's built:
   the server even if someone is also signed in on that tablet. A refund approved by PIN is recorded under the
   approver. Wrong PINs: 5 per KDS in 15 minutes. A locked KDS gets 423 from its API until unlocked (12 hours).
 - **Pairing codes:** 6 digits, one open code per kind, used once; 10 wrong codes per address in 10 minutes.
+
+### D44. Test mode is said everywhere, and test orders never count as takings
+Built 2026-12-17.
+
+- **Test mode** is the business's Square mode set to test *and* a test (sandbox) connection existing
+  (`inTestMode`, pure rule `isTestMode`). The dev simulator (no connection) is not test mode: it shows nothing.
+- **A strip on every screen** while it's on: "TEST MODE: no real payments" across the top of the kiosk (splash
+  included), above the KDS bar (from `testMode` in `/api/kds/orders`), and on every admin page.
+- **Orders remember it:** `orders.test` is set when the order is created in test mode (cash orders too: test mode is
+  for training and demos). Reports, the items CSV, the end-of-day cash-up and Today's takings leave test orders out
+  (`splitTestOrders`) and say how many were not counted. Admin Orders lists them with a Test badge.
+- **Refunds on the KDS ticket:** a card refund Square hasn't settled shows "Refund pending" on the ticket's status
+  line (a chip on compact tickets); if the latest refund failed, "Refund failed" in red, until a later refund goes
+  through (`refundFlag`).

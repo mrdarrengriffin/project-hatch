@@ -138,7 +138,7 @@ const test = mode === 'sandbox';
 
   <section class="panel">
     <h2 class="h5">Card machines{test && <span class="badge text-bg-warning ms-2">Test mode</span>}</h2>
-    <p class="text-body-secondary small">Pair each Square Terminal, then assign it to the kiosk it takes payments for. Keep a spare unassigned until you need it. Battery and connection come from Square, checked every few minutes.</p>
+    <p class="text-body-secondary small">Pair each Square card machine, then assign it to the kiosk it takes payments for. Keep a spare unassigned until you need it. Battery and connection come from Square, checked every few minutes.</p>
     {terminals.length === 0 && <p class="text-body-secondary">No card machines yet.{pay.cashAccepted && ' Kiosks take cash only.'}</p>}
     {
       terminals.map((t) => {
@@ -146,9 +146,9 @@ const test = mode === 'sandbox';
           return (
             <div class="device" data-id={t.id} data-pairing={t.id}>
               <div>
-                <div>On the Square Terminal choose <strong>Sign in with device code</strong> and enter:</div>
+                <div>On the card machine choose <strong>Sign in with device code</strong> and enter:</div>
                 <div class="pair-code">{t.pairingCode}</div>
-                <div class="text-body-secondary small">Waiting for the Terminal{t.info?.pairBy && ` · code works until ${new Date(t.info.pairBy).toLocaleTimeString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit' })}`}</div>
+                <div class="text-body-secondary small">Waiting for the card machine{t.info?.pairBy && ` · code works until ${new Date(t.info.pairBy).toLocaleTimeString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit' })}`}</div>
               </div>
               <div class="actions">
                 <button class="btn btn-sm btn-outline-secondary" data-do="pair">New code</button>

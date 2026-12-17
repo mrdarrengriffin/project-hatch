@@ -190,8 +190,8 @@ const margin = (price: number, cost: number | null) => (cost === null ? '' : `${
   {
     item && (
       <section class="panel">
-        <h2>Modifier lists on this item</h2>
-        <p class="muted">Shown to the customer in this order. Rules and options can be changed for this item only.</p>
+        <h2>Extras on this item</h2>
+        <p class="muted">Shown to the customer in this order. Rules and extras can be changed for this item only.</p>
         {linked.length === 0 && <p class="muted">None: the item goes straight into the basket.</p>}
         {linked.map(({ link, list }, i) => (
           <div class="size">
@@ -222,7 +222,7 @@ const margin = (price: number, cost: number | null) => (cost === null ? '' : `${
                 <button class="btn small">Save rules</button>
               </form>
               <table>
-                <thead><tr><th>Option</th><th>Price here</th><th>Pre-selected</th><th>Hide</th><th /></tr></thead>
+                <thead><tr><th>Extra</th><th>Price here</th><th>Pre-selected</th><th>Hide</th><th /></tr></thead>
                 <tbody>
                   {list.modifiers.map((m) => {
                     const o = overrides.find((x) => x.modifierId === m.id);
@@ -262,7 +262,7 @@ const margin = (price: number, cost: number | null) => (cost === null ? '' : `${
             <button class="btn">Add list</button>
           </form>
         ) : (
-          lists.length === 0 && <p class="muted">No modifier lists exist yet. <a href="/admin/modifiers">Create one</a>.</p>
+          lists.length === 0 && <p class="muted">No extras exist yet. <a href="/admin/modifiers">Create one</a>.</p>
         )}
       </section>
     )

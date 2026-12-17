@@ -35,6 +35,8 @@ export interface TicketData {
   placedAt: number | null;
   /** HH:MM a customer will collect at, when they chose a time. */
   collectAt?: string | null;
+  /** A card refund Square hasn't settled yet, or the latest one failed. */
+  refund?: 'pending' | 'failed' | null;
   lines: TicketLine[];
 }
 
@@ -101,10 +103,23 @@ export function groupModifiers(mods: readonly TicketModifier[]): { list: string;
 
 function paymentLabel(t: TicketData): string {
   if (t.paymentState === 'awaiting_cash') return `Cash due ${money(t.totalPence)}`;
-  if (t.paymentState === 'comped') return 'Comp';
+  if (t.paymentState === 'comped') return 'Free';
   if (t.paymentState === 'refunded') return 'Refunded';
   if (t.paymentState === 'part_refunded') return `Part refunded ${money(t.totalPence)}`;
   return `Paid ${money(t.totalPence)}`;
+}
+
+/** A card refund Square hasn't settled, or one that failed (D44): empty when there's neither. */
+export function refundText(refund: TicketData['refund']): string {
+  return refund === 'pending' ? 'Refund pending' : refund === 'failed' ? 'Refund failed' : '';
+}
+
+/** The refund flag as a chip (compact tickets) or a mark on the status line (comfortable). */
+function refundMark(t: TicketData, chip: boolean): string {
+  if (!t.refund) return '';
+  return chip
+    ? `<span class="kt-chip kt-chip--refund kt-chip--refund-${t.refund}">${refundText(t.refund)}</span>`
+    : ` · <b class="kt-refund kt-refund--${t.refund}">${refundText(t.refund)}</b>`;
 }
 
 export function ticketHtml(t: TicketData, o: TicketOptions): string {
@@ -136,10 +151,10 @@ export function ticketHtml(t: TicketData, o: TicketOptions): string {
         <span class="kt-timer kt-timer--${u}" data-placed="${t.placedAt ?? ''}" title="${waited(t.placedAt, o.now)}">${elapsed(t.placedAt, o.now)}</span>
       </header>
       <p class="kt-chips"><span class="kt-chip" style="--s:${t.statusColour}">${esc(t.statusName)}</span>${
-        cash ? `<span class="kt-chip kt-chip--cash">${paymentLabel(t)}</span>` : t.paymentState === 'comped' ? '<span class="kt-chip kt-chip--comp">Comp</span>' : ''
-      }<span class="kt-channel">${esc(t.channel)}${t.collectAt ? ` · ${esc(t.collectAt)}` : ''}</span></p>`
+        cash ? `<span class="kt-chip kt-chip--cash">${paymentLabel(t)}</span>` : t.paymentState === 'comped' ? '<span class="kt-chip kt-chip--comp">Free</span>' : ''
+      }${refundMark(t, true)}<span class="kt-channel">${esc(t.channel)}${t.collectAt ? ` · ${esc(t.collectAt)}` : ''}</span></p>`
     : `<header class="kt-head">
-        <div class="kt-who"><strong>${who}</strong><small>${esc(t.statusName)} · ${paymentLabel(t)}</small></div>
+        <div class="kt-who"><strong>${who}</strong><small>${esc(t.statusName)} · ${paymentLabel(t)}${refundMark(t, false)}</small></div>
         <div class="kt-clock"><span class="kt-timer kt-timer--${u}" data-placed="${t.placedAt ?? ''}" title="${waited(t.placedAt, o.now)}">${elapsed(t.placedAt, o.now)}</span><small>${t.placedAt ? clock(t.placedAt) : ''}</small></div>
       </header>`;
 

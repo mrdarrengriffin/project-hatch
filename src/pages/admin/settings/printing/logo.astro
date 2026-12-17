@@ -145,7 +145,7 @@ const own = await ownReceiptLogo(ctx, null);
     if (!made) return;
     status.textContent = 'Saving…';
     const { error } = await actions.settings.saveReceiptLogo({ brandId, ...made });
-    status.textContent = error ? error.message : 'Saved. Use Test print on the KDS (Devices) to see it on paper.';
+    status.textContent = error ? error.message : 'Saved. Use Test print on the kitchen display (Devices) to see it on paper.';
     if (!error) setTimeout(() => location.reload(), 800);
   });
   root.querySelector<HTMLButtonElement>('[data-remove]')?.addEventListener('click', async () => {

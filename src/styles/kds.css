@@ -138,3 +138,4 @@ input.kb-field { width: 9.5rem; }
 .kl-pin { font-family: var(--font-mono); font-size: var(--text-2xl); letter-spacing: .3em; text-align: center; min-height: 56px; }
 .kl-error { min-height: 1.2em; color: var(--red); text-align: center; }
 .kl-actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
+.kds-top .test-mode { border: 0; border-radius: var(--radius-md); margin-bottom: var(--space-2); }

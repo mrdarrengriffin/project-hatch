@@ -9,6 +9,7 @@ import { squareApp, tokenKey, type SquareApp, type SquareEnvironment } from '~/p
 import { getBrand } from '~/modules/tenancy/service';
 import { getSettings } from '~/modules/settings/service';
 import { paymentSettings } from '~/modules/settings/groups';
+import { isTestMode } from './flags';
 
 /**
  * Each brand's own Square account (D34). The business connects it with Square's OAuth ("Connect Square"); Hatch
@@ -53,6 +54,21 @@ function appFor(environment: SquareEnvironment): SquareApp {
 /** The environment the business's Square mode setting points at. */
 export async function activeEnvironment(ctx: Ctx): Promise<SquareEnvironment> {
   return (await getSettings(ctx, paymentSettings)).squareMode === 'test' ? 'sandbox' : 'production';
+}
+
+/**
+ * Test mode in use (D44): Square mode is test and a test connection exists. Kiosk, KDS and admin show a banner, and
+ * orders taken now are marked test and left out of reports.
+ */
+export async function inTestMode(ctx: Ctx): Promise<boolean> {
+  const environment = await activeEnvironment(ctx);
+  if (environment !== 'sandbox') return false;
+  const rows = await ctx.db
+    .select({ environment: paymentConnections.environment })
+    .from(paymentConnections)
+    .where(and(eq(paymentConnections.tenantId, ctx.tenantId), eq(paymentConnections.environment, 'sandbox')))
+    .limit(1);
+  return isTestMode(environment, rows);
 }
 
 async function connectionRow(ctx: Ctx, brandId: string, environment: SquareEnvironment) {
@@ -145,7 +161,7 @@ export async function connectSandboxToken(ctx: Ctx, brandId: string, accessToken
   try {
     locations = await listLocations(app, accessToken.trim());
   } catch (e) {
-    throw new AppError(e instanceof SquareError ? `Square didn't accept that sandbox token: ${e.message}` : 'Could not reach Square.');
+    throw new AppError(e instanceof SquareError ? `Square didn't accept that test access token: ${e.message}` : 'Could not reach Square.');
   }
   await save(ctx.db, ctx.tenantId, brandId, 'sandbox', { access_token: accessToken.trim(), merchant_id: 'sandbox', expires_at: '' }, locations, ctx.user?.id ?? null);
 }

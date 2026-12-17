@@ -29,7 +29,7 @@ const [ingredients, stock, moves, waste] = await Promise.all([listIngredients(ct
 const canEditMenu = allows(Astro.locals.user, 'menu');
 const kindLabel: Record<string, string> = {
   sale: 'Sale',
-  void_restock: 'Void (put back)',
+  void_restock: 'Cancel (put back)',
   refund_restock: 'Refund (put back)',
   delivery: 'Delivery',
   waste: 'Waste',
