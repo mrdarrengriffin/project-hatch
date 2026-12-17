@@ -152,14 +152,15 @@ const splashHeading = kiosk.splashHeading || brand.name;
       <p class="notice" data-notice role="status" hidden></p>
       <div class="total"><span>Total</span><span class="price" data-total>£0.00</span></div>
       {kiosk.askCustomerName && <input class="name-input" data-customer-name maxlength="40" placeholder="Your name (optional)" aria-label="Your name" />}
-      {cardReady && <button class="btn btn-primary" data-checkout="card" disabled>Pay by card</button>}
-      {acceptCash && <button class="btn" data-checkout="cash" disabled>Pay cash at the window</button>}
+      {/* Both always there, hidden when not taken: a card machine assigned on the KDS shows up without a reload. */}
+      <button class="btn btn-primary" data-checkout="card" disabled hidden={!cardReady}>Pay by card</button>
+      <button class="btn" data-checkout="cash" disabled hidden={!acceptCash}>Pay cash at the window</button>
       <button class="btn clear" data-clear hidden>Start again</button>
     </aside>
   </div>
 
   <div class="splash" data-splash hidden>
-    {payNote && <p class="splash-note">{payNote}</p>}
+    <p class="splash-note" data-splash-note hidden={!payNote}>{payNote}</p>
     <p class="pre">{kiosk.splashPreheading}</p>
     <p class="heading">{splashHeading}</p>
     <p class="tap">{kiosk.splashInstruction}</p>
@@ -434,19 +435,37 @@ const splashHeading = kiosk.splashHeading || brand.name;
     }
     const fresh = doc.getElementById('menu-data')?.textContent;
     if (!fresh) return;
+    // Only what changed is redrawn: rebuilding an unchanged menu would make its photos flicker.
+    const swap = (sel: string) => {
+      const html = doc.querySelector(sel)?.innerHTML ?? '';
+      const el = $(sel);
+      if (el.innerHTML === html) return false;
+      el.innerHTML = html;
+      return true;
+    };
     const menuEl = $('.menu');
     const scroll = menuEl.scrollTop;
-    menuEl.innerHTML = doc.querySelector('.menu')?.innerHTML ?? '';
-    menuEl.scrollTo({ top: scroll, behavior: 'instant' });
-    $('.cats').innerHTML = doc.querySelector('.cats')?.innerHTML ?? '';
-    $('[data-banner]').innerHTML = doc.querySelector('[data-banner]')?.innerHTML ?? '';
+    if (swap('.menu')) menuEl.scrollTo({ top: scroll, behavior: 'instant' });
+    swap('.cats');
+    swap('[data-banner]');
     $('#menu-data').textContent = fresh;
+    const next = doc.querySelector<HTMLElement>('.kiosk');
+    const kiosk = $('.kiosk');
     // Paused, closed or open again: the full screen follows once nobody is ordering (D42).
-    $('.kiosk').dataset.ordering = (doc.querySelector('.kiosk') as HTMLElement | null)?.dataset.ordering ?? 'open';
+    kiosk.dataset.ordering = next?.dataset.ordering ?? 'open';
     $('[data-stopped-message]').textContent = doc.querySelector('[data-stopped-message]')?.textContent ?? '';
     applyOrdering();
-    // A card machine was paired or unpaired: the payment buttons change, so reload once nobody is mid-order.
-    if ((doc.querySelector('.kiosk') as HTMLElement | null)?.dataset.cardReady !== $('.kiosk').dataset.cardReady) reloadWhenIdle();
+    // A card machine assigned or unassigned, or cash switched: the pay buttons and the cash-only note follow in place.
+    kiosk.dataset.cardReady = next?.dataset.cardReady ?? 'no';
+    kiosk.toggleAttribute('data-simulated', !!next?.hasAttribute('data-simulated'));
+    for (const tender of ['card', 'cash']) {
+      const btn = document.querySelector<HTMLElement>(`[data-checkout="${tender}"]`);
+      if (btn) btn.hidden = doc.querySelector(`[data-checkout="${tender}"]`)?.hasAttribute('hidden') ?? true;
+    }
+    const note = doc.querySelector('[data-splash-note]');
+    const splashNote = $('[data-splash-note]');
+    splashNote.textContent = note?.textContent ?? '';
+    splashNote.hidden = !note || note.hasAttribute('hidden');
     menu = JSON.parse(fresh);
     const dropped = basket.setMenu(menu);
     renderBasket();
@@ -558,14 +577,7 @@ const splashHeading = kiosk.splashHeading || brand.name;
     polling = window.setTimeout(poll, 1500);
   }
 
-  let reloadPending = false;
-  function reloadWhenIdle() {
-    if (basket.lines.length === 0 && !payDialog.open && !productDialog.open) return location.reload();
-    reloadPending = true;
-  }
-
   function resetKiosk() {
-    if (reloadPending) return location.reload();
     window.clearTimeout(polling);
     if (payDialog.open) payDialog.close();
     if (productDialog.open) productDialog.close('cancel');
