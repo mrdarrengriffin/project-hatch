@@ -38,7 +38,7 @@ health (D40); one status per device on the KDS, Devices and Today (D41); pause a
 1. **Staff and access (D43):** admin accounts with roles and permission toggles; the KDS as a paired device with
    its own rules, optional screen PIN and manager PIN for refunds; pairing by a code shown in the admin or KDS.
 2. **Remaining settings pages:** locations (hours, closures), reasons, VAT rates.
-3. **Words on screen:** rename to the agreed words in .
+3. **Words on screen:** rename to the agreed words in `docs/structure.md`.
 4. **Later (issues):** pause from the admin (#8), legacy importer (#9), several printers (#6), Square sandbox e2e
    (#7), design system (#4), plugins (#5).
 
