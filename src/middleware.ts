@@ -33,7 +33,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     if (!context.locals.user && consoleNeedsSignIn(page)) {
       return context.redirect(`/login?next=${encodeURIComponent(context.url.pathname + context.url.search)}`);
     }
-    return next(page);
+    return next(page + context.url.search);
   }
   if (isConsolePath(context.url.pathname)) return new Response('Not found', { status: 404 });
   const tenant = slug ? await findTenantBySlug(db, slug) : null;

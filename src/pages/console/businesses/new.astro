@@ -1,0 +1,77 @@
+---
+import ConsoleShell from '~/components/ConsoleShell.astro';
+import InviteLink from '~/components/InviteLink.astro';
+import { newBusinessInput, slugFromName } from '~/modules/console/inputs';
+import { businessOrigin } from '~/modules/console/routing';
+import { createBusiness } from '~/modules/console/service';
+import { inviteLink } from '~/modules/staff/invites';
+import { zodProblem, type FormProblem } from '~/server/admin/forms';
+import { getDb } from '~/server/db';
+import { AppError } from '~/server/errors';
+
+let problem: FormProblem | null = null;
+const values = { name: '', slug: '', ownerName: '', ownerEmail: '' };
+let created: { id: string; name: string; link: string; origin: string } | null = null;
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  for (const k of Object.keys(values) as (keyof typeof values)[]) values[k] = String(form.get(k) ?? '').slice(0, 200);
+  if (!values.slug.trim()) values.slug = slugFromName(values.name);
+  const parsed = newBusinessInput.safeParse(values);
+  if (!parsed.success) problem = zodProblem(parsed.error);
+  else {
+    try {
+      const { tenant, token } = await createBusiness(getDb(), parsed.data);
+      const origin = businessOrigin(Astro.url, tenant.slug);
+      created = { id: tenant.id, name: tenant.name, origin, link: inviteLink(origin, token) };
+    } catch (e) {
+      if (!(e instanceof AppError)) throw e;
+      problem = { message: e.message, fields: e.code === 'conflict' ? { slug: e.message } : {} };
+    }
+  }
+  if (problem) Astro.response.status = 400;
+}
+const domain = Astro.url.host.split('.').slice(1).join('.');
+---
+
+<ConsoleShell title={created ? `${created.name} is set up` : 'Add a business'} problem={problem}>
+  {
+    created ? (
+      <>
+        <InviteLink link={created.link} name={values.ownerName.trim()} email={values.ownerEmail.trim().toLowerCase()} />
+        <p>
+          The business starts as a trial with the default order statuses, reasons and VAT rates. Its address is{' '}
+          <a href={created.origin}>{created.origin.replace(/^https?:\/\//, '')}</a>.
+        </p>
+        <p><a class="btn btn-primary" href={`/businesses/${created.id}`}>Open the business</a> <a class="btn" href="/businesses">Back to businesses</a></p>
+      </>
+    ) : (
+      <form method="post" class="panel">
+        <label>Business name
+          <input name="name" required maxlength="100" value={values.name} autocomplete="off" />
+          {problem?.fields.name && <span class="field-error">{problem.fields.name}</span>}
+        </label>
+        <label>Address
+          <span class="d-flex align-items-center gap-2">
+            <input name="slug" maxlength="30" value={values.slug} placeholder="made from the name if left empty" autocomplete="off" style="max-width: 20rem" />
+            <span class="muted fw-normal">.{domain}</span>
+          </span>
+          {problem?.fields.slug && <span class="field-error">{problem.fields.slug}</span>}
+        </label>
+        <h2>Owner</h2>
+        <div class="row">
+          <label>Name
+            <input name="ownerName" required maxlength="100" value={values.ownerName} autocomplete="off" />
+            {problem?.fields.ownerName && <span class="field-error">{problem.fields.ownerName}</span>}
+          </label>
+          <label>Email
+            <input name="ownerEmail" type="email" required maxlength="200" value={values.ownerEmail} autocomplete="off" />
+            {problem?.fields.ownerEmail && <span class="field-error">{problem.fields.ownerEmail}</span>}
+          </label>
+        </div>
+        <p class="muted">You'll get a link to send the owner. They choose their password when they open it.</p>
+        <div><button class="btn btn-primary">Add business</button> <a class="btn" href="/businesses">Cancel</a></div>
+      </form>
+    )
+  }
+</ConsoleShell>

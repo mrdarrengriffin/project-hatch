@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { consoleNeedsSignIn, consolePage, isConsolePath } from './routing';
+import { businessOrigin, consoleNeedsSignIn, consolePage, isConsolePath } from './routing';
 
 describe('Console routing', () => {
   it('serves Console pages from the root of its address', () => {
@@ -26,5 +26,10 @@ describe('Console routing', () => {
     expect(consoleNeedsSignIn('/console')).toBe(true);
     expect(consoleNeedsSignIn('/console/businesses')).toBe(true);
     expect(consoleNeedsSignIn('/console/login/x')).toBe(true);
+  });
+
+  it('works out a business address from the Console address', () => {
+    expect(businessOrigin(new URL('https://console.example.com/businesses'), 'tacos')).toBe('https://tacos.example.com');
+    expect(businessOrigin(new URL('http://console.localhost:4380/x'), 'demo')).toBe('http://demo.localhost:4380');
   });
 });

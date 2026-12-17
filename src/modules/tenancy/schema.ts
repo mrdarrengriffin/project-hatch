@@ -1,6 +1,9 @@
 import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { bool, createdAt, id, sort, tenantId, timestamp } from '../../db/columns';
 
+export const BUSINESS_STATUSES = ['trial', 'active', 'paused', 'cancelled'] as const;
+export type BusinessStatus = (typeof BUSINESS_STATUSES)[number];
+
 /** The operator's account (design §2). Resolved from the subdomain; every other row carries its id. */
 export const tenants = sqliteTable('tenants', {
   id: id(),
@@ -8,6 +11,10 @@ export const tenants = sqliteTable('tenants', {
   name: text('name').notNull(),
   /** Secret in the address the business's printers poll (CloudPRNT, D33); made on first use. */
   printerKey: text('printer_key'),
+  /** Set in the Console (issue #12). A label only for now: real effects come with billing (D46). */
+  status: text('status').$type<BusinessStatus>().notNull().default('active'),
+  /** The Console's own notes about the business; never shown to the business. */
+  notes: text('notes').notNull().default(''),
   createdAt: createdAt(),
 });
 

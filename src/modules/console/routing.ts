@@ -25,3 +25,13 @@ export function consolePage(path: string): string | null {
 export function consoleNeedsSignIn(page: string): boolean {
   return !PUBLIC.has(page.slice(CONSOLE_PREFIX.length));
 }
+
+/**
+ * A business's own address, from the Console's: `console.<domain>` → `<slug>.<domain>`, keeping the scheme and port
+ * (so `console.localhost:4380` → `demo.localhost:4380` in development).
+ */
+export function businessOrigin(consoleUrl: URL, slug: string): string {
+  const [, ...rest] = consoleUrl.hostname.split('.');
+  const port = consoleUrl.port ? `:${consoleUrl.port}` : '';
+  return `${consoleUrl.protocol}//${[slug, ...rest].join('.')}${port}`;
+}

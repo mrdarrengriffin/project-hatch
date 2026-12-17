@@ -1,0 +1,135 @@
+---
+import ConsoleShell from '~/components/ConsoleShell.astro';
+import InviteLink from '~/components/InviteLink.astro';
+import { BUSINESS_STATUSES } from '~/db/schema';
+import { businessDetailsInput, ownerInviteInput } from '~/modules/console/inputs';
+import { businessOrigin } from '~/modules/console/routing';
+import { getBusiness, inviteOwner, updateBusinessDetails } from '~/modules/console/service';
+import { inviteLink } from '~/modules/staff/invites';
+import { noteFrom, zodProblem, type FormProblem } from '~/server/admin/forms';
+import { getDb } from '~/server/db';
+import { AppError } from '~/server/errors';
+
+const db = getDb();
+const id = Astro.params.id!;
+let problem: FormProblem | null = null;
+let invited: { link: string; name: string; email: string } | null = null;
+const inviteValues = { name: '', email: '' };
+
+const load = async () => {
+  try {
+    return await getBusiness(db, id);
+  } catch (e) {
+    if (e instanceof AppError && e.code === 'not_found') return null;
+    throw e;
+  }
+};
+if (!(await load())) return new Response('Business not found', { status: 404 });
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const intent = form.get('intent');
+  if (intent === 'details') {
+    const parsed = businessDetailsInput.safeParse({ status: form.get('status'), notes: String(form.get('notes') ?? '') });
+    if (!parsed.success) problem = zodProblem(parsed.error);
+    else {
+      await updateBusinessDetails(db, id, parsed.data);
+      return Astro.redirect(`/businesses/${id}?note=saved`);
+    }
+  } else if (intent === 'invite') {
+    inviteValues.name = String(form.get('name') ?? '').slice(0, 100);
+    inviteValues.email = String(form.get('email') ?? '').slice(0, 200);
+    const parsed = ownerInviteInput.safeParse(inviteValues);
+    if (!parsed.success) problem = zodProblem(parsed.error);
+    else {
+      const token = await inviteOwner(db, id, parsed.data);
+      const { tenant } = (await load())!;
+      invited = { link: inviteLink(businessOrigin(Astro.url, tenant.slug), token), ...parsed.data };
+    }
+  }
+  if (problem) Astro.response.status = 400;
+}
+
+const business = (await load())!;
+const { tenant, owners, invites } = business;
+const origin = businessOrigin(Astro.url, tenant.slug);
+const note = noteFrom(Astro.url);
+const date = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/London' });
+const when = (d: Date) => d.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' });
+const statusLabel = (s: string) => s[0]!.toUpperCase() + s.slice(1);
+---
+
+<ConsoleShell title={tenant.name} note={note} problem={problem}>
+  <a slot="actions" class="btn" href="/businesses">All businesses</a>
+
+  {invited && <InviteLink {...invited} />}
+
+  <section class="panel">
+    <h2>Details</h2>
+    <p>Address: <a href={origin}>{origin.replace(/^https?:\/\//, '')}</a> · added {date(tenant.createdAt)}</p>
+    <form method="post" class="d-grid gap-3">
+      <input type="hidden" name="intent" value="details" />
+      <label>Status
+        <select name="status" style="max-width: 14rem">
+          {BUSINESS_STATUSES.map((s) => <option value={s} selected={s === tenant.status}>{statusLabel(s)}</option>)}
+        </select>
+        <span class="muted fw-normal">A label for now: it doesn't change what the business can do.</span>
+      </label>
+      <label>Notes
+        <textarea name="notes" maxlength="5000" placeholder="Only seen here, never by the business">{tenant.notes}</textarea>
+      </label>
+      <div><button class="btn btn-primary">Save</button></div>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2>Owners</h2>
+    {
+      owners.length ? (
+        <table>
+          <thead><tr><th>Name</th><th>Email</th><th>Last signed in</th></tr></thead>
+          <tbody>
+            {owners.map((o) => (
+              <tr><td>{o.name}</td><td>{o.email}</td><td>{o.lastLoginAt ? when(o.lastLoginAt) : <span class="muted">Never</span>}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p class="muted">No owner has set up their account yet.</p>
+      )
+    }
+    {
+      invites.length > 0 && (
+        <>
+          <h2>Waiting to be used</h2>
+          <table>
+            <thead><tr><th>Name</th><th>Email</th><th>Link works until</th></tr></thead>
+            <tbody>
+              {invites.map((i) => (
+                <tr><td>{i.name}</td><td>{i.email}</td><td>{when(i.expiresAt)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )
+    }
+    <details open={problem !== null && inviteValues.email !== ''}>
+      <summary>Invite an owner</summary>
+      <form method="post" class="d-grid gap-3">
+        <input type="hidden" name="intent" value="invite" />
+        <div class="row">
+          <label>Name
+            <input name="name" required maxlength="100" value={inviteValues.name} autocomplete="off" />
+            {problem?.fields.name && <span class="field-error">{problem.fields.name}</span>}
+          </label>
+          <label>Email
+            <input name="email" type="email" required maxlength="200" value={inviteValues.email} autocomplete="off" />
+            {problem?.fields.email && <span class="field-error">{problem.fields.email}</span>}
+          </label>
+        </div>
+        <p class="muted">A new link for someone already invited replaces their old one.</p>
+        <div><button class="btn btn-primary">Make invite link</button></div>
+      </form>
+    </details>
+  </section>
+</ConsoleShell>

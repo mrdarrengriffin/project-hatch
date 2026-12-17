@@ -5,22 +5,25 @@ import { getDb } from '~/server/db';
 
 const rows = await listBusinesses(getDb());
 const since = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/London' });
+const statusLabel = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 ---
 
 <ConsoleShell title="Businesses">
+  <a slot="actions" class="btn btn-primary" href="/businesses/new">Add business</a>
   <section class="panel">
     {
       rows.length ? (
         <table>
           <thead>
-            <tr><th>Business</th><th>Address</th><th>Owner</th><th>Since</th></tr>
+            <tr><th>Business</th><th>Address</th><th>Status</th><th>Owner</th><th>Since</th></tr>
           </thead>
           <tbody>
             {rows.map(({ tenant, owners }) => (
               <tr>
-                <td>{tenant.name}</td>
+                <td><a href={`/businesses/${tenant.id}`}>{tenant.name}</a></td>
                 <td><code>{tenant.slug}</code></td>
-                <td>{owners.length ? owners.map((o) => <div>{o.name} <span class="muted">{o.email}</span></div>) : <span class="muted">No owner yet</span>}</td>
+                <td><span class="pill">{statusLabel(tenant.status)}</span></td>
+                <td>{owners.length ? owners.map((o) => <div>{o.name} <span class="muted">{o.email}</span></div>) : <span class="muted">Not set up yet</span>}</td>
                 <td>{since(tenant.createdAt)}</td>
               </tr>
             ))}

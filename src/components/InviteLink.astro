@@ -1,0 +1,35 @@
+---
+import { INVITE_DAYS } from '~/modules/staff/invites';
+
+/** A new invite link, shown once (only its hash is kept): copy it and send it to the person. */
+interface Props {
+  link: string;
+  name: string;
+  email: string;
+}
+const { link, name, email } = Astro.props;
+---
+
+<section class="panel border-success">
+  <h2>Invite link for {name}</h2>
+  <p>Send this to {email}. It works once, for {INVITE_DAYS} days, and won't be shown again.</p>
+  <div class="d-flex gap-2">
+    <input readonly value={link} aria-label="Invite link" data-invite-link />
+    <button type="button" class="btn btn-primary" data-copy>Copy</button>
+  </div>
+</section>
+
+<script>
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
+    button.addEventListener('click', async () => {
+      const input = button.parentElement!.querySelector<HTMLInputElement>('[data-invite-link]')!;
+      input.select();
+      try {
+        await navigator.clipboard.writeText(input.value);
+        button.textContent = 'Copied';
+      } catch {
+        button.textContent = 'Press Ctrl+C';
+      }
+    });
+  }
+</script>

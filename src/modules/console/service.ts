@@ -1,27 +1,88 @@
 import { and, asc, eq, inArray } from 'drizzle-orm';
-import { tenants, users } from '~/db/schema';
+import { brands, invites, locations, orderStatuses, reasons, taxRates, tenants, users, type BusinessStatus } from '~/db/schema';
 import type { Db } from '~/server/db';
+import { AppError, notFound } from '~/server/errors';
 import type { Tenant } from '~/modules/tenancy/service';
+import { DEFAULT_REASONS, DEFAULT_STATUSES, DEFAULT_TAX_RATES, sortWithinKind } from '~/modules/tenancy/defaults';
+import { newOwnerInvite, pendingInvites, retireInvites, type Invite } from '~/modules/staff/invites';
+import type { NewBusinessInput } from './inputs';
 
 /**
- * The Console (issue #12) works across every business, so its queries take the database, not a business's `Ctx`.
+ * The Console (issue #12, D46) works across every business, so its queries take the database, not a business's `Ctx`.
  * Only Console pages call these: they are signed in as a platform user (middleware).
  */
+export interface Owner {
+  name: string;
+  email: string;
+  lastLoginAt: Date | null;
+}
 export interface BusinessRow {
   tenant: Tenant;
-  owners: { name: string; email: string }[];
+  owners: Owner[];
+}
+
+async function ownersOf(db: Db, tenantIds: string[]) {
+  if (!tenantIds.length) return [];
+  return db
+    .select({ tenantId: users.tenantId, name: users.name, email: users.email, lastLoginAt: users.lastLoginAt })
+    .from(users)
+    .where(and(eq(users.role, 'owner'), inArray(users.tenantId, tenantIds)))
+    .orderBy(asc(users.name));
 }
 
 export async function listBusinesses(db: Db): Promise<BusinessRow[]> {
   const all = await db.select().from(tenants).orderBy(asc(tenants.name));
-  if (!all.length) return [];
-  const owners = await db
-    .select({ tenantId: users.tenantId, name: users.name, email: users.email })
-    .from(users)
-    .where(and(eq(users.role, 'owner'), inArray(users.tenantId, all.map((t) => t.id))))
-    .orderBy(asc(users.name));
+  const owners = await ownersOf(db, all.map((t) => t.id));
   return all.map((tenant) => ({
     tenant,
-    owners: owners.filter((o) => o.tenantId === tenant.id).map(({ name, email }) => ({ name, email })),
+    owners: owners.filter((o) => o.tenantId === tenant.id).map(({ tenantId: _, ...o }) => o),
   }));
+}
+
+export interface Business extends BusinessRow {
+  invites: Invite[];
+}
+
+export async function getBusiness(db: Db, id: string): Promise<Business> {
+  const tenant = await db.query.tenants.findFirst({ where: eq(tenants.id, id) });
+  if (!tenant) throw notFound('Business');
+  const owners = (await ownersOf(db, [id])).map(({ tenantId: _, ...o }) => o);
+  return { tenant, owners, invites: await pendingInvites(db, id) };
+}
+
+/**
+ * A new business with everything it needs to work from the first sign-in: its brand (one per business, D35), a
+ * location, the default order statuses, reasons and VAT rates, and an invite for its owner. Starts as a trial.
+ * Returns the invite token: the link is shown once.
+ */
+export async function createBusiness(db: Db, input: NewBusinessInput): Promise<{ tenant: Tenant; token: string }> {
+  const taken = await db.query.tenants.findFirst({ where: eq(tenants.slug, input.slug) });
+  if (taken) throw new AppError('Another business already has that address.', 'conflict');
+
+  const tenantId = crypto.randomUUID();
+  const { token, row } = await newOwnerInvite(tenantId, { name: input.ownerName, email: input.ownerEmail });
+  await db.batch([
+    db.insert(tenants).values({ id: tenantId, slug: input.slug, name: input.name, status: 'trial' }),
+    db.insert(brands).values({ tenantId, slug: input.slug, name: input.name, receiptHeader: input.name, sort: 1 }),
+    db.insert(locations).values({ tenantId, name: input.name, sort: 1 }),
+    db.insert(orderStatuses).values(DEFAULT_STATUSES.map((s, i) => ({ tenantId, ...s, sort: i + 1 }))),
+    db.insert(reasons).values(sortWithinKind(DEFAULT_REASONS).map((r) => ({ tenantId, ...r }))),
+    db.insert(taxRates).values(DEFAULT_TAX_RATES.map((t, i) => ({ tenantId, ...t, sort: i + 1 }))),
+    db.insert(invites).values(row),
+  ]);
+  const tenant = await db.query.tenants.findFirst({ where: eq(tenants.id, tenantId) });
+  return { tenant: tenant!, token };
+}
+
+export async function updateBusinessDetails(db: Db, id: string, input: { status: BusinessStatus; notes: string }): Promise<void> {
+  await getBusiness(db, id);
+  await db.update(tenants).set(input).where(eq(tenants.id, id));
+}
+
+/** A new owner invite link for a business; earlier unused links for the same email stop working. */
+export async function inviteOwner(db: Db, tenantId: string, input: { name: string; email: string }): Promise<string> {
+  await getBusiness(db, tenantId);
+  const { token, row } = await newOwnerInvite(tenantId, input);
+  await db.batch([retireInvites(db, tenantId, input.email), db.insert(invites).values(row)]);
+  return token;
 }

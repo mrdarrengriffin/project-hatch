@@ -487,3 +487,7 @@ the platform team, platform settings) carry no `tenant_id`. This is the one exce
 Console code reads them. The Console is core, not a plugin: someone self-hosting several trucks needs it too; plans
 and billing inside it come from the `billing` plugin and are hidden while it is off. A business's status (trial,
 active, paused, cancelled) is a label in the Console for now; real effects come with billing.
+Console pages handle their own form posts (as the sign-in page does) rather than Astro Actions: actions are
+business-scoped and aren't served on the Console address. A new business gets its owner by an **invite link**
+(`/welcome?token=…` on its own address, 7 days, used once, only a hash stored), copied from the Console and sent by
+hand until email sending exists.

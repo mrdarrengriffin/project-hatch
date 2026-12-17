@@ -1,5 +1,6 @@
 import type { AstroGlobal } from 'astro';
 import { isInputError, type ActionError } from 'astro:actions';
+import { z } from 'astro/zod';
 
 /** What a page shows after a form action failed: a message, plus per-field messages for bad input. */
 export interface FormProblem {
@@ -14,6 +15,13 @@ export function formProblem(error: ActionError | undefined): FormProblem | null 
     return { message: 'Please check the highlighted fields.', fields };
   }
   return { message: error.message, fields: {} };
+}
+
+/** The same, for pages that check a posted form with Zod themselves (the Console, which has no actions). */
+export function zodProblem(error: z.ZodError): FormProblem {
+  const fieldErrors: Record<string, string[] | undefined> = z.flattenError(error).fieldErrors;
+  const fields = Object.fromEntries(Object.entries(fieldErrors).map(([k, v]) => [k, v?.[0]]));
+  return { message: 'Please check the highlighted fields.', fields };
 }
 
 /** Flash notes after a redirect, chosen by key so the query string can't inject text. */

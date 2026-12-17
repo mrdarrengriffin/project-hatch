@@ -1,0 +1,66 @@
+---
+import AuthCard from '~/components/AuthCard.astro';
+import Base from '~/layouts/Base.astro';
+import { acceptInvite, findInvite } from '~/modules/staff/invites';
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '~/server/auth/password';
+import { getDb } from '~/server/db';
+import { AppError } from '~/server/errors';
+
+// An invite link from the Console (issue #12): the new owner chooses a password and is signed in.
+const { tenant } = Astro.locals;
+const db = getDb();
+const token = Astro.url.searchParams.get('token') ?? '';
+const invite = await findInvite(db, tenant.id, token);
+
+let error: string | null = null;
+let name = invite?.name ?? '';
+
+if (invite && Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  name = String(form.get('name') ?? '').trim().slice(0, 100);
+  const password = String(form.get('password') ?? '');
+  const confirm = String(form.get('confirm') ?? '');
+  if (!name) error = 'Enter your name.';
+  else if (password.length < MIN_PASSWORD_LENGTH || password.length > MAX_PASSWORD_LENGTH)
+    error = `Use a password of at least ${MIN_PASSWORD_LENGTH} characters.`;
+  else if (password !== confirm) error = 'The passwords don’t match.';
+  else {
+    try {
+      const user = await acceptInvite(db, invite, { name, password });
+      await Astro.session?.regenerate();
+      Astro.session?.set('userId', user.id);
+      return Astro.redirect('/admin');
+    } catch (e) {
+      if (!(e instanceof AppError)) throw e;
+      error = e.message;
+    }
+  }
+  Astro.response.status = 400;
+}
+if (!invite) Astro.response.status = 404;
+---
+
+<Base title={`Welcome · ${tenant.name}`}>
+  {
+    invite ? (
+      <AuthCard title={`Welcome to ${tenant.name}`} subtitle="Choose a password for your account">
+        {error && <p class="error" role="alert">{error}</p>}
+        <form method="post">
+          <label>Your name <input name="name" required autocomplete="name" value={name} /></label>
+          <label>Email <input type="email" value={invite.email} readonly autocomplete="username" /></label>
+          <label>Password
+            <input name="password" type="password" required minlength={MIN_PASSWORD_LENGTH} autocomplete="new-password" />
+          </label>
+          <label>Confirm password
+            <input name="confirm" type="password" required minlength={MIN_PASSWORD_LENGTH} autocomplete="new-password" />
+          </label>
+          <button class="btn btn-primary">Create account</button>
+        </form>
+      </AuthCard>
+    ) : (
+      <AuthCard title="This link doesn’t work" subtitle={tenant.name}>
+        <p>It may have expired or already been used. Ask for a new one, or <a href="/login">sign in</a> if you have an account.</p>
+      </AuthCard>
+    )
+  }
+</Base>

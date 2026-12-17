@@ -49,3 +49,25 @@ export const loginFailures = sqliteTable(
   },
   (t) => [index('login_failures_subject_idx').on(t.subject, t.at)],
 );
+
+/**
+ * A link that lets someone set their password and join a business (issue #12: the Console invites each new owner).
+ * Only a hash of the token is kept; the link is shown once, when it is made.
+ */
+export const invites = sqliteTable(
+  'invites',
+  {
+    id: id(),
+    tenantId: text('tenant_id').notNull().references(() => tenants.id),
+    /** Stored lower-cased and trimmed. */
+    email: text('email').notNull(),
+    name: text('name').notNull(),
+    role: text('role').$type<Exclude<Role, 'platform'>>().notNull(),
+    /** SHA-256 of the token, base64url. */
+    tokenHash: text('token_hash').notNull(),
+    expiresAt: timestamp('expires_at').notNull(),
+    acceptedAt: timestamp('accepted_at'),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('invites_token_idx').on(t.tokenHash), index('invites_tenant_idx').on(t.tenantId)],
+);
