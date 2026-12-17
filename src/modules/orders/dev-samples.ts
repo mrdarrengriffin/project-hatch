@@ -4,12 +4,12 @@ import type { Ctx } from '~/server/context';
 import { loadBrandMenu } from '~/modules/catalogue/menu';
 import { priceBasket, PricingError } from '~/modules/catalogue/pricing/price-basket';
 import type { BasketLineInput, Catalog, CatalogItem } from '~/modules/catalogue/pricing/types';
-import { payByCash } from '~/modules/payments/service';
+import { collectCash, payByCash } from '~/modules/payments/service';
 import { sessionForOrder } from '~/modules/sessions/service';
 import { getSettings } from '~/modules/settings/service';
 import { kioskSettings, orderingSettings } from '~/modules/settings/groups';
 import { currentBrand } from '~/modules/tenancy/service';
-import { createOrder, listStatuses, placeOrder, setStatus } from './service';
+import { createOrder, listKitchenOrders, listStatuses, placeOrder, setStatus } from './service';
 import type { Channel } from './schema';
 
 /**
@@ -77,4 +77,19 @@ export async function createSampleOrders(ctx: Ctx, count: number): Promise<numbe
     if (placed.number) numbers.push(placed.number);
   }
   return numbers;
+}
+
+/** Dev only: clear the KDS by closing every open ticket (cash marked collected first). History is kept. */
+export async function clearKitchen(ctx: Ctx): Promise<number> {
+  const brand = await currentBrand(ctx);
+  const closed = (await listStatuses(ctx)).find((s) => s.closed);
+  if (!closed) return 0;
+  let n = 0;
+  for (const { order, status } of await listKitchenOrders(ctx, brand.id, 0)) {
+    if (status?.closed) continue;
+    if (order.paymentState === 'awaiting_cash') await collectCash(ctx, order.id);
+    await setStatus(ctx, order.id, closed.id);
+    n++;
+  }
+  return n;
 }
