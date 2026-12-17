@@ -87,7 +87,8 @@ const menuData: MenuData = Object.fromEntries(
       description: i.description,
       allergens: i.allergens,
       tags: i.tags.map((t) => DIETARY_TAGS[t]),
-      quickAdd: i.quickAdd && kiosk.quickAdd && i.variations.length === 1 && i.lists.every((l) => l.minSelect === 0),
+      // Only when there is nothing to choose (fries, drinks, sauces): optional extras would be skipped otherwise.
+      quickAdd: i.quickAdd && kiosk.quickAdd && i.variations.length === 1 && i.lists.length === 0,
       soldOut: i.soldOut,
       imageUrl: imageUrl(i.imageKey),
       variations: i.variations.map((v) => ({ id: v.id, name: v.name, pricePence: v.pricePence, soldOut: v.soldOut })),

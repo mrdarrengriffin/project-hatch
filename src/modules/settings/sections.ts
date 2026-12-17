@@ -143,7 +143,7 @@ export const FIELD_TEXT: Record<string, { label: string; help?: string }> = {
   'kiosk.dayFrom': { label: 'Day starts at', help: 'Automatic only. 24-hour time, e.g. 06:00.' },
   'kiosk.askCustomerName': { label: 'Ask for the customer\'s name', help: 'Shown on the kitchen display and receipt so you can call it out.' },
   'kiosk.showLocation': { label: 'Show where you are trading', help: 'e.g. "Today at Market Square" on the kiosk.' },
-  'kiosk.quickAdd': { label: 'One tap to add simple items', help: 'Items with one size and no required extras go straight into the basket.' },
+  'kiosk.quickAdd': { label: 'One tap to add simple items', help: 'Items with one size and no extras to choose (drinks, sauces) get a + that adds them straight to the basket.' },
   'kiosk.thankYouHeading': { label: 'Heading', help: 'Shown with the order number after paying.' },
   'kiosk.thankYouMessage': { label: 'Message' },
   'kiosk.returnAfterOrderSeconds': { label: 'Back to the welcome screen after (seconds)' },

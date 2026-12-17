@@ -114,7 +114,7 @@ const margin = (price: number, cost: number | null) => (cost === null ? '' : `${
           {Object.entries(BADGES).map(([key, label]) => <option value={key} selected={key === v.badge}>{label}</option>)}
         </select>
       </label>
-      <label class="check"><input type="checkbox" name="quickAdd" checked={v.quickAdd} /> Quick add from the menu (when no choice is required)</label>
+      <label class="check"><input type="checkbox" name="quickAdd" checked={v.quickAdd} /> Quick add from the menu (only for items with one size and no extras, e.g. drinks and sauces)</label>
     </div>
     <PhotoInput imageKey={item?.imageKey} />
     {err.image && <span class="field-error">{err.image}</span>}
