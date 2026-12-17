@@ -970,6 +970,8 @@ const splashHeading = kiosk.splashHeading || brand.name;
   .go:disabled { background: var(--soft); color: var(--muted); cursor: default; }
   .go.alt { height: 60px; font-size: 18px; background: var(--ink); color: #fff; }
   .go.alt:disabled { background: var(--soft); color: var(--muted); }
+  /* Cash only: cash is the main button. */
+  [data-checkout='card'][hidden] + .go.alt:not(:disabled) { height: 76px; font-size: 21px; background: var(--accent); color: var(--accent-ink); }
   .clear { height: 44px; color: var(--muted); font-weight: 600; }
   .sheet :global(.tag) {
     padding: .15rem .5rem; border-radius: 999px; background: #dcfce7; color: #166534; font-size: .75rem; font-weight: 600;
