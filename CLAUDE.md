@@ -151,6 +151,13 @@ host port **4380**. Bare `localhost` serves the `demo` tenant in dev; `<slug>.lo
 ## Working rules
 - **Git:** commits and PRs carry only the user as author: no Claude co-author trailers, no "Generated with"
   footers. Work on `main` and push after each commit (the owner asked for this, 2026-12-15).
+- **Two sessions at once:** the owner sometimes runs two Claude sessions on this repo. Stage only your own files,
+  by name (never `git add -A` / `git add .`); changes you didn't make belong to the other session.
+  When both are building something big at the same time, the newer job moves to its own worktree and branch:
+  `git worktree add ../project-hatch-<job> -b <job>`. Open that folder as its own devcontainer, but first give it a
+  different host port (`appPort`, e.g. `4381:4321`) and node_modules volume name (`hatch-node-modules-<job>`) in its
+  `.devcontainer/devcontainer.json`, and don't commit those two changes. Merge into `main` and push when a piece is
+  done, then `git worktree remove` it.
 - Keep docs current as you go: a decision goes in `docs/decisions.md`, a feature's status in `docs/features.md`,
   and this file only gets pointers and the hard rules.
 - Licence is AGPL-3.0; anything hosted-service-specific (e.g. platform billing) belongs in a plugin, not core.
