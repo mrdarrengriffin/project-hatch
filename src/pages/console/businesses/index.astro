@@ -1,0 +1,34 @@
+---
+import ConsoleShell from '~/components/ConsoleShell.astro';
+import { listBusinesses } from '~/modules/console/service';
+import { getDb } from '~/server/db';
+
+const rows = await listBusinesses(getDb());
+const since = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/London' });
+---
+
+<ConsoleShell title="Businesses">
+  <section class="panel">
+    {
+      rows.length ? (
+        <table>
+          <thead>
+            <tr><th>Business</th><th>Address</th><th>Owner</th><th>Since</th></tr>
+          </thead>
+          <tbody>
+            {rows.map(({ tenant, owners }) => (
+              <tr>
+                <td>{tenant.name}</td>
+                <td><code>{tenant.slug}</code></td>
+                <td>{owners.length ? owners.map((o) => <div>{o.name} <span class="muted">{o.email}</span></div>) : <span class="muted">No owner yet</span>}</td>
+                <td>{since(tenant.createdAt)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p class="muted">No businesses yet.</p>
+      )
+    }
+  </section>
+</ConsoleShell>

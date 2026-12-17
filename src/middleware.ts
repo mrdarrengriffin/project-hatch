@@ -1,7 +1,8 @@
 import { defineMiddleware } from 'astro:middleware';
-import { loadSessionUser } from '~/server/auth/auth';
+import { loadPlatformUser, loadSessionUser } from '~/server/auth/auth';
 import { canAccess, isApiPath, isKdsPath, ruleFor } from '~/server/auth/guard';
-import { DEV_FALLBACK_TENANT, PLATFORM_SLUG } from '~/server/config';
+import { consoleNeedsSignIn, consolePage, isConsolePath } from '~/modules/console/routing';
+import { CONSOLE_SLUG, DEV_FALLBACK_TENANT, PLATFORM_SLUG } from '~/server/config';
 import { ctxForTenant } from '~/server/context';
 import { getDb } from '~/server/db';
 import { findTenantBySlug, tenantSlugFromHost } from '~/modules/tenancy/service';
@@ -21,6 +22,20 @@ export const onRequest = defineMiddleware(async (context, next) => {
   if (slug === PLATFORM_SLUG) {
     return context.url.pathname.startsWith('/api/square/') ? next() : new Response('Not found', { status: 404 });
   }
+  // The Console (`console.<domain>`, issue #12): platform users only, no business. Its pages have no `locals.tenant`.
+  if (slug === CONSOLE_SLUG) {
+    const page = consolePage(context.url.pathname);
+    // Assets pass through; actions aren't served here yet (theirs all act on a business).
+    if (!page) return context.url.pathname.startsWith('/_actions/') ? new Response('Not found', { status: 404 }) : next();
+    const userId = await context.session?.get('userId');
+    context.locals.user = userId ? await loadPlatformUser(db, userId) : null;
+    context.locals.device = null;
+    if (!context.locals.user && consoleNeedsSignIn(page)) {
+      return context.redirect(`/login?next=${encodeURIComponent(context.url.pathname + context.url.search)}`);
+    }
+    return next(page);
+  }
+  if (isConsolePath(context.url.pathname)) return new Response('Not found', { status: 404 });
   const tenant = slug ? await findTenantBySlug(db, slug) : null;
   if (!tenant) return new Response('Unknown truck', { status: 404 });
   context.locals.tenant = tenant;

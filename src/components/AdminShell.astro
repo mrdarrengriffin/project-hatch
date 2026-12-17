@@ -1,5 +1,6 @@
 ---
 import 'bootstrap/dist/css/bootstrap.min.css';
+import '~/styles/admin.css';
 import Base from '~/layouts/Base.astro';
 import type { FormProblem } from '~/server/admin/forms';
 import { allows, type Need } from '~/modules/staff/permissions';
@@ -130,73 +131,3 @@ const current = (l: { href: string; match?: (p: string) => boolean }) => (l.matc
     if (form.dataset.confirm && !confirm(form.dataset.confirm)) e.preventDefault();
   });
 </script>
-
-<style is:global>
-  /* Layout */
-  .admin { display: grid; grid-template-columns: 15rem 1fr; min-height: 100vh; background: var(--bs-body-bg); color: var(--bs-body-color); font-family: var(--bs-body-font-family); }
-  .admin .sidebar { position: sticky; top: 0; height: 100vh; overflow-y: auto; display: flex; flex-direction: column; padding: 1.25rem 1rem; }
-  .admin .content { max-width: 70rem; width: 100%; padding: 1.5rem 2rem 3rem; display: grid; gap: 1rem; align-content: start; }
-  @media (max-width: 760px) {
-    .admin { grid-template-columns: 1fr; }
-    .admin .sidebar { position: static; height: auto; }
-    .admin .content { padding: 1rem; }
-  }
-
-  /*
-   * Page markup uses a few short class names; they map onto Bootstrap here so pages stay terse:
-   * panel = card, btn small/danger = btn-sm/outline-danger, row = flex form row. Bare inputs, selects and
-   * tables get Bootstrap's form-control / form-select / table look.
-   */
-  .admin .panel { background: var(--bs-body-bg); border: var(--bs-border-width) solid var(--bs-border-color); border-radius: var(--bs-border-radius-lg); padding: 1rem 1.25rem; display: grid; gap: .85rem; box-shadow: var(--bs-box-shadow-sm); }
-  .admin h2 { font-size: 1.15rem; margin: 0; font-weight: 600; }
-  .admin p { margin: 0; }
-  .admin .muted { color: var(--bs-secondary-color); }
-  .admin .warn { padding: .6rem .9rem; border-radius: var(--bs-border-radius); background: var(--bs-warning-bg-subtle); color: var(--bs-warning-text-emphasis); }
-  .admin .field-error { color: var(--bs-danger); font-size: .875rem; }
-  .admin .row { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; margin: 0; }
-  .admin .row > * { width: auto; max-width: none; padding: 0; margin: 0; flex-shrink: 1; }
-  .admin .row > label { flex: 1 1 160px; }
-  .admin .inline { display: inline-flex; gap: .25rem; margin: 0; }
-  .admin label { display: grid; gap: .3rem; font-weight: 500; }
-  .admin label.check { display: inline-flex; align-items: center; gap: .45rem; font-weight: 400; }
-  .admin fieldset { border: var(--bs-border-width) solid var(--bs-border-color); border-radius: var(--bs-border-radius); padding: .5rem .9rem .75rem; display: flex; flex-wrap: wrap; gap: .35rem 1.25rem; }
-  .admin legend { float: none; width: auto; font-size: .95rem; font-weight: 600; padding: 0 .3rem; margin: 0; }
-  .admin details > summary { cursor: pointer; color: var(--bs-link-color); }
-  .admin details[open] > summary { margin-bottom: .5rem; }
-
-  .admin input:not([type='checkbox']):not([type='radio']):not([type='hidden']):not([type='file']),
-  .admin select:not(.form-select-sm),
-  .admin textarea {
-    display: block; width: 100%; padding: .375rem .75rem; font-size: 1rem; line-height: 1.5;
-    color: var(--bs-body-color); background-color: var(--bs-body-bg);
-    border: var(--bs-border-width) solid var(--bs-border-color); border-radius: var(--bs-border-radius);
-  }
-  .admin input:focus, .admin select:focus, .admin textarea:focus { border-color: #86b7fe; outline: 0; box-shadow: 0 0 0 .25rem rgb(13 110 253 / .25); }
-  .admin input:disabled, .admin select:disabled { background-color: var(--bs-secondary-bg); }
-  .admin input[type='checkbox'] { width: 1.1em; height: 1.1em; accent-color: var(--bs-primary); }
-  .admin input[type='number'] { max-width: 9rem; }
-  .admin textarea { min-height: 5rem; }
-
-  .admin .btn:not(.btn-primary):not(.btn-warning):not(.btn-outline-secondary) { --bs-btn-color: var(--bs-secondary-color); --bs-btn-border-color: var(--bs-border-color); --bs-btn-hover-bg: var(--bs-secondary-bg); --bs-btn-hover-border-color: var(--bs-border-color); --bs-btn-hover-color: var(--bs-body-color); }
-  .admin .btn.danger { --bs-btn-color: var(--bs-danger); --bs-btn-border-color: var(--bs-danger); --bs-btn-hover-bg: var(--bs-danger); --bs-btn-hover-color: #fff; --bs-btn-hover-border-color: var(--bs-danger); }
-  .admin .btn.small { --bs-btn-padding-y: .2rem; --bs-btn-padding-x: .55rem; --bs-btn-font-size: .85rem; }
-  /* global.css styles .btn for the kiosk; restate Bootstrap's values so load order doesn't matter. */
-  .admin .btn {
-    display: inline-block; min-height: 0; font-weight: 500; white-space: nowrap; width: auto;
-    padding: var(--bs-btn-padding-y) var(--bs-btn-padding-x); font-size: var(--bs-btn-font-size);
-    color: var(--bs-btn-color); background-color: var(--bs-btn-bg); border: var(--bs-btn-border-width) solid var(--bs-btn-border-color);
-    border-radius: var(--bs-btn-border-radius);
-  }
-  .admin .btn:hover { color: var(--bs-btn-hover-color); background-color: var(--bs-btn-hover-bg); border-color: var(--bs-btn-hover-border-color); }
-
-  .admin table { width: 100%; margin: 0; border-collapse: collapse; }
-  .admin th, .admin td { padding: .5rem; border-bottom: var(--bs-border-width) solid var(--bs-border-color); text-align: left; vertical-align: middle; }
-  .admin thead th { font-size: .85rem; color: var(--bs-secondary-color); font-weight: 600; }
-  .admin td.actions { white-space: nowrap; text-align: right; }
-  .admin .thumb { width: 48px; height: 48px; object-fit: cover; border-radius: var(--bs-border-radius); background: var(--bs-secondary-bg); display: block; }
-  .admin .photo { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
-  .admin .photo img { width: 120px; height: 120px; object-fit: cover; border-radius: var(--bs-border-radius-lg); }
-  .admin .pill { display: inline-block; font-size: .75rem; padding: .15rem .55rem; border-radius: 999px; background: var(--bs-secondary-bg); font-weight: 600; }
-  .admin .pill.out { background: var(--bs-danger); color: #fff; }
-  .admin .price { font-variant-numeric: tabular-nums; }
-</style>

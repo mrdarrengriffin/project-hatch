@@ -1,4 +1,4 @@
-import { and, count, eq, gt, isNull, lt, or } from 'drizzle-orm';
+import { and, count, eq, gt, isNull, lt, or, type SQL } from 'drizzle-orm';
 import { loginFailures, users, type Role } from '~/db/schema';
 import type { Db } from '~/server/db';
 import { decoyHash, hashPassword, verifyPassword } from '~/server/auth/password';
@@ -27,21 +27,31 @@ export type AuthResult = { ok: true; user: User } | { ok: false; reason: 'invali
  */
 export async function authenticate(db: Db, tenantId: string, rawEmail: string, password: string): Promise<AuthResult> {
   const email = normaliseEmail(rawEmail);
-  const subject = failureSubject(tenantId, email);
-  const now = Date.now();
+  return checkPassword(db, failureSubject(tenantId, email), password, and(
+    eq(users.email, email),
+    or(eq(users.tenantId, tenantId), and(isNull(users.tenantId), eq(users.role, 'platform'))),
+  ));
+}
 
+/** Sign-in to the Console (issue #12): platform users only. */
+export async function authenticatePlatform(db: Db, rawEmail: string, password: string): Promise<AuthResult> {
+  const email = normaliseEmail(rawEmail);
+  return checkPassword(db, failureSubject('platform', email), password, and(
+    eq(users.email, email),
+    isNull(users.tenantId),
+    eq(users.role, 'platform'),
+  ));
+}
+
+async function checkPassword(db: Db, subject: string, password: string, who: SQL | undefined): Promise<AuthResult> {
+  const now = Date.now();
   const [recent] = await db
     .select({ n: count() })
     .from(loginFailures)
     .where(and(eq(loginFailures.subject, subject), gt(loginFailures.at, new Date(now - FAILURE_WINDOW_MS))));
   if ((recent?.n ?? 0) >= MAX_FAILURES) return { ok: false, reason: 'locked' };
 
-  const user = await db.query.users.findFirst({
-    where: and(
-      eq(users.email, email),
-      or(eq(users.tenantId, tenantId), and(isNull(users.tenantId), eq(users.role, 'platform'))),
-    ),
-  });
+  const user = await db.query.users.findFirst({ where: who });
 
   const valid = await verifyPassword(password, user?.passwordHash ?? (await decoyHash()));
   if (!user || !valid || user.disabled) {
@@ -65,6 +75,13 @@ export async function loadSessionUser(db: Db, tenantId: string, userId: string, 
   if (!user || user.disabled) return null;
   if (user.role !== 'platform' && user.tenantId !== tenantId) return null;
   return { id: user.id, name: user.name, email: user.email, role: user.role, tenantId: user.tenantId, can: permissionsFor(user.role, await chosen()) };
+}
+
+/** The signed-in Console user, or null if the session's user is gone, disabled or not a platform user. */
+export async function loadPlatformUser(db: Db, userId: string): Promise<SessionUser | null> {
+  const user = await db.query.users.findFirst({ where: eq(users.id, userId) });
+  if (!user || user.disabled || user.role !== 'platform' || user.tenantId !== null) return null;
+  return { id: user.id, name: user.name, email: user.email, role: user.role, tenantId: null, can: [] };
 }
 
 export async function countTenantUsers(db: Db, tenantId: string): Promise<number> {

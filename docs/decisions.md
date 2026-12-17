@@ -474,3 +474,16 @@ Agreed 2026-12-17. Ordering ahead from a phone (scan a QR on the truck, order, p
 follow the order live) gets its own customer front end, designed for a phone, not the kiosk scaled down. It shares the
 menu, pricing, orders and payments modules; only the screens differ. Designs are being explored in the design lab
 (`/lab/phone/`).
+
+### D46. The Console: platform admin on its own subdomain, platform data without `tenant_id`
+Agreed 2026-12-17 (issue #12). Running Hatch itself (businesses, health, support access, later plans and billing)
+happens in the **Console** at `console.<domain>` (dev: `console.localhost:4380`), served by the same Worker: one repo,
+one deploy. `console` is a reserved subdomain like `auth`; its pages live in `src/pages/console/` and the middleware
+serves them from the root of that address, so business addresses never reach them. Only platform users (role
+`platform`, no business) sign in there; its session is separate from any business's (cookies are per host).
+Console queries work across businesses, so they take the database rather than a business's `Ctx`
+(`src/modules/console/`); tables that belong to the platform rather than a business (the support visit log, plans,
+the platform team, platform settings) carry no `tenant_id`. This is the one exception to the tenancy rule, and only
+Console code reads them. The Console is core, not a plugin: someone self-hosting several trucks needs it too; plans
+and billing inside it come from the `billing` plugin and are hidden while it is off. A business's status (trial,
+active, paused, cancelled) is a label in the Console for now; real effects come with billing.

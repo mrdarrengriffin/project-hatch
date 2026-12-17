@@ -1,0 +1,43 @@
+---
+import AuthCard from '~/components/AuthCard.astro';
+import Base from '~/layouts/Base.astro';
+import { authenticatePlatform } from '~/server/auth/auth';
+import { safeNextPath } from '~/server/auth/guard';
+import { getDb } from '~/server/db';
+
+// Console sign-in (issue #12): platform users only. Business owners and staff sign in on their own address.
+const next = safeNextPath(Astro.url.searchParams.get('next'), '/');
+if (Astro.locals.user) return Astro.redirect(next);
+
+let error: string | null = null;
+let email = '';
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  email = String(form.get('email') ?? '').slice(0, 200);
+  const password = String(form.get('password') ?? '').slice(0, 200);
+  const result = await authenticatePlatform(getDb(), email, password);
+  if (result.ok) {
+    await Astro.session?.regenerate(); // new session id on sign-in: no session fixation
+    Astro.session?.set('userId', result.user.id);
+    return Astro.redirect(safeNextPath(String(form.get('next') ?? ''), next));
+  }
+  Astro.response.status = result.reason === 'locked' ? 429 : 401;
+  error =
+    result.reason === 'locked'
+      ? 'Too many attempts. Please wait 15 minutes and try again.'
+      : 'That email and password don’t match.';
+}
+---
+
+<Base title="Sign in · Console">
+  <AuthCard title="Console sign in" subtitle="For the people who run Hatch">
+    {error && <p class="error" role="alert">{error}</p>}
+    <form method="post">
+      <input type="hidden" name="next" value={next} />
+      <label>Email <input name="email" type="email" autocomplete="username" required value={email} /></label>
+      <label>Password <input name="password" type="password" autocomplete="current-password" required /></label>
+      <button class="btn btn-primary">Sign in</button>
+    </form>
+  </AuthCard>
+</Base>

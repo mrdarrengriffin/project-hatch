@@ -1,0 +1,56 @@
+---
+import 'bootstrap/dist/css/bootstrap.min.css';
+import '~/styles/admin.css';
+import Base from '~/layouts/Base.astro';
+import type { FormProblem } from '~/server/admin/forms';
+
+/**
+ * Frame for the Console (issue #12): the same back-office look as the admin, with its own navigation. Links are the
+ * addresses on `console.<domain>` (no `/console` prefix: the middleware adds it).
+ */
+interface Props {
+  title: string;
+  note?: string | null;
+  problem?: FormProblem | null;
+}
+const { title, note, problem } = Astro.props;
+const { user } = Astro.locals;
+// The address as typed, before the middleware's rewrite to the page under /console.
+const path = Astro.originPathname;
+
+/** Areas from issue #12; each appears here once its pages exist. */
+const links = [{ href: '/businesses', label: 'Businesses', match: (p: string) => p === '/' || p.startsWith('/businesses') }];
+---
+
+<Base title={`${title} · Console`}>
+  <div class="admin">
+    <aside class="sidebar bg-body-tertiary border-end">
+      <div class="fw-semibold fs-5 mb-2">Console</div>
+      <nav aria-label="Console" class="flex-grow-1">
+        <ul class="nav nav-pills flex-column">
+          {
+            links.map((l) => (
+              <li class="nav-item">
+                <a href={l.href} class:list={['nav-link py-1', { active: l.match(path) }]} aria-current={l.match(path) ? 'page' : undefined}>
+                  {l.label}
+                </a>
+              </li>
+            ))
+          }
+        </ul>
+      </nav>
+      <form method="post" action="/logout" class="d-grid gap-1">
+        {user && <small class="text-body-secondary">{user.name}</small>}
+        <button class="btn btn-sm btn-outline-secondary">Sign out</button>
+      </form>
+    </aside>
+    <main class="content">
+      <header class="d-flex flex-wrap gap-2 align-items-center justify-content-between">
+        <h1 class="h3 mb-0">{title}</h1>
+      </header>
+      {note && <div class="alert alert-success mb-0" role="status">{note}</div>}
+      {problem && <div class="alert alert-danger mb-0" role="alert">{problem.message}</div>}
+      <slot />
+    </main>
+  </div>
+</Base>
