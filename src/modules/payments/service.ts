@@ -146,9 +146,9 @@ export async function paymentByCheckout(db: Ctx['db'], checkoutId: string): Prom
 }
 
 /** Customer chose cash: the order goes to the kitchen now, pinned on the KDS until staff collect the money. */
-export async function payByCash(ctx: Ctx, order: Order): Promise<Order> {
+export async function payByCash(ctx: Ctx, order: Order, opts: { print?: boolean } = {}): Promise<Order> {
   await ctx.db.insert(payments).values({ tenantId: ctx.tenantId, brandId: order.brandId, orderId: order.id, tender: 'cash', amountPence: order.totalPence, deviceId: order.deviceId });
-  return placeOrder(ctx, order.id, 'awaiting_cash');
+  return placeOrder(ctx, order.id, 'awaiting_cash', opts);
 }
 
 /** KDS "Collected": the cash is in the till; the order joins the normal queue. */

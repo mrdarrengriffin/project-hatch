@@ -111,7 +111,7 @@ export async function listStatuses(ctx: Ctx): Promise<OrderStatus[]> {
  * status, take its stock, tell the KDS. Idempotent: only the first call for an open order does anything, so a
  * repeated webhook is harmless. Returns the order either way.
  */
-export async function placeOrder(ctx: Ctx, orderId: string, state: 'paid' | 'awaiting_cash' | 'comped'): Promise<Order> {
+export async function placeOrder(ctx: Ctx, orderId: string, state: 'paid' | 'awaiting_cash' | 'comped', opts: { print?: boolean } = {}): Promise<Order> {
   const claimed = await ctx.db
     .update(orders)
     .set({ paymentState: state, placedAt: new Date() })
@@ -136,7 +136,8 @@ export async function placeOrder(ctx: Ctx, orderId: string, state: 'paid' | 'awa
   ]);
   // TODO: fire `order.placed` for plugins.
   await takeOrderStock(ctx, order.brandId, orderId, order.stockUsed);
-  await printNewOrder(ctx, orderId, order.brandId);
+  // Dev sample orders skip the printer (a real one may be polling the dev server).
+  if (opts.print !== false) await printNewOrder(ctx, orderId, order.brandId);
   await notifyTruck(ctx.tenantId, { type: 'order.changed', brandId: order.brandId, orderId });
   return placed[0]!;
 }
