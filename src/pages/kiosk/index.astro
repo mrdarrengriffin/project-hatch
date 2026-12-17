@@ -125,6 +125,12 @@ const config = {
   theme: { setting: kiosk.theme, nightFrom: kiosk.nightFrom, dayFrom: kiosk.dayFrom },
 };
 const splashHeading = kiosk.splashHeading || brand.name;
+// Welcome screen: the logo setting (the brand mark is its initials until brands have logos), a Popular dish's photo
+// (any dish's if none are Popular), and a second one in the corner card.
+const customLogo = kiosk.splashLogo === 'custom' ? imageUrl(kiosk.splashLogoKey) : null;
+const withPhotos = [...popular, ...items].filter((i, n, all) => imageUrl(i.imageKey) && !i.soldOut && all.indexOf(i) === n);
+const [hero, feature] = withPhotos.slice(0, 2).map((i) => ({ photo: imageUrl(i.imageKey)!, name: i.name, price: priceFor(i) }));
+const howPay = cardReady && acceptCash ? 'Pay by card here, or cash at the window' : cardReady ? 'Pay by card here' : 'Pay cash at the window';
 ---
 
 <Base title={`${brand.name} · Order here`} device>
@@ -241,16 +247,49 @@ const splashHeading = kiosk.splashHeading || brand.name;
     </aside>
   </div>
 
-  <div class="splash" data-splash hidden>
-    <p class="splash-note" data-splash-note hidden={!payNote}>{payNote}</p>
-    <p class="pre">{kiosk.splashPreheading}</p>
-    <p class="heading">{splashHeading}</p>
-    <p class="tap">{kiosk.splashInstruction}</p>
+  {/* Welcome (tap anywhere to start): the truck and how ordering works on the left, a Popular dish on the right. */}
+  <div class="splash wel" data-splash hidden>
+    <div class="wel-l">
+      <div class="wel-top">
+        {kiosk.splashLogo === 'none' ? <span /> : customLogo ? <img class="wel-logo" src={customLogo} alt="" /> : <div class="mark" aria-hidden="true">{initials}</div>}
+        <div class="dn" role="group" aria-label="Day or night">
+          <button data-theme-pick="day" aria-label="Day"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d={icon.sun} /></svg></button>
+          <button data-theme-pick="night" aria-label="Night"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icon.moon} /></svg></button>
+        </div>
+      </div>
+      {kiosk.splashPreheading && <p class="pre">{kiosk.splashPreheading}</p>}
+      <h2 class="heading">{splashHeading}</h2>
+      {location && <span class="loc"><i></i>Open now at {location.name}</span>}
+      <p class="splash-note" data-splash-note hidden={!payNote}>{payNote}</p>
+      <ol class="how" data-how>
+        <li><b>1</b>Choose your food</li>
+        <li><b>2</b>{howPay}</li>
+        <li><b>3</b>Collect at the hatch when we call your number</li>
+      </ol>
+      <button class="wel-go">
+        {kiosk.splashInstruction || 'Start your order'}
+        <span><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg></span>
+      </button>
+    </div>
+    <div class="wel-r">
+      {hero ? <img class="wel-ph" src={hero.photo} alt="" /> : <span class="wel-none">{initials}</span>}
+      {feature && (
+        <div class="wel-badge">
+          <img src={feature.photo} alt="" />
+          <div><small>Popular</small><b>{feature.name}</b><span class="price">{feature.price}</span></div>
+        </div>
+      )}
+    </div>
   </div>
 
-  <div class="stopped" data-stopped hidden>
-    <p class="pre">{brand.name}</p>
-    <p class="heading" data-stopped-message>{stoppedMessage}</p>
+  {/* Paused or closed (D42): the same look, with the message instead of a start button. */}
+  <div class="stopped wel" data-stopped hidden>
+    <div class="wel-l">
+      <div class="wel-top">{kiosk.splashLogo === 'none' ? <span /> : customLogo ? <img class="wel-logo" src={customLogo} alt="" /> : <div class="mark" aria-hidden="true">{initials}</div>}</div>
+      <p class="pre">{brand.name}</p>
+      <h2 class="heading" data-stopped-message>{stoppedMessage}</h2>
+    </div>
+    <div class="wel-r">{hero ? <img class="wel-ph" src={hero.photo} alt="" /> : <span class="wel-none">{initials}</span>}</div>
   </div>
 
   <dialog id="idle-dialog">
@@ -628,6 +667,7 @@ const splashHeading = kiosk.splashHeading || brand.name;
       const btn = document.querySelector<HTMLElement>(`[data-checkout="${tender}"]`);
       if (btn) btn.hidden = doc.querySelector(`[data-checkout="${tender}"]`)?.hasAttribute('hidden') ?? true;
     }
+    swap('[data-how]'); // how to pay follows the card machine and cash
     const note = doc.querySelector('[data-splash-note]');
     const splashNote = $('[data-splash-note]');
     splashNote.textContent = note?.textContent ?? '';
@@ -800,10 +840,14 @@ const splashHeading = kiosk.splashHeading || brand.name;
     document.documentElement.dataset.theme = night ? 'night' : 'day';
     document.querySelectorAll<HTMLElement>('[data-theme-pick]').forEach((b) => b.classList.toggle('on', b.dataset.themePick === (night ? 'night' : 'day')));
   }
-  $('.dn').addEventListener('click', (e) => {
+  // The switch is on the menu and the welcome screen; tapping it on the welcome screen doesn't start an order.
+  document.addEventListener('click', (e) => {
     const pick = (e.target as HTMLElement).closest<HTMLElement>('[data-theme-pick]')?.dataset.themePick;
-    if (pick === 'day' || pick === 'night') ((picked = pick), applyTheme());
-  });
+    if (pick !== 'day' && pick !== 'night') return;
+    e.stopPropagation();
+    picked = pick;
+    applyTheme();
+  }, { capture: true });
   window.setInterval(applyTheme, 60_000);
   applyTheme();
 
@@ -1223,19 +1267,46 @@ const splashHeading = kiosk.splashHeading || brand.name;
   .name-input { font: inherit; min-height: 48px; padding: .3rem .6rem; border-radius: 10px; border: 2px solid var(--line); }
   /* Room for the test-mode strip (D44). */
   .kiosk.is-test { padding-top: 2rem; }
-  .splash, .stopped {
-    position: fixed; inset: 0; z-index: 10; display: grid; place-content: center; text-align: center; gap: 1rem;
-    background: #16181b; color: #fff; cursor: pointer;
-  }
-  .splash[hidden], .stopped[hidden] { display: none; }
-  /* Paused or closed (D42): like the welcome screen, but nothing to tap. */
+  /* Welcome, paused and closed: the truck on the left, a dish on the right. */
+  .wel { position: fixed; inset: 0; z-index: 10; display: grid; grid-template-columns: 540px 1fr; background: var(--surface); color: var(--ink); cursor: pointer; }
+  .wel[hidden] { display: none; }
   .stopped { cursor: default; z-index: 11; }
-  .stopped .pre { font-size: 1.5rem; opacity: .8; }
-  .stopped .heading { font-size: 3rem; font-weight: 900; max-width: 22ch; margin-inline: auto; }
+  .wel-l { display: flex; flex-direction: column; padding: 56px 56px 44px; min-height: 0; }
+  .wel-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 40px; }
+  .wel .mark { width: 72px; height: 72px; border-radius: 20px; font-size: 28px; }
+  .wel-logo { max-width: 200px; max-height: 80px; object-fit: contain; }
+  .wel .dn { margin-left: auto; width: 120px; }
+  .wel .pre { font-size: 22px; font-weight: 600; color: var(--muted); }
+  .wel .heading { margin: 6px 0 14px; font-size: 68px; font-weight: 800; line-height: 1; letter-spacing: -.035em; }
+  .stopped .heading { font-size: 52px; line-height: 1.05; max-width: 14ch; }
+  .loc { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; color: var(--muted); }
+  .loc i { width: 9px; height: 9px; border-radius: 50%; background: #1fa35b; box-shadow: 0 0 0 4px #1fa35b22; }
   /* Cash only (no card machine, D40): said before anyone starts, not at checkout. */
-  .splash-note { position: absolute; top: 2rem; left: 50%; transform: translateX(-50%); padding: .75rem 1.5rem; border-radius: 999px; background: #fef3c7; color: #78350f; font-size: 1.3rem; font-weight: 700; white-space: nowrap; }
-  .splash .pre { font-size: 1.5rem; opacity: .8; }
-  .splash .heading { font-size: 4rem; font-weight: 900; }
-  .splash .tap { font-size: 1.4rem; margin-top: 2rem; animation: pulse 1.6s ease-in-out infinite; }
-  @keyframes pulse { 50% { opacity: .4; } }
+  .splash-note { align-self: flex-start; margin-top: 18px; padding: 10px 16px; border-radius: 12px; background: var(--warn-bg); color: var(--warn-fg); font-size: 16px; font-weight: 700; }
+  .how { list-style: none; margin: auto 0 28px; padding: 0; display: grid; gap: 14px; }
+  .how :global(li) { display: flex; align-items: center; gap: 14px; font-size: 18px; font-weight: 600; }
+  .how :global(b) { width: 36px; height: 36px; border-radius: 50%; background: var(--soft); display: grid; place-items: center; font-size: 15px; flex: none; }
+  .wel-go {
+    height: 104px; padding: 0 24px 0 32px; border-radius: 20px; background: var(--ink); color: var(--on-ink);
+    display: flex; align-items: center; justify-content: space-between; gap: 16px; text-align: left; font-size: 22px; font-weight: 700; white-space: nowrap; transition: transform .12s;
+  }
+  .wel-go:active { transform: scale(.98); }
+  .wel-go span { width: 60px; height: 60px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; animation: nudge 1.6s ease-in-out infinite; }
+  @keyframes nudge { 50% { transform: translateX(4px); } }
+  .wel-r { position: relative; overflow: hidden; background: var(--soft); }
+  .wel-ph { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .wel-none { position: absolute; inset: 0; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); font-size: 160px; font-weight: 800; letter-spacing: -.04em; }
+  .wel-badge { position: absolute; z-index: 1; right: 32px; bottom: 32px; display: flex; gap: 14px; align-items: center; padding: 14px 20px 14px 14px; border-radius: 18px; background: var(--surface); box-shadow: 0 10px 30px rgb(0 0 0 / .2); }
+  .wel-badge img { width: 64px; height: 64px; border-radius: 12px; object-fit: cover; }
+  .wel-badge small { display: block; color: var(--muted); font-size: 14px; }
+  .wel-badge b { display: block; font-size: 18px; }
+  .wel-badge .price { font-weight: 800; }
+  :global(:root[data-theme='night']) .wel-r::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, var(--surface) 0, transparent 35%); }
+  @media (max-width: 900px) {
+    .wel { grid-template-columns: 1fr; grid-template-rows: 1fr 34dvh; }
+    .wel-r { grid-row: 2; }
+    .wel-l { padding: 40px; }
+    .wel .heading { font-size: 56px; }
+    :global(:root[data-theme='night']) .wel-r::after { background: linear-gradient(180deg, var(--surface) 0, transparent 30%); }
+  }
 </style>
