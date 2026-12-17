@@ -31,7 +31,8 @@
 .kt-timer--late { background: var(--ink); color: #fff; }
 
 .kt-cash { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--kt-pad); background: var(--amber-soft); font-size: var(--text-sm); }
-.kt-cash button { min-height: 36px; padding: 0 var(--space-3); border-radius: var(--radius-sm); background: var(--ink); color: #fff; font-weight: var(--weight-bold); }
+/* .kt in front: the page's general .screen-body button rule (color: inherit) loads later and would win a tie. */
+.kt .kt-cash button { min-height: 36px; padding: 0 var(--space-3); border-radius: var(--radius-sm); background: var(--ink); color: #fff; font-weight: var(--weight-bold); }
 
 /* Lines: zebra rows; tap a line to tick it. */
 .kt-line:nth-child(odd) { background: #f5f5f5; }
@@ -71,4 +72,4 @@
 .kt--compact .kt-more { min-height: 34px; width: 34px; }
 .kt-chips .kt-channel { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .kt--compact .kt-cash { white-space: nowrap; font-size: var(--text-xs); }
-.kt--compact .kt-cash button { min-height: 30px; padding: 0 var(--space-2); }
+.kt.kt--compact .kt-cash button { min-height: 30px; padding: 0 var(--space-2); }
