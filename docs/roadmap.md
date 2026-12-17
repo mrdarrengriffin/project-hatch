@@ -38,10 +38,13 @@ health (D40); one status per device on the KDS, Devices and Today (D41); pause a
 Admin accounts with roles and permission toggles; the KDS as a paired device with its own rules, an optional
 screen PIN and manager PINs for refunds; kiosks and KDS screens pair by a code opened in the admin or on the KDS (D43).
 
+## Done: the last settings pages (2026-12-17)
+Locations (details, weekly opening hours typed per day, days closed, stop using), Reasons (cancel, refund, free,
+waste; removing a used one keeps it in history) and VAT rates (percent; delete only when unused).
+
 ## Next
-1. **Remaining settings pages:** locations (hours, closures), reasons, VAT rates.
-2. **Words on screen:** rename to the agreed words in `docs/structure.md`.
-3. **Later (issues):** pause from the admin (#8), legacy importer (#9), several printers (#6), Square sandbox e2e
+1. **Words on screen:** rename to the agreed words in `docs/structure.md`.
+2. **Later (issues):** pause from the admin (#8), legacy importer (#9), several printers (#6), Square sandbox e2e
    (#7), design system (#4), plugins (#5).
 
 ## Phase 2: Migrate clients

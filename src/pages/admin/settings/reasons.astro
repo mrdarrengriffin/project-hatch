@@ -1,0 +1,65 @@
+---
+import { actions } from 'astro:actions';
+import SettingsShell from '~/components/SettingsShell.astro';
+import { sectionById } from '~/modules/settings/sections';
+import { afterActions, noteFrom } from '~/server/admin/forms';
+import { ctxFrom } from '~/server/context';
+import { listReasons } from '~/modules/orders/adjustments';
+import { REASON_KINDS } from '~/modules/orders/reasons';
+
+/** The reasons staff choose when they cancel, refund, give an order free or throw stock away. */
+const { redirect, problem } = afterActions(Astro, [
+  [actions.settings.saveReason, 'saved'],
+  [actions.settings.moveReason, null],
+  [actions.settings.removeReason, 'deleted'],
+]);
+if (redirect) return Astro.redirect(redirect);
+const all = await listReasons(ctxFrom(Astro.locals));
+---
+
+<SettingsShell section={sectionById('reasons')!} note={noteFrom(Astro.url)} problem={problem}>
+  {
+    REASON_KINDS.map(({ kind, label, help }) => {
+      const list = all.filter((r) => r.kind === kind);
+      return (
+        <section class="panel" data-kind={kind}>
+          <h3 class="h5 mb-1">{label}</h3>
+          <p class="text-body-secondary small">{help}</p>
+          {list.length === 0 && <p class="text-body-secondary">None yet.</p>}
+          {list.map((r, i) => (
+            <div class="reason">
+              <form method="post" action={actions.settings.saveReason} class="row-form grow">
+                <input type="hidden" name="id" value={r.id} />
+                <input type="hidden" name="kind" value={kind} />
+                <input class="form-control form-control-sm" name="label" value={r.label} required maxlength="40" aria-label={`${label} reason`} />
+                <button class="btn btn-sm btn-outline-secondary">Save</button>
+              </form>
+              <form method="post" action={actions.settings.moveReason} class="row-form">
+                <input type="hidden" name="id" value={r.id} />
+                <button class="btn btn-sm btn-outline-secondary" name="direction" value="up" disabled={i === 0} aria-label={`Move ${r.label} up`}>↑</button>
+                <button class="btn btn-sm btn-outline-secondary" name="direction" value="down" disabled={i === list.length - 1} aria-label={`Move ${r.label} down`}>↓</button>
+              </form>
+              <form method="post" action={actions.settings.removeReason} class="row-form" data-confirm={`Remove “${r.label}”?`}>
+                <input type="hidden" name="id" value={r.id} />
+                <button class="btn btn-sm btn-outline-danger" aria-label={`Remove ${r.label}`}>Remove</button>
+              </form>
+            </div>
+          ))}
+          <form method="post" action={actions.settings.saveReason} class="row-form add">
+            <input type="hidden" name="kind" value={kind} />
+            <input class="form-control form-control-sm" name="label" required maxlength="40" placeholder="New reason" aria-label={`New ${label.toLowerCase()} reason`} />
+            <button class="btn btn-sm btn-primary">Add</button>
+          </form>
+        </section>
+      );
+    })
+  }
+  <p class="text-body-secondary small">A reason already used on orders or stock stays in their history after you remove it.</p>
+</SettingsShell>
+
+<style>
+  .reason { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; padding: .35rem 0; }
+  .row-form { display: flex; gap: .4rem; align-items: center; }
+  .grow { flex: 1; min-width: 12rem; }
+  .add { margin-top: .5rem; max-width: 26rem; }
+</style>

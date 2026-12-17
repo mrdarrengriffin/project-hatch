@@ -1,0 +1,139 @@
+---
+import { actions } from 'astro:actions';
+import SettingsShell from '~/components/SettingsShell.astro';
+import { sectionById } from '~/modules/settings/sections';
+import { afterActions, noteFrom } from '~/server/admin/forms';
+import { ctxFrom } from '~/server/context';
+import { businessDate } from '~/server/time';
+import { listLocations } from '~/modules/tenancy/service';
+import { listClosures, listHours } from '~/modules/tenancy/locations';
+import { formatHours, WEEKDAYS } from '~/modules/tenancy/hours';
+
+/**
+ * Where you trade (the owner's): each location's details, its weekly opening hours and the days it's closed.
+ * The kitchen display offers active locations when opening; reports show takings per location.
+ */
+const { redirect, problem } = afterActions(Astro, [
+  [actions.settings.saveLocation, 'saved'],
+  [actions.settings.setLocationActive, 'saved'],
+  [actions.settings.moveLocation, null],
+  [actions.settings.saveHours, 'saved'],
+  [actions.settings.addClosure, 'saved'],
+  [actions.settings.removeClosure, 'deleted'],
+]);
+if (redirect) return Astro.redirect(redirect);
+const ctx = ctxFrom(Astro.locals);
+const today = businessDate();
+const [locations, hours, closures] = await Promise.all([listLocations(ctx), listHours(ctx), listClosures(ctx, today)]);
+const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+---
+
+<SettingsShell section={sectionById('locations')!} note={noteFrom(Astro.url)} problem={problem}>
+  {locations.length === 0 && <p class="text-body-secondary">No locations yet. Add where you trade below.</p>}
+  {
+    locations.map((l, i) => (
+      <section class="panel location" data-location={l.name}>
+        <div class="head">
+          <h3 class="h5 mb-0">
+            {l.name} {!l.active && <span class="badge text-bg-secondary">Not in use</span>}
+          </h3>
+          <div class="actions">
+            <form method="post" action={actions.settings.moveLocation}>
+              <input type="hidden" name="id" value={l.id} />
+              <button class="btn btn-sm btn-outline-secondary" name="direction" value="up" disabled={i === 0} aria-label={`Move ${l.name} up`}>↑</button>
+              <button class="btn btn-sm btn-outline-secondary" name="direction" value="down" disabled={i === locations.length - 1} aria-label={`Move ${l.name} down`}>↓</button>
+            </form>
+            <form method="post" action={actions.settings.setLocationActive}>
+              <input type="hidden" name="id" value={l.id} />
+              {l.active ? (
+                <button class="btn btn-sm btn-outline-secondary" name="active" value="false">Stop using</button>
+              ) : (
+                <button class="btn btn-sm btn-outline-success" name="active" value="true">Use again</button>
+              )}
+            </form>
+          </div>
+        </div>
+
+        <details>
+          <summary>Details</summary>
+          <form method="post" action={actions.settings.saveLocation} class="grid-form">
+            <input type="hidden" name="id" value={l.id} />
+            <label>Name <input class="form-control" name="name" value={l.name} required maxlength="60" /></label>
+            <label>Address <input class="form-control" name="address" value={l.address} maxlength="200" /></label>
+            <label class="wide">Notes for staff <textarea class="form-control" name="notes" rows="2" maxlength="500">{l.notes}</textarea></label>
+            <div><button class="btn btn-sm btn-primary">Save details</button></div>
+          </form>
+        </details>
+
+        <details>
+          <summary>Opening hours</summary>
+          <form method="post" action={actions.settings.saveHours}>
+            <input type="hidden" name="locationId" value={l.id} />
+            <p class="text-body-secondary small">Like 11:00-14:00, or 11:00-14:00, 17:00-21:00 for two shifts. Leave a day blank if you're not there.</p>
+            <div class="hours">
+              {WEEKDAYS.map((name, d) => (
+                <label>
+                  <span>{name}</span>
+                  <input class="form-control form-control-sm" name={`day${d + 1}`} value={formatHours(hours.get(l.id)?.get(d + 1) ?? [])} placeholder="Closed" maxlength="120" aria-label={`${l.name} ${name}`} />
+                </label>
+              ))}
+            </div>
+            <button class="btn btn-sm btn-primary mt-2">Save hours</button>
+          </form>
+        </details>
+
+        <details open={closures.some((c) => c.locationId === l.id)}>
+          <summary>Days closed</summary>
+          <ul class="closures">
+            {closures
+              .filter((c) => c.locationId === l.id)
+              .map((c) => (
+                <li>
+                  <span>
+                    {day(c.date)}
+                    {c.reason && <span class="text-body-secondary"> · {c.reason}</span>}
+                  </span>
+                  <form method="post" action={actions.settings.removeClosure}>
+                    <input type="hidden" name="id" value={c.id} />
+                    <button class="btn btn-sm btn-outline-secondary">Remove</button>
+                  </form>
+                </li>
+              ))}
+          </ul>
+          <form method="post" action={actions.settings.addClosure} class="row-form">
+            <input type="hidden" name="locationId" value={l.id} />
+            <label>Date <input class="form-control form-control-sm" type="date" name="date" min={today} required /></label>
+            <label>Reason <input class="form-control form-control-sm" name="reason" maxlength="120" placeholder="e.g. Bank holiday" /></label>
+            <button class="btn btn-sm btn-outline-primary">Add closed day</button>
+          </form>
+        </details>
+      </section>
+    ))
+  }
+
+  <form method="post" action={actions.settings.saveLocation} class="panel">
+    <h3 class="h5">Add a location</h3>
+    <div class="grid-form">
+      <label>Name <input class="form-control" name="name" required maxlength="60" placeholder="e.g. Market Square" /></label>
+      <label>Address <input class="form-control" name="address" maxlength="200" /></label>
+      <div><button class="btn btn-primary">Add location</button></div>
+    </div>
+  </form>
+</SettingsShell>
+
+<style>
+  .head { display: flex; flex-wrap: wrap; gap: .5rem 1rem; justify-content: space-between; align-items: center; }
+  .actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .actions form { display: flex; gap: .25rem; }
+  details { margin-top: .75rem; border-top: 1px solid var(--bs-border-color); padding-top: .5rem; }
+  summary { cursor: pointer; font-weight: 600; }
+  details > form, details > ul { margin-top: .6rem; }
+  .grid-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: .6rem; align-items: end; }
+  .grid-form label, .row-form label { display: grid; gap: .25rem; }
+  .grid-form .wide { grid-column: 1 / -1; }
+  .hours { display: grid; gap: .4rem; max-width: 32rem; }
+  .hours label { display: grid; grid-template-columns: 7rem 1fr; align-items: center; gap: .5rem; }
+  .closures { list-style: none; padding: 0; display: grid; gap: .35rem; }
+  .closures li { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+  .row-form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; }
+</style>
