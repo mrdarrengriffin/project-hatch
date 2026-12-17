@@ -10,7 +10,8 @@ declare namespace App {
   }
   interface SessionData {
     userId: string;
-    /** A platform user's support visit to this business (issue #12). */
-    supportVisitId: string;
+    /** A platform user's support visit (issue #12): the business it is for, and when it started (ms). */
+    supportTenantId: string;
+    supportSince: number;
   }
 }

@@ -1,16 +1,16 @@
 ---
 import AuthCard from '~/components/AuthCard.astro';
 import Base from '~/layouts/Base.astro';
-import { enterSupportVisit } from '~/modules/console/support';
-import { getDb } from '~/server/db';
+import { redeemSupportTicket } from '~/modules/console/support';
 
-// The Console's hand-over link (issue #12): a one-time token, valid for a minute, starts a logged support visit.
+// The Console's hand-over link (issue #12): a one-time ticket, valid for a minute, starts a support visit.
 const { tenant } = Astro.locals;
-const visit = await enterSupportVisit(getDb(), tenant.id, Astro.url.searchParams.get('token') ?? '');
-if (visit) {
+const userId = await redeemSupportTicket(Astro.url.searchParams.get('token') ?? '', tenant.id);
+if (userId) {
   await Astro.session?.regenerate();
-  Astro.session?.set('userId', visit.userId);
-  Astro.session?.set('supportVisitId', visit.id);
+  Astro.session?.set('userId', userId);
+  Astro.session?.set('supportTenantId', tenant.id);
+  Astro.session?.set('supportSince', Date.now());
   return Astro.redirect('/admin');
 }
 Astro.response.status = 404;

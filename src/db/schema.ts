@@ -12,4 +12,3 @@ export * from '../modules/orders/schema';
 export * from '../modules/payments/schema';
 export * from '../modules/printing/schema';
 export * from '../modules/settings/schema';
-export * from '../modules/console/schema';

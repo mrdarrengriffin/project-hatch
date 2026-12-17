@@ -1,15 +1,15 @@
 ---
 /**
- * Shown across a business's admin while a platform user is in it from the Console (issue #12): who they are, that
- * changes are logged, and the way out.
+ * Shown across a business's admin while a platform user is in it from the Console (issue #12): who they are, and the
+ * way out.
  */
 const { user, tenant } = Astro.locals;
 ---
 
 {
-  user?.supportVisitId && (
+  user?.supporting && (
     <div class="support-visit" role="status">
-      <span><strong>Support visit:</strong> you're in {tenant.name}'s admin as {user.name}. Every change is logged.</span>
+      <span><strong>Support visit:</strong> you're in {tenant.name}'s admin as {user.name}.</span>
       <form method="post" action="/support/leave"><button>Leave</button></form>
     </div>
   )

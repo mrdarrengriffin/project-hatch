@@ -2,15 +2,15 @@ import { and, count, eq, gt, isNull, lt, type SQL } from 'drizzle-orm';
 import { loginFailures, users, type Role } from '~/db/schema';
 import type { Db } from '~/server/db';
 import { decoyHash, hashPassword, verifyPassword } from '~/server/auth/password';
-import { openVisit } from '~/modules/console/support';
+import { supportIsOpen } from '~/modules/console/support-rules';
 import { permissionsFor, type Permission, type RolePermissions } from '~/modules/staff/permissions';
 
 export type User = typeof users.$inferSelect;
 /** What pages and actions see as `locals.user`: who, and what they may do here (D43). */
 export type SessionUser = Pick<User, 'id' | 'name' | 'email' | 'role' | 'tenantId'> & {
   can: Permission[];
-  /** Set when a platform user is in a business's admin from the Console (issue #12): changes are logged. */
-  supportVisitId?: string;
+  /** A platform user in a business's admin from the Console (issue #12). */
+  supporting?: true;
 };
 
 export const MAX_FAILURES = 10;
@@ -28,7 +28,7 @@ export type AuthResult = { ok: true; user: User } | { ok: false; reason: 'invali
 
 /**
  * Checks an email and password for a sign-in on this tenant's subdomain: the tenant's own users only. Platform users
- * come in from the Console as a logged support visit (issue #12). Unknown emails still cost a full hash so timing
+ * come in from the Console (issue #12). Unknown emails still cost a full hash so timing
  * doesn't reveal them.
  */
 export async function authenticate(db: Db, tenantId: string, rawEmail: string, password: string): Promise<AuthResult> {
@@ -71,7 +71,7 @@ async function checkPassword(db: Db, subject: string, password: string, who: SQL
 
 /**
  * The signed-in user for this request, or null if the session's user is gone, disabled or from another truck. A
- * platform user counts only during an open support visit to this business (issue #12). `chosen` is what the business
+ * platform user counts only during a support visit to this business opened from the Console (issue #12). `chosen` is what the business
  * lets managers and staff do (its Staff and access settings).
  */
 export async function loadSessionUser(
@@ -79,12 +79,12 @@ export async function loadSessionUser(
   tenantId: string,
   userId: string,
   chosen: () => Promise<Record<'manager' | 'staff', RolePermissions>>,
-  supportVisitId?: string,
+  support?: { tenantId?: string; since?: number },
 ): Promise<SessionUser | null> {
   const user = await db.query.users.findFirst({ where: eq(users.id, userId) });
   if (!user || user.disabled) return null;
   if (user.role === 'platform') {
-    if (!supportVisitId || !(await openVisit(db, supportVisitId, tenantId, user.id))) return null;
+    if (support?.tenantId !== tenantId || !supportIsOpen(support.since)) return null;
   } else if (user.tenantId !== tenantId) return null;
   return {
     id: user.id,
@@ -93,7 +93,7 @@ export async function loadSessionUser(
     role: user.role,
     tenantId: user.tenantId,
     can: permissionsFor(user.role, await chosen()),
-    ...(user.role === 'platform' && { supportVisitId }),
+    ...(user.role === 'platform' && { supporting: true as const }),
   };
 }
 
