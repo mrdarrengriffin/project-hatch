@@ -7,7 +7,7 @@ import type { BasketLineInput, Catalog, CatalogItem } from '~/modules/catalogue/
 import { payByCash } from '~/modules/payments/service';
 import { sessionForOrder } from '~/modules/sessions/service';
 import { getSettings } from '~/modules/settings/service';
-import { orderingSettings } from '~/modules/settings/groups';
+import { kioskSettings, orderingSettings } from '~/modules/settings/groups';
 import { currentBrand } from '~/modules/tenancy/service';
 import { createOrder, listStatuses, placeOrder, setStatus } from './service';
 import type { Channel } from './schema';
@@ -53,6 +53,8 @@ export async function createSampleOrders(ctx: Ctx, count: number): Promise<numbe
   // Open (or reuse) today's shift even if ordering is paused or closed, as a finishing kiosk would.
   const session = await sessionForOrder(ctx, brand.id, { finishing: true });
   const statuses = (await listStatuses(ctx)).filter((s) => !s.closed);
+  // Names only when the kiosk asks for one, as real orders would have.
+  const { askCustomerName } = await getSettings(ctx, kioskSettings);
   const rand = Math.random;
   const numbers: number[] = [];
   for (let i = 0; i < count; i++) {
@@ -65,7 +67,7 @@ export async function createSampleOrders(ctx: Ctx, count: number): Promise<numbe
     }
     if (!basket.lines.length) continue;
     const channel: Channel = i % 5 === 4 ? 'qr' : 'kiosk';
-    const order = await createOrder(ctx, { brandId: brand.id, session, channel, customerName: NAMES[i % NAMES.length], basket });
+    const order = await createOrder(ctx, { brandId: brand.id, session, channel, customerName: askCustomerName ? NAMES[i % NAMES.length] : '', basket });
     const placed = i % 4 === 3 ? await payByCash(ctx, order, { print: false }) : await placeOrder(ctx, order.id, 'paid', { print: false });
     // Spread their ages from just now to about 15 minutes, and move the older ones along.
     const minutes = Math.floor(rand() * 16);
