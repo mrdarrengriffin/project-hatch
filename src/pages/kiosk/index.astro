@@ -3,6 +3,7 @@ import Base from '~/layouts/Base.astro';
 import { ctxFrom } from '~/server/context';
 import { imageUrl } from '~/server/media/images';
 import { ALLERGEN_SHORT, ALLERGENS, BADGES, DIETARY_TAGS } from '~/modules/catalogue/labels';
+import { ALLERGEN_ICONS, DIETARY_ICONS, iconSvg } from '~/modules/catalogue/icons';
 import { loadBrandMenu } from '~/modules/catalogue/menu';
 import { formatPence } from '~/modules/catalogue/pricing/price-basket';
 import { orderingState } from '~/modules/sessions/service';
@@ -64,7 +65,7 @@ const dishCount = new Set(items.map((i) => i.id)).size;
 const initials = brand.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
 // The corner label on a photo: New or Sale, else the first dietary tag (Popular has its own section).
 const flagFor = (i: (typeof items)[number]) =>
-  i.badge && i.badge !== 'popular' ? { text: BADGES[i.badge].replace('!', ''), kind: i.badge } : i.tags[0] ? { text: DIETARY_TAGS[i.tags[0]], kind: i.tags[0] } : null;
+  i.badge && i.badge !== 'popular' ? { text: BADGES[i.badge].replace('!', ''), kind: i.badge } : i.tags[0] ? { text: DIETARY_TAGS[i.tags[0]], kind: i.tags[0], icon: DIETARY_ICONS[i.tags[0]] } : null;
 const priceFor = (i: (typeof items)[number]) => `${i.variations.length > 1 ? 'from ' : ''}${formatPence(i.fromPence)}`;
 const icon = {
   plus: 'M12 5v14M5 12h14',
@@ -113,6 +114,9 @@ const menuData: MenuData = Object.fromEntries(
 const config = {
   basketKey: `hatch:basket:${tenant.slug}:${brand.slug}`,
   allergenNames: ALLERGENS,
+  allergenIcons: ALLERGEN_ICONS,
+  // Keyed by the tag's words, as the menu data carries them.
+  tagIcons: Object.fromEntries(Object.entries(DIETARY_ICONS).map(([k, path]) => [DIETARY_TAGS[k as keyof typeof DIETARY_TAGS], path])),
   splash: kiosk.splash,
   inactivitySeconds: kiosk.inactivityMinutes * 60,
   warningSeconds: kiosk.inactivityWarningSeconds,
@@ -190,13 +194,13 @@ const splashHeading = kiosk.splashHeading || brand.name;
                   <button class="mr" data-item-id={i.id} disabled={i.soldOut}>
                     <span class="phw">
                       {photo ? <img class="ph" src={photo} alt="" loading="lazy" decoding="async" /> : <span class="ph none">{i.name[0]}</span>}
-                      {i.soldOut ? <span class="so">Sold out today</span> : flag && <span class:list={['flag', flag.kind]}>{flag.text}</span>}
+                      {i.soldOut ? <span class="so">Sold out today</span> : flag && <span class:list={['flag', flag.kind]}>{'icon' in flag && <Fragment set:html={iconSvg(flag.icon, 12, 2)} />}{flag.text}</span>}
                     </span>
                     <span class="bd">
                       <span class="head"><span class="nm">{i.name}</span><span class="price">{priceFor(i)}</span></span>
                       {i.description && <span class="ds">{i.description}</span>}
                       <span class="algw">
-                        {i.allergens.length ? i.allergens.map((a) => <span>{ALLERGEN_SHORT[a]}</span>) : <span class="ok">No declared allergens</span>}
+                        {i.allergens.length ? i.allergens.map((a) => <span><Fragment set:html={iconSvg(ALLERGEN_ICONS[a], 12)} />{ALLERGEN_SHORT[a]}</span>) : <span class="ok">No declared allergens</span>}
                       </span>
                     </span>
                   </button>
@@ -357,6 +361,8 @@ const splashHeading = kiosk.splashHeading || brand.name;
   const cfg = JSON.parse(document.getElementById('kiosk-config')!.textContent!) as {
     basketKey: string;
     allergenNames: Record<string, string>;
+    allergenIcons: Record<string, string>;
+    tagIcons: Record<string, string>;
     splash: boolean;
     inactivitySeconds: number;
     warningSeconds: number;
@@ -473,7 +479,7 @@ const splashHeading = kiosk.splashHeading || brand.name;
     photo.hidden = !item.imageUrl;
     // Coloured like the photo labels: spicy red, the rest (vegetarian, vegan, gluten free) green.
     const tagsEl = $('[data-p-tags]', productDialog);
-    tagsEl.innerHTML = item.tags.map((t) => `<span class="tag${t === 'Spicy' ? ' hot' : ''}">${escapeHtml(t)}</span>`).join('');
+    tagsEl.innerHTML = item.tags.map((t) => `<span class="tag${t === 'Spicy' ? ' hot' : ''}">${cfg.tagIcons[t] ? svg(cfg.tagIcons[t]!, 14) : ''}${escapeHtml(t)}</span>`).join('');
     tagsEl.hidden = !item.tags.length;
   }
 
@@ -508,7 +514,7 @@ const splashHeading = kiosk.splashHeading || brand.name;
     const mods = item.lists.flatMap((l) => l.modifiers.filter((m) => ids.includes(m.id)));
     const allergens = combinedAllergens(item.allergens, mods.map((m) => m.allergens));
     $('[data-p-allergens]', productDialog).innerHTML = allergens.length
-      ? `<ul>${allergens.map((k) => `<li>${escapeHtml(cfg.allergenNames[k] ?? k)}</li>`).join('')}</ul>`
+      ? `<ul>${allergens.map((k) => `<li>${cfg.allergenIcons[k] ? svg(cfg.allergenIcons[k]!, 20) : ''}${escapeHtml(cfg.allergenNames[k] ?? k)}</li>`).join('')}</ul>`
       : '<p class="none">No declared allergens.</p>';
     $('[data-p-price]', productDialog).textContent = fmt(basket.lineTotal({ variationId: variation.id, quantity: current.qty, modifierIds: ids }));
     $('[data-p-qty]', productDialog).textContent = String(current.qty);
@@ -1018,7 +1024,7 @@ const splashHeading = kiosk.splashHeading || brand.name;
   .menu :global(.mr .phw) { position: relative; width: 120px; height: 120px; border-radius: 12px; overflow: hidden; }
   .menu :global(.mr .ph) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: var(--soft); }
   .menu :global(.mr .ph.none) { display: grid; place-items: center; font-size: 40px; font-weight: 800; color: color-mix(in srgb, var(--muted) 45%, transparent); }
-  .menu :global(.flag) { position: absolute; top: 6px; left: 6px; background: var(--surface); color: var(--ink); border-radius: 999px; padding: 3px 8px; font-size: 11px; font-weight: 700; }
+  .menu :global(.flag) { display: inline-flex; align-items: center; gap: 3px; position: absolute; top: 6px; left: 6px; background: var(--surface); color: var(--ink); border-radius: 999px; padding: 3px 8px; font-size: 11px; font-weight: 700; }
   .menu :global(.flag.new) { color: var(--accent); }
   .menu :global(.flag.sale), .menu :global(.flag.spicy) { color: var(--hit); }
   .menu :global(.flag.vegetarian), .menu :global(.flag.vegan), .menu :global(.flag.gluten-free) { color: var(--ok-fg); }
@@ -1028,7 +1034,7 @@ const splashHeading = kiosk.splashHeading || brand.name;
   .menu :global(.mr .price) { font-size: 18px; font-weight: 800; line-height: 1.25; white-space: nowrap; }
   .menu :global(.mr .ds) { font-size: 13px; color: var(--muted); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .menu :global(.algw) { display: flex; flex-wrap: wrap; gap: 3px 5px; margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line); font-size: 10.5px; }
-  .menu :global(.algw span) { padding: 1px 6px; border-radius: 4px; background: var(--soft); color: var(--muted); font-weight: 500; white-space: nowrap; }
+  .menu :global(.algw span) { display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 4px; background: var(--soft); color: var(--muted); font-weight: 500; white-space: nowrap; }
   .menu :global(.algw .ok) { background: none; padding-left: 0; color: var(--ok-fg); font-weight: 600; }
   .menu :global(.mr:disabled .ph) { filter: grayscale(1) brightness(.8); }
   .menu :global(.mr:disabled .nm), .menu :global(.mr:disabled .price) { color: var(--muted); }
@@ -1073,6 +1079,7 @@ const splashHeading = kiosk.splashHeading || brand.name;
   .clear { height: 44px; color: var(--muted); font-weight: 600; }
   .sh-l .tags { display: flex; flex-wrap: wrap; gap: 6px; }
   .isheet :global(.tag) {
+    display: inline-flex; align-items: center; gap: 4px;
     padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 700;
     color: var(--ok-fg); background: color-mix(in srgb, var(--ok-fg) 12%, transparent);
   }
@@ -1089,6 +1096,8 @@ const splashHeading = kiosk.splashHeading || brand.name;
   .sh-alg { margin-top: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
   .sh-alg h3 { margin-bottom: 10px; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
   .sh-alg :global(ul) { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; font-size: 15px; font-weight: 600; }
+  .sh-alg :global(li) { display: flex; align-items: center; gap: 8px; }
+  .sh-alg :global(li svg) { flex: none; color: var(--muted); }
   .sh-alg :global(.none) { color: var(--ok-fg); font-weight: 600; }
   .sh-alg .note { margin-top: 10px; color: var(--muted); font-size: 13px; line-height: 1.4; }
   .sh-r { position: relative; display: flex; flex-direction: column; min-height: 0; }
