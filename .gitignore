@@ -17,3 +17,6 @@ tests/e2e/.tmp/
 
 # Design lab: throwaway UI explorations, served by the dev server at /lab
 public/lab/
+
+# Private test material (client photos, AI photo lab): never committed
+.private/
