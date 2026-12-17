@@ -1301,12 +1301,10 @@ const howPay = cardReady && acceptCash ? 'Pay by card here, or cash at the windo
   .wel-badge small { display: block; color: var(--muted); font-size: 14px; }
   .wel-badge b { display: block; font-size: 18px; }
   .wel-badge .price { font-weight: 800; }
-  :global(:root[data-theme='night']) .wel-r::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, var(--surface) 0, transparent 35%); }
   @media (max-width: 900px) {
     .wel { grid-template-columns: 1fr; grid-template-rows: 1fr 34dvh; }
     .wel-r { grid-row: 2; }
     .wel-l { padding: 40px; }
     .wel .heading { font-size: 56px; }
-    :global(:root[data-theme='night']) .wel-r::after { background: linear-gradient(180deg, var(--surface) 0, transparent 30%); }
   }
 </style>
