@@ -112,8 +112,10 @@ resets the local DB on create. The app is served on http://localhost:4321 inside
 host port **4380**. Bare `localhost` serves the `demo` tenant in dev; `<slug>.localhost` picks a tenant.
 - `npm run dev`: Astro dev server (workerd, local D1/KV/DO state in `.cloudflare/state`)
 - `npm test`: Vitest · `npx tsc --noEmit`: type-check
-- `npm run e2e`: Playwright end-to-end flows on their own server (:4322) and fresh database (D23). Verify
-  features with this, `npm test`, JS or `curl`; screenshots only when the look is what's being checked.
+- `npm run e2e`: Playwright end-to-end flows on their own server (:4322) and fresh database (D23). **Paused
+  (2026-12-17, the owner's call): too slow for day-to-day work.** Don't run or update it; it will be redone later.
+  Verify features with unit tests (`npm test`; add tests for each feature's logic), the type-check, and a quick
+  screenshot of new UI.
 - `npm run generate-types`: regenerate `Env` types from `cloudflare.config.ts` after changing bindings
 - `npm run db:generate`: new migration from `src/db/schema.ts`
 - `npm run db:reset:local`: wipe local state, apply migrations, then the demo seed
