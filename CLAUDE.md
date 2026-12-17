@@ -116,6 +116,8 @@ host port **4380**. Bare `localhost` serves the `demo` tenant in dev; `<slug>.lo
   (2026-12-17, the owner's call): too slow for day-to-day work.** Don't run or update it; it will be redone later.
   Verify features with unit tests (`npm test`; add tests for each feature's logic), the type-check, and a quick
   screenshot of new UI.
+- Design lab: throwaway UI explorations in `public/lab/` (git-ignored), served at `/lab` by the dev server. Restart
+  the dev server to see newly added files (no file watching on this mount).
 - `npm run generate-types`: regenerate `Env` types from `cloudflare.config.ts` after changing bindings
 - `npm run db:generate`: new migration from `src/db/schema.ts`
 - `npm run db:reset:local`: wipe local state, apply migrations, then the demo seed

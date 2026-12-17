@@ -468,3 +468,9 @@ Built 2026-12-17.
 - **Refunds on the KDS ticket:** a card refund Square hasn't settled shows "Refund pending" on the ticket's status
   line (a chip on compact tickets); if the latest refund failed, "Refund failed" in red, until a later refund goes
   through (`refundFlag`).
+
+### D45. Phone (QR) ordering is its own front end
+Agreed 2026-12-17. Ordering ahead from a phone (scan a QR on the truck, order, pay with Apple Pay / Google Pay / card,
+follow the order live) gets its own customer front end, designed for a phone, not the kiosk scaled down. It shares the
+menu, pricing, orders and payments modules; only the screens differ. Designs are being explored in the design lab
+(`/lab/phone/`).
