@@ -9,7 +9,7 @@ import { orderingState } from '~/modules/sessions/service';
 import { getSettings } from '~/modules/settings/service';
 import { kdsSettings, orderingSettings, paymentSettings } from '~/modules/settings/groups';
 import { listLocations, currentBrand } from '~/modules/tenancy/service';
-import { isOnline, listDevices, listKiosks, listPending, midOrder, ordersByKiosk } from '~/modules/devices/service';
+import { isOnline, listDevices, listKiosks, listPairing, listPending, midOrder, ordersByKiosk, PAIR_TTL_MS } from '~/modules/devices/service';
 import { kioskState, printerState, terminalState, type DeviceState } from '~/modules/devices/health';
 import { kioskDetails, printerDetails } from '~/modules/devices/describe';
 import { printerKey, printStats, waitingJobs } from '~/modules/printing/service';
@@ -52,13 +52,15 @@ export const GET: APIRoute = async ({ locals, url }) => {
     printerKey(ctx),
   ]);
   const printerIds = printers.map((p) => p.id);
-  const [queued, printed, kioskOrders, terminals, mode, pay] = await Promise.all([
+  const [queued, printed, kioskOrders, terminals, mode, pay, screens, pairing] = await Promise.all([
     waitingJobs(ctx, printerIds),
     printStats(ctx, printerIds, new Date(Date.now() - 24 * 3600_000)),
     ordersByKiosk(ctx, businessDate()),
     listTerminals(ctx),
     activeEnvironment(ctx),
     getSettings(ctx, paymentSettings, chain),
+    listDevices(ctx, brand.id, 'kds'),
+    listPairing(ctx),
   ]);
   // Devices are expected on while trading (D41): one switched off after closing isn't a problem.
   const trading = { trading: ordering.state !== 'closed' };
@@ -155,6 +157,9 @@ export const GET: APIRoute = async ({ locals, url }) => {
       notifications,
       devices: {
         pending: pending.map((d) => ({ id: d.id, kind: d.kind, name: d.name, code: d.pairingCode })),
+        // Codes staff opened for a new kiosk or KDS to type (D43).
+        pairing: pairing.map((d) => ({ id: d.id, kind: d.kind, name: d.name, code: d.pairingCode, pairBy: d.createdAt.getTime() + PAIR_TTL_MS })),
+        screens: screens.map((d) => ({ id: d.id, name: d.name, online: isOnline(d), lastSeenAt: d.lastSeenAt?.getTime() ?? null, self: d.id === ctx.device?.id })),
         // Card machines follow the business's Square mode (D36): real Terminals live, simulated ones in test mode.
         squareMode: mode === 'sandbox' ? 'test' : 'live',
         testDevices: mode === 'sandbox' ? TEST_DEVICES.map((t) => ({ id: t.id, name: t.name })) : [],

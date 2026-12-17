@@ -3,20 +3,17 @@ import '~/styles/kds-ticket.css';
 import '~/styles/kds.css';
 import Screen from '~/layouts/Screen.astro';
 import { ctxFrom } from '~/server/context';
-import { MANAGER_ROLES } from '~/server/auth/guard';
 import { currentBrand } from '~/modules/tenancy/service';
 
 /**
- * The kitchen display. Design: docs/decisions.md D31.
+ * The kitchen display. Design: docs/decisions.md D31. A paired device, not a signed-in person (D43).
  * Everything on it comes from /api/kds/orders and is redrawn on each live event.
  */
-const { user } = Astro.locals;
 const brand = await currentBrand(ctxFrom(Astro.locals));
-const isManager = !!user && MANAGER_ROLES.includes(user.role);
 ---
 
 <Screen title={`KDS · ${brand.name}`}>
-  <div class="kds" data-brand={brand.slug} data-brand-id={brand.id} data-manager={isManager ? '' : undefined} data-user={user?.name ?? ''}>
+  <div class="kds" data-brand={brand.slug} data-brand-id={brand.id}>
     <div class="kb-wrap" data-bar></div>
     <main class="kds-board" data-board></main>
     <div class="kds-shade" data-shade hidden></div>
@@ -45,6 +42,8 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
     notifications: { id: string; kind: 'warn' | 'bad'; title: string; text: string }[];
     devices: {
       pending: { id: string; kind: string; name: string; code: string | null }[];
+      pairing: { id: string; kind: 'kiosk' | 'kds'; name: string; code: string | null; pairBy: number }[];
+      screens: { id: string; name: string; online: boolean; lastSeenAt: number | null; self: boolean }[];
       kiosks: { id: string; name: string; status: 'active' | 'offline'; online: boolean; lastSeenAt: number | null; terminalId: string | null; state: DeviceState; details: string[] }[];
       cashAccepted: boolean;
       terminals: {
@@ -70,7 +69,6 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
   const root = $('.kds');
   const brand = root.dataset.brand!;
   const brandId = root.dataset.brandId!;
-  const isManager = root.dataset.manager !== undefined;
   const barEl = $('[data-bar]');
   const board = $('[data-board]');
   const pop = $('[data-pop]');
@@ -134,7 +132,7 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
   async function reload() {
     loadedAt = Date.now();
     const res = await fetch(`/api/kds/orders`, { cache: 'no-store' }).catch(() => null);
-    if (res?.status === 401) return void (location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`);
+    if (res?.status === 401) return void (location.href = '/pair');
     if (!res?.ok) return;
     const first = ui.data === null;
     ui.data = (await res.json()) as Data;
@@ -248,22 +246,19 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
       ${autoPrintItem()}
       <button class="km-item" data-toggle="devices">Devices<span class="km-hint">${ui.data?.devices.kiosks.length ?? 0} kiosks · ${ui.data?.devices.printers.length ?? 0} printers</span></button>
       <a class="km-item" href="/kds/stock">Sold out & stock</a>
-      ${isManager ? `<a class="km-item" href="/admin/reports">Reports</a><a class="km-item" href="/admin">Admin</a>` : ''}
       <button class="km-item" data-do="reload">Reload</button>
-      <p class="km-title">${esc(root.dataset.user ?? '')}</p>
-      <form method="post" action="/logout"><button class="km-item">Sign out</button></form>
       <p class="km-foot">Last updated ${ui.updated.toLocaleTimeString('en-GB')} · ${ui.conn === 'live' ? 'Live' : 'Offline'}</p>
     </div>`;
   }
 
   function notesHtml(d: Data, notes: Data['notifications']) {
-    // Kiosks asking to join come first: staff accept them onto this KDS's brand (D32).
+    // Printers asking to join come first: staff accept them onto this KDS's brand (D33).
     const joins = d.devices.pending
       .map(
         (p) =>
           // The code proves this request is the tablet in front of them, not someone else's phone.
-          `<div class="kj"><small>New ${p.kind === 'printer' ? 'printer' : 'kiosk'}</small><p class="kj-name">${esc(p.name)}</p>
-          <div class="kj-check"><span class="kj-code" aria-label="Code ${esc(p.code ?? '')}">${esc(p.code ?? '')}</span><span>Check this matches the number ${p.kind === 'printer' ? 'printed on its slip' : 'on the kiosk'}</span></div>
+          `<div class="kj"><small>New printer</small><p class="kj-name">${esc(p.name)}</p>
+          <div class="kj-check"><span class="kj-code" aria-label="Code ${esc(p.code ?? '')}">${esc(p.code ?? '')}</span><span>Check this matches the number printed on its slip</span></div>
           <p class="kj-actions"><button class="kb-text" data-reject="${p.id}">Reject</button><button class="kb-text go" data-accept="${p.id}">Accept</button></p></div>`,
       )
       .join('');
@@ -430,6 +425,41 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
     return `<p class="kd-term">Card machine: <strong>${esc(t.name)}</strong>${note}</p>`;
   }
 
+  /** Pairing (D43): staff open a code here and type it on the new tablet. */
+  function pairingHtml(d: Data) {
+    const open = d.devices.pairing
+      .map(
+        (p) => `<div class="kd kd-pair" data-device-code="${p.id}">
+          <p>On the new ${p.kind === 'kds' ? 'kitchen display' : 'kiosk'}, open <strong>${esc(location.host)}/pair</strong> and enter:</p>
+          <p class="kd-code" aria-label="Pairing code ${esc(p.code ?? '')}">${esc(p.code ?? '')}</p>
+          <p class="kd-term">It becomes <strong>${esc(p.name)}</strong> · code works until ${hhmm(p.pairBy)}</p>
+          <div class="kd-actions"><button class="kb-text" data-remove-yes="${p.id}">Cancel</button></div>
+        </div>`,
+      )
+      .join('');
+    return `${open}<div class="kd kd-setup"><div class="kd-actions"><button class="kb-text go" data-pair-kind="kiosk">Pair a kiosk</button><button class="kb-text go" data-pair-kind="kds">Pair a kitchen display</button></div></div>`;
+  }
+
+  /** Kitchen displays, this one included: rename or remove (a removed one goes back to pairing). */
+  function screensHtml(d: Data) {
+    return d.devices.screens
+      .map((s) => {
+        const name =
+          ui.renaming === s.id
+            ? `<input class="kb-field" data-rename-input value="${esc(s.name)}" maxlength="40" aria-label="Kitchen display name"><button class="kb-text go" data-rename-save="${s.id}">Save</button>`
+            : `<strong>${esc(s.name)}</strong>`;
+        const state: DeviceState = s.self ? { level: 'ok', text: 'This screen' } : s.online ? { level: 'ok', text: 'Online' } : { level: 'off', text: `Last seen ${ago(s.lastSeenAt)}` };
+        return `<div class="kd" data-screen="${s.id}">
+          <div class="kd-head">${name}<small>${stateHtml(state)}</small></div>
+          <div class="kd-actions">
+            ${ui.renaming === s.id ? '' : `<button class="kb-text" data-rename="${s.id}">Rename</button>`}
+            ${ui.confirmRemove === s.id ? `<button class="kb-text danger" data-remove-yes="${s.id}">Remove ${esc(s.name)}?</button>` : `<button class="kb-text" data-remove="${s.id}">Remove</button>`}
+          </div>
+        </div>`;
+      })
+      .join('');
+  }
+
   function devicesHtml(d: Data) {
     const rows = d.devices.kiosks
       .map((k) => {
@@ -475,9 +505,9 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
       <code class="kd-url">${esc(d.devices.printerUrl)}</code>
       <p class="kd-term">Use an address the printer can reach (on a home network, this computer's IP). It prints a code; accept it from the bell.</p>
       <div class="kd-actions"><button class="kb-text" data-copy-url>Copy address</button></div></div>`;
-    return `<div class="km km-left km-wide" data-devices-panel><p class="km-title">Kiosks · ${esc(d.brand.name)}</p>${
-      rows || '<p class="kn-empty">No kiosks yet. Open /kiosk on a tablet, give it a name, then accept it from the bell.</p>'
-    }${terminalsHtml(d)}<p class="km-title">Printers</p>${printers}${setup}</div>`;
+    return `<div class="km km-left km-wide" data-devices-panel><p class="km-title">Pair a device</p>${pairingHtml(d)}<p class="km-title">Kiosks · ${esc(d.brand.name)}</p>${
+      rows || '<p class="kn-empty">No kiosks yet. Choose Pair a kiosk above.</p>'
+    }<p class="km-title">Kitchen displays</p>${screensHtml(d)}${terminalsHtml(d)}<p class="km-title">Printers</p>${printers}${setup}</div>`;
   }
 
   // ---------- Board ----------
@@ -628,6 +658,7 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
     }
     if (d.remove) return (ui.confirmRemove = d.remove), draw();
     if (d.removeYes) return (ui.confirmRemove = null), run(() => actions.kds.removeDevice({ id: d.removeYes! }), 'Removed');
+    if (d.pairKind) return run(() => actions.kds.startPairing({ kind: d.pairKind as 'kiosk' | 'kds' }), 'Enter the code on the new device');
     if (d.pairTerminal !== undefined) return run(() => actions.kds.pairTerminal({}), 'Enter the code on the Terminal');
     if (d.checkTerminals !== undefined) return run(() => actions.kds.checkTerminals({}), 'Checked with Square');
     if (d.pauseCard) {
@@ -736,7 +767,7 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
     setConn('connecting');
     // The socket bypasses the session, so swap the session for a one-time ticket first.
     const res = await fetch('/api/kds/ticket', { method: 'POST' }).catch(() => null);
-    if (res?.status === 401) return void (location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`);
+    if (res?.status === 401) return void (location.href = '/pair');
     const ticket = res?.ok ? ((await res.json()) as { ticket: string }).ticket : '';
     const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/kds/ws?ticket=${ticket}`);
     ws.addEventListener('open', () => {

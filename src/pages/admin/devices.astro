@@ -1,7 +1,7 @@
 ---
 import AdminShell from '~/components/AdminShell.astro';
 import { ctxFrom } from '~/server/context';
-import { listDevices, listKiosks, listPending, ordersByKiosk } from '~/modules/devices/service';
+import { isOnline, listDevices, listKiosks, listPairing, listPending, ordersByKiosk, PAIR_TTL_MS } from '~/modules/devices/service';
 import { kioskState, printerState, terminalState, type DeviceState } from '~/modules/devices/health';
 import { kioskDetails, printerDetails } from '~/modules/devices/describe';
 import { listTerminals } from '~/modules/payments/terminals';
@@ -16,19 +16,23 @@ import { TEST_DEVICES } from '~/providers/payments/square/test-devices';
 import { currentBrand } from '~/modules/tenancy/service';
 
 /**
- * Devices (docs/structure.md): kiosks, card machines and printers, managed here as well as on the kitchen display
- * (the same actions and rules). Card machines are paired on their own and assigned to a kiosk (D40).
+ * Devices (docs/structure.md): kiosks, kitchen displays, card machines and printers, managed here as well as on the
+ * kitchen display (the same actions and rules). Kiosks and kitchen displays pair with a code opened here (D43); card
+ * machines are paired on their own and assigned to a kiosk (D40).
  */
 const ctx = ctxFrom(Astro.locals);
 const brand = await currentBrand(ctx);
-const [pending, kiosks, printers, terminals, mode, pay] = await Promise.all([
+const [pending, kiosks, printers, terminals, mode, pay, screens, pairing] = await Promise.all([
   listPending(ctx),
   listKiosks(ctx, brand.id),
   listDevices(ctx, brand.id, 'printer'),
   listTerminals(ctx),
   activeEnvironment(ctx),
   getSettings(ctx, paymentSettings, { brandId: brand.id }),
+  listDevices(ctx, brand.id, 'kds'),
+  listPairing(ctx),
 ]);
+const clock = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit' });
 const printerIds = printers.map((p) => p.id);
 const [queued, printed, kioskOrders, ordering] = await Promise.all([
   waitingJobs(ctx, printerIds),
@@ -44,14 +48,36 @@ const test = mode === 'sandbox';
 ---
 
 <AdminShell title="Devices">
+  <section class="panel">
+    <h2 class="h5">Pair a device</h2>
+    {
+      pairing.map((p) => (
+        <div class="device" data-id={p.id} data-device-code>
+          <div>
+            <div>On the new {p.kind === 'kds' ? 'kitchen display' : 'kiosk'}, open <strong>{Astro.url.host}/pair</strong> and enter:</div>
+            <div class="pair-code" aria-label={`Pairing code ${p.pairingCode}`}>{p.pairingCode}</div>
+            <div class="text-body-secondary small">It becomes <strong>{p.name}</strong> · code works until {clock(p.createdAt.getTime() + PAIR_TTL_MS)}</div>
+          </div>
+          <div class="actions">
+            <button class="btn btn-sm btn-outline-secondary" data-do="cancel-pairing">Cancel</button>
+          </div>
+        </div>
+      ))
+    }
+    <div class="actions mt-2">
+      <button class="btn btn-sm btn-primary" data-do="pair-device" data-kind="kiosk">Pair a kiosk</button>
+      <button class="btn btn-sm btn-primary" data-do="pair-device" data-kind="kds">Pair a kitchen display</button>
+    </div>
+  </section>
+
   {
     pending.length > 0 && (
       <section class="panel">
-        <h2 class="h5">Waiting to join</h2>
-        <p class="text-body-secondary">Accept only if the code matches the one on the device's own screen (kiosks) or printed slip (printers).</p>
+        <h2 class="h5">Printers waiting to join</h2>
+        <p class="text-body-secondary">Accept only if the code matches the one on the printer's slip.</p>
         {pending.map((p) => (
           <div class="device" data-id={p.id}>
-            <div><strong>{p.name}</strong> <span class="text-body-secondary">· {p.kind === 'printer' ? 'Printer' : 'Kiosk'} · code</span> <strong class="code">{p.pairingCode}</strong></div>
+            <div><strong>{p.name}</strong> <span class="text-body-secondary">· code</span> <strong class="code">{p.pairingCode}</strong></div>
             <div class="actions">
               <button class="btn btn-sm btn-success" data-do="accept">Accept</button>
               <button class="btn btn-sm btn-outline-secondary" data-do="reject">Reject</button>
@@ -64,7 +90,7 @@ const test = mode === 'sandbox';
 
   <section class="panel">
     <h2 class="h5">Kiosks</h2>
-    {kiosks.length === 0 && <p class="text-body-secondary">No kiosks yet. Open the kiosk on a tablet, give it a name, then accept it here or on the kitchen display.</p>}
+    {kiosks.length === 0 && <p class="text-body-secondary">No kiosks yet. Choose Pair a kiosk above.</p>}
     {
       kiosks.map((k) => {
         const t = terminalOf(k.id);
@@ -88,6 +114,25 @@ const test = mode === 'sandbox';
           </div>
         );
       })
+    }
+  </section>
+
+  <section class="panel">
+    <h2 class="h5">Kitchen displays</h2>
+    {screens.length === 0 && <p class="text-body-secondary">No kitchen displays yet. Choose Pair a kitchen display above.</p>}
+    {
+      screens.map((s) => (
+        <div class="device" data-id={s.id} data-name={s.name}>
+          <div>
+            <strong>{s.name}</strong>{' '}
+            {isOnline(s) ? <span class="text-success">· Online</span> : <span class="text-body-secondary">· Last seen {s.lastSeenAt ? when(s.lastSeenAt) : 'never'}</span>}
+          </div>
+          <div class="actions">
+            <button class="btn btn-sm btn-outline-secondary" data-do="rename">Rename</button>
+            <button class="btn btn-sm btn-outline-danger" data-do="remove">Remove</button>
+          </div>
+        </div>
+      ))
     }
   </section>
 
@@ -220,6 +265,8 @@ const test = mode === 'sandbox';
         return run(() => actions.kds.pauseCard({ id, paused: btn.dataset.value === 'true' }));
       case 'pair':
         return run(() => actions.kds.pairTerminal({}));
+      case 'pair-device':
+        return run(() => actions.kds.startPairing({ kind: btn.dataset.kind as 'kiosk' | 'kds' }));
       case 'cancel-pairing':
         return run(() => actions.kds.removeDevice({ id }));
       case 'check':
@@ -256,6 +303,14 @@ const test = mode === 'sandbox';
     if (el.matches('[data-assign]')) void actions.kds.assignTerminal({ id: (el.closest('[data-id]') as HTMLElement).dataset.id!, kioskId: el.value || null }).then(done);
     if (el.matches('[data-add-test]') && el.value) void actions.kds.addTestTerminal({ testDeviceId: el.value }).then(done);
   });
+
+  // While a kiosk or KDS code is showing, look again every few seconds: the code goes once the device has used it.
+  const codes = document.querySelectorAll('[data-device-code]').length;
+  if (codes)
+    window.setInterval(async () => {
+      const html = await (await fetch(location.href, { cache: 'no-store' })).text();
+      if ((html.match(/data-device-code/g)?.length ?? 0) < codes) location.reload();
+    }, 4000);
 
   // While a pairing code is showing, ask Square every few seconds in case its "paired" notification is slow.
   const pairing = document.querySelector<HTMLElement>('[data-pairing]');

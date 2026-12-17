@@ -1,28 +1,35 @@
 import { expect, test } from '@playwright/test';
-import { openKds, ownerPage, staffPage } from './helpers';
+import { kdsPage, openKds, ownerPage, staffPage } from './helpers';
 
-test('signed out, the KDS and admin send you to sign in', async ({ page }) => {
-  await page.goto('/kds');
-  await expect(page).toHaveURL(/\/login\?next=%2Fkds$/);
-  await expect(page.getByRole('heading', { name: 'Staff sign in' })).toBeVisible();
-
+test('signed out, the admin sends you to sign in; an unpaired screen goes to pairing', async ({ browser }) => {
+  const page = await (await browser.newContext({ storageState: { cookies: [], origins: [] } })).newPage();
   await page.goto('/admin/items');
   await expect(page).toHaveURL(/\/login\?next=%2Fadmin%2Fitems$/);
+  await expect(page.getByRole('heading', { name: 'Staff sign in' })).toBeVisible();
 
+  await page.goto('/kds');
+  await expect(page).toHaveURL(/\/pair$/);
   expect((await page.request.get('/api/kds/orders')).status()).toBe(401);
 });
 
-test('owners get the admin and KDS; staff get the KDS but not the admin', async ({ browser }) => {
+test('the admin is for people and the KDS for its paired screen: signing in opens one, not the other (D43)', async ({ browser }) => {
   const owner = await ownerPage(browser);
   await owner.goto('/admin');
   await expect(owner.getByRole('heading', { name: 'Today' })).toBeVisible();
   await expect(owner.getByText(/orders · £/)).toBeVisible();
-  await openKds(owner);
+  // Even the owner's sign-in doesn't open the kitchen display.
+  await owner.goto('/kds');
+  await expect(owner).toHaveURL(/\/pair$/);
+  expect((await owner.request.get('/api/kds/orders')).status()).toBe(403);
 
   const staff = await staffPage(browser);
-  await openKds(staff);
-  const admin = await staff.request.get('/admin');
-  expect(admin.status()).toBe(403);
+  expect((await staff.request.get('/admin')).status()).toBe(403);
+
+  // The paired screen opens the KDS, but not the admin.
+  const kds = await kdsPage(browser);
+  await openKds(kds);
+  await kds.goto('/admin');
+  await expect(kds).toHaveURL(/\/login/);
 });
 
 test('ten wrong passwords lock the email for a while', async ({ page }) => {

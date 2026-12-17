@@ -1,7 +1,7 @@
 import { defineAction } from 'astro:actions';
 import { env } from 'cloudflare:workers';
-import type { Role } from '~/db/schema';
-import { guarded, OWNER_ROLES, STAFF_ROLES } from '~/server/actions';
+
+import { guarded, KITCHEN, OWNER_ROLES, type Access } from '~/server/actions';
 import type { Ctx } from '~/server/context';
 import { deleteImages, storeImage } from '~/server/media/images';
 import { notifyTruck } from '~/modules/live/notify';
@@ -27,7 +27,7 @@ import {
 } from './inputs';
 
 /** A guarded catalogue write; once it has succeeded, tell every screen (kiosks, KDS, admin) to refresh. */
-export function menuWrite<I, O>(roles: readonly Role[], fn: (input: I, ctx: Ctx) => Promise<O>) {
+export function menuWrite<I, O>(roles: Access, fn: (input: I, ctx: Ctx) => Promise<O>) {
   return guarded<I, O>(roles, async (input, ctx) => {
     const result = await fn(input, ctx);
     await notifyTruck(ctx.tenantId, { type: 'menu.changed' });
@@ -143,7 +143,7 @@ export const soldOutActions = {
   setSoldOut: defineAction({
     accept: 'form',
     input: soldOutInput,
-    handler: menuWrite(STAFF_ROLES, async ({ brandId, target, targetId, soldOut }, ctx) => {
+    handler: menuWrite(KITCHEN, async ({ brandId, target, targetId, soldOut }, ctx) => {
       await getBrand(ctx, brandId);
       await cat.setSoldOut(ctx, brandId, target, targetId, soldOut);
     }),

@@ -1,5 +1,5 @@
-import { and, asc, count, eq, gt, inArray, lt, or } from 'drizzle-orm';
-import { devices, orders, printJobs, type DeviceKind, type DeviceStatus, type KioskReport } from '~/db/schema';
+import { and, asc, count, eq, gt, inArray, lt } from 'drizzle-orm';
+import { devices, loginFailures, orders, printJobs, type DeviceKind, type DeviceStatus, type KioskReport } from '~/db/schema';
 import type { Ctx } from '~/server/context';
 import type { Db } from '~/server/db';
 import { AppError, notFound } from '~/server/errors';
@@ -11,10 +11,14 @@ export type Device = typeof devices.$inferSelect;
 
 /** The tablet's key lives in this httpOnly cookie; the server keeps only its hash. */
 export const DEVICE_COOKIE = 'hatch-device';
-/** A join request waits this long for staff to accept it on the KDS. */
-export const PENDING_TTL_MS = 30 * 60_000;
-/** At most this many tablets can be waiting at once per business, so nobody can flood the KDS. */
-export const MAX_PENDING = 5;
+/** A pairing code works once, for this long (D43). */
+export const PAIR_TTL_MS = 10 * 60_000;
+/** Wrong codes allowed from one address in that time, so nobody can guess their way in. */
+export const MAX_WRONG_CODES = 10;
+
+/** Devices paired by a code typed on the device itself. */
+export type PairableKind = Extract<DeviceKind, 'kiosk' | 'kds'>;
+const KIND_NAME: Record<PairableKind, string> = { kiosk: 'Kiosk', kds: 'Kitchen display' };
 
 const toHex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 
@@ -27,8 +31,8 @@ function newToken(): string {
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-function matchCode(): string {
-  return String(crypto.getRandomValues(new Uint32Array(1))[0]! % 10_000).padStart(4, '0');
+function pairCode(): string {
+  return String(crypto.getRandomValues(new Uint32Array(1))[0]! % 1_000_000).padStart(6, '0');
 }
 
 async function announce(ctx: Ctx, brandId: string | null) {
@@ -45,39 +49,75 @@ export async function deviceByToken(db: Db, tenantId: string, token: string | un
 }
 
 /**
- * A new tablet asks to become a kiosk. Returns the device (pending) and its key, which the caller puts in the
- * tablet's cookie. Staff accept it on the KDS.
+ * Staff start pairing a kiosk or KDS (D43): the new device must type the code shown, within 10 minutes. One code
+ * per kind at a time: starting again replaces it. The device gets a name staff can change later.
  */
-export async function requestKiosk(ctx: Ctx, name: string): Promise<{ device: Device; token: string }> {
-  const [waiting] = await ctx.db
-    .select({ n: count() })
-    .from(devices)
-    .where(and(eq(devices.tenantId, ctx.tenantId), eq(devices.status, 'pending'), gt(devices.createdAt, new Date(Date.now() - PENDING_TTL_MS))));
-  if (waiting!.n >= MAX_PENDING) throw new AppError('Too many kiosks are waiting to be accepted. Please ask staff to accept or reject them first.', 'conflict');
-  const token = newToken();
+export async function startDevicePairing(ctx: Ctx, kind: PairableKind, brandId: string): Promise<Device> {
+  await ctx.db.delete(devices).where(and(eq(devices.tenantId, ctx.tenantId), eq(devices.kind, kind), eq(devices.status, 'pending')));
+  const names = await ctx.db.select({ name: devices.name }).from(devices).where(and(eq(devices.tenantId, ctx.tenantId), eq(devices.kind, kind)));
+  const taken = new Set(names.map((r) => r.name));
+  let n = 1;
+  while (taken.has(`${KIND_NAME[kind]} ${n}`)) n++;
+  const others = new Set((await listPairing(ctx)).map((p) => p.pairingCode));
+  let code = pairCode();
+  while (others.has(code)) code = pairCode();
   const [device] = await ctx.db
     .insert(devices)
-    .values({ tenantId: ctx.tenantId, kind: 'kiosk', name, status: 'pending', pairingCode: matchCode(), tokenHash: await hashDeviceToken(token), lastSeenAt: new Date() })
+    .values({ tenantId: ctx.tenantId, brandId, kind, name: `${KIND_NAME[kind]} ${n}`, status: 'pending', pairingCode: code })
     .returning();
-  await announce(ctx, null);
-  return { device: device!, token };
+  await announce(ctx, brandId);
+  return device!;
 }
 
-/** Kiosks waiting to be accepted (any brand: the KDS that accepts one gives it its brand). */
-export async function listPending(ctx: Ctx): Promise<Device[]> {
+/** Codes staff have opened that no device has used yet. */
+export async function listPairing(ctx: Ctx): Promise<Device[]> {
   return ctx.db
     .select()
     .from(devices)
+    .where(and(eq(devices.tenantId, ctx.tenantId), eq(devices.status, 'pending'), inArray(devices.kind, ['kiosk', 'kds']), gt(devices.createdAt, new Date(Date.now() - PAIR_TTL_MS))))
+    .orderBy(asc(devices.createdAt));
+}
+
+/**
+ * A new tablet types the code staff were shown. Right: it becomes that kiosk or KDS and gets its key, which the caller
+ * puts in its cookie. Wrong codes are counted per address (`caller`) and refused after too many.
+ */
+export async function pairWithCode(ctx: Ctx, code: string, caller: string): Promise<{ device: Device; token: string }> {
+  const subject = `pair:${ctx.tenantId}:${caller}`;
+  const [recent] = await ctx.db
+    .select({ n: count() })
+    .from(loginFailures)
+    .where(and(eq(loginFailures.subject, subject), gt(loginFailures.at, new Date(Date.now() - PAIR_TTL_MS))));
+  if ((recent?.n ?? 0) >= MAX_WRONG_CODES) throw new AppError('Too many wrong codes. Wait 10 minutes, then try again.', 'forbidden');
+  const token = newToken();
+  const [device] = await ctx.db
+    .update(devices)
+    .set({ status: 'active', pairingCode: null, tokenHash: await hashDeviceToken(token), pairedAt: new Date(), lastSeenAt: new Date() })
     .where(
       and(
         eq(devices.tenantId, ctx.tenantId),
         eq(devices.status, 'pending'),
-        // Kiosks and printers ask to join; a card machine waiting for its code is shown on its kiosk instead.
-        inArray(devices.kind, ['kiosk', 'printer']),
-        // Printers wait until staff act (they call in every few seconds); kiosk requests expire.
-        or(eq(devices.kind, 'printer'), gt(devices.createdAt, new Date(Date.now() - PENDING_TTL_MS))),
+        inArray(devices.kind, ['kiosk', 'kds']),
+        eq(devices.pairingCode, code),
+        gt(devices.createdAt, new Date(Date.now() - PAIR_TTL_MS)),
       ),
     )
+    .returning();
+  if (!device) {
+    await ctx.db.insert(loginFailures).values({ subject, at: new Date() });
+    throw new AppError('That code didn’t work. Check it, or start pairing again: codes last 10 minutes.', 'invalid');
+  }
+  await ctx.db.delete(loginFailures).where(eq(loginFailures.subject, subject));
+  await announce(ctx, device.brandId);
+  return { device, token };
+}
+
+/** Printers that called in and wait for staff to accept them (they print their code; D33). */
+export async function listPending(ctx: Ctx): Promise<Device[]> {
+  return ctx.db
+    .select()
+    .from(devices)
+    .where(and(eq(devices.tenantId, ctx.tenantId), eq(devices.status, 'pending'), eq(devices.kind, 'printer')))
     .orderBy(asc(devices.createdAt));
 }
 
@@ -99,24 +139,23 @@ async function getDevice(ctx: Ctx, id: string): Promise<Device> {
   return d;
 }
 
-/** Staff accept a waiting kiosk onto their brand: it starts taking orders straight away. */
+/** Staff accept a printer that called in onto their brand: it starts printing straight away. */
 export async function acceptDevice(ctx: Ctx, id: string, brandId: string) {
   const d = await getDevice(ctx, id);
-  if (d.status !== 'pending') throw new AppError('That kiosk has already been dealt with.', 'conflict');
-  if (d.kind === 'kiosk' && d.createdAt.getTime() < Date.now() - PENDING_TTL_MS) throw new AppError('That request has expired. Ask the kiosk to try again.', 'conflict');
+  if (d.status !== 'pending' || d.kind !== 'printer') throw new AppError('That printer has already been dealt with.', 'conflict');
   await ctx.db.update(devices).set({ status: 'active', brandId, pairingCode: null, pairedAt: new Date() }).where(eq(devices.id, id));
   await announce(ctx, brandId);
 }
 
-/** Staff say no to a request: the tablet shows it wasn't accepted and stops asking (cleared with old requests). */
+/** Staff say no to a printer that called in: it stays refused and prints nothing. */
 export async function rejectDevice(ctx: Ctx, id: string) {
   const d = await getDevice(ctx, id);
-  if (d.status !== 'pending') throw new AppError('That kiosk has already been dealt with.', 'conflict');
+  if (d.status !== 'pending' || d.kind !== 'printer') throw new AppError('That printer has already been dealt with.', 'conflict');
   await ctx.db.update(devices).set({ status: 'rejected', pairingCode: null }).where(eq(devices.id, id));
   await announce(ctx, null);
 }
 
-/** Remove a kiosk or printer: the tablet's key stops working and it is back at setup. */
+/** Remove a device, or cancel a pairing code: a tablet's key stops working and it goes back to pairing. */
 export async function removeDevice(ctx: Ctx, id: string) {
   const d = await getDevice(ctx, id);
   // A printer's jobs go with it (its queue means nothing without it). A kiosk's card machine becomes a spare (D40).
@@ -130,7 +169,7 @@ export async function removeDevice(ctx: Ctx, id: string) {
 
 export async function setDeviceStatus(ctx: Ctx, id: string, status: Extract<DeviceStatus, 'active' | 'offline'>) {
   const d = await getDevice(ctx, id);
-  if (d.status === 'pending' || d.status === 'rejected') throw new AppError('Accept the kiosk first.', 'conflict');
+  if (d.status === 'pending' || d.status === 'rejected') throw new AppError('Pair it first.', 'conflict');
   await ctx.db.update(devices).set({ status }).where(eq(devices.id, id));
   await announce(ctx, d.brandId);
 }
@@ -192,11 +231,11 @@ export async function ordersByKiosk(ctx: Ctx, businessDate: string): Promise<Map
   return new Map(rows.filter((r) => r.deviceId).map((r) => [r.deviceId!, r.n]));
 }
 
-/** Cron: forget join requests nobody accepted, and rejected ones. */
+/** Cron: forget pairing codes nobody used (and kiosk join requests from before D43). */
 export async function expirePendingDevices(db: Db): Promise<number> {
   const gone = await db
     .delete(devices)
-    .where(and(eq(devices.kind, 'kiosk'), inArray(devices.status, ['pending', 'rejected']), lt(devices.createdAt, new Date(Date.now() - PENDING_TTL_MS))))
+    .where(and(inArray(devices.kind, ['kiosk', 'kds']), inArray(devices.status, ['pending', 'rejected']), lt(devices.createdAt, new Date(Date.now() - PAIR_TTL_MS))))
     .returning({ id: devices.id });
   return gone.length;
 }

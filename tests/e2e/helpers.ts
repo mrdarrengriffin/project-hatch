@@ -3,7 +3,9 @@ import { expect, type Browser, type Page } from '@playwright/test';
 /** Signed-in sessions for the seeded demo accounts, written by auth.setup.ts. */
 export const OWNER_STATE = 'tests/e2e/.auth/owner.json';
 export const STAFF_STATE = 'tests/e2e/.auth/staff.json';
-/** The tablet enrolled as a kiosk in auth.setup.ts: every test's default page. */
+/** The kitchen display paired in auth.setup.ts (D43): a device, not a person. */
+export const KDS_STATE = 'tests/e2e/.auth/kds.json';
+/** The tablet paired as a kiosk in auth.setup.ts: every test's default page. */
 export const KIOSK_STATE = 'tests/e2e/.auth/kiosk.json';
 
 /** Made-up demo logins from scripts/seed/0001_demo.sql. */
@@ -13,8 +15,41 @@ export async function ownerPage(browser: Browser): Promise<Page> {
   return (await browser.newContext({ storageState: OWNER_STATE })).newPage();
 }
 
+/** A signed-in staff member (the admin, not the KDS). */
 export async function staffPage(browser: Browser): Promise<Page> {
   return (await browser.newContext({ storageState: STAFF_STATE })).newPage();
+}
+
+/** The paired kitchen display. */
+export async function kdsPage(browser: Browser): Promise<Page> {
+  return (await browser.newContext({ storageState: KDS_STATE })).newPage();
+}
+
+/** Open a pairing code in the admin (as the owner) and return it (D43). */
+export async function openPairingCode(owner: Page, kind: 'kiosk' | 'kds'): Promise<string> {
+  await owner.goto('/admin/devices');
+  await owner.getByRole('button', { name: kind === 'kds' ? 'Pair a kitchen display' : 'Pair a kiosk' }).click();
+  const code = owner.locator('[data-device-code]', { hasText: kind === 'kds' ? 'new kitchen display' : 'new kiosk' }).locator('.pair-code');
+  await expect(code).toHaveText(/^\d{6}$/);
+  return code.innerText();
+}
+
+/** Type a pairing code on a fresh tablet; it lands on the kiosk or KDS. */
+export async function pairTablet(tablet: Page, code: string, kind: 'kiosk' | 'kds') {
+  await tablet.goto('/pair');
+  await tablet.getByLabel('Code').fill(code);
+  await tablet.getByRole('button', { name: 'Pair' }).click();
+  await expect(tablet).toHaveURL(kind === 'kds' ? /\/kds$/ : /\/kiosk$/);
+}
+
+/** Rename a device from the admin's Devices page. */
+export async function renameDevice(owner: Page, from: string, to: string) {
+  await owner.goto('about:blank'); // leave a Devices page that may be reloading itself (a code was just used)
+  await owner.goto('/admin/devices');
+  await owner.locator('.device', { has: owner.locator('strong', { hasText: new RegExp(`^${from}$`) }) }).getByRole('button', { name: 'Rename' }).click();
+  await owner.getByLabel('New name').fill(to);
+  await owner.getByRole('button', { name: 'Save' }).click();
+  await expect(owner.locator('.device strong', { hasText: new RegExp(`^${to}$`) })).toBeVisible();
 }
 
 

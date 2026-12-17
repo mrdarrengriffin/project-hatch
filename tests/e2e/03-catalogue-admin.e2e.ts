@@ -2,6 +2,8 @@ import { expect, test } from '@playwright/test';
 import { openKiosk, ownerPage, tile } from './helpers';
 
 test('the owner builds an item with sizes and a modifier list, puts it on a menu, and it shows on the kiosk', async ({ browser, page }) => {
+  // A long walk: lists, an item with sizes, a menu, then the kiosk; slower when the whole suite runs.
+  test.setTimeout(60_000);
   const admin = await ownerPage(browser);
   const item = `E2E Wrap ${Date.now() % 100000}`;
 

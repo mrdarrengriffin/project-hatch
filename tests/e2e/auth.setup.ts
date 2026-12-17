@@ -1,12 +1,12 @@
 import { expect, test as setup, type Browser } from '@playwright/test';
-import { DEMO_PASSWORD, KIOSK_STATE, OWNER_STATE, STAFF_STATE } from './helpers';
+import { DEMO_PASSWORD, KDS_STATE, KIOSK_STATE, OWNER_STATE, STAFF_STATE, openPairingCode, ownerPage, pairTablet, renameDevice } from './helpers';
 
 async function signIn(page: import('@playwright/test').Page, email: string) {
   await page.goto('/login');
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(DEMO_PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page).toHaveURL(/\/kds$/);
+  await expect(page).toHaveURL(/\/admin$/);
 }
 
 // The seeded demo accounts (made-up, local only).
@@ -20,25 +20,18 @@ for (const [email, state] of [
   });
 }
 
-/** A tablet asks to join as a kiosk and staff accept it on the KDS (D32). Saves the tablet's cookie. */
-async function enrolKiosk(browser: Browser, name: string, path: string) {
+/** Pair a fresh tablet by a code the owner opens in the admin (D43), name it, and save its cookie. */
+async function pair(browser: Browser, kind: 'kiosk' | 'kds', name: string, path: string) {
+  const owner = await ownerPage(browser);
+  const code = await openPairingCode(owner, kind);
   const tablet = await (await browser.newContext()).newPage();
-  await tablet.goto('/kiosk');
-  await expect(tablet).toHaveURL(/\/kiosk\/setup$/);
-  await tablet.getByLabel('Kiosk name').fill(name);
-  await tablet.getByRole('button', { name: 'Ask to join' }).click();
-  const code = (await tablet.locator('[data-code]').innerText()).trim();
-
-  const kds = await (await browser.newContext({ storageState: STAFF_STATE })).newPage();
-  await kds.goto('/kds');
-  await kds.locator('[data-tap]').click();
-  await kds.getByRole('button', { name: 'Notifications' }).click();
-  await kds.locator('.kj', { has: kds.getByLabel(`Code ${code}`) }).getByRole('button', { name: 'Accept' }).click();
-
-  await expect(tablet).toHaveURL(/\/kiosk$/, { timeout: 10_000 });
+  await pairTablet(tablet, code, kind);
+  await renameDevice(owner, kind === 'kds' ? 'Kitchen display 1' : 'Kiosk 1', name);
   await tablet.context().storageState({ path });
 }
 
-setup('enrol a kiosk', async ({ browser }) => {
-  await enrolKiosk(browser, 'E2E kiosk', KIOSK_STATE);
+setup('pair a kitchen display and a kiosk', async ({ browser }) => {
+  // The owner signs in first (the setup tests above run in order).
+  await pair(browser, 'kds', 'E2E kitchen', KDS_STATE);
+  await pair(browser, 'kiosk', 'E2E kiosk', KIOSK_STATE);
 });

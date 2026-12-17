@@ -4,7 +4,6 @@ import type { Role } from '~/db/schema';
 export const STAFF_ROLES: readonly Role[] = ['owner', 'manager', 'staff', 'platform'];
 export const MANAGER_ROLES: readonly Role[] = ['owner', 'manager', 'platform'];
 export const OWNER_ROLES: readonly Role[] = ['owner', 'platform'];
-const STAFF = STAFF_ROLES;
 const MANAGERS = MANAGER_ROLES;
 const OWNERS = OWNER_ROLES;
 
@@ -12,6 +11,14 @@ interface Rule {
   /** Path prefix, matched on whole segments (or `.`-separated action names under `/_actions/`). */
   prefix: string;
   roles: readonly Role[];
+  /** A paired KDS screen may also use it (D43): the KDS is a device, not a signed-in person. */
+  kds?: boolean;
+}
+
+/** Who is asking: a signed-in person's role, and whether the request comes from a paired KDS screen. */
+export interface Caller {
+  role?: Role | null;
+  kds?: boolean;
 }
 
 /** Most specific first. Anything not listed is public (kiosk, its order polling, login). */
@@ -26,11 +33,15 @@ const RULES: readonly Rule[] = [
   { prefix: '/admin/settings/staff', roles: OWNERS },
   { prefix: '/admin/settings', roles: MANAGERS },
   { prefix: '/admin', roles: MANAGERS },
-  { prefix: '/kds', roles: STAFF },
-  { prefix: '/api/kds', roles: STAFF },
+  // The kitchen display is a paired device (D43): signing into the admin doesn't open it. Its sold-out page is also
+  // the admin's (Menu, Sold out).
+  { prefix: '/kds/stock', roles: MANAGERS, kds: true },
+  { prefix: '/kds', roles: [], kds: true },
+  { prefix: '/api/kds', roles: [], kds: true },
   { prefix: '/api/reports', roles: MANAGERS },
-  { prefix: '/_actions/kds.', roles: STAFF },
-  { prefix: '/_actions/stock.', roles: STAFF },
+  // Kitchen actions: the KDS, and managers from the admin (devices, stock counts).
+  { prefix: '/_actions/kds.', roles: MANAGERS, kds: true },
+  { prefix: '/_actions/stock.', roles: MANAGERS, kds: true },
   { prefix: '/_actions/orders.', roles: MANAGERS },
   { prefix: '/_actions/inventory.', roles: MANAGERS },
   { prefix: '/_actions/menu.', roles: OWNERS },
@@ -42,19 +53,25 @@ function matches(path: string, prefix: string): boolean {
   return path === prefix || path.startsWith(`${prefix}/`);
 }
 
-/** Roles allowed on this path, or null when it is public. */
-export function requiredRoles(path: string): readonly Role[] | null {
-  return RULES.find((r) => matches(path, r.prefix))?.roles ?? null;
+/** The rule for this path, or null when it is public. */
+export function ruleFor(path: string): Rule | null {
+  return RULES.find((r) => matches(path, r.prefix)) ?? null;
 }
 
-export function canAccess(path: string, role: Role | null | undefined): boolean {
-  const roles = requiredRoles(path);
-  if (!roles) return true;
-  return !!role && roles.includes(role);
+export function canAccess(path: string, caller: Caller): boolean {
+  const rule = ruleFor(path);
+  if (!rule) return true;
+  if (rule.kds && caller.kds) return true;
+  return !!caller.role && rule.roles.includes(caller.role);
+}
+
+/** Kitchen paths, where the middleware looks for a paired KDS screen. */
+export function isKdsPath(path: string): boolean {
+  return !!ruleFor(path)?.kds;
 }
 
 /** Where to go after sign-in: only same-site paths, never `//host` or a full URL. */
-export function safeNextPath(next: string | null | undefined, fallback = '/kds'): string {
+export function safeNextPath(next: string | null | undefined, fallback = '/admin'): string {
   if (!next || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\')) return fallback;
   return next;
 }

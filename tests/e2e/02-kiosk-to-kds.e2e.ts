@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { addToBasket, openKds, openKiosk, orderAtKiosk, ownerPage, staffPage, ticket, ticketStatus } from './helpers';
+import { addToBasket, openKds, openKiosk, orderAtKiosk, ownerPage, kdsPage, ticket, ticketStatus } from './helpers';
 
 test('a card order with a size and an extra is paid, numbered and shows live on the KDS', async ({ page, browser }) => {
-  const kds = await staffPage(browser);
+  const kds = await kdsPage(browser);
   await openKds(kds);
 
   await openKiosk(page);
@@ -42,7 +42,7 @@ test('a cash order goes to the kitchen pinned until the cash is collected', asyn
   await owner.getByRole('button', { name: 'Save payment settings' }).click();
   await expect(owner.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
 
-  const kds = await staffPage(browser);
+  const kds = await kdsPage(browser);
   await openKds(kds);
 
   await openKiosk(page);
@@ -73,7 +73,7 @@ test('a staff meal is a cash order refunded on the KDS as "Staff meal"; an accid
   await pay.getByRole('button', { name: 'New order' }).click();
   await page.locator('[data-splash]').click();
 
-  const kds = await staffPage(browser);
+  const kds = await kdsPage(browser);
   await openKds(kds);
   const t = ticket(kds, meal);
   await t.getByRole('button', { name: 'More actions' }).click();
@@ -118,7 +118,7 @@ test('a refunded order that was kept can be removed from the kitchen; cancelling
     await openKiosk(page);
     return orderAtKiosk(page, 'Water');
   })();
-  const kds = await staffPage(browser);
+  const kds = await kdsPage(browser);
   await openKds(kds);
   const t = ticket(kds, number);
   await t.getByRole('button', { name: 'More actions' }).click();
@@ -137,7 +137,7 @@ test('a refunded order that was kept can be removed from the kitchen; cancelling
 test('Recent orders on the KDS finds a collected order by number and refunds it', async ({ page, browser }) => {
   await openKiosk(page);
   const number = await orderAtKiosk(page, 'Cola');
-  const kds = await staffPage(browser);
+  const kds = await kdsPage(browser);
   await openKds(kds);
   // Collected (the last status) and gone from the board.
   const t = ticket(kds, number);

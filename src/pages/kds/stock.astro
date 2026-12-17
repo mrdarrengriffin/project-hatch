@@ -3,7 +3,6 @@ import { actions } from 'astro:actions';
 import Base from '~/layouts/Base.astro';
 import StockCounts from '~/components/StockCounts.astro';
 import { formProblem } from '~/server/admin/forms';
-import { MANAGER_ROLES } from '~/server/auth/guard';
 import { ctxFrom } from '~/server/context';
 import { loadBrandMenu } from '~/modules/catalogue/menu';
 import { listSoldOut } from '~/modules/catalogue/service';
@@ -22,7 +21,6 @@ for (const action of [actions.stock.setSoldOut, actions.stock.setCounts]) {
 }
 
 const ctx = ctxFrom(Astro.locals);
-const { user } = Astro.locals;
 const brand = await currentBrand(ctx);
 const ordering = await orderingState(ctx, brand.id);
 const cfg = await getSettings(ctx, orderingSettings, { brandId: brand.id, locationId: ordering.session?.locationId });
@@ -31,7 +29,6 @@ const off = (target: string, id: string) => switches.some((s) => s.target === ta
 const items = [...new Map(menu.sections.flatMap((s) => s.items).map((i) => [i.id, i])).values()];
 // Every modifier offered on this menu, once, by list.
 const lists = [...new Map(items.flatMap((i) => i.lists).map((l) => [l.id, l])).values()];
-const isManager = !!user && MANAGER_ROLES.includes(user.role);
 ---
 
 <Base title={`Sold out · ${brand.name}`} device>
@@ -40,7 +37,6 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
       <h1>Sold out · {brand.name}</h1>
       <nav>
         <a class="btn" href={`/kds`}>← Kitchen display</a>
-        {isManager && <a class="btn" href={`/admin/stock`}>Stock admin</a>}
       </nav>
     </header>
     <p class="hint">Tap to switch. Kiosks update straight away; sold-out items can't be checked out.</p>
@@ -138,7 +134,7 @@ const isManager = !!user && MANAGER_ROLES.includes(user.role);
     const { error } = await actions.stock.setSoldOut(new FormData(form));
     button.disabled = false;
     if (error) {
-      if (error.code === 'UNAUTHORIZED') location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`;
+      if (error.code === 'UNAUTHORIZED') location.href = '/pair';
       else alert(error.message);
     }
     // The menu.changed broadcast redraws the lists (here and on every other screen).

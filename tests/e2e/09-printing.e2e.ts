@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
-import { openKds, openKiosk, orderAtKiosk, ownerPage, staffPage } from './helpers';
+import { openKds, openKiosk, orderAtKiosk, ownerPage, kdsPage } from './helpers';
 
 /** Plays a Star CloudPRNT printer: poll, fetch the job, report it printed (D33). */
 class FakePrinter {
@@ -32,7 +32,7 @@ class FakePrinter {
 test('a printer joins through the KDS, prints a test slip and new orders, and reports paper out', async ({ browser, page }) => {
   // A long walk: joining, test prints, a logo upload, orders, auto-print off and on, paper out.
   test.setTimeout(60_000);
-  const kds = await staffPage(browser);
+  const kds = await kdsPage(browser);
   const url = ((await (await kds.request.get('/api/kds/orders')).json()) as { devices: { printerUrl: string } }).devices.printerUrl;
   const path = new URL(url).pathname;
 

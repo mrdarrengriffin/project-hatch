@@ -1,8 +1,11 @@
+const ALL = ['menu.changed', 'ordering.changed', 'device.changed'];
+
 /**
- * Listen for `menu.changed` (and `ordering.changed`: opened, paused, closed) on the account's public menu socket and call `onChange` (debounced). Also calls it
- * after every reconnect, since changes made while offline were missed. Reconnects with backoff, forever.
+ * Listen for `menu.changed` (and `ordering.changed`: opened, paused, closed; `device.changed`) on the account's public
+ * menu socket and call `onChange` (debounced); `types` narrows which. Also calls it after every reconnect, since
+ * changes made while offline were missed. Reconnects with backoff, forever.
  */
-export function watchMenu(onChange: () => void, onState?: (state: 'live' | 'offline') => void): void {
+export function watchMenu(onChange: () => void, onState?: (state: 'live' | 'offline') => void, types: string[] = ALL): void {
   let retry = 0;
   let ping: number | undefined;
   let debounce: number | undefined;
@@ -25,7 +28,7 @@ export function watchMenu(onChange: () => void, onState?: (state: 'live' | 'offl
       if (e.data === 'pong') return;
       try {
         const { type } = JSON.parse(e.data) as { type?: string };
-        if (type === 'menu.changed' || type === 'ordering.changed' || type === 'device.changed') changed();
+        if (type && types.includes(type)) changed();
       } catch {
         // Not ours; ignore.
       }

@@ -61,7 +61,7 @@ test('Square webhooks are only trusted with a valid signature', async ({ request
 });
 
 test('pairing a card machine needs Square connected first', async ({ browser }) => {
-  const kds = await (await browser.newContext({ storageState: 'tests/e2e/.auth/staff.json' })).newPage();
+  const kds = await (await browser.newContext({ storageState: 'tests/e2e/.auth/kds.json' })).newPage();
   await kds.goto('/kds');
   await kds.locator('[data-tap]').click();
   await kds.locator('[data-toggle="menu"]').click();

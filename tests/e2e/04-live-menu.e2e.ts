@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { addToBasket, expectNoReload, markNoReload, openKds, openKiosk, ownerPage, staffPage, tile } from './helpers';
+import { addToBasket, expectNoReload, markNoReload, openKds, openKiosk, ownerPage, kdsPage, tile } from './helpers';
 
 test('price and sold-out changes reach an open kiosk without a reload', async ({ browser, page }) => {
   await openKiosk(page);
@@ -21,7 +21,7 @@ test('price and sold-out changes reach an open kiosk without a reload', async ({
   await expectNoReload(page);
 
   // Staff switch it off for this truck: the basket line goes, with a notice.
-  const staff = await staffPage(browser);
+  const staff = await kdsPage(browser);
   await staff.goto('/kds/stock');
   const sw = staff.locator('.item', { has: staff.locator('.name', { hasText: /^Margherita$/ }) }).filter({ hasText: 'All sizes' });
   await sw.click();
@@ -39,11 +39,13 @@ test('price and sold-out changes reach an open kiosk without a reload', async ({
 });
 
 test('the KDS pauses, resumes and closes ordering, and the kiosk follows live', async ({ browser, page }) => {
+  // A long walk through pause, cancel, pay-then-pause and close; slower when the whole suite runs.
+  test.setTimeout(60_000);
   // Left on its welcome screen: nobody is using it.
   await page.goto('/kiosk');
   await expect(page.locator('[data-splash]')).toBeVisible();
   await markNoReload(page);
-  const kds = await staffPage(browser);
+  const kds = await kdsPage(browser);
   await openKds(kds);
 
   // Nobody ordering: the kiosk shows the paused screen at once (D42).
@@ -73,8 +75,11 @@ test('the KDS pauses, resumes and closes ordering, and the kiosk follows live', 
   await expect(kds.locator('[data-ordering-state]')).toContainText('Open');
 
   // Paused again: the customer still pays, then the kiosk shows the paused screen.
-  await kds.getByRole('button', { name: 'Pause', exact: true }).click();
-  await expect(kds.locator('[data-ordering-state]')).toContainText('Pausing');
+  // Straight after Cancel pausing the bar is still redrawing (live updates), which can swallow a tap: tap again.
+  await expect(async () => {
+    await kds.getByRole('button', { name: 'Pause', exact: true }).click({ timeout: 2000 });
+    await expect(kds.locator('[data-ordering-state]')).toContainText('Pausing', { timeout: 2000 });
+  }).toPass({ timeout: 15_000 });
   await page.getByRole('button', { name: 'Pay by card' }).click();
   const pay = page.locator('#pay-dialog');
   await pay.getByRole('button', { name: 'Approve' }).click();

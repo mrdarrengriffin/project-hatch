@@ -22,7 +22,7 @@ import type { MenuData } from '~/client/basket';
 const ctx = ctxFrom(Astro.locals);
 const { tenant } = Astro.locals;
 const device = await deviceByToken(ctx.db, ctx.tenantId, Astro.cookies.get(DEVICE_COOKIE)?.value);
-if (!device || device.status !== 'active' || !device.brandId) return Astro.redirect('/kiosk/setup');
+if (!device || device.kind !== 'kiosk' || device.status !== 'active' || !device.brandId) return Astro.redirect('/kiosk/setup');
 await touchDevice(ctx.db, device);
 const brand = await getBrand(ctx, device.brandId);
 const ordering = await orderingState(ctx, brand.id);

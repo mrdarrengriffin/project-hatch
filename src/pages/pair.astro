@@ -1,0 +1,46 @@
+---
+import { actions } from 'astro:actions';
+import Screen from '~/layouts/Screen.astro';
+import { ctxFrom } from '~/server/context';
+import { DEVICE_COOKIE, deviceByToken } from '~/modules/devices/service';
+
+/**
+ * A tablet that isn't a kiosk or KDS yet: type the code staff opened with "Pair a kiosk" or "Pair a kitchen display"
+ * in the admin or on the KDS (D43). Nothing here can ask to join on its own.
+ */
+const ctx = ctxFrom(Astro.locals);
+const result = Astro.getActionResult(actions.pairWithCode);
+if (result?.data) return Astro.redirect(result.data.kind === 'kds' ? '/kds' : '/kiosk');
+const device = await deviceByToken(ctx.db, ctx.tenantId, Astro.cookies.get(DEVICE_COOKIE)?.value);
+if (device?.kind === 'kds' && device.status === 'active') return Astro.redirect('/kds');
+if (device?.kind === 'kiosk' && (device.status === 'active' || device.status === 'offline')) return Astro.redirect('/kiosk');
+---
+
+<Screen title="Pair this device">
+  <main class="setup">
+    <form method="post" action={actions.pairWithCode} class="card">
+      <h1>Pair this device</h1>
+      <p class="muted">
+        In the admin (Devices) or on the kitchen display (menu, Devices), choose <strong>Pair a kiosk</strong> or
+        <strong>Pair a kitchen display</strong>, then enter the code it shows.
+      </p>
+      <label>
+        Code
+        <input name="code" required inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456" autofocus />
+      </label>
+      {result?.error && <p class="error" role="alert">{result.error.message}</p>}
+      <button>Pair</button>
+    </form>
+  </main>
+</Screen>
+
+<style>
+  .setup { min-height: 100dvh; display: grid; place-items: center; padding: var(--space-6); background: var(--canvas); color: var(--ink); }
+  .card { width: min(520px, 100%); display: grid; gap: var(--space-4); padding: var(--space-8); background: var(--paper); border-radius: var(--radius-lg); box-shadow: var(--shadow-2); text-align: center; }
+  h1 { font-size: var(--text-xl); }
+  .muted { color: var(--ink-3); }
+  label { display: grid; gap: var(--space-2); text-align: left; font-weight: var(--weight-medium); }
+  input { font: inherit; font-family: var(--font-mono); font-size: var(--text-2xl); letter-spacing: .2em; text-align: center; min-height: 64px; padding: 0 var(--space-4); border: 2px solid var(--line); border-radius: var(--radius-md); }
+  button { min-height: 56px; border: 0; border-radius: var(--radius-md); background: var(--ink); color: #fff; font-size: var(--text-lg); font-weight: var(--weight-bold); }
+  .error { color: var(--red); }
+</style>

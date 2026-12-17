@@ -1,6 +1,6 @@
 import { defineAction } from 'astro:actions';
 import { z } from 'astro/zod';
-import { guarded, MANAGER_ROLES, OWNER_ROLES, STAFF_ROLES } from '~/server/actions';
+import { guarded, MANAGER_ROLES, OWNER_ROLES, KITCHEN } from '~/server/actions';
 import { AppError } from '~/server/errors';
 import { loadBrandMenu } from '~/modules/catalogue/menu';
 import { MAX_LINE_QUANTITY, priceBasket, PricingError } from '~/modules/catalogue/pricing/price-basket';
@@ -47,7 +47,7 @@ export const orderActions = {
       guarded('public', async (_: typeof input, ctx) => {
       // Only an accepted kiosk can take orders; its brand comes from its device record (D32).
       const device = await deviceByToken(ctx.db, ctx.tenantId, context.cookies.get(DEVICE_COOKIE)?.value);
-      if (!device || device.status !== 'active' || !device.brandId) throw new AppError('This kiosk is not set up or is offline.', 'forbidden');
+      if (!device || device.kind !== 'kiosk' || device.status !== 'active' || !device.brandId) throw new AppError('This kiosk is not set up or is offline.', 'forbidden');
       const brand = await getBrand(ctx, device.brandId);
       // Finishing: the kiosk knows it was mid-order when staff paused, or its last report says a customer was ordering
       // (it may not have heard about the pause yet).
@@ -84,7 +84,7 @@ export const orderActions = {
   }),
 };
 
-/** Kitchen display actions: any signed-in staff member. */
+/** Kitchen display actions: the paired KDS (D43), or a manager in the admin. */
 /** The kiosk's Cancel while the customer is at the card machine: cancels on the Terminal (its own orders only). */
 export const kioskPaymentActions = {
   cancelCardPayment: defineAction({
@@ -102,66 +102,66 @@ export const kioskPaymentActions = {
 export const kdsActions = {
   removeFromKitchen: defineAction({
     input: z.object({ orderId: z.string().min(1) }),
-    handler: guarded(STAFF_ROLES, ({ orderId }, ctx) => removeFromKitchen(ctx, orderId)),
+    handler: guarded(KITCHEN, ({ orderId }, ctx) => removeFromKitchen(ctx, orderId)),
   }),
   /** Tap on a ticket: move the order to its next status. */
   advance: defineAction({
     input: z.object({ orderId: id }),
-    handler: guarded(STAFF_ROLES, async ({ orderId }, ctx) => {
+    handler: guarded(KITCHEN, async ({ orderId }, ctx) => {
       const order = await advanceStatus(ctx, orderId);
       return { orderId: order.id, statusId: order.statusId };
     }),
   }),
   setStatus: defineAction({
     input: z.object({ orderId: id, statusId: id }),
-    handler: guarded(STAFF_ROLES, ({ orderId, statusId }, ctx) => setStatus(ctx, orderId, statusId)),
+    handler: guarded(KITCHEN, ({ orderId, statusId }, ctx) => setStatus(ctx, orderId, statusId)),
   }),
   toggleLine: defineAction({
     input: z.object({ lineId: id }),
-    handler: guarded(STAFF_ROLES, ({ lineId }, ctx) => toggleLineDone(ctx, lineId)),
+    handler: guarded(KITCHEN, ({ lineId }, ctx) => toggleLineDone(ctx, lineId)),
   }),
   collectCash: defineAction({
     input: z.object({ orderId: id }),
-    handler: guarded(STAFF_ROLES, ({ orderId }, ctx) => collectCash(ctx, orderId)),
+    handler: guarded(KITCHEN, ({ orderId }, ctx) => collectCash(ctx, orderId)),
   }),
   void: defineAction({
     input: adjustment,
-    handler: guarded(STAFF_ROLES, (input, ctx) => voidOrder(ctx, input)),
+    handler: guarded(KITCHEN, (input, ctx) => voidOrder(ctx, input)),
   }),
   comp: defineAction({
     input: adjustment,
-    handler: guarded(STAFF_ROLES, (input, ctx) => compOrder(ctx, input)),
+    handler: guarded(KITCHEN, (input, ctx) => compOrder(ctx, input)),
   }),
   /** Money back for the whole order (staff meals: cash orders refunded with "Staff meal"). */
   refund: defineAction({
     input: adjustment,
-    handler: guarded(STAFF_ROLES, (input, ctx) => refundOrder(ctx, input)),
+    handler: guarded(KITCHEN, (input, ctx) => refundOrder(ctx, input)),
   }),
 
   openOrdering: defineAction({
     input: z.object({ brandId: id, locationId: z.string().nullable(), floatPence: z.number().int().min(0).max(1_000_000).default(0) }),
-    handler: guarded(STAFF_ROLES, async ({ brandId, locationId, floatPence }, ctx) => {
+    handler: guarded(KITCHEN, async ({ brandId, locationId, floatPence }, ctx) => {
       await getBrand(ctx, brandId);
       await openSession(ctx, brandId, locationId, false, floatPence);
     }),
   }),
   pauseOrdering: defineAction({
     input: z.object({ brandId: id, minutes: z.number().int().min(1).max(240).nullable() }),
-    handler: guarded(STAFF_ROLES, async ({ brandId, minutes }, ctx) => {
+    handler: guarded(KITCHEN, async ({ brandId, minutes }, ctx) => {
       await getBrand(ctx, brandId);
       await pauseOrdering(ctx, brandId, minutes);
     }),
   }),
   resumeOrdering: defineAction({
     input: z.object({ brandId: id }),
-    handler: guarded(STAFF_ROLES, async ({ brandId }, ctx) => {
+    handler: guarded(KITCHEN, async ({ brandId }, ctx) => {
       await getBrand(ctx, brandId);
       await resumeOrdering(ctx, brandId);
     }),
   }),
   closeOrdering: defineAction({
     input: z.object({ brandId: id, countedCashPence: z.number().int().min(0).nullable().default(null) }),
-    handler: guarded(STAFF_ROLES, async ({ brandId, countedCashPence }, ctx) => {
+    handler: guarded(KITCHEN, async ({ brandId, countedCashPence }, ctx) => {
       await getBrand(ctx, brandId);
       const session = await closeSession(ctx, brandId, countedCashPence);
       const { clearSoldOutAtClose } = await getSettings(ctx, stockSettings, { brandId, locationId: session.locationId });

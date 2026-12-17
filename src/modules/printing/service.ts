@@ -5,7 +5,7 @@ import { AppError, notFound } from '~/server/errors';
 import { rowBytes, type Bitmap, type PrintDocument } from '~/providers/printers/document';
 import { columnsFor, updateInfo, type Poll, type PrinterInfo } from '~/providers/printers/star/cloudprnt';
 import { getBrand } from '~/modules/tenancy/service';
-import { MAX_PENDING, touchDevice, type Device } from '~/modules/devices/service';
+import { touchDevice, type Device } from '~/modules/devices/service';
 import { notifyTruck } from '~/modules/live/notify';
 import { getTicket } from '~/modules/orders/service';
 import { getOverrides, getSettings, saveOverrides } from '~/modules/settings/service';
@@ -13,6 +13,9 @@ import { kdsSettings, printingSettings } from '~/modules/settings/groups';
 import { claimSlip, orderReceipt, testSlip } from './receipt';
 
 export type PrintJob = typeof printJobs.$inferSelect;
+
+/** At most this many printers can wait to be accepted at once, so nobody can flood the KDS. */
+const MAX_PENDING = 5;
 
 /** A job the printer fetched but never confirmed is offered again; after this many tries it's marked failed. */
 const MAX_ATTEMPTS = 3;

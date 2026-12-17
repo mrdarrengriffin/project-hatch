@@ -1,5 +1,5 @@
 import { defineAction } from 'astro:actions';
-import { MANAGER_ROLES, OWNER_ROLES, STAFF_ROLES } from '~/server/actions';
+import { MANAGER_ROLES, OWNER_ROLES, KITCHEN } from '~/server/actions';
 import { idInput } from '~/modules/catalogue/inputs';
 import { menuWrite } from '~/modules/catalogue/actions';
 import { getBrand } from '~/modules/tenancy/service';
@@ -31,7 +31,7 @@ export const countActions = {
   setCounts: defineAction({
     accept: 'form',
     input: countsInput,
-    handler: menuWrite(STAFF_ROLES, async ({ brandId, ids, quantities }, ctx) => {
+    handler: menuWrite(KITCHEN, async ({ brandId, ids, quantities }, ctx) => {
       await getBrand(ctx, brandId);
       await stock.setCounts(ctx, brandId, ids, quantities);
     }),

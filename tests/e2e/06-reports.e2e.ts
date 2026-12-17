@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { addToBasket, openKds, openKiosk, ownerPage, staffPage, ticket } from './helpers';
+import { addToBasket, openKds, openKiosk, ownerPage, kdsPage, ticket } from './helpers';
 
 test('closing with a cash count gives an end-of-day report with the cash-up, and items export as CSV', async ({ page, browser }) => {
-  const kds = await staffPage(browser);
+  const kds = await kdsPage(browser);
   await openKds(kds);
 
   // A cash sale in today's open session (cash was switched on for the burger brand in 02).
