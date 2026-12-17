@@ -1,5 +1,6 @@
-import { eq } from 'drizzle-orm';
-import { orders } from '~/db/schema';
+import { and, eq, inArray } from 'drizzle-orm';
+import { adjustments, orderEvents, orderLineModifiers, orderLines, orders, payments, printJobs, refunds, stockMovements } from '~/db/schema';
+import { restockOrder } from '~/modules/inventory/service';
 import type { Ctx } from '~/server/context';
 import { loadBrandMenu } from '~/modules/catalogue/menu';
 import { priceBasket, PricingError } from '~/modules/catalogue/pricing/price-basket';
@@ -92,4 +93,32 @@ export async function clearKitchen(ctx: Ctx): Promise<number> {
     n++;
   }
   return n;
+}
+
+/**
+ * Dev only: delete orders for good (by number, on a business date), with everything that hangs off them. Their stock
+ * is put back first. For clearing out sample orders; never for real ones.
+ */
+export async function deleteOrders(ctx: Ctx, businessDate: string, numbers: number[]): Promise<number> {
+  const rows = await ctx.db
+    .select({ id: orders.id, brandId: orders.brandId })
+    .from(orders)
+    .where(and(eq(orders.tenantId, ctx.tenantId), eq(orders.businessDate, businessDate), inArray(orders.number, numbers)));
+  for (const { id, brandId } of rows) {
+    await restockOrder(ctx, brandId, id, 'void_restock');
+    const lineIds = (await ctx.db.select({ id: orderLines.id }).from(orderLines).where(eq(orderLines.orderId, id))).map((l) => l.id);
+    const paymentIds = (await ctx.db.select({ id: payments.id }).from(payments).where(eq(payments.orderId, id))).map((p) => p.id);
+    await ctx.db.batch([
+      ctx.db.delete(refunds).where(inArray(refunds.paymentId, paymentIds.length ? paymentIds : [''])),
+      ctx.db.delete(payments).where(eq(payments.orderId, id)),
+      ctx.db.delete(adjustments).where(eq(adjustments.orderId, id)),
+      ctx.db.delete(orderLineModifiers).where(inArray(orderLineModifiers.lineId, lineIds.length ? lineIds : [''])),
+      ctx.db.delete(orderLines).where(eq(orderLines.orderId, id)),
+      ctx.db.delete(orderEvents).where(eq(orderEvents.orderId, id)),
+      ctx.db.delete(printJobs).where(eq(printJobs.orderId, id)),
+      ctx.db.delete(stockMovements).where(eq(stockMovements.orderId, id)),
+      ctx.db.delete(orders).where(eq(orders.id, id)),
+    ]);
+  }
+  return rows.length;
 }
