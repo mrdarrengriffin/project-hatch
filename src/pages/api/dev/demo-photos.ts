@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { env } from 'cloudflare:workers';
 import { items } from '~/db/schema';
 import { notifyTruck } from '~/modules/live/notify';
@@ -9,7 +9,7 @@ import { storeImage } from '~/server/media/images';
 /**
  * Dev only: give the demo menu's items photos (`POST /api/dev/demo-photos`), so the kiosk looks as it will with a
  * real menu. Free Unsplash photos (Unsplash License), fetched and stored like an upload. Items that already have a
- * photo are left alone. Doesn't exist in a production build.
+ * photo are left alone (unless the file is missing). Doesn't exist in a production build.
  */
 const unsplash = (id: string) => `https://images.unsplash.com/photo-${id}?w=800&q=75&fm=jpg&fit=crop`;
 const PHOTOS: Record<string, string> = {
@@ -32,9 +32,10 @@ export const POST: APIRoute = async ({ locals }) => {
   const added: string[] = [];
   const failed: string[] = [];
   for (const [id, url] of Object.entries(PHOTOS)) {
-    const where = and(eq(items.tenantId, ctx.tenantId), eq(items.id, id), isNull(items.imageKey));
-    const [item] = await ctx.db.select({ id: items.id }).from(items).where(where);
-    if (!item) continue;
+    const where = and(eq(items.tenantId, ctx.tenantId), eq(items.id, id));
+    const [item] = await ctx.db.select({ imageKey: items.imageKey }).from(items).where(where);
+    // Skip items with a photo, unless its file has gone missing.
+    if (!item || (item.imageKey && (await env.MEDIA.head(item.imageKey)))) continue;
     try {
       const res = await fetch(url);
       if (!res.ok) throw new Error(String(res.status));

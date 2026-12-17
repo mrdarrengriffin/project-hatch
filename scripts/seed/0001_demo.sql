@@ -34,12 +34,12 @@ INSERT INTO items (id, tenant_id, category_id, name, description, badge, allerge
   ('i_classic',  't_demo', 'c_burgers', 'Classic Burger', 'Beef patty, lettuce, tomato, house sauce', 'popular', '["gluten","eggs","mustard","sesame"]', '[]', 1, 1),
   ('i_chicken',  't_demo', 'c_burgers', 'Crispy Chicken', 'Buttermilk chicken, slaw, pickles', NULL, '["gluten","milk","eggs","celery"]', '["spicy"]', 1, 2),
   ('i_halloumi', 't_demo', 'c_burgers', 'Halloumi Stack', 'Grilled halloumi, peppers, chilli jam', 'new', '["gluten","milk","sesame"]', '["vegetarian"]', 1, 3),
-  ('i_margh',    't_demo', 'c_pizza',   'Margherita', 'Tomato, fior di latte, basil', NULL, '["gluten","milk"]', '["vegetarian"]', 1, 1),
+  ('i_margh',    't_demo', 'c_pizza',   'Margherita', 'Tomato, fior di latte, basil', 'popular', '["gluten","milk"]', '["vegetarian"]', 1, 1),
   ('i_pepperoni','t_demo', 'c_pizza',   'Pepperoni', 'Tomato, mozzarella, pepperoni, hot honey', 'sale', '["gluten","milk","sulphites"]', '["spicy"]', 1, 2),
-  ('i_fries',    't_demo', 'c_sides',   'Fries', 'Skin-on, sea salt', NULL, '[]', '["vegan","gluten-free"]', 1, 1),
+  ('i_fries',    't_demo', 'c_sides',   'Fries', 'Skin-on, sea salt', 'popular', '[]', '["vegan","gluten-free"]', 1, 1),
   ('i_loaded',   't_demo', 'c_sides',   'Loaded Fries', 'Cheese sauce, jalapeños, crispy onions', NULL, '["milk","gluten"]', '["vegetarian","spicy"]', 1, 2),
   ('i_rings',    't_demo', 'c_sides',   'Onion Rings', 'Beer battered', NULL, '["gluten","sulphites"]', '["vegan"]', 1, 3),
-  ('i_cola',     't_demo', 'c_drinks',  'Cola', '330ml can', NULL, '[]', '["vegan"]', 1, 1),
+  ('i_cola',     't_demo', 'c_drinks',  'Cola', '330ml can', 'popular', '[]', '["vegan"]', 1, 1),
   ('i_lemon',    't_demo', 'c_drinks',  'Lemonade', 'Cloudy, 330ml can', NULL, '[]', '["vegan"]', 1, 2),
   ('i_water',    't_demo', 'c_drinks',  'Water', '500ml still', NULL, '[]', '["vegan"]', 1, 3);
 
