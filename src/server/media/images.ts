@@ -53,6 +53,14 @@ export async function storeImage(bucket: R2Bucket, tenantId: string, file: File)
   return key;
 }
 
+/**
+ * After a save, the photo no longer used: the old one when it was replaced or removed. `undefined` means the photo
+ * wasn't touched, so nothing goes (the old one is still in use).
+ */
+export function replacedImage(oldKey: string | null, newKey: string | null | undefined): string | null {
+  return newKey !== undefined && oldKey && oldKey !== newKey ? oldKey : null;
+}
+
 /** Best effort: a leftover object costs pennies, a failed save costs the owner their edit. */
 export async function deleteImages(bucket: R2Bucket, keys: (string | null | undefined)[]): Promise<void> {
   const list = keys.filter((k): k is string => !!k);

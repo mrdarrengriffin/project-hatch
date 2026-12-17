@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectImageType, imageUrl, mediaKey, newImageKey } from '~/server/media/images';
+import { detectImageType, imageUrl, mediaKey, newImageKey, replacedImage } from '~/server/media/images';
 
 const bytes = (...b: number[]) => new Uint8Array([...b, ...new Array(16).fill(0)]);
 
@@ -41,5 +41,17 @@ describe('image keys and URLs', () => {
   it('has no URL without a key', () => {
     expect(imageUrl(null)).toBeNull();
     expect(imageUrl('')).toBeNull();
+  });
+});
+
+describe('replacedImage', () => {
+  it('keeps the photo when it was not touched', () => expect(replacedImage('t/a.jpg', undefined)).toBeNull());
+  it('drops the old photo when replaced or removed', () => {
+    expect(replacedImage('t/a.jpg', 't/b.jpg')).toBe('t/a.jpg');
+    expect(replacedImage('t/a.jpg', null)).toBe('t/a.jpg');
+  });
+  it('has nothing to drop without an old photo, or when it is the same', () => {
+    expect(replacedImage(null, 't/b.jpg')).toBeNull();
+    expect(replacedImage('t/a.jpg', 't/a.jpg')).toBeNull();
   });
 });

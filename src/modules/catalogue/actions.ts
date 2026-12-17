@@ -3,7 +3,7 @@ import { env } from 'cloudflare:workers';
 
 import { can, guarded, kitchen, type Access } from '~/server/actions';
 import type { Ctx } from '~/server/context';
-import { deleteImages, storeImage } from '~/server/media/images';
+import { deleteImages, replacedImage, storeImage } from '~/server/media/images';
 import { notifyTruck } from '~/modules/live/notify';
 import { getBrand } from '~/modules/tenancy/service';
 import * as cat from './service';
@@ -48,7 +48,7 @@ async function withPhoto(
   const imageKey = upload ? await storeImage(env.MEDIA, tenantId, upload) : remove ? null : undefined;
   try {
     const { id, oldImageKey } = await save(imageKey);
-    if (oldImageKey && oldImageKey !== imageKey) await deleteImages(env.MEDIA, [oldImageKey]);
+    await deleteImages(env.MEDIA, [replacedImage(oldImageKey, imageKey)]);
     return { id };
   } catch (e) {
     if (imageKey) await deleteImages(env.MEDIA, [imageKey]);
