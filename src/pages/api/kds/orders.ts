@@ -13,9 +13,8 @@ import { isOnline, listDevices, listKiosks, listPairing, listPending, midOrder, 
 import { kioskState, printerState, terminalState, type DeviceState } from '~/modules/devices/health';
 import { kioskDetails, printerDetails } from '~/modules/devices/describe';
 import { printerKey, printStats, waitingJobs } from '~/modules/printing/service';
-import { activeEnvironment, inTestMode } from '~/modules/payments/connections';
+import { activeEnvironment, brandProvider, inTestMode } from '~/modules/payments/connections';
 import { canTakeCard, cardSimulated, listTerminals } from '~/modules/payments/terminals';
-import { TEST_DEVICES } from '~/providers/payments/square/test-devices';
 import { businessDate } from '~/server/time';
 
 const CHANNELS: Record<string, string> = { kiosk: 'Kiosk', qr: 'Click & Collect', web: 'Click & Collect', staff: 'Staff' };
@@ -71,7 +70,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
   // A business that has never set up a card machine and takes cash is cash only: no nagging (D40).
   const usesCard = terminals.some((t) => t.status === 'active');
   const tickets = await listKitchenOrders(ctx, brand.id, kds.hideClosedAfterSeconds);
-  const [refundsByOrder, testMode] = await Promise.all([refundFlags(ctx, tickets.map((t) => t.order.id)), inTestMode(ctx)]);
+  const [refundsByOrder, testMode, provider] = await Promise.all([refundFlags(ctx, tickets.map((t) => t.order.id)), inTestMode(ctx), brandProvider(ctx, brand.id)]);
 
   const orders: TicketData[] = tickets.map(({ order, status, lines }) => ({
     id: order.id,
@@ -173,9 +172,9 @@ export const GET: APIRoute = async ({ locals, url }) => {
         // Codes staff opened for a new kiosk or KDS to type (D43).
         pairing: pairing.map((d) => ({ id: d.id, kind: d.kind, name: d.name, code: d.pairingCode, pairBy: d.createdAt.getTime() + PAIR_TTL_MS })),
         screens: screens.map((d) => ({ id: d.id, name: d.name, online: isOnline(d), lastSeenAt: d.lastSeenAt?.getTime() ?? null, self: d.id === ctx.device?.id })),
-        // Card machines follow the business's Square mode (D36): real Terminals live, simulated ones in test mode.
+        // Card machines follow the business's mode (D36): real ones live, the provider's simulated ones in test mode.
         squareMode: mode === 'sandbox' ? 'test' : 'live',
-        testDevices: mode === 'sandbox' ? TEST_DEVICES.map((t) => ({ id: t.id, name: t.name })) : [],
+        testDevices: mode === 'sandbox' ? (provider?.testDevices ?? []).map((t) => ({ id: t.id, name: t.name })) : [],
         kiosks: kiosks.map((d) => ({
           id: d.id,
           name: d.name,

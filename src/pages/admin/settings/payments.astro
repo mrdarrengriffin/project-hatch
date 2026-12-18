@@ -6,7 +6,8 @@ import { actions } from 'astro:actions';
 import { ctxFrom } from '~/server/context';
 import { afterActions, noteFrom } from '~/server/admin/forms';
 import { activeEnvironment, connectionLocations, listConnections } from '~/modules/payments/connections';
-import { availableEnvironments, missingConfig, type SquareEnvironment } from '~/providers/payments/square/config';
+import { availableEnvironments, missingConfig } from '~/providers/payments/square/config';
+import type { ProviderEnvironment } from '~/providers/payments/types';
 import { currentBrand } from '~/modules/tenancy/service';
 
 /**
@@ -19,7 +20,7 @@ const [brand, connections, active] = await Promise.all([currentBrand(ctx), listC
 const envs = availableEnvironments();
 const notSetUp = envs.length === 0 ? missingConfig('production') : [];
 const modes = await Promise.all(
-  (['production', 'sandbox'] as SquareEnvironment[])
+  (['production', 'sandbox'] as ProviderEnvironment[])
     .filter((e) => envs.includes(e))
     .map(async (environment) => {
       const c = connections.find((x) => x.environment === environment) ?? null;

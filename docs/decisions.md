@@ -545,3 +545,25 @@ builds the policy itself (`security.csp` in `astro.config.mjs`, 2026-12-18): eac
   `scriptDirective.resources` when they arrive.
 - **Checking:** the policy isn't active under `astro dev`. After touching scripts, build and run `astro preview`, then
   load the screens and watch the console for "Refused to…".
+
+### D49. Payment providers behind one interface, with capability levels; Square is the first
+The owner wants Hatch to take payments through more than Square eventually, the way WooCommerce gateways each say what
+they `support` (2026-12-18). D33 said providers would make that possible, but the payments code called Square's API
+directly and stored `square_*` ids. Now:
+- **A provider** (`src/providers/payments/<id>/`) is an account Hatch connects to. It implements `PaymentProvider`
+  (`src/providers/payments/types.ts`): how a business connects (OAuth sign-in or pasted key), card machine checkouts,
+  refunds, pairing, device health and webhooks, each turned into Hatch's own shapes (a checkout is pending, completed or
+  cancelled; a refund pending, completed or failed). Core never sees a provider's own field names or errors.
+- **Capabilities** say what a provider can do, and core and the screens follow them instead of assuming Square.
+  Card machines come in three levels:
+  **full** (Hatch sends the amount, a webhook says it's paid, refunds by API: Square Terminal),
+  **partial** (Hatch sends the amount but has to keep asking; refunds may be by hand) and
+  **standalone** (staff key the amount into any card machine and tap Paid, like cash: no API at all).
+  Hatch already polls when a webhook is slow, so partial needs nothing new.
+- **Storage is neutral:** payments record their `provider` and `provider_checkout_id` / `provider_payment_id`; refunds
+  `provider_refund_id`. The development simulator is provider `simulator`, not an id prefix.
+- **Routes:** a provider's webhook and OAuth return are `/api/payments/<provider>/webhook` and `/oauth/callback`. Square's
+  dashboard still has the old `/api/square/...` addresses registered, so those stay as aliases.
+- **Not yet:** the "Add a provider" screen (only worth it with two to show), the standalone card machine provider, and a
+  second real provider when a client needs one. Plan and admin flow in `docs/providers.md`. Square stays the only real
+  provider until a decision adds another; the Settings → Payments connect card is still Square's own.

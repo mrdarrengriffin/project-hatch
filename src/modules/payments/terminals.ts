@@ -4,29 +4,29 @@ import { ctxForTenant, type Ctx } from '~/server/context';
 import type { Db } from '~/server/db';
 import { AppError, notFound } from '~/server/errors';
 import { paymentsMode } from '~/server/config';
-import { createDeviceCode, getDevice, getDeviceCode, SquareError } from '~/providers/payments/square/api';
-import { healthProblem, readHealth } from '~/providers/payments/square/device-health';
-import { TEST_DEVICES } from '~/providers/payments/square/test-devices';
-import type { SquareEnvironment } from '~/providers/payments/square/config';
+import { healthProblem } from '~/providers/payments/health';
+import { ProviderError, type ProviderEnvironment } from '~/providers/payments/types';
 import { notifyTruck } from '~/modules/live/notify';
 import type { Device } from '~/modules/devices/service';
 import { currentBrand } from '~/modules/tenancy/service';
-import { activeEnvironment, squareAccess } from './connections';
+import { activeEnvironment, providerAccess } from './connections';
 
 /**
- * Card machines (D36, D40): Square Terminals, their own section in Devices. A business pairs as many as it has, then
- * assigns each to a kiosk (one per kiosk); a spare stays unassigned until it's swapped in. Live: Hatch asks Square for
- * a device code, staff sign the Terminal in with it ("Sign in with device code"), and Square tells us when it's
- * paired (webhook, or we check). Test mode: Square's simulated card machines.
+ * Card machines (D36, D40, D49): their own section in Devices, from the brand's payment provider (today Square
+ * Terminals). A business pairs as many as it has, then assigns each to a kiosk (one per kiosk); a spare stays
+ * unassigned until it's swapped in. Live, for a provider that pairs by code: Hatch asks it for a code, staff sign the
+ * machine in with it ("Sign in with device code" on a Square Terminal), and the provider tells us when it's paired
+ * (webhook, or we check). Test mode: the provider's simulated card machines.
  *
  * A card machine is a `devices` row: kind `terminal`, `kioskId` the kiosk it's assigned to (null: spare),
- * `info.environment` live or test, `info.paused` when staff paused card on it. While pairing, `status` is `pending`,
- * `pairingCode` the code to type, and `externalId` `code:<device code id>`; once paired, `externalId` is Square's
- * device id. A kiosk takes card only with an assigned, paired, unpaused card machine in the current Square mode.
+ * `info.provider` whose it is, `info.environment` live or test, `info.paused` when staff paused card on it. While
+ * pairing, `status` is `pending`, `pairingCode` the code to type, and `externalId` `code:<code id>`; once paired,
+ * `externalId` is the provider's device id. A kiosk takes card only with an assigned, paired, unpaused card machine in
+ * the current mode.
  */
 
 const CODE_PREFIX = 'code:';
-const inMode = (environment: SquareEnvironment) => sql`json_extract(${devices.info}, '$.environment') = ${environment}`;
+const inMode = (environment: ProviderEnvironment) => sql`json_extract(${devices.info}, '$.environment') = ${environment}`;
 
 export type Terminal = Device;
 
@@ -40,82 +40,94 @@ async function terminal(ctx: Ctx, id: string): Promise<Terminal> {
   return t;
 }
 
-/** Every card machine in the business's current Square mode (paired and pairing), oldest first. */
+/** Every card machine in the business's current mode (paired and pairing), oldest first. */
 export async function listTerminals(ctx: Ctx): Promise<Terminal[]> {
   const environment = await activeEnvironment(ctx);
   const rows = await ctx.db.query.devices.findMany({ where: and(eq(devices.tenantId, ctx.tenantId), eq(devices.kind, 'terminal'), inMode(environment)) });
   return rows.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
 }
 
-async function nextName(ctx: Ctx, environment: SquareEnvironment): Promise<string> {
+async function nextName(ctx: Ctx, environment: ProviderEnvironment): Promise<string> {
   const rows = await ctx.db.query.devices.findMany({ where: and(eq(devices.tenantId, ctx.tenantId), eq(devices.kind, 'terminal'), inMode(environment)) });
   return `Card machine ${rows.length + 1}`;
 }
 
 /**
- * Live: a device code for staff to type on a Square Terminal. It becomes a new card machine (a spare until it's
+ * Live: a pairing code for staff to type on a card machine. It becomes a new card machine (a spare until it's
  * assigned). An earlier code nobody used is dropped.
  */
 export async function startPairing(ctx: Ctx): Promise<{ id: string; code: string; pairBy: string | null }> {
   if ((await activeEnvironment(ctx)) === 'sandbox') throw new AppError('In test mode, add a test card machine instead.', 'conflict');
   const brand = await currentBrand(ctx);
-  const { app, token, locationId } = await squareAccess(ctx, brand.id);
+  const { provider, access } = await providerAccess(ctx, brand.id);
+  if (provider.capabilities.cardMachines?.pairing !== 'code') throw new AppError(`${provider.name} card machines don't pair with a code.`, 'conflict');
   await ctx.db.delete(devices).where(and(eq(devices.tenantId, ctx.tenantId), eq(devices.kind, 'terminal'), eq(devices.status, 'pending')));
   const name = await nextName(ctx, 'production');
   let dc;
   try {
-    dc = await createDeviceCode(app, token, locationId, `Hatch · ${name}`, crypto.randomUUID());
+    dc = await provider.createPairingCode(access, `Hatch · ${name}`, crypto.randomUUID());
   } catch (e) {
-    throw new AppError(e instanceof SquareError ? `Square: ${e.message}` : 'Could not reach Square.', 'conflict');
+    throw new AppError(e instanceof ProviderError ? `${provider.name}: ${e.message}` : `Could not reach ${provider.name}.`, 'conflict');
   }
   const [row] = await ctx.db
     .insert(devices)
-    .values({ tenantId: ctx.tenantId, brandId: brand.id, kind: 'terminal', name, status: 'pending', pairingCode: dc.code, externalId: CODE_PREFIX + dc.id, info: { environment: 'production', deviceCodeId: dc.id, pairBy: dc.pair_by } })
+    .values({
+      tenantId: ctx.tenantId,
+      brandId: brand.id,
+      kind: 'terminal',
+      name,
+      status: 'pending',
+      pairingCode: dc.code,
+      externalId: CODE_PREFIX + dc.id,
+      info: { provider: provider.id, environment: 'production', deviceCodeId: dc.id, pairBy: dc.pairBy ?? undefined },
+    })
     .returning();
   await announce(ctx, brand.id);
-  return { id: row!.id, code: dc.code, pairBy: dc.pair_by ?? null };
+  return { id: row!.id, code: dc.code, pairBy: dc.pairBy };
 }
 
-/** Square says the Terminal signed in with a code: the card machine is ready. Idempotent. */
-async function paired(db: Db, t: Terminal, squareDeviceId: string) {
-  if (t.status === 'active' && t.externalId === squareDeviceId) return;
-  await db.update(devices).set({ status: 'active', externalId: squareDeviceId, pairingCode: null, pairedAt: new Date(), lastSeenAt: new Date() }).where(eq(devices.id, t.id));
+/** The provider says the machine signed in with its code: the card machine is ready. Idempotent. */
+async function paired(db: Db, t: Terminal, deviceId: string) {
+  if (t.status === 'active' && t.externalId === deviceId) return;
+  await db.update(devices).set({ status: 'active', externalId: deviceId, pairingCode: null, pairedAt: new Date(), lastSeenAt: new Date() }).where(eq(devices.id, t.id));
 }
 
-/** While a code is showing, the screen checks in case Square's notification is slow. */
+/** While a code is showing, the screen checks in case the provider's notification is slow. */
 export async function checkPairing(ctx: Ctx, id: string): Promise<'paired' | 'waiting' | 'expired' | 'none'> {
   const t = await ctx.db.query.devices.findFirst({ where: and(eq(devices.tenantId, ctx.tenantId), eq(devices.id, id), eq(devices.kind, 'terminal')) });
   if (!t) return 'none';
   if (t.status === 'active') return 'paired';
   const codeId = t.info?.deviceCodeId;
   if (!codeId) return 'none';
-  const { app, token } = await squareAccess(ctx, t.brandId!);
-  const dc = await getDeviceCode(app, token, codeId);
-  if (dc.status === 'PAIRED' && dc.device_id) {
-    await paired(ctx.db, t, dc.device_id);
+  const { provider, access } = await providerAccess(ctx, t.brandId!);
+  const dc = await provider.checkPairingCode(access, codeId);
+  if (dc.status === 'paired' && dc.deviceId) {
+    await paired(ctx.db, t, dc.deviceId);
     await announce(ctx, t.brandId);
     return 'paired';
   }
-  return dc.status === 'EXPIRED' ? 'expired' : 'waiting';
+  return dc.status === 'expired' ? 'expired' : 'waiting';
 }
 
-/** Webhook `device.code.paired` (platform route: finds the business from the code). */
-export async function devicePaired(db: Db, deviceCodeId: string, squareDeviceId: string): Promise<{ tenantId: string; brandId: string | null } | null> {
+/** Webhook: a machine signed in with a code (platform route: finds the business from the code). */
+export async function devicePaired(db: Db, deviceCodeId: string, deviceId: string): Promise<{ tenantId: string; brandId: string | null } | null> {
   const t = await db.query.devices.findFirst({ where: and(eq(devices.kind, 'terminal'), eq(devices.externalId, CODE_PREFIX + deviceCodeId)) });
   if (!t) return null;
-  await paired(db, t, squareDeviceId);
+  await paired(db, t, deviceId);
   return { tenantId: t.tenantId, brandId: t.brandId };
 }
 
-/** Test mode: add one of Square's simulated card machines (a spare until assigned). */
+/** Test mode: add one of the provider's simulated card machines (a spare until assigned). */
 export async function addTestTerminal(ctx: Ctx, testDeviceId: string) {
-  const test = TEST_DEVICES.find((d) => d.id === testDeviceId);
-  if (!test) throw new AppError('Choose one of the test card machines.');
   const brand = await currentBrand(ctx);
-  await squareAccess(ctx, brand.id).catch(() => {
-    throw new AppError('Connect Square test mode first (Settings, Payments).', 'conflict');
+  const { provider } = await providerAccess(ctx, brand.id).catch(() => {
+    throw new AppError('Connect card payments in test mode first (Settings, Payments).', 'conflict');
   });
-  await ctx.db.insert(devices).values({ tenantId: ctx.tenantId, brandId: brand.id, kind: 'terminal', name: test.name, status: 'active', externalId: test.id, pairedAt: new Date(), info: { environment: 'sandbox' } });
+  const test = provider.testDevices.find((d) => d.id === testDeviceId);
+  if (!test) throw new AppError('Choose one of the test card machines.');
+  await ctx.db
+    .insert(devices)
+    .values({ tenantId: ctx.tenantId, brandId: brand.id, kind: 'terminal', name: test.name, status: 'active', externalId: test.id, pairedAt: new Date(), info: { provider: provider.id, environment: 'sandbox' } });
   await announce(ctx, brand.id);
 }
 
@@ -142,12 +154,12 @@ export async function setTerminalPaused(ctx: Ctx, id: string, paused: boolean) {
   await announce(ctx, t.brandId);
 }
 
-/** Whether a card machine can take a payment now: paired, not paused, and not reported offline by Square. */
+/** Whether a card machine can take a payment now: paired, not paused, and not reported offline by its provider. */
 export function canTakeCard(t: Terminal | undefined | null): boolean {
   return !!t && t.status === 'active' && !t.info?.paused && t.info?.health?.status !== 'offline';
 }
 
-/** The card machine a kiosk takes payments on right now (assigned, can take card, current Square mode). */
+/** The card machine a kiosk takes payments on right now (assigned, can take card, current mode). */
 export async function activeTerminal(ctx: Ctx, kioskId: string): Promise<Terminal | null> {
   const environment = await activeEnvironment(ctx);
   const t = await ctx.db.query.devices.findFirst({ where: and(eq(devices.tenantId, ctx.tenantId), eq(devices.kind, 'terminal'), eq(devices.kioskId, kioskId), inMode(environment)) });
@@ -155,17 +167,18 @@ export async function activeTerminal(ctx: Ctx, kioskId: string): Promise<Termina
 }
 
 /**
- * Ask Square how each live card machine is (battery, connection, online). Screens are told when something staff
- * would act on changes (it went offline or came back, battery low), not on every percent. Test machines are skipped:
- * Square's simulated devices have no health.
+ * Ask the provider how each live card machine is (battery, connection, online), where it reports that. Screens are
+ * told when something staff would act on changes (it went offline or came back, battery low), not on every percent.
+ * Test machines are skipped: simulated devices have no health.
  */
 export async function syncTerminalHealth(ctx: Ctx): Promise<number> {
   const rows = (await ctx.db.query.devices.findMany({ where: and(eq(devices.tenantId, ctx.tenantId), eq(devices.kind, 'terminal'), eq(devices.status, 'active'), inMode('production')) })).filter((t) => t.externalId);
   let changed = 0;
   for (const t of rows) {
     try {
-      const { app, token } = await squareAccess(ctx, t.brandId!);
-      const health = readHealth(await getDevice(app, token, t.externalId!));
+      const { provider, access } = await providerAccess(ctx, t.brandId!);
+      if (!provider.capabilities.cardMachines?.health) continue;
+      const health = await provider.health(access, t.externalId!);
       const before = t.info?.health;
       await ctx.db.update(devices).set({ info: { ...t.info, health } }).where(eq(devices.id, t.id));
       if (before?.status !== health.status || healthProblem(before)?.text !== healthProblem(health)?.text) {

@@ -5,7 +5,7 @@ import type { Db } from '~/server/db';
 import { AppError, notFound } from '~/server/errors';
 import { notifyTruck } from '~/modules/live/notify';
 import { isOnline, ONLINE_WITHIN_MS } from './health';
-import { LOW_BATTERY } from '~/providers/payments/square/device-health';
+import { LOW_BATTERY } from '~/providers/payments/health';
 
 export type Device = typeof devices.$inferSelect;
 

@@ -47,7 +47,7 @@ Account (tenant)                 the operator; subdomain, users, billing
 |---|---|---|
 | `tenants` (account) | slug, name, timezone | Unchanged role: the isolation boundary. Every row below carries `tenant_id` |
 | `brands` | name, legal name, logo key, receipt header/footer, vat_number (nullable), sort | One account, many brands. The audited client has two |
-| `square_connections` | brand_id (unique), merchant_id, square_location_id, access/refresh token (encrypted), expires_at, environment | OAuth per brand. Webhooks are routed by merchant id → brand |
+| `payment_connections` | brand_id, provider, environment (one live, one test per brand), merchant_id, location_id, access/refresh token (encrypted), expires_at | OAuth per brand (D34, D49). Webhooks are routed by the object they are about → business |
 | `locations` | name, address, notes, active | Shared across the account's brands (two trucks can use the same pitch) |
 | `location_hours` | location_id, weekday, opens, closes | Several rows per day = split sessions (legacy: morning + afternoon) |
 | `location_closures` | location_id, date, reason | Special closing days |
@@ -142,8 +142,8 @@ seconds (KDS setting). Defaults seeded per account: New → Preparing → Ready 
 ### Payments
 | Table | Key columns | Notes |
 |---|---|---|
-| `payments` | order_id, brand_id, tender (card_terminal / card_online / cash), amount_pence, tip_pence, state, square_checkout_id, square_payment_id, device_id, collected_by, collected_at, created_at | Many per order allowed (split later). Cash: created `pending` at checkout; staff mark **collected** (or the order is voided). Card: state from Square webhooks only |
-| `refunds` | payment_id, amount_pence, state, square_refund_id, adjustment_id, created_at | Card refunds go to Square; cash refunds are recorded as cash out of the till |
+| `payments` | order_id, brand_id, tender (card_terminal / card_online / cash), amount_pence, tip_pence, state, provider, provider_checkout_id, provider_payment_id, device_id, collected_by, collected_at, created_at | Many per order allowed (split later). Cash: created `pending` at checkout; staff mark **collected** (or the order is voided). Card: state from the provider (webhook, or Hatch asking) only (D49) |
+| `refunds` | payment_id, amount_pence, state, provider_refund_id, adjustment_id, created_at | Card refunds go to the provider; cash refunds are recorded as cash out of the till |
 
 ### Adjustments: void, refund, comp
 One table, three kinds, always with a reason, for auditing:
@@ -361,7 +361,7 @@ Every active custom (dgit) plugin and the kiosk theme, feature by feature. "Buil
 | | Staff "can use KDS" flag | Roles (§8) |
 | | Tick off items (Vue KDS) | `order_lines.done_at` |
 | | Low-stock list (Vue KDS) | Built (`/kds/stock`) |
-| **Square Terminal gateway** | Several Square accounts, active-account switch | `square_connections` per brand (§2) |
+| **Square Terminal gateway** | Several Square accounts, active-account switch | `payment_connections` per brand (§2) |
 | | Sandbox/production, app id, token, location, device | OAuth connection + terminal device |
 | | Terminal checkout, poll + webhook, completed/cancelled | Webhook-driven checkout (§5) |
 | | Tipping option | `payments.tipping` + `payments.tip_pence` |

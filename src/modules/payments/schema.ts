@@ -2,12 +2,13 @@ import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqli
 import { createdAt, id, tenantId, timestamp } from '../../db/columns';
 import { adjustments, orders } from '../orders/schema';
 import { brands, tenants } from '../tenancy/schema';
+import type { ProviderId } from '../../providers/payments/types';
 
 export type Tender = 'card_terminal' | 'card_online' | 'cash';
 export type PaymentRowState = 'pending' | 'completed' | 'failed' | 'cancelled';
 
 /**
- * Money taken for an order (design §5). Card state comes only from Square webhooks (or the simulator).
+ * Money taken for an order (design §5). Card state comes only from the provider (webhook, or Hatch asking it) or the simulator.
  * Cash starts `pending` and completes when staff mark it collected.
  */
 export const payments = sqliteTable(
@@ -21,11 +22,14 @@ export const payments = sqliteTable(
     amountPence: integer('amount_pence').notNull(),
     tipPence: integer('tip_pence').notNull().default(0),
     state: text('state').$type<PaymentRowState>().notNull().default('pending'),
-    squareCheckoutId: text('square_checkout_id'),
-    squarePaymentId: text('square_payment_id'),
+    /** Who took a card payment (D49): a payment provider, or the development simulator. Null for cash. */
+    provider: text('provider').$type<ProviderId | 'simulator'>(),
+    /** The provider's checkout (the request sent to the card machine) and, once paid, its payment. */
+    providerCheckoutId: text('provider_checkout_id'),
+    providerPaymentId: text('provider_payment_id'),
     deviceId: text('device_id'),
     collectedBy: text('collected_by'),
-    /** Last time Hatch asked Square about a pending Terminal checkout (backup for a slow webhook). */
+    /** Last time Hatch asked the provider about a pending checkout (backup for a slow webhook). */
     checkedAt: timestamp('checked_at'),
     createdAt: createdAt(),
     completedAt: timestamp('completed_at'),
@@ -33,7 +37,7 @@ export const payments = sqliteTable(
   (t) => [index('payments_order_idx').on(t.orderId), index('payments_brand_idx').on(t.tenantId, t.brandId, t.createdAt)],
 );
 
-/** Money given back. Card refunds go through Square; cash refunds are recorded as cash out of the till. */
+/** Money given back. Card refunds go through the payment's provider; cash refunds are recorded as cash out of the till. */
 export const refunds = sqliteTable(
   'refunds',
   {
@@ -43,7 +47,7 @@ export const refunds = sqliteTable(
     adjustmentId: text('adjustment_id').references(() => adjustments.id),
     amountPence: integer('amount_pence').notNull(),
     state: text('state').$type<'pending' | 'completed' | 'failed'>().notNull().default('pending'),
-    squareRefundId: text('square_refund_id'),
+    providerRefundId: text('provider_refund_id'),
     createdAt: createdAt(),
   },
   (t) => [index('refunds_payment_idx').on(t.paymentId)],
@@ -52,7 +56,7 @@ export const refunds = sqliteTable(
 export type ConnectionStatus = 'connected' | 'revoked' | 'error';
 
 /**
- * A brand's connection to its own payment account (D34): today Square, by OAuth; one live and one test mode at most. Tokens are encrypted with the
+ * A brand's connection to its own payment account (D34): today Square, by OAuth (D49: `provider`); one live and one test mode at most. Tokens are encrypted with the
  * server's key (never stored readable). `environment` sandbox = test mode, no real money.
  */
 export const paymentConnections = sqliteTable(
@@ -61,7 +65,7 @@ export const paymentConnections = sqliteTable(
     id: id(),
     tenantId: tenantId().references(() => tenants.id),
     brandId: text('brand_id').notNull().references(() => brands.id),
-    provider: text('provider').$type<'square'>().notNull(),
+    provider: text('provider').$type<ProviderId>().notNull(),
     environment: text('environment').$type<'production' | 'sandbox'>().notNull(),
     merchantId: text('merchant_id').notNull(),
     businessName: text('business_name').notNull().default(''),

@@ -1,3 +1,4 @@
+import { ProviderError } from '../types';
 import type { SquareApp } from './config';
 
 /**
@@ -9,15 +10,7 @@ export const SQUARE_VERSION = '2026-11-18';
 /** What Hatch asks a business to allow when it connects (shown on Square's approval screen). */
 export const SCOPES = ['MERCHANT_PROFILE_READ', 'PAYMENTS_READ', 'PAYMENTS_WRITE', 'DEVICE_CREDENTIAL_MANAGEMENT', 'DEVICES_READ'];
 
-export class SquareError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-    readonly code: string | null,
-  ) {
-    super(message);
-  }
-}
+export class SquareError extends ProviderError {}
 
 async function call<T>(app: SquareApp, path: string, init: { method?: string; token?: string; body?: unknown; auth?: string } = {}): Promise<T> {
   const res = await fetch(`${app.baseUrl}${path}`, {

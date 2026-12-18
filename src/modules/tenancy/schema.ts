@@ -1,5 +1,5 @@
 import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
-import { bool, createdAt, id, sort, tenantId, timestamp } from '../../db/columns';
+import { bool, createdAt, id, sort, tenantId } from '../../db/columns';
 
 export const BUSINESS_STATUSES = ['trial', 'active', 'paused', 'cancelled'] as const;
 export type BusinessStatus = (typeof BUSINESS_STATUSES)[number];
@@ -36,19 +36,6 @@ export const brands = sqliteTable(
   },
   (t) => [uniqueIndex('brands_tenant_slug_idx').on(t.tenantId, t.slug)],
 );
-
-/** One Square seller account per brand, linked by OAuth. Tokens are encrypted at rest. */
-export const squareConnections = sqliteTable('square_connections', {
-  brandId: text('brand_id').primaryKey().references(() => brands.id),
-  tenantId: tenantId().references(() => tenants.id),
-  environment: text('environment').$type<'sandbox' | 'production'>().notNull(),
-  merchantId: text('merchant_id').notNull(),
-  squareLocationId: text('square_location_id'),
-  accessToken: text('access_token').notNull(),
-  refreshToken: text('refresh_token').notNull(),
-  expiresAt: timestamp('expires_at').notNull(),
-  connectedAt: createdAt(),
-});
 
 /** A pitch or site. Shared by the account's brands. */
 export const locations = sqliteTable(

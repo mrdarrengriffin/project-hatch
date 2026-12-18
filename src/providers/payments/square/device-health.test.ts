@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { healthProblem, readHealth, signalWord } from './device-health';
+import { healthProblem, signalWord } from '../health';
+import { readHealth } from './device-health';
 
 // Shaped like the examples in Square's Devices API reference.
 const terminal = {

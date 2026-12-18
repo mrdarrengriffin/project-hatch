@@ -22,7 +22,8 @@ This file is the entry point for any new session. Read it, then only the `docs/`
   (bundled by Astro, run once per page) and, where a component appears many times, custom elements (web
   components). **No React, Vue, Svelte, Solid, Preact or any other UI framework, and no islands.**
 - **Cloudflare only** for hosting and infrastructure (Workers, D1, KV, R2, Durable Objects, Cron Triggers).
-  **Square** for all payments. No other platforms unless a decision in `docs/decisions.md` adds one.
+  **Square** for payments today, behind the payment provider interface (D49: `src/providers/payments/types.ts`; core never
+  calls a provider's API directly). No other platforms or providers unless a decision in `docs/decisions.md` adds one.
 - **Minimal dependencies.**
   - Runtime: `astro`, `@astrojs/cloudflare`, `drizzle-orm`; `bootstrap` (CSS only, admin pages, D25).
   - Dev: `cf` (Cloudflare CLI, replaces `wrangler`; see D13), `drizzle-kit`, `vitest`, `playwright`, `typescript`.
@@ -59,7 +60,7 @@ src/modules/<domain>/ catalogue, inventory, orders, payments, live, tenancy, set
                       inputs.ts, service.ts (queries + tenancy), actions.ts, tests beside the code
 src/server/           cross-cutting: db, auth, context (Ctx), errors (AppError), actions (guarded), media, time
 src/actions/index.ts  names each module's actions for Astro
-src/providers/<area>/  payment and printer providers behind core interfaces (D33): printers/star, ...
+src/providers/<area>/  payment and printer providers behind core interfaces (D33, D49): payments/square, printers/star, ...
 src/plugins/<id>/     plugins: order-tracker, time-slots, billing, ... (plugin API in src/modules/plugins/)
 src/db/schema.ts      Drizzle schema (relative imports only: drizzle-kit loads it without the ~/ alias)
 src/client/           browser-only modules imported by page <script>s (e.g. the kiosk basket)
@@ -147,6 +148,7 @@ host port **4380**. Bare `localhost` serves the `demo` tenant in dev; `<slug>.lo
 - `docs/features.md`: parity list from the legacy system + new features, MVP vs later.
 - `docs/roadmap.md`: phases.
 - `docs/plugins.md`: plugin model, extension points, rules, examples.
+- `docs/providers.md`: payment providers, card machine capability levels and printer makes (D49): the plan for more than Square.
 - `docs/printing.md`: what the Star CloudPRNT printers can do (fonts, widths, images, codes, accessories) and how Hatch
   uses them; the reference for receipt design.
 - `docs/hosting-model.md`: AGPL-3.0 + paid hosted service, self-hosting.

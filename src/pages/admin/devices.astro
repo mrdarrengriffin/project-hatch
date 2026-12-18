@@ -5,14 +5,13 @@ import { isOnline, listDevices, listKiosks, listPairing, listPending, ordersByKi
 import { kioskState, printerState, terminalState, type DeviceState } from '~/modules/devices/health';
 import { kioskDetails, printerDetails } from '~/modules/devices/describe';
 import { listTerminals } from '~/modules/payments/terminals';
-import { activeEnvironment } from '~/modules/payments/connections';
+import { activeEnvironment, brandProvider } from '~/modules/payments/connections';
 import { printStats, waitingJobs } from '~/modules/printing/service';
 import { orderingState } from '~/modules/sessions/service';
 import { getSettings } from '~/modules/settings/service';
 import { paymentSettings } from '~/modules/settings/groups';
-import { signalWord } from '~/providers/payments/square/device-health';
+import { signalWord } from '~/providers/payments/health';
 import { businessDate } from '~/server/time';
-import { TEST_DEVICES } from '~/providers/payments/square/test-devices';
 import { currentBrand } from '~/modules/tenancy/service';
 
 /**
@@ -22,7 +21,7 @@ import { currentBrand } from '~/modules/tenancy/service';
  */
 const ctx = ctxFrom(Astro.locals);
 const brand = await currentBrand(ctx);
-const [pending, kiosks, printers, terminals, mode, pay, screens, pairing] = await Promise.all([
+const [pending, kiosks, printers, terminals, mode, pay, screens, pairing, provider] = await Promise.all([
   listPending(ctx),
   listKiosks(ctx, brand.id),
   listDevices(ctx, brand.id, 'printer'),
@@ -31,6 +30,7 @@ const [pending, kiosks, printers, terminals, mode, pay, screens, pairing] = awai
   getSettings(ctx, paymentSettings, { brandId: brand.id }),
   listDevices(ctx, brand.id, 'kds'),
   listPairing(ctx),
+  brandProvider(ctx, brand.id),
 ]);
 const clock = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit' });
 const printerIds = printers.map((p) => p.id);
@@ -45,6 +45,8 @@ const when = (d: Date) => d.toLocaleString('en-GB', { timeZone: 'Europe/London',
 const tone = (s: DeviceState) => ({ ok: 'text-success', warn: 'text-warning-emphasis fw-semibold', bad: 'text-danger fw-semibold', off: 'text-body-secondary' })[s.level];
 const terminalOf = (kioskId: string) => terminals.find((t) => t.kioskId === kioskId);
 const test = mode === 'sandbox';
+// What the brand's card provider can do (D49); before it's connected, pairing explains what's missing.
+const machines = provider?.capabilities.cardMachines;
 ---
 
 <AdminShell title="Devices">
@@ -196,13 +198,13 @@ const test = mode === 'sandbox';
         test ? (
           <select class="form-select form-select-sm w-auto" data-add-test aria-label="Add a test card machine">
             <option value="">Add a test card machine…</option>
-            {TEST_DEVICES.map((d) => <option value={d.id}>{d.name}</option>)}
+            {(provider?.testDevices ?? []).map((d) => <option value={d.id}>{d.name}</option>)}
           </select>
         ) : (
-          <button class="btn btn-sm btn-primary" data-do="pair">Pair a card machine</button>
+          (!machines || machines.pairing === 'code') && <button class="btn btn-sm btn-primary" data-do="pair">Pair a card machine</button>
         )
       }
-      {!test && terminals.some((t) => t.status === 'active') && <button class="btn btn-sm btn-outline-secondary" data-do="check">Check now</button>}
+      {!test && machines?.health && terminals.some((t) => t.status === 'active') && <button class="btn btn-sm btn-outline-secondary" data-do="check">Check now</button>}
     </div>
   </section>
 

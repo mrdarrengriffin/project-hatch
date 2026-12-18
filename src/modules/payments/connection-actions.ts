@@ -10,7 +10,7 @@ const environment = z.enum(['production', 'sandbox']);
 export const squareSettingsActions = {
   squareSandboxToken: defineAction({
     input: z.object({ brandId, token: z.string().trim().min(10).max(500) }),
-    handler: guarded(can('owner'), ({ brandId, token }, ctx) => connectSandboxToken(ctx, brandId, token)),
+    handler: guarded(can('owner'), ({ brandId, token }, ctx) => connectSandboxToken(ctx, brandId, 'square', token)),
   }),
   squareLocation: defineAction({
     input: z.object({ brandId, environment, locationId: z.string().min(1) }),

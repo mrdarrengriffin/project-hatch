@@ -1,5 +1,5 @@
 import { printerProblem } from '~/providers/printers/star/cloudprnt';
-import { healthProblem, LOW_BATTERY } from '~/providers/payments/square/device-health';
+import { healthProblem, LOW_BATTERY } from '~/providers/payments/health';
 import type { Device } from './service';
 
 /** A device counts as online when it was seen this recently (kiosks check in every 30 s, printers poll every few). */

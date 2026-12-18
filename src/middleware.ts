@@ -29,10 +29,11 @@ const UNLOCKING = new Set(['/kds', '/api/kds/unlock']);
 export const onRequest = defineMiddleware(async (context, next) => {
   const db = getDb();
   const slug = tenantSlugFromHost(context.url.hostname, DEV_FALLBACK_TENANT);
-  // The platform host (`auth.<domain>`) isn't a business: it only serves Square's OAuth return and webhooks, which
-  // find their business themselves (signed state, merchant id). Nothing else is served there.
+  // The platform host (`auth.<domain>`) isn't a business: it only serves payment providers' OAuth returns and webhooks
+  // (D49; /api/square/ is Square's old address), which find their business themselves (signed state, merchant id).
+  // Nothing else is served there.
   if (slug === PLATFORM_SLUG) {
-    return context.url.pathname.startsWith('/api/square/') ? kept(next, db, null, context.request) : new Response('Not found', { status: 404 });
+    return /^\/api\/(payments|square)\//.test(context.url.pathname) ? kept(next, db, null, context.request) : new Response('Not found', { status: 404 });
   }
   // The Console (`console.<domain>`, issue #12): platform users only, no business. Its pages have no `locals.tenant`.
   if (slug === CONSOLE_SLUG) {

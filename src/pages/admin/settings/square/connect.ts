@@ -11,9 +11,9 @@ export const GET: APIRoute = async ({ locals, url, redirect }) => {
   const brandId = (await currentBrand(ctx)).id;
   const environment = url.searchParams.get('env') === 'sandbox' ? 'sandbox' : 'production';
   try {
-    return redirect(await connectUrl(ctx, brandId, environment, url.origin), 303);
+    return redirect(await connectUrl(ctx, brandId, 'square', environment, url.origin), 303);
   } catch (err) {
     const message = err instanceof AppError ? err.message : 'Could not start connecting to Square.';
-    return redirect(`/admin/settings/square?error=${encodeURIComponent(message)}`, 303);
+    return redirect(`/admin/settings/payments?error=${encodeURIComponent(message)}`, 303);
   }
 };

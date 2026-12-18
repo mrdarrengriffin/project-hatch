@@ -1,18 +1,20 @@
 import { index, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { createdAt, id, tenantId, timestamp } from '../../db/columns';
 import type { PrinterInfo } from '../../providers/printers/star/cloudprnt';
-import type { TerminalHealth } from '../../providers/payments/square/device-health';
+import type { CardMachineHealth, ProviderEnvironment, ProviderId } from '../../providers/payments/types';
 
-/** A Square Terminal paired to a kiosk (D36). Test-mode ones are Square's simulated card machines. */
+/** A card machine paired to a kiosk (D36, D49). Test-mode ones are the provider's simulated card machines. */
 export interface TerminalInfo {
-  environment?: 'production' | 'sandbox';
-  /** Square's device code while pairing; it expires at `pairBy`. */
+  /** Whose card machine it is (D49); rows from before providers are Square's. */
+  provider?: ProviderId;
+  environment?: ProviderEnvironment;
+  /** The provider's pairing code while pairing; it expires at `pairBy`. */
   deviceCodeId?: string;
   pairBy?: string;
   /** Staff paused card on this card machine (e.g. being repaired); pairing is kept. */
   paused?: boolean;
-  /** What Square last reported about the Terminal (battery, connection), checked every few minutes (D40). */
-  health?: TerminalHealth;
+  /** What the provider last reported about the machine (battery, connection), checked every few minutes (D40). */
+  health?: CardMachineHealth;
 }
 
 /** What a kiosk tablet tells Hatch about itself when it checks in (D41). Battery is only known on Android Chrome. */
@@ -70,12 +72,12 @@ export const devices = sqliteTable(
     pairingCode: text('pairing_code'),
     /** Hash of the tablet's long-lived device key (kept in an httpOnly cookie on the tablet). */
     tokenHash: text('token_hash'),
-    /** Square device id (terminal) or MAC address (printer). */
+    /** The provider's device id (card machine) or MAC address (printer). */
     externalId: text('external_id'),
     /** A kiosk's card terminal and printer; a KDS's printer. */
     terminalId: text('terminal_id'),
     printerId: text('printer_id'),
-    /** What a printer reports about itself (D33), or a card machine's Square details (D36). */
+    /** What a printer reports about itself (D33), or a card machine's provider details (D36). */
     info: text('info', { mode: 'json' }).$type<PrinterInfo & TerminalInfo & KioskInfo & KdsInfo>(),
     /** A card machine's kiosk (D36). */
     kioskId: text('kiosk_id'),
