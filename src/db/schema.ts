@@ -13,3 +13,4 @@ export * from '../modules/payments/schema';
 export * from '../modules/printing/schema';
 export * from '../modules/settings/schema';
 export * from '../modules/problems/schema';
+export * from '../modules/ai/schema';

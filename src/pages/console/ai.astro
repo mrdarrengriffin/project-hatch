@@ -1,0 +1,92 @@
+---
+import ConsoleShell from '~/components/ConsoleShell.astro';
+import { AI_MODELS, AI_TASKS, modelsFor, type AiTask } from '~/modules/ai/catalogue';
+import { aiDefaultsFromForm, aiDefaultsInput } from '~/modules/ai/inputs';
+import { allDefaults, featureSettings } from '~/modules/ai/rules';
+import { aiDefaults, allBusinessAi, saveAiDefaults } from '~/modules/ai/service';
+import { listBusinesses } from '~/modules/console/service';
+import { noteFrom, zodProblem, type FormProblem } from '~/server/admin/forms';
+import { getDb } from '~/server/db';
+
+/** AI across the platform (issue #11, #12): the default model per task, the models on offer, and who has AI. */
+const db = getDb();
+let problem: FormProblem | null = null;
+
+if (Astro.request.method === 'POST') {
+  const parsed = aiDefaultsInput.safeParse(aiDefaultsFromForm(await Astro.request.formData()));
+  if (!parsed.success) {
+    problem = zodProblem(parsed.error);
+    Astro.response.status = 400;
+  } else {
+    await saveAiDefaults(db, parsed.data);
+    return Astro.redirect('/ai?note=saved');
+  }
+}
+
+const [saved, states, businesses] = await Promise.all([aiDefaults(db), allBusinessAi(db), listBusinesses(db)]);
+const defaults = allDefaults(saved);
+const tasks = Object.entries(AI_TASKS) as [AiTask, (typeof AI_TASKS)[AiTask]][];
+const withAi = businesses
+  .filter(({ tenant }) => states.get(tenant.id)?.enabled)
+  .map(({ tenant }) => ({ tenant, features: featureSettings(states.get(tenant.id)!, saved) }));
+---
+
+<ConsoleShell title="AI" note={noteFrom(Astro.url)} problem={problem}>
+  <section class="panel">
+    <h2>Default models</h2>
+    <p class="muted mb-0">Every business on the platform default uses these. A business can be given its own model on its page.</p>
+    <form method="post" class="d-grid gap-3">
+      {tasks.map(([task, info]) => (
+        <label>{info.name}
+          <select name={`default:${task}`} style="max-width: 20rem">
+            {modelsFor(task).map((m) => <option value={m.id} selected={m.id === defaults[task].id}>{m.name}</option>)}
+          </select>
+          <span class="muted fw-normal">{info.description}</span>
+          {problem?.fields[task] && <span class="field-error">{problem.fields[task]}</span>}
+        </label>
+      ))}
+      <div><button class="btn btn-primary">Save defaults</button></div>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2>Models on offer</h2>
+    <table>
+      <thead><tr><th>Model</th><th>Made by</th><th>Used for</th><th>Transparent</th><th>From our tests</th></tr></thead>
+      <tbody>
+        {AI_MODELS.map((m) => (
+          <tr>
+            <td>{m.name} {m.id === defaults[m.task].id && <span class="pill ms-1">Default</span>}<div class="muted small"><code>{m.gateway}</code></div></td>
+            <td>{m.maker}</td>
+            <td>{AI_TASKS[m.task].name}</td>
+            <td>{m.transparent ? 'Yes' : 'No'}</td>
+            <td>{m.note}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </section>
+
+  <section class="panel">
+    <h2>Businesses with AI</h2>
+    {
+      withAi.length ? (
+        <table>
+          <thead><tr><th>Business</th>{withAi[0]!.features.map((f) => <th>{f.feature.name}</th>)}</tr></thead>
+          <tbody>
+            {withAi.map(({ tenant, features }) => (
+              <tr>
+                <td><a href={`/businesses/${tenant.id}#ai`}>{tenant.name}</a></td>
+                {features.map((f) => (
+                  <td>{f.on ? <>{f.model.name}{!f.override && <span class="muted"> (default)</span>}</> : <span class="muted">Off</span>}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p class="muted mb-0">No business has the AI add-on yet. Turn it on from a business's page.</p>
+      )
+    }
+  </section>
+</ConsoleShell>

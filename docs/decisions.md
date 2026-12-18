@@ -567,3 +567,17 @@ directly and stored `square_*` ids. Now:
 - **Not yet:** the "Add a provider" screen (only worth it with two to show), the standalone card machine provider, and a
   second real provider when a client needs one. Plan and admin flow in `docs/providers.md`. Square stays the only real
   provider until a decision adds another; the Settings → Payments connect card is still Square's own.
+
+### D50. AI settings live in the Console: a default model per task, and per business AI on or off with overrides
+Agreed 2026-12-18 (issues #11, #12). AI is a paid add-on, so whether a business has it and which models it uses are
+set only in the Console; the business's own admin can't see or change them. The tasks, models and features are a
+catalogue in code (`src/modules/ai/catalogue.ts`): image editing has the four models chosen in `docs/ai-photos.md`
+(FLUX.2 max, FLUX 3.1, Nano Banana 2, Nano Banana 3, each with its Cloudflare AI Gateway id), and Menu photos is the
+first feature. The Console's AI page sets a **default model per task** (stored in `platform_settings`, a key/value
+table with no `tenant_id`, per D46); FLUX.2 max is the starting default. Each business has a row in `business_ai`:
+AI on or off (no row means off), and per feature on or off plus an optional model of its own. A feature with nothing
+saved is on whenever AI is, on the platform default, so changing a default moves every business that hasn't been
+given its own model; a saved model that later leaves the catalogue falls back to the default. The app asks one
+question, `aiFeature(ctx, featureId)`: the model to use, or null when AI or that feature is off, and a feature that
+gets null stays out of sight. Not yet: usage, allowances and costs (each generation will record business, feature,
+model and cost), plans and billing (#5), and the photo feature itself (#11).
