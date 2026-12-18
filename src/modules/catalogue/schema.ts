@@ -38,6 +38,8 @@ export const items = sqliteTable(
     name: text('name').notNull(),
     description: text('description').notNull().default(''),
     imageKey: text('image_key'),
+    /** Staff's own photo, kept while an AI-enhanced one is in use (`image_key`), so it can be restored. */
+    originalImageKey: text('original_image_key'),
     allergens: text('allergens', { mode: 'json' }).$type<Allergen[]>().notNull().default([]),
     tags: text('tags', { mode: 'json' }).$type<DietaryTag[]>().notNull().default([]),
     badge: text('badge').$type<Badge>(),

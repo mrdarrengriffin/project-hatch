@@ -123,13 +123,14 @@ export async function saveItem(ctx: Ctx, input: Omit<ItemInput, 'image' | 'remov
     tags: input.tags,
     badge: input.badge,
     quickAdd: input.quickAdd,
-    ...(imageKey !== undefined && { imageKey }),
+    // A new photo (or none) also drops the original kept behind an enhanced one.
+    ...(imageKey !== undefined && { imageKey, originalImageKey: null }),
   };
   if (input.id) {
     const old = await getItem(ctx, input.id);
     if (!old) throw notFound('Item');
     await ctx.db.update(items).set(fields).where(and(eq(items.tenantId, ctx.tenantId), eq(items.id, input.id)));
-    return { id: input.id, oldImageKey: old.imageKey };
+    return { id: input.id, oldImageKey: old.imageKey, alsoUnused: imageKey !== undefined ? old.originalImageKey : null };
   }
   if (input.price === null) throw new AppError('Enter a price.');
   const id = crypto.randomUUID();
@@ -148,17 +149,30 @@ export async function moveItemInCategory(ctx: Ctx, id: string, direction: 'up' |
   await move(ctx, items, and(eq(items.categoryId, item.categoryId), eq(items.archived, false))!, id, direction);
 }
 
-/** Archive: off every menu, history keeps it. Returns the photo to delete. */
-export async function archiveItem(ctx: Ctx, id: string): Promise<string | null> {
+/** Archive: off every menu, history keeps it. Returns the photos to delete. */
+export async function archiveItem(ctx: Ctx, id: string): Promise<(string | null)[]> {
   const item = await getItem(ctx, id);
   if (!item) throw notFound('Item');
   const t = ctx.tenantId;
   await ctx.db.batch([
-    ctx.db.update(items).set({ archived: true, imageKey: null }).where(and(eq(items.tenantId, t), eq(items.id, id))),
+    ctx.db.update(items).set({ archived: true, imageKey: null, originalImageKey: null }).where(and(eq(items.tenantId, t), eq(items.id, id))),
     ctx.db.delete(menuItems).where(and(eq(menuItems.tenantId, t), eq(menuItems.itemId, id))),
     ctx.db.delete(itemModifierLists).where(and(eq(itemModifierLists.tenantId, t), eq(itemModifierLists.itemId, id))),
   ]);
-  return item.imageKey;
+  return [item.imageKey, item.originalImageKey];
+}
+
+/**
+ * Point an item at different photos (AI menu photos: use an enhanced one, or restore the original). Only touches
+ * items of this business; the caller deletes whatever is no longer used.
+ */
+export async function setItemPhotos(ctx: Ctx, id: string, photos: { imageKey: string | null; originalImageKey: string | null }) {
+  const res = await ctx.db
+    .update(items)
+    .set(photos)
+    .where(and(eq(items.tenantId, ctx.tenantId), eq(items.id, id), eq(items.archived, false)))
+    .returning({ id: items.id });
+  if (!res.length) throw notFound('Item');
 }
 
 export async function saveVariation(ctx: Ctx, input: VariationInput): Promise<string> {

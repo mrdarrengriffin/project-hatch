@@ -11,6 +11,7 @@ import { syncAllPendingRefunds } from '~/modules/payments/service';
 import { syncAllTerminalHealth } from '~/modules/payments/terminals';
 import { markCronRun } from '~/modules/problems/heartbeat';
 import { purgeOldProblems, reportProblem } from '~/modules/problems/service';
+import { discardStaleResults, fillAiCosts } from '~/modules/ai/photos/service';
 import { DEV_FALLBACK_TENANT } from '~/server/config';
 import { findTenantBySlug, tenantSlugFromHost } from '~/modules/tenancy/service';
 
@@ -71,6 +72,9 @@ const worker: ExportedHandler<Env> = {
         job('card machine health', () => syncAllTerminalHealth(db)),
         job('clear old sign-in failures', () => purgeOldLoginFailures(db)),
         job('clear old problems', () => purgeOldProblems(db)),
+        // AI menu photos: costs from the gateway's logs, and results nobody chose.
+        job('AI costs', () => fillAiCosts(db)),
+        job('discard unchosen AI photos', () => discardStaleResults(db)),
       ]),
     );
   },

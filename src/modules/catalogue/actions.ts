@@ -43,12 +43,12 @@ async function withPhoto(
   tenantId: string,
   upload: File | null,
   remove: boolean,
-  save: (imageKey: string | null | undefined) => Promise<{ id: string; oldImageKey: string | null }>,
+  save: (imageKey: string | null | undefined) => Promise<{ id: string; oldImageKey: string | null; alsoUnused?: string | null }>,
 ) {
   const imageKey = upload ? await storeImage(env.MEDIA, tenantId, upload) : remove ? null : undefined;
   try {
-    const { id, oldImageKey } = await save(imageKey);
-    await deleteImages(env.MEDIA, [replacedImage(oldImageKey, imageKey)]);
+    const { id, oldImageKey, alsoUnused } = await save(imageKey);
+    await deleteImages(env.MEDIA, [replacedImage(oldImageKey, imageKey), alsoUnused]);
     return { id };
   } catch (e) {
     if (imageKey) await deleteImages(env.MEDIA, [imageKey]);
@@ -74,7 +74,7 @@ export const catalogueActions = {
     accept: 'form',
     input: idInput,
     handler: menuWrite(O, async ({ id }, ctx) => {
-      await deleteImages(env.MEDIA, [await cat.archiveItem(ctx, id)]);
+      await deleteImages(env.MEDIA, await cat.archiveItem(ctx, id));
     }),
   }),
 
