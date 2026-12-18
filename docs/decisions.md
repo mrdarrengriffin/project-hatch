@@ -512,8 +512,9 @@ Chosen in the design lab (2026-12-18) from a review of the current KDS and a mix
 light grey by day, near-black at night, no warm tints) and **card tickets**. The fonts are stored in the app
 (`public/fonts/`, Latin subset, variable weights, about 58 KB, SIL Open Font Licence) rather than loaded from Google,
 so a truck on a weak signal still sees them. They are scoped to the KDS for now; the design system (#4) decides the rest.
-- **Colour means something:** the status is a small dot and word (the business's own status colour); the header turns
-  red only when an order is late (Settings → Kitchen display, default 10 minutes; the timer turns amber at half that).
+- **Status colour on the header:** the whole ticket header is the order status's colour (the business's own, as on the
+  legacy KDS; the owner preferred it to a small dot, 2026-12-18). Lateness shows on the timer instead: white, amber at
+  half the late time, dark when late (Settings → Kitchen display, default 10 minutes).
 - **Extras the kitchen way:** default choices are left off ("Regular" crust), removals ("No onion") are red, paid
   add-ons read "+ Bacon", other choices as they are. Order lines now snapshot whether each extra was a default
   (`order_line_modifiers.is_default`); orders saved before this show every extra, as before.

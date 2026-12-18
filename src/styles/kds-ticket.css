@@ -20,28 +20,22 @@
 /* Closed orders fade until they drop off. New orders announce themselves with a sound, not a flashing ring. */
 .kt--closed { opacity: .5; }
 
-/* Header: number and name, status dot and word, how it came in; the timer on the right. */
-.kt-head { display: grid; gap: 6px; padding: 14px var(--kt-pad) 12px; border-bottom: 1px solid var(--line); }
+/* Header in the order status's colour (New, Preparing, Ready...): number and name with the timer, then the details. */
+.kt-head { display: grid; gap: 6px; padding: 14px var(--kt-pad) 12px; background: var(--s); color: #fff; }
 .kt-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .kt-title { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .kt-num { font-size: 28px; font-weight: 800; line-height: 1; letter-spacing: -.03em; }
-.kt-name { font-size: 17px; font-weight: 600; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.kt-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 13px; font-weight: 500; line-height: 1.35; color: var(--ink-3); }
+.kt-name { font-size: 17px; font-weight: 600; opacity: .9; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kt-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 13px; font-weight: 500; line-height: 1.35; color: rgb(255 255 255 / .9); }
 .kt-meta > span { white-space: nowrap; }
-.kt-sep { opacity: .5; }
-.kt-status { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; color: var(--ink); white-space: nowrap; }
-.kt-status i { width: 8px; height: 8px; border-radius: 50%; background: var(--s); }
-.kt-timer { flex: none; white-space: nowrap; font: 700 18px/1 var(--font-mono); padding: 6px 9px; border-radius: 10px; background: var(--k-soft); color: var(--ink); }
-.kt-timer--warn { background: var(--k-warn-bg); color: var(--k-warn-fg); }
-.kt-refund { font-weight: 700; padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
-.kt-refund--pending { background: var(--k-warn-bg); color: var(--k-warn-fg); }
-.kt-refund--failed { background: var(--k-late); color: #fff; }
-
-/* Late: the only time a ticket header turns red. */
-.kt--late .kt-head { background: var(--k-late); border-color: var(--k-late); color: #fff; }
-.kt--late .kt-name, .kt--late .kt-meta, .kt--late .kt-status { color: rgb(255 255 255 / .9); }
-.kt--late .kt-status i { background: #fff; }
-.kt--late .kt-timer { background: rgb(0 0 0 / .22); color: #fff; }
+.kt-sep { opacity: .6; }
+.kt-status { font-weight: 700; color: #fff; white-space: nowrap; }
+.kt-status i { display: none; }
+/* The timer says how long it has waited: white, amber at half the late time, dark when late. */
+.kt-timer { flex: none; white-space: nowrap; font: 700 18px/1 var(--font-mono); padding: 6px 9px; border-radius: 10px; background: rgb(255 255 255 / .94); color: #161616; }
+.kt-timer--warn { background: #ffd54f; color: #3d2c00; }
+.kt-timer--late { background: #161616; color: #fff; box-shadow: 0 0 0 2px rgb(255 255 255 / .9); }
+.kt-refund { font-weight: 700; padding: 1px 6px; border-radius: 4px; white-space: nowrap; background: rgb(0 0 0 / .25); color: #fff; }
 
 /* Cash to collect at the window. */
 .kt-cash { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 10px 8px var(--kt-pad); background: var(--k-warn-bg); color: var(--k-warn-fg); font-size: 14px; font-weight: 600; }

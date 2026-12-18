@@ -55,7 +55,7 @@ describe('ticket states', () => {
     expect(html).toContain('Cash due <b>£16.00</b>');
     expect(html).toContain('>Cash taken</button>');
   });
-  it('goes red only when late', () => {
+  it('is marked late after the late time (the timer shows it)', () => {
     const placed = 1_000_000_000_000;
     expect(ticketHtml({ ...base, placedAt: placed }, { ...opts, now: placed + 4 * 60_000 })).not.toContain('kt--late');
     expect(ticketHtml({ ...base, placedAt: placed }, { ...opts, now: placed + 11 * 60_000 })).toContain('kt--late');
