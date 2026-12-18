@@ -1,0 +1,142 @@
+import { env } from 'cloudflare:workers';
+import type { Db } from '~/server/db';
+import { purgeOldLoginFailures } from '~/server/auth/auth';
+import { discardStaleResults, fillAiCosts } from '~/modules/ai/photos/service';
+import { expirePendingDevices } from '~/modules/devices/service';
+import { expireStaleOpenOrders } from '~/modules/orders/service';
+import { refreshDueConnections } from '~/modules/payments/connections';
+import { syncAllPendingRefunds } from '~/modules/payments/service';
+import { syncAllTerminalHealth } from '~/modules/payments/terminals';
+import { markCronRun } from '~/modules/problems/heartbeat';
+import { purgeOldProblems, reportProblem } from '~/modules/problems/service';
+import { closeStaleSessions } from '~/modules/sessions/service';
+import { counted, jobRun, mergeRuns, type JobRun } from './rules';
+
+/**
+ * The scheduled jobs (issue #12): the Worker's cron runs them all every 5 minutes (`cloudflare.config.ts`), and the
+ * Console lists them with when each last ran and can run one now. The dev server has no schedule, so there Run now
+ * is the only way they run.
+ */
+
+export interface Job {
+  id: string;
+  name: string;
+  description: string;
+  run: (db: Db) => Promise<number | void>;
+  /** Words for what a run did, given how many things it handled. */
+  summary: (n: number) => string;
+}
+
+export const JOBS: readonly Job[] = [
+  {
+    id: 'expire-orders',
+    name: 'Expire unpaid orders',
+    description: 'Orders left unpaid at the kiosk are cancelled.',
+    run: (db) => expireStaleOpenOrders(db),
+    summary: counted('unpaid order', 'unpaid orders', 'expired'),
+  },
+  {
+    id: 'close-sessions',
+    name: 'Close sessions',
+    description: 'Trading sessions left open from an earlier day are closed.',
+    run: (db) => closeStaleSessions(db),
+    summary: counted('session', 'sessions', 'closed'),
+  },
+  {
+    id: 'expire-devices',
+    name: 'Expire pairing codes',
+    description: 'Pairing codes nobody used are forgotten.',
+    run: (db) => expirePendingDevices(db),
+    summary: counted('pairing code', 'pairing codes', 'expired'),
+  },
+  {
+    id: 'refresh-square',
+    name: 'Refresh Square',
+    description: 'Square access lasts 30 days; connections are refreshed weekly so they never lapse (D34).',
+    run: (db) => refreshDueConnections(db),
+    summary: counted('connection', 'connections', 'refreshed'),
+  },
+  {
+    id: 'settle-refunds',
+    name: 'Settle refunds',
+    description: 'Card refunds that Square’s webhook didn’t settle are checked with Square (D38).',
+    run: (db) => syncAllPendingRefunds(db),
+    summary: counted('refund', 'refunds', 'settled'),
+  },
+  {
+    id: 'card-machine-health',
+    name: 'Card machine health',
+    description: 'Each card machine’s state is fetched for the health board.',
+    run: (db) => syncAllTerminalHealth(db),
+    summary: counted('card machine', 'card machines', 'checked'),
+  },
+  {
+    id: 'clear-sign-in-failures',
+    name: 'Clear old sign-in failures',
+    description: 'Failed sign-ins older than a day are forgotten, so lock-outs end.',
+    run: (db) => purgeOldLoginFailures(db),
+    summary: () => 'Done',
+  },
+  {
+    id: 'clear-problems',
+    name: 'Clear old problems',
+    description: 'Problems older than 30 days are removed from the log.',
+    run: (db) => purgeOldProblems(db),
+    summary: () => 'Done',
+  },
+  {
+    id: 'ai-costs',
+    name: 'AI costs',
+    description: 'What each AI run cost is read from the AI Gateway’s logs, for AI usage and costs.',
+    run: (db) => fillAiCosts(db),
+    summary: counted('AI run', 'AI runs', 'priced'),
+  },
+  {
+    id: 'discard-ai-photos',
+    name: 'Discard unchosen AI photos',
+    description: 'AI photos staff didn’t use or discard within a day are removed.',
+    run: (db) => discardStaleResults(db),
+    summary: counted('AI photo', 'AI photos', 'discarded'),
+  },
+];
+
+async function runOne(db: Db, job: Job, manual: boolean): Promise<JobRun> {
+  const at = Date.now();
+  try {
+    const count = await job.run(db);
+    const run = jobRun(at, Date.now() - at, manual, { count, summary: job.summary });
+    if (run.text !== 'Nothing to do' && run.text !== 'Done') console.log(`${job.name}: ${run.text}`);
+    return run;
+  } catch (error) {
+    // Kept for the health board; one job failing never stops the rest.
+    await reportProblem(db, null, 'cron', `Scheduled job "${job.name}" failed`, error);
+    return jobRun(at, Date.now() - at, manual, { error });
+  }
+}
+
+/** The cron's run: every job at once, then one save of how each went. */
+export async function runScheduledJobs(db: Db): Promise<void> {
+  await markCronRun();
+  const runs = await Promise.all(JOBS.map(async (job) => [job.id, await runOne(db, job, false)] as const));
+  await saveRuns(Object.fromEntries(runs));
+}
+
+/** Run now, from the Console. */
+export async function runJobNow(db: Db, id: string): Promise<JobRun | null> {
+  const job = JOBS.find((j) => j.id === id);
+  if (!job) return null;
+  const run = await runOne(db, job, true);
+  await saveRuns({ [id]: run });
+  return run;
+}
+
+// Every job's last run in one KV key: one write per cron run, no history.
+const RUNS_KEY = 'cron:jobs';
+
+export async function lastJobRuns(): Promise<Record<string, JobRun>> {
+  return ((await env.SESSION.get(RUNS_KEY, 'json')) as Record<string, JobRun> | null) ?? {};
+}
+
+async function saveRuns(fresh: Record<string, JobRun>): Promise<void> {
+  await env.SESSION.put(RUNS_KEY, JSON.stringify(mergeRuns(await lastJobRuns(), fresh)));
+}

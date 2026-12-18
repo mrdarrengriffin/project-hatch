@@ -1,17 +1,8 @@
 import { handle } from '@astrojs/cloudflare/handler';
 import { getDb } from '~/server/db';
-import { purgeOldLoginFailures } from '~/server/auth/auth';
 import { connectScreen } from '~/modules/live/notify';
 import { redeemKdsTicket } from '~/modules/live/ticket';
-import { expireStaleOpenOrders } from '~/modules/orders/service';
-import { closeStaleSessions } from '~/modules/sessions/service';
-import { expirePendingDevices } from '~/modules/devices/service';
-import { refreshDueConnections } from '~/modules/payments/connections';
-import { syncAllPendingRefunds } from '~/modules/payments/service';
-import { syncAllTerminalHealth } from '~/modules/payments/terminals';
-import { markCronRun } from '~/modules/problems/heartbeat';
-import { purgeOldProblems, reportProblem } from '~/modules/problems/service';
-import { discardStaleResults, fillAiCosts } from '~/modules/ai/photos/service';
+import { runScheduledJobs } from '~/modules/jobs/service';
 import { DEV_FALLBACK_TENANT } from '~/server/config';
 import { findTenantBySlug, tenantSlugFromHost } from '~/modules/tenancy/service';
 
@@ -39,44 +30,8 @@ const worker: ExportedHandler<Env> = {
   },
 
   async scheduled(_controller, _env, ctx): Promise<void> {
-    const db = getDb();
-    // Each job on its own: one failing is kept for the Console's health board (issue #12) and doesn't stop the rest.
-    const job = (name: string, run: () => Promise<unknown>) =>
-      run().catch((err) => reportProblem(db, null, 'cron', `Scheduled job "${name}" failed`, err));
-    ctx.waitUntil(
-      Promise.all([
-        markCronRun(),
-        job('expire unpaid orders', () =>
-          expireStaleOpenOrders(db).then((count) => {
-            if (count) console.log(`Expired ${count} unpaid orders`);
-          }),
-        ),
-        job('close sessions', () =>
-          closeStaleSessions(db).then((count) => {
-            if (count) console.log(`Closed ${count} sessions left open`);
-          }),
-        ),
-        job('expire pending devices', () => expirePendingDevices(db)),
-        // Square tokens last 30 days; refresh weekly so they never lapse (D34).
-        job('refresh Square', () =>
-          refreshDueConnections(db).then((count) => {
-            if (count) console.log(`Refreshed ${count} Square connections`);
-          }),
-        ),
-        // Card refunds Square's webhook didn't settle (D38).
-        job('settle refunds', () =>
-          syncAllPendingRefunds(db).then((count) => {
-            if (count) console.log(`Settled ${count} pending refunds`);
-          }),
-        ),
-        job('card machine health', () => syncAllTerminalHealth(db)),
-        job('clear old sign-in failures', () => purgeOldLoginFailures(db)),
-        job('clear old problems', () => purgeOldProblems(db)),
-        // AI menu photos: costs from the gateway's logs, and results nobody chose.
-        job('AI costs', () => fillAiCosts(db)),
-        job('discard unchosen AI photos', () => discardStaleResults(db)),
-      ]),
-    );
+    // Every 5 minutes (`cloudflare.config.ts`); the jobs and how each went are listed in the Console (issue #12).
+    ctx.waitUntil(runScheduledJobs(getDb()));
   },
 };
 

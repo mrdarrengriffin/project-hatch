@@ -1,0 +1,86 @@
+---
+import ConsoleShell from '~/components/ConsoleShell.astro';
+import { cronCheck } from '~/modules/console/health-rules';
+import { EVERY_MINUTES, nextScheduledRun } from '~/modules/jobs/rules';
+import { JOBS, lastJobRuns, runJobNow } from '~/modules/jobs/service';
+import { lastCronRun } from '~/modules/problems/heartbeat';
+import { noteFrom } from '~/server/admin/forms';
+import { getDb } from '~/server/db';
+
+/**
+ * The scheduled jobs (issue #12): what each does, when it last ran and how it went, and Run now. The dev server has
+ * no schedule, so locally Run now is the only way they run.
+ */
+const db = getDb();
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const ids = form.get('job') === 'all' ? JOBS.map((j) => j.id) : [String(form.get('job') ?? '')];
+  let ran = 0;
+  for (const id of ids) if (await runJobNow(db, id)) ran++;
+  return Astro.redirect(`/jobs?note=${ran > 1 ? 'ran-all' : ran ? 'ran' : 'unknown'}`);
+}
+
+const notes: Record<string, string> = { ran: 'Job run.', 'ran-all': 'Every job run.', unknown: 'There’s no job by that name.' };
+const note = notes[Astro.url.searchParams.get('note') ?? ''] ?? noteFrom(Astro.url);
+const [runs, lastRun] = await Promise.all([lastJobRuns(), lastCronRun()]);
+const cron = cronCheck(lastRun);
+const tone = { ok: 'text-success', warn: 'text-warning-emphasis', bad: 'text-danger', off: 'text-body-secondary' } as const;
+const when = (ms: number) =>
+  new Date(ms).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Europe/London' });
+const next = nextScheduledRun(Date.now());
+const nextText = import.meta.env.DEV ? 'Not in dev' : next.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' });
+const took = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
+---
+
+<ConsoleShell title="Scheduled jobs" note={note}>
+  <form slot="actions" method="post">
+    <input type="hidden" name="job" value="all" />
+    <button class="btn btn-primary">Run all now</button>
+  </form>
+
+  <section class="panel">
+    <p>Every {EVERY_MINUTES} minutes, all at once. Schedule: <span class={tone[cron.level]}>{cron.text}</span></p>
+    {import.meta.env.DEV && <p class="warn">The dev server doesn’t run the schedule. Jobs run here only when you press Run now.</p>}
+  </section>
+
+  <section class="panel">
+    <table>
+      <thead><tr><th>Job</th><th>Last run</th><th>Result</th><th>Next run</th><th></th></tr></thead>
+      <tbody>
+        {
+          JOBS.map((job) => {
+            const run = runs[job.id];
+            return (
+              <tr>
+                <td>
+                  {job.name}
+                  <div class="muted small">{job.description}</div>
+                </td>
+                <td class="text-nowrap">
+                  {run ? (
+                    <>
+                      {when(run.at)}
+                      <div class="muted small">{took(run.ms)}{run.manual && ' · by hand'}</div>
+                    </>
+                  ) : (
+                    <span class="muted">Not yet</span>
+                  )}
+                </td>
+                <td>{run ? <span class={run.ok ? '' : 'text-danger'}>{run.text}</span> : <span class="muted">–</span>}</td>
+                <td class="text-nowrap">{import.meta.env.DEV ? <span class="muted">{nextText}</span> : nextText}</td>
+                <td class="actions">
+                  <form method="post">
+                    <input type="hidden" name="job" value={job.id} />
+                    <button class="btn small">Run now</button>
+                  </form>
+                </td>
+              </tr>
+            );
+          })
+        }
+      </tbody>
+    </table>
+    <p class="muted small">A job that fails is also kept in the problems log on the <a href="/health">Health</a> page.</p>
+  </section>
+</ConsoleShell>

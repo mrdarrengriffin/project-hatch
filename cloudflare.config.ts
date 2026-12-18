@@ -38,7 +38,7 @@ export default defineConfig({
       TruckHub: exports.durableObject({ storage: 'sqlite' }),
     },
     triggers: [
-      // Housekeeping: expire abandoned pending orders.
+      // The scheduled jobs (`src/modules/jobs/`); keep EVERY_MINUTES in `src/modules/jobs/rules.ts` in step.
       triggers.scheduled({ schedule: '*/5 * * * *' }),
     ],
     observability: { enabled: true },
