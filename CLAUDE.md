@@ -45,7 +45,7 @@ Status and next steps: `docs/roadmap.md`. Read this file, then only the doc the 
 - `npm run dev` (http://localhost:4321; a lane uses the port in its `.lane.json`) · `npm test` · `npx tsc --noEmit`
 - `npm run db:migrate:local` after pulling · `npm run db:reset:local` for a fresh local DB with the demo seed (logins in
   `scripts/seed/0001_demo.sql`; the Console's in `0002_console.sql`) · `npm run db:generate -- --name <what>` (lead only)
-- `npm run lane -- <name>` · `npm run lane -- list` · `npm run lane -- remove <name>` · `npm run lane:sync`
+- `npm run lane -- <name> [issue]` · `npm run lane -- list` · `npm run lane -- remove <name>` · `npm run lane:sync`
 - `npm run generate-types` after changing bindings in `cloudflare.config.ts`
 - Hosts: `localhost` is the `demo` business, `<slug>.localhost` another, `console.localhost` the Console. Design lab
   (throwaway, git-ignored): `public/lab/`, served at `/lab`.

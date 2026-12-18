@@ -18,11 +18,11 @@ Two or three lanes at once is the sweet spot; beyond that, reviewing and answeri
 
 ## A lane's life
 
-1. **Start** (lead or you, from the main checkout): `npm run lane -- ai-photos`. It makes
+1. **Start** (lead or you, from the main checkout): `npm run lane -- ai-photos 11`. It makes
    `../project-hatch-lanes/ai-photos` on `lane/ai-photos` from the latest `main`, copies `.dev.vars`, installs packages,
    seeds a fresh local database and picks a port (4401, 4402…, saved in `.lane.json`).
-2. **Open its session:** `cd ../project-hatch-lanes/ai-photos && claude`, then brief it: "You're the ai-photos lane. Work
-   on #11. Read docs/working.md."
+2. **Open its session** with the command it prints, which carries the brief as the first prompt:
+   `cd ../project-hatch-lanes/ai-photos && claude "You're the ai-photos lane: work on #11. Read docs/working.md."`
 3. **Work:** commit on the lane branch as often as you like (by path). Push the branch (`git push -u origin HEAD`)
    to get the checks run and to have a backup. Schema changes: edit `schema.ts` and run `npm run lane:sync`, which
    makes a local migration and rebuilds the lane's database; don't commit migration files until hand-off.

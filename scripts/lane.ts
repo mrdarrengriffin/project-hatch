@@ -1,7 +1,7 @@
 // Lanes (docs/working.md): one session per issue, each in its own git worktree, branch, dev server port and local
 // database, so sessions never touch each other's files.
 //
-//   npm run lane -- <name>          new lane from the latest main: ../<repo>-lanes/<name> on branch lane/<name>
+//   npm run lane -- <name> [issue]  new lane from the latest main: ../<repo>-lanes/<name> on branch lane/<name>
 //   npm run lane -- list            every lane: branch, port, commits ahead of main, uncommitted changes
 //   npm run lane -- remove <name>   remove a lane's worktree (refuses with uncommitted changes) and its branch if merged
 import { execFileSync } from 'node:child_process';
@@ -31,8 +31,10 @@ function lanes(): (Lane & { dir: string })[] {
     .map((dir) => ({ dir, ...(JSON.parse(readFileSync(join(dir, '.lane.json'), 'utf8')) as Lane) }));
 }
 
-function create(name: string) {
+function create(name: string, issue?: string) {
   if (!/^[a-z0-9][a-z0-9-]{1,38}$/.test(name)) throw new Error('Lane names are lower case letters, numbers and dashes, e.g. ai-photos.');
+  issue = issue?.replace(/^#/, '');
+  if (issue && !/^\d+$/.test(issue)) throw new Error('The issue is its number, e.g. 11.');
   const dir = join(lanesDir, name);
   if (existsSync(dir)) throw new Error(`${dir} already exists.`);
   const taken = new Set(lanes().map((l) => l.port));
@@ -47,11 +49,14 @@ function create(name: string) {
   run('npm', ['ci'], dir);
   run('npm', ['run', 'generate-types'], dir);
   run('npm', ['run', 'db:reset:local'], dir);
+  // The session's first prompt goes on the command line, so the lane starts briefed.
+  const brief = issue
+    ? `You're the ${name} lane: work on #${issue}. Read docs/working.md.`
+    : `You're the ${name} lane. Read docs/working.md, then ask me which issue to work on.`;
   console.log(`
 Lane ${name} is ready: ${dir}
   Branch lane/${name} · dev server http://localhost:${port} · its own local database (demo seed)
-  Start its session:  cd ${dir} && claude
-  Tell it the issue, e.g. "You're the ${name} lane: work on #11."`);
+  Start its session:  cd ${dir} && claude "${brief}"`);
 }
 
 function list() {
@@ -83,10 +88,10 @@ function remove(name: string) {
 
 const [cmd, arg] = process.argv.slice(2);
 try {
-  if (!cmd) throw new Error('Usage: npm run lane -- <name> | list | remove <name>');
+  if (!cmd) throw new Error('Usage: npm run lane -- <name> [issue] | list | remove <name>');
   if (cmd === 'list') list();
   else if (cmd === 'remove') remove(arg ?? '');
-  else create(cmd);
+  else create(cmd, arg);
 } catch (e) {
   console.error(e instanceof Error ? e.message : e);
   process.exit(1);
