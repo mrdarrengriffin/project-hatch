@@ -508,7 +508,8 @@ later (agreed 2026-12-17).
 
 ### D47. KDS redesign: card tickets in Public Sans, neutral greys, red only when late, a Ready strip
 Chosen in the design lab (2026-12-18) from a review of the current KDS and a mixer of 10 fonts × 10 colour schemes ×
-10 layouts: **Public Sans** with **JetBrains Mono** for times, prices and quantities, **neutral greys** (white tickets on
+10 layouts: **Public Sans** with a monospace for times, prices and quantities (JetBrains Mono, since **Roboto Mono**: the
+timer's font, round 4), **neutral greys** (white tickets on
 light grey by day and on near-black at night, as on the legacy KDS; no warm tints) and **card tickets**. The fonts are stored in the app
 (`public/fonts/`, Latin subset, variable weights, about 58 KB, SIL Open Font Licence) rather than loaded from Google,
 so a truck on a weak signal still sees them. They are scoped to the KDS for now; the design system (#4) decides the rest.
@@ -522,7 +523,7 @@ so a truck on a weak signal still sees them. They are scoped to the KDS for now;
 - **Footer** (lab footer rounds, no. 12, owner, 2026-12-18): a grey tray with the item count and payment (moved down from
   the header, a check before bagging) and the next step on a white button with a dot in the colour the ticket turns next.
   The money line reads "Total: £16.00" (cash too, so "Cash due" is only on the cash strip); free and refunded orders say so.
-  The timer is in Roboto Mono (round 4), stored in the app with the other fonts.
+  The timer is in Roboto Mono (round 4), stored in the app; it replaced JetBrains Mono everywhere on the KDS.
 - **"Cash taken"** on the cash strip, so it no longer reads like the "Collected" status button.
 - **Ready strip:** an order at the last open status, with nothing owed, shrinks to its number in a strip above the board
   after a while (setting, default 2 minutes; 0 for straight away). Tap a number to show its ticket again.

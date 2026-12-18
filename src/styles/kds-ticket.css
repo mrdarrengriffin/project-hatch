@@ -36,7 +36,7 @@
 .kt-status { font-weight: 700; color: #fff; white-space: nowrap; }
 .kt-status i { display: none; }
 /* The timer: a light tint of the ticket's colour, its text a deep shade of it, in Roboto Mono (lab footer round 4). */
-.kt-timer { flex: none; white-space: nowrap; font: 700 15px/1 var(--font-timer); padding: 5px 8px; border-radius: 8px; background: color-mix(in srgb, var(--s) 22%, #fff); color: color-mix(in srgb, var(--s) 45%, #000); }
+.kt-timer { flex: none; white-space: nowrap; font: 700 15px/1 var(--font-mono); padding: 5px 8px; border-radius: 8px; background: color-mix(in srgb, var(--s) 22%, #fff); color: color-mix(in srgb, var(--s) 45%, #000); }
 /* Late (Settings → Kitchen display): said in words beside the number, not by a colour to learn. */
 .kt--late .kt-title::after { content: 'Late'; align-self: center; margin-left: 4px; padding: 3px 8px; border-radius: 999px; background: #fff; color: color-mix(in srgb, var(--s) 45%, #000); font-size: 12px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
 .kt-refund { font-weight: 700; padding: 1px 6px; border-radius: 4px; white-space: nowrap; background: rgb(0 0 0 / .25); color: #fff; }
