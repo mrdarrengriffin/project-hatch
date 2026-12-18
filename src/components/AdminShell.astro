@@ -127,6 +127,9 @@ const current = (l: { href: string; match?: (p: string) => boolean }) => (l.matc
   );
   document.querySelector('[data-reload]')!.addEventListener('click', refresh);
 
+  // Print buttons (reports). A listener, not onclick="", which the security policy blocks.
+  document.addEventListener('click', (e) => (e.target as Element).closest('[data-print]') && print());
+
   // Forms marked data-confirm ask first. Without JavaScript they just submit (each deletes one visible item).
   document.addEventListener('submit', (e) => {
     const form = e.target as HTMLFormElement;

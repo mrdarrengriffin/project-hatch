@@ -30,7 +30,7 @@ const csv = `/api/reports/items.csv?from=${from}&to=${to}`;
     <label>To <input type="date" name="to" value={to} /></label>
     <button class="btn btn-primary">Show</button>
     <a class="btn" href={csv}>Items CSV</a>
-    <button type="button" class="btn" onclick="print()">Print</button>
+    <button type="button" class="btn" data-print>Print</button>
   </form>
 
   <p class="muted">{from === to ? from : `${from} to ${to}`}</p>

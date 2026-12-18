@@ -532,3 +532,16 @@ so a truck on a weak signal still sees them. They are scoped to the KDS for now;
 - **Day or night:** setting (night by default, day, or automatic at the kiosk's night times); each screen can switch
   from its menu ("Dark screen").
 - **Portrait:** the bar wraps with the tabs on their own row, and tickets fill two columns down the screen.
+
+### D48. Content Security Policy on every page (Astro's `security.csp`)
+Hatch takes payments and shows customer names typed at a kiosk, so a script slipped into a page must not run. Astro 7
+builds the policy itself (`security.csp` in `astro.config.mjs`, 2026-12-18): each page's response carries a
+`Content-Security-Policy` header listing the hashes of the scripts and styles Astro built, and nothing else runs.
+- **Allowed on purpose:** inline `style=""` attributes (`style-src-attr 'unsafe-inline'`), because the KDS and kiosk
+  colour tickets and items with them. Styles can't run code, so this keeps the protection that matters.
+- **Rules for new code:** no `onclick=""` or other inline handlers (use a listener and a `data-` attribute), no
+  `<script is:inline>` (set what it would have set from the server, as the kiosk's `data-theme` on `<html>`), no
+  `javascript:` links. Scripts from other sites (Square's Web Payments SDK, for QR ordering) need adding to
+  `scriptDirective.resources` when they arrive.
+- **Checking:** the policy isn't active under `astro dev`. After touching scripts, build and run `astro preview`, then
+  load the screens and watch the console for "Refused to…".

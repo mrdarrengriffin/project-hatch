@@ -5,12 +5,14 @@ interface Props {
   title: string;
   /** Full-screen device screens (kiosk, KDS) disable zoom and text selection. */
   device?: boolean;
+  /** Day or night, set on <html> so the page never flashes the other one (the kiosk). */
+  theme?: 'day' | 'night';
 }
-const { title, device = false } = Astro.props;
+const { title, device = false, theme } = Astro.props;
 ---
 
 <!doctype html>
-<html lang="en-GB">
+<html lang="en-GB" data-theme={theme}>
   <head>
     <meta charset="utf-8" />
     <meta

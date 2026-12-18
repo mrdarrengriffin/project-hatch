@@ -133,8 +133,7 @@ const [hero, feature] = withPhotos.slice(0, 2).map((i) => ({ photo: imageUrl(i.i
 const howPay = cardReady && acceptCash ? 'Pay by card here, or cash at the window' : cardReady ? 'Pay by card here' : 'Pay cash at the window';
 ---
 
-<Base title={`${brand.name} · Order here`} device>
-  <script is:inline define:vars={{ night }}>document.documentElement.dataset.theme = night ? 'night' : 'day';</script>
+<Base title={`${brand.name} · Order here`} device theme={night ? 'night' : 'day'}>
   {testMode && <TestModeBanner show fixed />}
   <div class:list={['kiosk', { 'is-test': testMode }]} data-simulated={useSimulator ? '' : undefined} data-card-ready={cardReady ? 'yes' : 'no'} data-ordering={ordering.state}>
     <header class="top">

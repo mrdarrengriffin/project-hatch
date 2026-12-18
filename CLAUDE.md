@@ -28,6 +28,8 @@ This file is the entry point for any new session. Read it, then only the `docs/`
   - Dev: `cf` (Cloudflare CLI, replaces `wrangler`; see D13), `drizzle-kit`, `vitest`, `playwright`, `typescript`.
   - Anything else needs a written reason in `docs/decisions.md`. Prefer the platform: `fetch`, Web Crypto,
     `astro/zod`, `localStorage`. Call vendor REST APIs with `fetch`, not their SDKs.
+- **Content Security Policy (D48):** pages only run scripts Astro built. No `onclick=""`-style handlers, no
+  `<script is:inline>`, no `javascript:` links; it isn't enforced in dev, so check script changes with `astro preview`.
 
 ## Stack
 | Concern | Choice |

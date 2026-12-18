@@ -27,6 +27,13 @@ export default defineConfig({
     // The tunnel delivers requests as plain http; trust its forwarded host and protocol for these domains only,
     // so pages, the login origin check and printer addresses see the real https address.
     allowedDomains: [{ hostname: '*.hatch-app.dev', protocol: 'https' }],
+    // Content Security Policy: browsers run only the scripts and styles Astro built (it adds their hashes to each
+    // page), so injected code can't run. Inline style="" attributes stay allowed: the KDS and kiosk draw colours with
+    // them. Not active under `astro dev`; check with a build and `astro preview` (D48). The build's warning that 'self'
+    // doesn't reach style-src-attr is expected: attributes only need 'unsafe-inline'.
+    csp: {
+      styleDirective: { resources: ["'self'", { resource: "'unsafe-inline'", kind: 'attribute' }] },
+    },
   },
   // Fonts (D47), stored in the app so screens look right with no signal (licences beside the files). Astro serves them
   // from our own origin, preloads them and adds fallbacks sized to match, so text barely moves when they load.
@@ -46,6 +53,8 @@ export default defineConfig({
       options: { variants: [{ weight: '100 700', style: 'normal', src: ['./src/assets/fonts/roboto-mono-latin.woff2'] }] },
     },
   ],
+  // No Markdown in the app; Shiki's inline styles would also clash with the security policy (security.csp).
+  markdown: { syntaxHighlight: false },
   session: {
     ttl: SESSION_SECONDS,
     cookie: { name: 'hatch-session', maxAge: SESSION_SECONDS },
