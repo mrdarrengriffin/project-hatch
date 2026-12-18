@@ -25,14 +25,14 @@ Feature-by-feature status is in `docs/features.md`; the reasons behind each part
 
 ## Next
 One feature at a time, in this order (agreed 2026-12-18). Each issue holds the plan and where it stands.
-1. **Console basics** (#12): AI usage and costs, email, retire `/setup`.
+1. **Console basics** (#12): AI usage and costs, retire `/setup`.
 2. **Printer providers** (#14), then the shorter test print (#13) and several printers (#6).
 3. **Standalone card machine and payments loose ends** (#10), then pay at the window (#1).
 4. **Pause and close ordering from the admin** (#8).
 5. **Legacy importer** (#9).
 6. **Plans, add-ons and the plugin API** (#5), then billing.
 
-Later: AI photos for options and charging (#15), design system (#4), loyalty (#3), Square sandbox e2e (#7).
+Later: AI photos for options and charging (#15), design system (#4), loyalty (#3), Square sandbox e2e (#7), email (owner invites, problem alerts, receipts; open question 4 in architecture.md).
 
 ## Phase 2: Migrate clients
 - Import each client's catalogue and settings; run Hatch alongside the legacy system for a service or two, then
