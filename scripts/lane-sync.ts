@@ -17,7 +17,8 @@ const fail = (message: string): never => {
 if (!existsSync('.lane.json')) fail('lane:sync runs in a lane (a checkout made by npm run lane). On main, git pull --rebase instead.');
 const lane = JSON.parse(readFileSync('.lane.json', 'utf8')) as { name: string };
 
-const changes = out('git', ['status', '--porcelain']).split('\n').filter(Boolean);
+// Not out(): trimming would cut the first line's leading status column (" M path"), and slice(3) relies on it.
+const changes = execFileSync('git', ['status', '--porcelain'], { encoding: 'utf8' }).split('\n').filter(Boolean);
 const outside = changes.filter((l) => !l.slice(3).startsWith('migrations/') && !l.endsWith('.lane.json'));
 if (outside.length) fail(`Commit (or stash) your work first:\n${outside.join('\n')}`);
 
