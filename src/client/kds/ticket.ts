@@ -1,5 +1,5 @@
 /**
- * The KDS order ticket (design A2, with A3 as its compact density). Renders to an HTML string so the live KDS
+ * The KDS order ticket (the lab review's card, D47; compact is its tighter density). Renders to an HTML string so the live KDS
  * (which redraws from `/api/kds/orders`) and the dev preview page use exactly the same markup. Styles:
  * `src/styles/kds-ticket.css`.
  */
@@ -8,6 +8,10 @@ export interface TicketModifier {
   /** The modifier list's name ("Add to your burger"), so extras group under it as on the legacy KDS. */
   list: string;
   name: string;
+  /** Extra cost, so paid add-ons read "+ Bacon". */
+  pricePence?: number;
+  /** A default choice when ordered ("Regular" crust): not shown, the kitchen only needs what's different. */
+  isDefault?: boolean;
 }
 
 export interface TicketLine {
@@ -33,6 +37,8 @@ export interface TicketData {
   totalPence: number;
   /** Epoch ms when the order reached the kitchen. */
   placedAt: number | null;
+  /** Epoch ms of its last status change (for how long it has been ready). */
+  statusAt?: number | null;
   /** HH:MM a customer will collect at, when they chose a time. */
   collectAt?: string | null;
   /** A card refund Square hasn't settled yet, or the latest one failed. */
@@ -53,7 +59,6 @@ export interface TicketOptions {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const money = (p: number) => `£${(p / 100).toFixed(2)}`;
-const clock = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' });
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const waitedSeconds = (placedAt: number, now: number) => Math.max(0, Math.floor((now - placedAt) / 1000));
@@ -101,6 +106,16 @@ export function groupModifiers(mods: readonly TicketModifier[]): { list: string;
   return groups;
 }
 
+/**
+ * What the kitchen needs to read about a line's extras: defaults left off, removals ("No onion") marked, paid
+ * add-ons as "+ Bacon", other choices as they are ("Thin").
+ */
+export function kitchenExtras(mods: readonly TicketModifier[]): { text: string; kind: 'add' | 'remove' | 'choice' }[] {
+  return mods
+    .filter((m) => !m.isDefault)
+    .map((m) => (/^no\s/i.test(m.name) ? { text: m.name, kind: 'remove' as const } : m.pricePence ? { text: `+ ${m.name}`, kind: 'add' as const } : { text: m.name, kind: 'choice' as const }));
+}
+
 function paymentLabel(t: TicketData): string {
   if (t.paymentState === 'awaiting_cash') return `Cash due ${money(t.totalPence)}`;
   if (t.paymentState === 'comped') return 'Free';
@@ -114,59 +129,51 @@ export function refundText(refund: TicketData['refund']): string {
   return refund === 'pending' ? 'Refund pending' : refund === 'failed' ? 'Refund failed' : '';
 }
 
-/** The refund flag as a chip (compact tickets) or a mark on the status line (comfortable). */
-function refundMark(t: TicketData, chip: boolean): string {
-  if (!t.refund) return '';
-  return chip
-    ? `<span class="kt-chip kt-chip--refund kt-chip--refund-${t.refund}">${refundText(t.refund)}</span>`
-    : ` · <b class="kt-refund kt-refund--${t.refund}">${refundText(t.refund)}</b>`;
-}
-
 export function ticketHtml(t: TicketData, o: TicketOptions): string {
   const compact = o.density === 'compact';
   const cash = t.paymentState === 'awaiting_cash';
-  const head = cash ? 'var(--amber)' : t.statusColour;
   const u = urgency(t.placedAt, o.now, o.warnAfter, o.lateAfter);
-  const classes = ['kt', compact ? 'kt--compact' : '', t.alerting ? 'kt--alert' : '', t.closed ? 'kt--closed' : ''].filter(Boolean).join(' ');
-  const who = `${t.number ?? '—'}${t.customerName ? ` – ${esc(t.customerName)}` : ''}`;
+  // Red is kept for late orders: the status itself is a small dot and word (D47).
+  const late = u === 'late' && !t.closed;
+  const classes = ['kt', compact ? 'kt--compact' : '', late ? 'kt--late' : '', t.alerting ? 'kt--alert' : '', t.closed ? 'kt--closed' : ''].filter(Boolean).join(' ');
 
   const lines = t.lines
     .map((l) => {
-      const groups = groupModifiers(l.modifiers);
-      const extras = compact
-        ? groups.length
-          ? `<p class="kt-mods">${groups.map((g) => esc(g.names.join(', '))).join(' · ')}</p>`
-          : ''
-        : groups.map((g) => `<p class="kt-mods"><span class="kt-list">${esc(g.list)}:</span> ${esc(g.names.join(', '))}</p>`).join('');
+      const extras = kitchenExtras(l.modifiers);
+      const mods = extras.length ? `<span class="kt-mods">${extras.map((e) => `<span class="kt-mod kt-mod--${e.kind}">${esc(e.text)}</span>`).join('')}</span>` : '';
       const price = o.showPrices && l.pricePence ? `<span class="kt-price">${money(l.pricePence)}</span>` : '';
       return `<li class="kt-line${l.done ? ' is-done' : ''}"><button class="kt-tick" data-line="${l.id}" aria-pressed="${l.done}">
-        <span class="kt-qty">${l.quantity}${compact ? '' : ' x'}</span><span class="kt-item"><strong>${esc(l.name)}</strong>${extras}</span>${price}
+        <span class="kt-qty">${l.quantity}×</span><span class="kt-item"><strong>${esc(l.name)}</strong>${mods}</span>${price}
       </button></li>`;
     })
     .join('');
 
-  const header = compact
-    ? `<header class="kt-head">
-        <strong class="kt-num">${t.number ?? '—'}</strong><span class="kt-name">${esc(t.customerName)}</span>
-        <span class="kt-timer kt-timer--${u}" data-placed="${t.placedAt ?? ''}" title="${waited(t.placedAt, o.now)}">${elapsed(t.placedAt, o.now)}</span>
-      </header>
-      <p class="kt-chips"><span class="kt-chip" style="--s:${t.statusColour}">${esc(t.statusName)}</span>${
-        cash ? `<span class="kt-chip kt-chip--cash">${paymentLabel(t)}</span>` : t.paymentState === 'comped' ? '<span class="kt-chip kt-chip--comp">Free</span>' : ''
-      }${refundMark(t, true)}<span class="kt-channel">${esc(t.channel)}${t.collectAt ? ` · ${esc(t.collectAt)}` : ''}</span></p>`
-    : `<header class="kt-head">
-        <div class="kt-who"><strong>${who}</strong><small>${esc(t.statusName)} · ${paymentLabel(t)}${refundMark(t, false)}</small></div>
-        <div class="kt-clock"><span class="kt-timer kt-timer--${u}" data-placed="${t.placedAt ?? ''}" title="${waited(t.placedAt, o.now)}">${elapsed(t.placedAt, o.now)}</span><small>${t.placedAt ? clock(t.placedAt) : ''}</small></div>
-      </header>`;
+  // Cash due has its own strip, so the line under the number doesn't repeat it.
+  const paid = cash ? '' : ` · ${paymentLabel(t)}`;
+  const refund = t.refund ? `<b class="kt-refund kt-refund--${t.refund}">${refundText(t.refund)}</b>` : '';
+  const header = `<header class="kt-head">
+      <div class="kt-who">
+        <p class="kt-title"><strong class="kt-num">${t.number ?? '—'}</strong>${t.customerName ? `<span class="kt-name">${esc(t.customerName)}</span>` : ''}</p>
+        <p class="kt-meta"><span class="kt-status"><i></i>${esc(t.statusName)}</span><span class="kt-channel">${esc(t.channel)}${t.collectAt ? ` · collect ${esc(t.collectAt)}` : ''}${paid}</span>${refund}</p>
+      </div>
+      <span class="kt-timer kt-timer--${u}" data-placed="${t.placedAt ?? ''}" title="${waited(t.placedAt, o.now)}">${elapsed(t.placedAt, o.now)}</span>
+    </header>`;
 
-  const collect = cash
-    ? `<div class="kt-cash"><span>Collect <b>${money(t.totalPence)}</b> cash</span><button data-collect="${t.id}">Collected</button></div>`
-    : '';
+  const collect = cash ? `<div class="kt-cash"><span>Cash due <b>${money(t.totalPence)}</b></span><button data-collect="${t.id}">Cash taken</button></div>` : '';
 
   const footer = `<footer class="kt-foot">
-      ${compact ? '' : `<span class="kt-channel">${esc(t.channel)}${t.collectAt ? ` · collect ${esc(t.collectAt)}` : ''}</span>`}
-      ${o.nextStatus ? `<button class="kt-next" data-advance="${t.id}">${esc(o.nextStatus)} →</button>` : ''}
+      ${o.nextStatus ? `<button class="kt-next" data-advance="${t.id}">${esc(o.nextStatus)} →</button>` : '<span class="kt-spacer"></span>'}
       <button class="kt-more" data-more="${t.id}" aria-label="More actions">•••</button>
     </footer>`;
 
-  return `<article class="${classes}" style="--s:${head}" data-order="${t.id}">${header}${collect}<ol class="kt-lines">${lines}</ol>${footer}</article>`;
+  return `<article class="${classes}" style="--s:${t.statusColour}" data-order="${t.id}">${header}${collect}<ol class="kt-lines">${lines}</ol>${footer}</article>`;
+}
+
+/**
+ * Whether a ready order has shrunk to the Ready strip (D47): it's at the last open status, nothing is owed, and it
+ * has been ready for at least `afterMinutes`. Staff can tap its number to open it again.
+ */
+export function onReadyStrip(t: TicketData, readyStatus: string | null, now: number, afterMinutes: number): boolean {
+  if (!readyStatus || t.closed || t.statusName !== readyStatus || t.paymentState === 'awaiting_cash') return false;
+  return now - (t.statusAt ?? 0) >= afterMinutes * 60_000;
 }

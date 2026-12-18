@@ -7,7 +7,7 @@ import { listReasons } from '~/modules/orders/adjustments';
 import { listKitchenOrders, listRecentFailedOrders, listStatuses, refundFlags } from '~/modules/orders/service';
 import { orderingState } from '~/modules/sessions/service';
 import { getSettings } from '~/modules/settings/service';
-import { accessSettings, kdsSettings, orderingSettings, paymentSettings } from '~/modules/settings/groups';
+import { accessSettings, kdsSettings, kioskSettings, orderingSettings, paymentSettings } from '~/modules/settings/groups';
 import { listLocations, currentBrand } from '~/modules/tenancy/service';
 import { isOnline, listDevices, listKiosks, listPairing, listPending, midOrder, ordersByKiosk, PAIR_TTL_MS } from '~/modules/devices/service';
 import { kioskState, printerState, terminalState, type DeviceState } from '~/modules/devices/health';
@@ -38,8 +38,9 @@ export const GET: APIRoute = async ({ locals, url }) => {
   const brand = await currentBrand(ctx);
   const ordering = await orderingState(ctx, brand.id);
   const chain = { brandId: brand.id, locationId: ordering.session?.locationId };
-  const [kds, orderingCfg, statuses, reasons, locations, stock, failed, pending, kiosks, printers, key] = await Promise.all([
+  const [kds, kioskCfg, orderingCfg, statuses, reasons, locations, stock, failed, pending, kiosks, printers, key] = await Promise.all([
     getSettings(ctx, kdsSettings, chain),
+    getSettings(ctx, kioskSettings, chain),
     getSettings(ctx, orderingSettings, chain),
     listStatuses(ctx),
     listReasons(ctx),
@@ -84,6 +85,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
     paymentState: order.paymentState,
     totalPence: order.totalPence,
     placedAt: order.placedAt?.getTime() ?? null,
+    statusAt: order.statusChangedAt?.getTime() ?? null,
     collectAt: null,
     refund: refundsByOrder.get(order.id) ?? null,
     lines: lines.map((l) => ({
@@ -92,7 +94,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
       quantity: l.quantity,
       done: !!l.doneAt,
       pricePence: l.linePence,
-      modifiers: l.modifiers.map((m) => ({ list: m.listName, name: m.name })),
+      modifiers: l.modifiers.map((m) => ({ list: m.listName, name: m.name, pricePence: m.pricePence, isDefault: m.isDefault })),
     })),
   }));
 
@@ -148,6 +150,10 @@ export const GET: APIRoute = async ({ locals, url }) => {
         compactTickets: kds.compactTickets,
         autoPrint: kds.autoPrint,
         pauseMinutes: orderingCfg.pauseMinutes,
+        // Day or night (D47); automatic uses the kiosk's night times.
+        theme: { setting: kds.theme, nightFrom: kioskCfg.nightFrom, dayFrom: kioskCfg.dayFrom },
+        lateAfterMinutes: kds.lateAfterMinutes,
+        readyStripAfterMinutes: kds.readyStripAfterMinutes,
       },
       // What this KDS may do with orders, set in Staff and access (D43).
       rules: { cancel: access.kdsCancel, refund: access.kdsRefund, comp: access.kdsComp, refundPin: access.kdsRefundPin, screenPin: !!access.kdsPinHash },

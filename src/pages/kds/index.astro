@@ -19,6 +19,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
       <TestModeBanner show={false} />
       <div class="kb-wrap" data-bar></div>
     </div>
+    <div class="kds-ready" data-ready hidden></div>
     <main class="kds-board" data-board></main>
     <div class="kds-shade" data-shade hidden></div>
     <div class="kp" data-pop hidden></div>
@@ -30,7 +31,8 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
 
 <script>
   import { actions } from 'astro:actions';
-  import { elapsed, ticketHtml, urgency, waited, type TicketData } from '~/client/kds/ticket';
+  import { elapsed, onReadyStrip, ticketHtml, urgency, waited, type TicketData } from '~/client/kds/ticket';
+  import { isNight, londonTime, type ThemeSetting } from '~/client/theme';
 
   interface Status { id: string; name: string; colour: string; closed: boolean; alerting: boolean }
   /** A device's one status (D41), worked out on the server. */
@@ -40,7 +42,10 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
   interface Data {
     brand: { id: string; name: string; slug: string };
     testMode: boolean;
-    settings: { sounds: boolean; showPrices: boolean; tabs: 'channel' | 'status'; compactTickets: boolean; pauseMinutes: number; autoPrint: boolean };
+    settings: {
+      sounds: boolean; showPrices: boolean; tabs: 'channel' | 'status'; compactTickets: boolean; pauseMinutes: number; autoPrint: boolean;
+      theme: { setting: ThemeSetting; nightFrom: string; dayFrom: string }; lateAfterMinutes: number; readyStripAfterMinutes: number;
+    };
     ordering: { state: 'open' | 'paused' | 'closed'; pausedUntil: number | null; locationId: string | null; finishing: string[] };
     locations: { id: string; name: string }[];
     statuses: Status[];
@@ -78,6 +83,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
   const brandId = root.dataset.brandId!;
   const barEl = $('[data-bar]');
   const board = $('[data-board]');
+  const readyEl = $('[data-ready]');
   const pop = $('[data-pop]');
   const shade = $('[data-shade]');
   const toastEl = $('[data-toast]');
@@ -108,6 +114,8 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
   };
 
   const ui = {
+    /** This screen's own day or night choice from the menu; null follows the setting (D47). */
+    themePick: null as 'day' | 'night' | null,
     data: null as Data | null,
     filter: 'All',
     menu: false,
@@ -122,6 +130,8 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     confirmRemove: null as string | null,
     confirmClose: false,
     selected: null as string | null,
+    /** Ready orders opened again from the Ready strip (D47). */
+    opened: new Set<string>(),
     dismissed: new Set<string>(),
     sounds: true,
     prices: false,
@@ -132,6 +142,26 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     updated: new Date(),
     known: new Set<string>(),
   };
+
+  // ---------- Day or night (D47) ----------
+  try {
+    const t = localStorage.getItem('hatch:kds:theme');
+    if (t === 'day' || t === 'night') ui.themePick = t;
+  } catch {
+    // Private mode: follow the setting.
+  }
+  function nightNow(): boolean {
+    if (ui.themePick) return ui.themePick === 'night';
+    const t = ui.data?.settings.theme;
+    return t ? isNight(t.setting, t.nightFrom, t.dayFrom, londonTime()) : true;
+  }
+  function applyTheme() {
+    const night = nightNow();
+    root.dataset.theme = night ? 'night' : 'day';
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', night ? '#000000' : '#e8e8e8');
+  }
+  applyTheme();
+  window.setInterval(applyTheme, 60_000);
 
   // ---------- Loading ----------
   let hideTimer = 0;
@@ -153,6 +183,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     if (fresh.length) beep();
     ui.known = new Set(ui.data.orders.map((o) => o.id));
     ui.updated = new Date();
+    applyTheme();
     if (ui.recent) void loadRecent();
     draw();
     // Closed orders linger for the hide delay; reload once they're due to drop off.
@@ -250,6 +281,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     return `<div class="km km-left">
       <p class="km-title">Display</p>
       ${switchItem('sounds', 'Sounds')}${switchItem('prices', 'Show prices')}${switchItem('compact', 'Compact tickets')}
+      <button class="km-item" data-theme-toggle role="switch" aria-checked="${nightNow()}">Dark screen<span class="km-switch${nightNow() ? ' on' : ''}"></span></button>
       <p class="km-title">Service</p>
       ${autoPrintItem()}
       <button class="km-item" data-toggle="devices">Devices<span class="km-hint">${ui.data?.devices.kiosks.length ?? 0} kiosks · ${ui.data?.devices.printers.length ?? 0} printers</span></button>
@@ -520,18 +552,40 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
   }
 
   // ---------- Board ----------
+  /** Amber at half the late time, red at it (Settings → Kitchen display). */
+  const lateness = (d: Data | null) => {
+    const lateAfter = d?.settings.lateAfterMinutes ?? 10;
+    return { lateAfter, warnAfter: Math.max(1, Math.floor(lateAfter / 2)) };
+  };
   const nextStatus = (d: Data, o: TicketData) => {
     const i = d.statuses.findIndex((s) => s.name === o.statusName);
     return d.statuses[i + 1]?.name.replace(/ to collect$/, '') ?? null;
   };
 
+  /** The last open status ("Ready to collect"): its orders shrink to the Ready strip after a while (D47). */
+  const readyStatus = (d: Data) => d.statuses.filter((s) => !s.closed).at(-1)?.name ?? null;
+
   function drawBoard(d: Data) {
     const f = ui.filter;
-    const shown = d.orders.filter((o) => f === 'All' || (d.settings.tabs === 'status' ? o.statusName === f : o.channel === f));
     const now = Date.now();
+    const inFilter = d.orders.filter((o) => f === 'All' || (d.settings.tabs === 'status' ? o.statusName === f : o.channel === f));
+    const strip = inFilter.filter((o) => onReadyStrip(o, readyStatus(d), now, d.settings.readyStripAfterMinutes));
+    const shown = inFilter.filter((o) => !strip.includes(o) || ui.opened.has(o.id));
+    // Forget opened orders that have gone (collected, cancelled).
+    for (const id of ui.opened) if (!strip.some((o) => o.id === id)) ui.opened.delete(id);
+    readyEl.hidden = !strip.length;
+    readyEl.innerHTML = strip.length
+      ? `<b>Ready</b>${strip
+          .map((o) => {
+            const mins = Math.max(0, Math.floor((now - (o.statusAt ?? now)) / 60_000));
+            const ago = mins < 60 ? `${mins}m` : `${Math.floor(mins / 60)}h`;
+            return `<button class="kr-chip${ui.opened.has(o.id) ? ' on' : ''}" data-open="${o.id}" aria-pressed="${ui.opened.has(o.id)}">${o.number ?? '—'}${o.customerName ? ` <span>${esc(o.customerName)}</span>` : ''}<small>${ago}</small></button>`;
+          })
+          .join('')}`
+      : '';
     board.innerHTML = shown.length
       ? shown
-          .map((o) => ticketHtml(o, { density: ui.compact ? 'compact' : 'comfortable', showPrices: ui.prices, now, nextStatus: o.closed ? null : nextStatus(d, o) }))
+          .map((o) => ticketHtml(o, { density: ui.compact ? 'compact' : 'comfortable', showPrices: ui.prices, now, nextStatus: o.closed ? null : nextStatus(d, o), ...lateness(d) }))
           .join('')
       : `<p class="kds-none">${f === 'All' ? 'No open orders.' : `No ${esc(f)} orders.`}</p>`;
     root.classList.toggle('is-closed', d.ordering.state === 'closed');
@@ -747,7 +801,24 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
       savePref(k, ui[k]);
       return draw();
     }
+    if (d.themeToggle !== undefined) {
+      // This screen's own choice from now on, whatever the setting says.
+      ui.themePick = nightNow() ? 'day' : 'night';
+      try {
+        localStorage.setItem('hatch:kds:theme', ui.themePick);
+      } catch {
+        // Private mode: lasts until a reload.
+      }
+      applyTheme();
+      return draw();
+    }
     if (d.dismiss) return ui.dismissed.add(d.dismiss), draw();
+    if (d.open) {
+      // A number on the Ready strip: show its ticket on the board again, or put it back.
+      if (ui.opened.has(d.open)) ui.opened.delete(d.open);
+      else ui.opened.add(d.open);
+      return draw();
+    }
     if (d.more) return ui.selected === d.more ? closePop() : openPop(d.more);
     if (d.line) return run(() => actions.kds.toggleLine({ lineId: d.line! }));
     if (d.advance) return run(() => actions.kds.advance({ orderId: d.advance! }));
@@ -873,7 +944,11 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
       const placed = Number(el.dataset.placed) || null;
       el.textContent = elapsed(placed, t);
       el.title = waited(placed, t);
-      el.className = `kt-timer kt-timer--${urgency(placed, t)}`;
+      const { warnAfter, lateAfter } = lateness(ui.data);
+      const u = urgency(placed, t, warnAfter, lateAfter);
+      el.className = `kt-timer kt-timer--${u}`;
+      const ticket = el.closest('.kt');
+      ticket?.classList.toggle('kt--late', u === 'late' && !ticket.classList.contains('kt--closed'));
     });
     const ago = document.querySelector<HTMLElement>('[data-ago]');
     if (ago) ago.textContent = liveAgo();
@@ -884,6 +959,8 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     if (ui.data.ordering.state === 'paused' && ui.data.ordering.pausedUntil && Date.now() >= ui.data.ordering.pausedUntil) reload();
     else if (Date.now() - loadedAt > 120_000) reload();
     else if (!ui.confirmClose && !ui.menu && !ui.notes && !ui.devices) drawBar(ui.data);
+    // Ready orders move to the strip as time passes, with no event to say so.
+    if (!ui.selected) drawBoard(ui.data);
   }, 30_000);
 
   reload();

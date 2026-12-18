@@ -1,25 +1,65 @@
 import { describe, expect, it } from 'vitest';
-import { elapsed, refundText, ticketHtml, waited, type TicketData } from './ticket';
+import { elapsed, kitchenExtras, onReadyStrip, refundText, ticketHtml, waited, type TicketData } from './ticket';
+
+const base: TicketData = {
+  id: 'o1', number: 12, customerName: 'Sam', channel: 'Kiosk', statusName: 'New', statusColour: '#000', alerting: false,
+  closed: false, paymentState: 'paid', totalPence: 1000, placedAt: null, lines: [],
+};
+const opts = { showPrices: false, now: 0, density: 'comfortable' as const };
 
 describe('refund on the ticket', () => {
-  const t: TicketData = {
-    id: 'o1', number: 12, customerName: 'Sam', channel: 'Kiosk', statusName: 'New', statusColour: '#000', alerting: false,
-    closed: false, paymentState: 'part_refunded', totalPence: 1000, placedAt: null, lines: [],
-  };
-  const opts = { showPrices: false, now: 0 };
+  const t: TicketData = { ...base, paymentState: 'part_refunded' };
   it('names the refund state', () => {
     expect(refundText('pending')).toBe('Refund pending');
     expect(refundText('failed')).toBe('Refund failed');
     expect(refundText(null)).toBe('');
     expect(refundText(undefined)).toBe('');
   });
-  it('shows it on the status line and as a compact chip', () => {
-    expect(ticketHtml({ ...t, refund: 'pending' }, { ...opts, density: 'comfortable' })).toContain('Part refunded £10.00 · <b class="kt-refund kt-refund--pending">Refund pending</b>');
-    expect(ticketHtml({ ...t, refund: 'failed' }, { ...opts, density: 'compact' })).toContain('kt-chip--refund-failed">Refund failed</span>');
+  it('shows it beside the payment', () => {
+    expect(ticketHtml({ ...t, refund: 'pending' }, opts)).toContain('Part refunded £10.00</span><b class="kt-refund kt-refund--pending">Refund pending</b>');
+    expect(ticketHtml({ ...t, refund: 'failed' }, { ...opts, density: 'compact' })).toContain('kt-refund--failed">Refund failed</b>');
   });
   it('says nothing when there is no refund problem', () => {
-    expect(ticketHtml(t, { ...opts, density: 'comfortable' })).not.toContain('Refund ');
-    expect(ticketHtml(t, { ...opts, density: 'compact' })).not.toContain('kt-chip--refund');
+    expect(ticketHtml(t, opts)).not.toContain('Refund ');
+  });
+});
+
+describe('extras the kitchen way', () => {
+  it('leaves defaults off, marks removals, adds a plus to paid add-ons', () => {
+    expect(
+      kitchenExtras([
+        { list: 'Crust', name: 'Regular', isDefault: true },
+        { list: 'Crust', name: 'Thin' },
+        { list: 'Add', name: 'Bacon', pricePence: 150 },
+        { list: 'Remove', name: 'No onion' },
+        { list: 'Drink', name: 'Cola', pricePence: 120 },
+      ]),
+    ).toEqual([
+      { text: 'Thin', kind: 'choice' },
+      { text: '+ Bacon', kind: 'add' },
+      { text: 'No onion', kind: 'remove' },
+      { text: '+ Cola', kind: 'add' },
+    ]);
+  });
+  it('never shows the list question ("Want a drink?:")', () => {
+    const t = { ...base, lines: [{ id: 'l1', name: 'Burger', quantity: 1, done: false, modifiers: [{ list: 'Want a drink?', name: 'Cola', pricePence: 120 }] }] };
+    const html = ticketHtml(t, opts);
+    expect(html).toContain('+ Cola');
+    expect(html).not.toContain('Want a drink?');
+  });
+});
+
+describe('ticket states', () => {
+  it('says "Cash taken" for cash, not a second "Collected"', () => {
+    const html = ticketHtml({ ...base, paymentState: 'awaiting_cash', totalPence: 1600 }, { ...opts, nextStatus: 'Collected' });
+    expect(html).toContain('Cash due <b>£16.00</b>');
+    expect(html).toContain('>Cash taken</button>');
+  });
+  it('goes red only when late', () => {
+    const placed = 1_000_000_000_000;
+    expect(ticketHtml({ ...base, placedAt: placed }, { ...opts, now: placed + 4 * 60_000 })).not.toContain('kt--late');
+    expect(ticketHtml({ ...base, placedAt: placed }, { ...opts, now: placed + 11 * 60_000 })).toContain('kt--late');
+    expect(ticketHtml({ ...base, placedAt: placed, closed: true }, { ...opts, now: placed + 11 * 60_000 })).not.toContain('kt--late');
   });
 });
 
@@ -48,5 +88,21 @@ describe('ticket timer', () => {
     expect(waited(placed, after(7 * 60 + 42))).toBe('Waiting 7 minutes 42 seconds');
     expect(waited(placed, after(3600 + 60 + 30))).toBe('Waiting 1 hour 1 minute');
     expect(waited(placed, after(86400 + 2 * 3600))).toBe('Waiting 1 day 2 hours');
+  });
+});
+
+describe('Ready strip', () => {
+  const now = 1_000_000_000_000;
+  const ready = { ...base, statusName: 'Ready to collect', statusAt: now - 3 * 60_000 };
+  it('takes orders ready for long enough', () => {
+    expect(onReadyStrip(ready, 'Ready to collect', now, 2)).toBe(true);
+    expect(onReadyStrip(ready, 'Ready to collect', now, 5)).toBe(false);
+    expect(onReadyStrip({ ...ready, statusAt: now }, 'Ready to collect', now, 0)).toBe(true);
+  });
+  it('keeps cash still owed, other statuses and closed orders on the board', () => {
+    expect(onReadyStrip({ ...ready, paymentState: 'awaiting_cash' }, 'Ready to collect', now, 2)).toBe(false);
+    expect(onReadyStrip({ ...ready, statusName: 'Preparing' }, 'Ready to collect', now, 2)).toBe(false);
+    expect(onReadyStrip({ ...ready, closed: true }, 'Ready to collect', now, 2)).toBe(false);
+    expect(onReadyStrip(ready, null, now, 2)).toBe(false);
   });
 });

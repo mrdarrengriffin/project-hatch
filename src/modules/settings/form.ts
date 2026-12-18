@@ -101,5 +101,5 @@ export const OPTION_LABELS: Record<string, string> = {
   none: 'No logo',
   day: 'Day: light',
   night: 'Night: dark',
-  auto: 'Automatic: night between the times below',
+  auto: 'Automatic: night between the night times',
 };

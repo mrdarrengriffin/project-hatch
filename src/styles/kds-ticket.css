@@ -1,79 +1,82 @@
-/* KDS order ticket (src/client/kds/ticket.ts). Design A2; `.kt--compact` is A3's density. Tokens: tokens.css. */
+/* KDS order ticket (src/client/kds/ticket.ts): the lab review's card (D47). Colours come from the KDS theme in kds.css. */
 
 .kt {
-  --kt-pad: var(--space-4);
-  width: 300px;
+  --kt-pad: 14px;
+  width: 290px;
   display: flex;
   flex-direction: column;
-  border-radius: var(--radius-md);
+  border-radius: 8px;
   overflow: hidden;
   background: var(--paper);
   color: var(--ink);
+  border: 1px solid var(--line);
   font-family: var(--font);
+  font-size: 15px;
 }
 .kt button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 .kt p, .kt ol { margin: 0; padding: 0; }
 .kt ol { list-style: none; }
 
 /* Alerting statuses pulse; closed ones fade until they drop off. */
-@keyframes kt-pulse { 0%, 100% { box-shadow: 0 0 0 3px rgb(255 255 255 / .95); } 50% { box-shadow: 0 0 0 3px rgb(255 255 255 / .15); } }
+@keyframes kt-pulse { 0%, 100% { box-shadow: 0 0 0 3px var(--k-ink); } 50% { box-shadow: 0 0 0 3px transparent; } }
 .kt--alert { animation: kt-pulse 1.4s ease-in-out infinite; }
-.kt--closed { opacity: .55; }
+.kt--closed { opacity: .5; }
 
-/* Header: status colour (amber while cash is due). */
-.kt-head { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--kt-pad); background: var(--s); color: #fff; }
-.kt-who { display: grid; min-width: 0; }
-.kt-who strong { font-size: var(--text-lg); line-height: 1.25; }
-.kt-who small, .kt-clock small { font-size: var(--text-xs); opacity: .9; }
-.kt-clock { display: grid; justify-items: end; gap: 2px; flex: none; }
-.kt-timer { white-space: nowrap; font-family: var(--font-mono); font-weight: var(--weight-bold); padding: 2px var(--space-2); border-radius: var(--radius-pill); background: rgb(255 255 255 / .92); color: var(--green); height: fit-content; }
-.kt-timer--warn { color: #b45309; }
-.kt-timer--late { background: var(--ink); color: #fff; }
+/* Header: number and name, status dot and word, how it came in; the timer on the right. */
+.kt-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 12px var(--kt-pad) 10px; border-bottom: 1px solid var(--line); }
+.kt-who { min-width: 0; }
+.kt-title { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.kt-num { font-size: 28px; font-weight: 800; line-height: 1; letter-spacing: -.03em; }
+.kt-name { font-size: 17px; font-weight: 600; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kt-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 6px; font-size: 12.5px; font-weight: 500; color: var(--ink-3); }
+.kt-status { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; color: var(--ink); white-space: nowrap; }
+.kt-status i { width: 8px; height: 8px; border-radius: 50%; background: var(--s); }
+.kt-timer { flex: none; white-space: nowrap; font: 700 18px/1 var(--font-mono); padding: 6px 9px; border-radius: 6px; background: var(--k-soft); color: var(--ink); }
+.kt-timer--warn { background: var(--k-warn-bg); color: var(--k-warn-fg); }
+.kt-refund { font-weight: 700; padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
+.kt-refund--pending { background: var(--k-warn-bg); color: var(--k-warn-fg); }
+.kt-refund--failed { background: var(--k-late); color: #fff; }
 
-.kt-cash { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--kt-pad); background: var(--amber-soft); font-size: var(--text-sm); }
+/* Late: the only time a ticket header turns red. */
+.kt--late .kt-head { background: var(--k-late); border-color: var(--k-late); color: #fff; }
+.kt--late .kt-name, .kt--late .kt-meta, .kt--late .kt-status { color: rgb(255 255 255 / .9); }
+.kt--late .kt-status i { background: #fff; }
+.kt--late .kt-timer { background: rgb(0 0 0 / .22); color: #fff; }
+
+/* Cash to collect at the window. */
+.kt-cash { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 10px 8px var(--kt-pad); background: var(--k-warn-bg); color: var(--k-warn-fg); font-size: 14px; font-weight: 600; }
+.kt-cash b { font-weight: 800; }
 /* .kt in front: the page's general .screen-body button rule (color: inherit) loads later and would win a tie. */
-.kt .kt-cash button { min-height: 36px; padding: 0 var(--space-3); border-radius: var(--radius-sm); background: var(--ink); color: #fff; font-weight: var(--weight-bold); }
+.kt .kt-cash button { min-height: 40px; padding: 0 12px; border-radius: 6px; background: var(--k-ink); color: var(--k-on-ink); font-weight: 700; font-size: 14px; }
 
-/* Lines: zebra rows; tap a line to tick it. */
-.kt-line:nth-child(odd) { background: #f5f5f5; }
-.kt-line:nth-child(even) { background: #ececec; }
-.kt-tick { width: 100%; display: grid; grid-template-columns: 40px 1fr auto; gap: var(--space-1); text-align: left; padding: var(--space-3) var(--kt-pad); min-height: var(--tap); }
-.kt-qty { color: var(--ink-3); font-weight: var(--weight-bold); }
-.kt-item strong { font-weight: var(--weight-bold); }
-.kt-mods { font-size: var(--text-sm); }
-.kt-list { color: var(--ink-3); font-weight: var(--weight-bold); }
-.kt-price { color: var(--ink-3); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
-.is-done { opacity: .45; }
+/* Lines: thin rules; tap a line to tick it. */
+.kt .kt-lines { flex: 1; padding: 2px var(--kt-pad); }
+.kt-line + .kt-line { border-top: 1px solid var(--line); }
+.kt-tick { width: 100%; display: grid; grid-template-columns: 32px 1fr auto; gap: 2px 6px; text-align: left; padding: 10px 0; min-height: var(--tap); }
+.kt-qty { font: 700 15px var(--font-mono); }
+.kt-item strong { font-weight: 600; }
+.kt-mods { display: flex; flex-direction: column; margin-top: 2px; font-size: 14px; font-weight: 500; }
+.kt-mod--remove { color: var(--k-late); font-weight: 600; }
+.kt-price { color: var(--ink-3); font: 500 13px var(--font-mono); }
+.is-done { opacity: .4; }
 .is-done strong { text-decoration: line-through; }
 
-.kt-foot { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3) var(--space-2) var(--kt-pad); font-size: var(--text-sm); color: var(--ink-3); border-top: 1px solid var(--line); }
-.kt-foot .kt-channel { flex: 1; }
-.kt-next { min-height: 40px; padding: 0 var(--space-3); border-radius: var(--radius-sm); background: var(--ink) !important; color: #fff !important; font-weight: var(--weight-bold); }
-.kt-more { min-height: 40px; width: 40px; border-radius: var(--radius-sm); border: 1px solid var(--line) !important; font-weight: var(--weight-black); letter-spacing: 1px; }
+/* Footer: the next step, and more actions. */
+.kt-foot { display: flex; gap: 8px; padding: 10px 12px 12px; }
+.kt-spacer { flex: 1; }
+.kt .kt-next { flex: 1; min-height: 50px; padding: 0 12px; border-radius: 6px; background: var(--k-ink); color: var(--k-on-ink); font-weight: 700; font-size: 16px; }
+.kt .kt-more { flex: none; width: 50px; min-height: 50px; border-radius: 6px; border: 1px solid var(--line); font-weight: 800; letter-spacing: 1px; }
 
-/* Compact (A3): one-line header, chips, extras on one line, slimmer rows. */
-.kt--compact { --kt-pad: var(--space-3); width: 250px; border-radius: var(--radius-sm); background: #f5f5f5; border-top: 6px solid var(--s); }
-.kt--compact .kt-head { background: none; color: var(--ink); align-items: baseline; padding-bottom: 0; }
-.kt--compact .kt-num { font-size: var(--text-xl); font-weight: var(--weight-black); }
-.kt--compact .kt-name { flex: 1; font-weight: var(--weight-bold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.kt--compact .kt-timer { background: var(--green-soft); font-size: var(--text-sm); }
-.kt--compact .kt-timer--warn { background: var(--amber-soft); }
-.kt--compact .kt-timer--late { background: var(--red); color: #fff; }
-.kt .kt-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--kt-pad) var(--space-2); }
-.kt-chip { font-size: var(--text-xs); font-weight: var(--weight-bold); padding: 1px var(--space-2); border-radius: var(--radius-pill); background: var(--s); color: #fff; }
-.kt-chip--cash { background: var(--ink); color: var(--amber); }
-.kt-chip--comp { background: var(--violet); }
-/* A card refund Square hasn't settled, or one that failed (D44). */
-.kt-chip--refund-pending, .kt-refund--pending { background: var(--ink); color: var(--amber); }
-.kt-chip--refund-failed, .kt-refund--failed { background: var(--red); color: #fff; }
-.kt-refund { font-weight: var(--weight-bold); padding: 0 var(--space-1); border-radius: var(--radius-sm); }
-.kt .kt-chips .kt-channel { margin-left: auto; font-size: var(--text-xs); color: var(--ink-3); }
-.kt--compact .kt-cash { padding-block: var(--space-1); }
-.kt--compact .kt-tick { grid-template-columns: 24px 1fr auto; padding-block: var(--space-2); min-height: 40px; font-size: var(--text-sm); }
-.kt--compact .kt-mods { font-size: var(--text-xs); color: var(--ink-3); }
-.kt--compact .kt-foot { background: var(--paper); padding-block: var(--space-1); }
-.kt--compact .kt-next { min-height: 34px; flex: 1; }
-.kt--compact .kt-more { min-height: 34px; width: 34px; }
-.kt-chips .kt-channel { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.kt--compact .kt-cash { white-space: nowrap; font-size: var(--text-xs); }
-.kt.kt--compact .kt-cash button { min-height: 30px; padding: 0 var(--space-2); }
+/* Compact: narrower, tighter lines and smaller buttons, extras on one line. */
+.kt--compact { --kt-pad: 10px; width: 236px; font-size: 14px; }
+.kt--compact .kt-head { padding: 8px var(--kt-pad); align-items: center; }
+.kt--compact .kt-num { font-size: 22px; }
+.kt--compact .kt-meta { margin-top: 3px; }
+.kt--compact .kt-timer { font-size: 15px; padding: 4px 6px; }
+.kt--compact .kt-tick { grid-template-columns: 26px 1fr auto; padding: 6px 0; min-height: 40px; }
+.kt--compact .kt-mods { flex-direction: row; flex-wrap: wrap; gap: 0 8px; font-size: 13px; }
+.kt--compact .kt-foot { padding: 6px 8px 8px; }
+.kt.kt--compact .kt-next, .kt.kt--compact .kt-more { min-height: 40px; font-size: 14px; }
+.kt.kt--compact .kt-more { width: 40px; }
+.kt--compact .kt-cash { padding-block: 4px; font-size: 13px; }
+.kt.kt--compact .kt-cash button { min-height: 32px; padding: 0 8px; font-size: 13px; }

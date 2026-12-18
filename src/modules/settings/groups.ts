@@ -78,6 +78,12 @@ export const kdsSettings = defineGroup({
     /** Seconds a closed order stays visible before dropping off. */
     hideClosedAfterSeconds: seconds(3600, 60),
     autoPrint: z.boolean().default(true),
+    /** Dark or light screen (D47); auto follows the kiosk's night times. Each screen can still switch. */
+    theme: z.enum(['night', 'day', 'auto']).default('night'),
+    /** Minutes after which a ticket turns red. */
+    lateAfterMinutes: z.number().int().min(1).max(120).default(10),
+    /** Minutes a ready order stays a full ticket before moving to the Ready strip. */
+    readyStripAfterMinutes: z.number().int().min(0).max(60).default(2),
   }),
 });
 
