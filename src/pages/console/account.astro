@@ -1,0 +1,59 @@
+---
+import ConsoleShell from '~/components/ConsoleShell.astro';
+import { passwordChangeInput } from '~/modules/console/inputs';
+import { changePlatformPassword } from '~/modules/console/service';
+import { noteFrom, zodProblem, type FormProblem } from '~/server/admin/forms';
+import { getDb } from '~/server/db';
+import { AppError } from '~/server/errors';
+
+/** Your account (issue #12): who you're signed in as, and changing your password. */
+const user = Astro.locals.user!;
+let problem: FormProblem | null = null;
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const parsed = passwordChangeInput.safeParse({
+    current: String(form.get('current') ?? ''),
+    password: String(form.get('password') ?? ''),
+    confirm: String(form.get('confirm') ?? ''),
+  });
+  if (!parsed.success) problem = zodProblem(parsed.error);
+  else {
+    try {
+      await changePlatformPassword(getDb(), user.id, parsed.data.current, parsed.data.password);
+      await Astro.session?.regenerate(); // a fresh session id once the password changes
+      Astro.session?.set('userId', user.id);
+      return Astro.redirect('/account?note=saved');
+    } catch (e) {
+      if (!(e instanceof AppError)) throw e;
+      problem = { message: e.message, fields: e.code === 'invalid' ? { current: e.message } : {} };
+    }
+  }
+  Astro.response.status = 400;
+}
+---
+
+<ConsoleShell title="Your account" note={noteFrom(Astro.url)} problem={problem}>
+  <section class="panel">
+    <h2>Signed in as</h2>
+    <p class="mb-0">{user.name} · {user.email}</p>
+  </section>
+  <form method="post" class="panel">
+    <h2>Change password</h2>
+    <input type="text" name="username" autocomplete="username" value={user.email} hidden />
+    <label>Current password
+      <input name="current" type="password" required autocomplete="current-password" style="max-width: 20rem" />
+      {problem?.fields.current && <span class="field-error">{problem.fields.current}</span>}
+    </label>
+    <label>New password
+      <input name="password" type="password" required minlength="10" maxlength="200" autocomplete="new-password" style="max-width: 20rem" />
+      {problem?.fields.password && <span class="field-error">{problem.fields.password}</span>}
+    </label>
+    <label>New password again
+      <input name="confirm" type="password" required maxlength="200" autocomplete="new-password" style="max-width: 20rem" />
+      {problem?.fields.confirm && <span class="field-error">{problem.fields.confirm}</span>}
+    </label>
+    <p class="muted mb-0">At least 10 characters.</p>
+    <div><button class="btn btn-primary">Change password</button></div>
+  </form>
+</ConsoleShell>

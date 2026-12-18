@@ -45,7 +45,7 @@ const links = [
         </ul>
       </nav>
       <form method="post" action="/logout" class="d-grid gap-1">
-        {user && <small class="text-body-secondary">{user.name}</small>}
+        {user && <a href="/account" class:list={['small text-body-secondary', { 'fw-semibold': path.startsWith('/account') }]}>{user.name}</a>}
         <button class="btn btn-sm btn-outline-secondary">Sign out</button>
       </form>
     </aside>

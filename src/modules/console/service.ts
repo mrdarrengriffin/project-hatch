@@ -2,6 +2,8 @@ import { and, asc, eq, inArray } from 'drizzle-orm';
 import { brands, invites, locations, orderStatuses, reasons, settings, taxRates, tenants, users, type BusinessStatus } from '~/db/schema';
 import type { Db } from '~/server/db';
 import { AppError, notFound } from '~/server/errors';
+import { authenticatePlatform } from '~/server/auth/auth';
+import { hashPassword } from '~/server/auth/password';
 import type { Tenant } from '~/modules/tenancy/service';
 import { sortWithinKind } from '~/modules/tenancy/defaults';
 import { newBusinessDefaults } from '~/modules/platform/service';
@@ -92,4 +94,21 @@ export async function inviteOwner(db: Db, tenantId: string, input: { name: strin
   const { token, row } = await newOwnerInvite(tenantId, input);
   await db.batch([retireInvites(db, tenantId, input.email), db.insert(invites).values(row)]);
   return token;
+}
+
+/**
+ * Your account (issue #12): a platform user changes their own password. The current one is checked like a sign-in,
+ * so wrong guesses count towards the same lock-out.
+ */
+export async function changePlatformPassword(db: Db, userId: string, current: string, password: string): Promise<void> {
+  const user = await db.query.users.findFirst({ where: and(eq(users.id, userId), eq(users.role, 'platform')) });
+  if (!user) throw notFound('Account');
+  const check = await authenticatePlatform(db, user.email, current);
+  if (!check.ok) {
+    throw new AppError(
+      check.reason === 'locked' ? 'Too many attempts. Please wait 15 minutes and try again.' : 'That isn’t your current password.',
+      check.reason === 'locked' ? 'forbidden' : 'invalid',
+    );
+  }
+  await db.update(users).set({ passwordHash: await hashPassword(password) }).where(eq(users.id, userId));
 }

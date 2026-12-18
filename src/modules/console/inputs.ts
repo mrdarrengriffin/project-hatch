@@ -1,5 +1,6 @@
 import { z } from 'astro/zod';
 import { BUSINESS_STATUSES } from '~/db/schema';
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '~/server/auth/password';
 
 /**
  * Subdomains a business can never have: the platform's own (`auth`, `console`, D46) and names that would confuse
@@ -56,3 +57,16 @@ export const businessDetailsInput = z.object({
 });
 
 export const ownerInviteInput = z.object({ name, email });
+
+/** Your account (issue #12): change your own password. The current one is checked by the service. */
+export const passwordChangeInput = z
+  .object({
+    current: z.string().min(1, 'Enter your current password.').max(MAX_PASSWORD_LENGTH),
+    password: z
+      .string()
+      .min(MIN_PASSWORD_LENGTH, `Use at least ${MIN_PASSWORD_LENGTH} characters.`)
+      .max(MAX_PASSWORD_LENGTH, `Use at most ${MAX_PASSWORD_LENGTH} characters.`),
+    confirm: z.string().max(MAX_PASSWORD_LENGTH),
+  })
+  .refine((v) => v.confirm === v.password, { error: 'The two new passwords don’t match.', path: ['confirm'] })
+  .refine((v) => v.password !== v.current, { error: 'Choose a password you aren’t using now.', path: ['password'] });
