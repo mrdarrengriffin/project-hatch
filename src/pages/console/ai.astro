@@ -32,6 +32,7 @@ const withAi = businesses
 ---
 
 <ConsoleShell title="AI" note={noteFrom(Astro.url)} problem={problem}>
+  <a slot="actions" href="/ai/usage" class="btn small">Usage and costs</a>
   <section class="panel">
     <h2>Default models</h2>
     <p class="muted mb-0">Every business on the platform default uses these. A business can be given its own model on its page.</p>

@@ -11,7 +11,7 @@ Feature-by-feature status is in `docs/features.md`; the reasons behind each part
   D34-D38), behind the payment provider interface (D49). Settings → Payments connects one or more card providers and
   chooses which takes card payments.
 - **Console** (platform admin, D46, #12): businesses, owner invites, support access, health board and problems log,
-  AI settings (D50) and platform settings (D51) are done.
+  AI settings (D50), platform settings (D51) and AI usage and costs are done. Basics complete.
 - **AI menu photos** (#11, D52): merged. Enhance photo and Enhance all photos for items; staff approve each result.
   Not yet: option photos, the warm style, billing.
 - **Checks:** unit tests (`npm test`) and `npx tsc --noEmit`; the Playwright e2e suite is paused.
@@ -25,12 +25,11 @@ Feature-by-feature status is in `docs/features.md`; the reasons behind each part
 
 ## Next
 One feature at a time, in this order (agreed 2026-12-18). Each issue holds the plan and where it stands.
-1. **Console basics** (#12): AI usage and costs.
-2. **Printer providers** (#14), then the shorter test print (#13) and several printers (#6).
-3. **Standalone card machine and payments loose ends** (#10), then pay at the window (#1).
-4. **Pause and close ordering from the admin** (#8).
-5. **Legacy importer** (#9).
-6. **Plans, add-ons and the plugin API** (#5), then billing.
+1. **Printer providers** (#14), then the shorter test print (#13) and several printers (#6).
+2. **Standalone card machine and payments loose ends** (#10), then pay at the window (#1).
+3. **Pause and close ordering from the admin** (#8).
+4. **Legacy importer** (#9).
+5. **Plans, add-ons and the plugin API** (#5), then billing.
 
 Later: AI photos for options and charging (#15), design system (#4), loyalty (#3), Square sandbox e2e (#7), email (owner invites, problem alerts, receipts; open question 4 in architecture.md).
 

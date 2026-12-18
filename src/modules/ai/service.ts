@@ -1,9 +1,10 @@
-import { eq } from 'drizzle-orm';
-import { businessAi, platformSettings } from '~/db/schema';
+import { and, eq, gte, lt, sql } from 'drizzle-orm';
+import { aiGenerations, businessAi, platformSettings } from '~/db/schema';
 import type { Ctx } from '~/server/context';
 import type { Db } from '~/server/db';
 import type { AiModel } from './catalogue';
 import { resolveFeature, type AiDefaults, type BusinessAiState } from './rules';
+import type { UsageGroup } from './usage';
 
 const DEFAULTS_KEY = 'ai.defaults';
 
@@ -49,4 +50,22 @@ export async function saveBusinessAi(db: Db, tenantId: string, state: BusinessAi
     .insert(businessAi)
     .values({ tenantId, ...state, updatedAt })
     .onConflictDoUpdate({ target: businessAi.tenantId, set: { ...state, updatedAt } });
+}
+
+/** AI runs between two times, grouped for `summariseUsage()`; one business's when `tenantId` is given. */
+export async function aiUsage(db: Db, range: { from: Date; to: Date; tenantId?: string }): Promise<UsageGroup[]> {
+  const g = aiGenerations;
+  return db
+    .select({
+      tenantId: g.tenantId,
+      feature: g.feature,
+      model: g.model,
+      status: g.status,
+      runs: sql<number>`count(*)`,
+      costMicros: sql<number>`coalesce(sum(${g.costMicros}), 0)`,
+      unpriced: sql<number>`sum(case when ${g.costMicros} is null and ${g.logIds} != '[]' then 1 else 0 end)`,
+    })
+    .from(g)
+    .where(and(gte(g.createdAt, range.from), lt(g.createdAt, range.to), range.tenantId ? eq(g.tenantId, range.tenantId) : undefined))
+    .groupBy(g.tenantId, g.feature, g.model, g.status);
 }

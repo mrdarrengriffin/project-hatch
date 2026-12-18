@@ -35,7 +35,7 @@ current code.
 | Staff sign-in and roles | MVP | Core | Built (D19, D43): owner, manager, staff; Settings → Staff and access adds people, changes roles, sets passwords and PINs, stops sign-ins, and chooses what managers and staff can do (seven permissions) |
 | Receipt printing (Star CloudPRNT) | MVP | Core provider | Built (D33): printers join through the KDS with a printed code; auto-print new orders, reprint, test print, paper-out alerts. Receipt editor, logos and kitchen/customer copies to do |
 | Kiosk devices | MVP | Core | Built (D32, D43): staff open a 6-digit pairing code in the admin or on the KDS and type it on the tablet (/pair); rename, offline, remove, last seen. Card machine pairing with Square |
-| Multi-tenant platform admin (the Console, #12, D46) | MVP | Core | Built: its own address and sign-in; businesses (add one with a 7-day owner invite link, status label, notes); support access (D46); health board and problems log; AI settings (D50); platform settings: a notice to every business and what new businesses start with (D51). Plans and billing to do |
+| Multi-tenant platform admin (the Console, #12, D46) | MVP | Core | Built: its own address and sign-in; businesses (add one with a 7-day owner invite link, status label, notes); support access (D46); health board and problems log; AI settings (D50); platform settings: a notice to every business and what new businesses start with (D51); AI usage and costs by month, business, feature and model. Plans and billing to do |
 
 ## New
 | Feature | Phase | Where | Notes |

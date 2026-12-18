@@ -1,0 +1,102 @@
+---
+import ConsoleShell from '~/components/ConsoleShell.astro';
+import { aiUsage } from '~/modules/ai/service';
+import { costPerUsed, featureName, formatUsd, londonMonth, modelName, monthName, monthRange, pickMonth, shiftMonth, summariseUsage, type UsageTotals } from '~/modules/ai/usage';
+import { listBusinesses } from '~/modules/console/service';
+import { getDb } from '~/server/db';
+
+/**
+ * AI usage and costs (issue #12), one London month at a time: every run in `ai_generations`, by business and feature
+ * and by model. Costs are what the AI Gateway billed us, filled in by the scheduled job a little after each run.
+ */
+const db = getDb();
+const month = pickMonth(Astro.url.searchParams.get('month'));
+const current = londonMonth(new Date());
+const [groups, businesses] = await Promise.all([aiUsage(db, monthRange(month)), listBusinesses(db)]);
+const { totals, byBusinessFeature, byModel } = summariseUsage(groups);
+const names = new Map(businesses.map(({ tenant }) => [tenant.id, tenant.name]));
+const perUsed = (t: UsageTotals) => {
+  const cost = costPerUsed(t);
+  return cost === null ? '–' : formatUsd(cost);
+};
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+---
+
+<ConsoleShell title="AI usage and costs">
+  <a slot="actions" href="/ai" class="btn small">AI settings</a>
+
+  <nav class="d-flex gap-2 align-items-center" aria-label="Month">
+    <a class="btn small" href={`/ai/usage?month=${shiftMonth(month, -1)}`}>← {monthName(shiftMonth(month, -1))}</a>
+    <strong class="px-2">{monthName(month)}</strong>
+    {month < current && <a class="btn small" href={`/ai/usage?month=${shiftMonth(month, 1)}`}>{monthName(shiftMonth(month, 1))} →</a>}
+  </nav>
+
+  <section class="panel">
+    {
+      totals.runs ? (
+        <>
+          <p>
+            <strong class="fs-4 price">{formatUsd(totals.costMicros)}</strong>
+            <span class="muted"> · {plural(totals.runs, 'run')} · {plural(totals.used, 'photo')} kept · {perUsed(totals)} per photo kept</span>
+          </p>
+          <p class="muted small">
+            {totals.notUsed} not kept · {totals.refused} turned away by the photo check · {totals.failed} failed.
+            {totals.unpriced > 0 && <> {plural(totals.unpriced, 'run')} without a cost yet: the gateway's logs take a few minutes, and runs older than two days that are still missing stay uncounted.</>}
+          </p>
+        </>
+      ) : (
+        <p class="muted">No AI runs in {monthName(month)}.</p>
+      )
+    }
+  </section>
+
+  {
+    totals.runs > 0 && (
+      <section class="panel">
+        <h2>By business</h2>
+        <table>
+          <thead><tr><th>Business</th><th>Feature</th><th>Runs</th><th>Kept</th><th>Not kept</th><th>Turned away</th><th>Failed</th><th>Cost</th><th>Per photo kept</th></tr></thead>
+          <tbody>
+            {byBusinessFeature.map((r) => (
+              <tr>
+                <td><a href={`/businesses/${r.key.tenantId}#ai`}>{names.get(r.key.tenantId) ?? r.key.tenantId}</a></td>
+                <td>{featureName(r.key.feature)}</td>
+                <td class="price">{r.runs}</td>
+                <td class="price">{r.used}</td>
+                <td class="price">{r.notUsed}</td>
+                <td class="price">{r.refused}</td>
+                <td class="price">{r.failed}</td>
+                <td class="price">{formatUsd(r.costMicros)}{r.unpriced > 0 && <span class="muted" title="Runs without a cost yet">*</span>}</td>
+                <td class="price">{perUsed(r)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+    )
+  }
+
+  {
+    totals.runs > 0 && (
+      <section class="panel">
+        <h2>By model</h2>
+        <table>
+          <thead><tr><th>Model</th><th>Runs</th><th>Kept</th><th>Cost</th><th>Per run</th><th>Per photo kept</th></tr></thead>
+          <tbody>
+            {byModel.map((r) => (
+              <tr>
+                <td>{modelName(r.key)}</td>
+                <td class="price">{r.runs}</td>
+                <td class="price">{r.used}</td>
+                <td class="price">{formatUsd(r.costMicros)}{r.unpriced > 0 && <span class="muted" title="Runs without a cost yet">*</span>}</td>
+                <td class="price">{formatUsd(Math.round(r.costMicros / r.runs))}</td>
+                <td class="price">{perUsed(r)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p class="muted small">Costs are in US dollars, as the AI Gateway bills them. The photo check before each run isn't in the gateway's logs, so it isn't counted (D52).</p>
+      </section>
+    )
+  }
+</ConsoleShell>

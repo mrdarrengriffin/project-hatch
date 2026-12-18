@@ -6,7 +6,8 @@ import { recentProblems } from '~/modules/problems/service';
 import { AI_TASKS, modelsFor } from '~/modules/ai/catalogue';
 import { businessAiFromForm, businessAiInput } from '~/modules/ai/inputs';
 import { defaultModel, featureSettings } from '~/modules/ai/rules';
-import { aiDefaults, businessAiState, saveBusinessAi } from '~/modules/ai/service';
+import { aiDefaults, aiUsage, businessAiState, saveBusinessAi } from '~/modules/ai/service';
+import { formatUsd, londonMonth, monthName, monthRange, summariseUsage } from '~/modules/ai/usage';
 import { BUSINESS_STATUSES } from '~/db/schema';
 import { businessDetailsInput, ownerInviteInput } from '~/modules/console/inputs';
 import { businessOrigin } from '~/modules/console/routing';
@@ -72,7 +73,14 @@ if (Astro.request.method === 'POST') {
 const business = (await load())!;
 const { tenant, owners, invites } = business;
 const origin = businessOrigin(Astro.url, tenant.slug);
-const [problems, ai, defaults] = await Promise.all([recentProblems(db, { tenantId: id }), businessAiState(db, id), aiDefaults(db)]);
+const thisMonth = londonMonth(new Date());
+const [problems, ai, defaults, usageGroups] = await Promise.all([
+  recentProblems(db, { tenantId: id }),
+  businessAiState(db, id),
+  aiDefaults(db),
+  aiUsage(db, { ...monthRange(thisMonth), tenantId: id }),
+]);
+const aiThisMonth = summariseUsage(usageGroups).totals;
 const aiFeatures = featureSettings(ai, defaults);
 const note = noteFrom(Astro.url);
 const date = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/London' });
@@ -189,6 +197,12 @@ const statusLabel = (s: string) => s[0]!.toUpperCase() + s.slice(1);
         </tbody>
       </table>
       <p class="muted mb-0">Defaults are set on the <a href="/ai">AI page</a>. A feature on the platform default moves when the default changes.</p>
+      {aiThisMonth.runs > 0 && (
+        <p class="mb-0">
+          {monthName(thisMonth)}: {aiThisMonth.runs} {aiThisMonth.runs === 1 ? 'run' : 'runs'}, {aiThisMonth.used} kept, {formatUsd(aiThisMonth.costMicros)}.{' '}
+          <a href="/ai/usage">Usage and costs</a>
+        </p>
+      )}
       <div><button class="btn btn-primary">Save AI</button></div>
     </form>
   </section>
