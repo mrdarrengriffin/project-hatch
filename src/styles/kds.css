@@ -96,7 +96,8 @@ input.kb-field { width: 9.5rem; }
 .kp-item.danger { color: var(--k-late); }
 
 .kds-toast { position: absolute; left: 50%; bottom: var(--space-5); transform: translateX(-50%); z-index: 7; padding: var(--space-3) var(--space-5); border-radius: var(--radius-pill); background: var(--k-ink); color: var(--k-on-ink); font-weight: var(--weight-bold); box-shadow: var(--shadow-2); }
-.kds-tap { position: absolute; inset: 0; z-index: 8; display: grid; place-content: center; text-align: center; gap: var(--space-2); background: rgb(0 0 0 / .85); cursor: pointer; }
+/* "Tap anywhere" (lets the screen play sounds): the board dimmed in the theme's own background, day or night. */
+.kds-tap { position: absolute; inset: 0; z-index: 8; display: grid; place-content: center; text-align: center; gap: var(--space-2); background: color-mix(in srgb, var(--k-bg) 88%, transparent); color: var(--k-ink); backdrop-filter: blur(3px); cursor: pointer; }
 .kds-tap p { font-size: var(--text-2xl); font-weight: var(--weight-bold); }
 .kds-tap small { color: var(--night-ink-2); }
 
