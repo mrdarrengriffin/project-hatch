@@ -1,0 +1,18 @@
+# Every push (main and lane branches): the checks the lead relies on before merging (docs/working.md).
+name: Checks
+on: push
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run generate-types
+      - run: npx astro sync
+      - run: npx tsc --noEmit
+      - run: npm test
+      - run: node scripts/check-migrations.ts

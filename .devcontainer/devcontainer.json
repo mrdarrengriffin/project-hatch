@@ -9,12 +9,11 @@
   "mounts": [
     "source=hatch-node-modules,target=${containerWorkspaceFolder}/node_modules,type=volume"
   ],
-  // Also published on host port 4380 (4321 is often taken), so the app is reachable
-  // when the container is started outside VS Code: http://localhost:4380
-  "appPort": ["4380:4321"],
-  "forwardPorts": [4321],
+  // Optional: the usual setup is WSL (docs/working.md). The dev server listens on 4380 (astro.config.mjs).
+  "appPort": ["4380:4380"],
+  "forwardPorts": [4380],
   "portsAttributes": {
-    "4321": { "label": "Astro dev" }
+    "4380": { "label": "Astro dev" }
   },
   // Chromium (with its system libraries) is for the Playwright end-to-end tests: `npm run e2e`.
   "postCreateCommand": "sudo chown node:node node_modules && npm install && npx playwright install --with-deps chromium && npm run generate-types && npm run db:reset:local",

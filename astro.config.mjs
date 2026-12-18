@@ -1,6 +1,10 @@
 // @ts-check
+import { existsSync, readFileSync } from 'node:fs';
 import { defineConfig, fontProviders } from 'astro/config';
 import cloudflare from '@astrojs/cloudflare';
+
+/** A lane (docs/working.md) runs its own dev server on the port `npm run lane` gave it; the main checkout uses 4380. */
+const LANE = existsSync('.lane.json') ? JSON.parse(readFileSync('.lane.json', 'utf8')) : null;
 
 // Truck tablets (KDS, kiosk admin) should stay signed in across a few shifts.
 const SESSION_SECONDS = 14 * 24 * 60 * 60;
@@ -12,7 +16,7 @@ export default defineConfig({
   output: 'server',
   // `npm run e2e` runs a second dev server on its own local state, so tests never touch your dev data.
   adapter: cloudflare(E2E_STATE ? { persistState: { path: E2E_STATE } } : {}),
-  server: { host: true },
+  server: { host: true, port: LANE?.port ?? 4380 },
   // Local test domains: *.hatch-app.dev through the Cloudflare Tunnel (https), *.hatch.test on the LAN (AdGuard
   // DNS), <slug>.localhost on this machine. Each subdomain is a business.
   vite: {

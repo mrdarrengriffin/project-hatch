@@ -19,6 +19,8 @@
     "db:seed:local": "cf d1 migrations apply 00000000-0000-4000-8000-00000000d1d1 --local --dir scripts/seed --table seed_migrations",
     "db:reset:local": "rm -rf .cloudflare/state && npm run db:migrate:local && npm run db:seed:local",
     "generate-types": "cf workers types",
+    "lane": "node scripts/lane.ts",
+    "lane:sync": "node scripts/lane-sync.ts",
     "e2e": "playwright test",
     "e2e:db": "rm -rf .cloudflare/e2e-state && cf d1 migrations apply 00000000-0000-4000-8000-00000000d1d1 --local --persist-to .cloudflare/e2e-state && cf d1 migrations apply 00000000-0000-4000-8000-00000000d1d1 --local --persist-to .cloudflare/e2e-state --dir scripts/seed --table seed_migrations"
   },

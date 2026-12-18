@@ -4,6 +4,18 @@ The plan follows `docs/design.md` §13 (migration steps). Earlier feature-by-fea
 live menu, ingredient stock) was rebuilt onto the redesigned model on 2026-12-14; its decisions (D19-D22) still
 describe the parts that carried over.
 
+## Where things stand (2026-12-18)
+- **Working locally:** one brand per business for now (D35; the model supports several); catalogue (items, sizes,
+  modifier lists, menus); kiosk (card, cash; kiosks and the KDS pair by a code, D43); live KDS (open/pause/close,
+  cash pinned, void/refund/comp; redesigned, D47); admin (orders, catalogue, stock per truck, settings, end-of-day and
+  sales reports, staff and access with role permissions); receipt printing (Star CloudPRNT, D33).
+- **Payments:** Square end to end (Connect Square live or test mode, card machines, Terminal payments, refunds,
+  D34-D38), now behind the payment provider interface with several card providers connectable (D49).
+- **Console** (platform admin, D46, #12): businesses, owner invites, support access, health board and problems log,
+  AI settings per business (D50).
+- **Next:** the AI photo feature in the business's admin (#11); admin restructure continues (`docs/structure.md`);
+  the standalone card machine provider (D49).
+
 ## Done: the redesign, steps 1-6 (2026-12-14)
 - **Structure (D24-D26):** one module per domain in `src/modules/`, shared `Ctx`, one `AppError`, `guarded`
   actions, typed settings layered account → brand → location → device, Bootstrap CSS for the admin.
