@@ -12,6 +12,7 @@
   border: 1px solid var(--line);
   font-family: var(--font);
   font-size: 15px;
+  line-height: 1.5;
 }
 .kt button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 .kt p, .kt ol { margin: 0; padding: 0; }
@@ -38,10 +39,10 @@
 .kt-refund { font-weight: 700; padding: 1px 6px; border-radius: 4px; white-space: nowrap; background: rgb(0 0 0 / .25); color: #fff; }
 
 /* Cash to collect at the window. */
-.kt-cash { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 10px 8px var(--kt-pad); background: var(--k-warn-bg); color: var(--k-warn-fg); font-size: 14px; font-weight: 600; }
+.kt-cash { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 10px 8px var(--kt-pad); background: var(--k-warn-bg); color: var(--k-warn-fg); font-size: 14px; font-weight: 700; }
 .kt-cash b { font-weight: 800; }
 /* .kt in front: the page's general .screen-body button rule (color: inherit) loads later and would win a tie. */
-.kt .kt-cash button { min-height: 36px; padding: 0 12px; border-radius: 10px; background: var(--k-ink); color: var(--k-on-ink); font-weight: 700; font-size: 14px; }
+.kt .kt-cash button { padding: 9px 12px; line-height: normal; border-radius: 10px; background: var(--k-ink); color: var(--k-on-ink); font-weight: 700; font-size: 14px; }
 
 /* Lines: thin rules; tap a line to tick it. */
 .kt .kt-lines { flex: 1; padding: 2px var(--kt-pad); }
@@ -49,7 +50,7 @@
 .kt-tick { width: 100%; display: grid; grid-template-columns: 30px 1fr auto; gap: 2px 6px; text-align: left; padding: 9px 0; min-height: 40px; }
 .kt-qty { font: 700 15px var(--font-mono); }
 .kt-item strong { font-weight: 600; }
-.kt-mods { display: flex; flex-direction: column; font-size: 14px; font-weight: 500; }
+.kt-mods { grid-column: 2 / 4; display: flex; flex-direction: column; font-size: 14px; font-weight: 500; }
 .kt-mod--remove { color: var(--k-late); font-weight: 600; }
 .kt-price { color: var(--ink-3); font: 500 13px var(--font-mono); }
 .is-done { opacity: .4; }
@@ -59,7 +60,7 @@
 .kt-foot { display: flex; gap: 8px; padding: 10px 12px 12px; }
 .kt-spacer { flex: 1; }
 .kt .kt-next { flex: 1; min-height: 50px; padding: 0 12px; border-radius: 10px; background: var(--k-ink); color: var(--k-on-ink); font-weight: 700; font-size: 16px; }
-.kt .kt-more { flex: none; width: 50px; min-height: 50px; border-radius: 10px; border: 1px solid var(--line); font-weight: 800; letter-spacing: 1px; }
+.kt .kt-more { flex: none; width: 50px; min-height: 50px; border-radius: 10px; border: 1px solid var(--line); background: var(--paper); font-size: 18px; font-weight: 400; letter-spacing: 2px; }
 
 /* Compact: narrower, tighter lines and smaller buttons, extras on one line. */
 .kt--compact { --kt-pad: 10px; width: 236px; font-size: 14px; }

@@ -141,7 +141,7 @@ export function ticketHtml(t: TicketData, o: TicketOptions): string {
       const mods = extras.length ? `<span class="kt-mods">${extras.map((e) => `<span class="kt-mod kt-mod--${e.kind}">${esc(e.text)}</span>`).join('')}</span>` : '';
       const price = o.showPrices && l.pricePence ? `<span class="kt-price">${money(l.pricePence)}</span>` : '';
       return `<li class="kt-line${l.done ? ' is-done' : ''}"><button class="kt-tick" data-line="${l.id}" aria-pressed="${l.done}">
-        <span class="kt-qty">${l.quantity}×</span><span class="kt-item"><strong>${esc(l.name)}</strong>${mods}</span>${price}
+        <span class="kt-qty">${l.quantity}×</span><span class="kt-item"><strong>${esc(l.name)}</strong></span>${price}${mods}
       </button></li>`;
     })
     .join('');
