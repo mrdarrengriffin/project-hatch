@@ -1,16 +1,13 @@
 /* The KDS screen around the tickets (kds-ticket.css): bar, menu, notifications, ticket menu, board. */
 
-/* Fonts (D47): stored in the app so the KDS looks right with no signal. All SIL Open Font Licence. */
-@font-face { font-family: 'Public Sans'; src: url('/fonts/public-sans-latin.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
-@font-face { font-family: 'Roboto Mono'; src: url('/fonts/roboto-mono-latin.woff2') format('woff2'); font-weight: 100 700; font-display: swap; }
-
 /*
  * Theme (D47): neutral greys. Night is the default; day from the KDS setting or the screen's menu. The shared token
  * names are mapped onto the theme here, so every rule below (and the tickets) follows it.
  */
 .kds {
-  --font: 'Public Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: 'Roboto Mono', ui-monospace, Menlo, Consolas, monospace;
+  /* The fonts and their fallbacks come from Astro's Fonts API (astro.config.mjs, <Font /> in the Screen layout). */
+  --font: var(--font-public-sans);
+  --font-mono: var(--font-roboto-mono);
   --k-bg: #000; --k-bar: #161616; --k-surface: #161616; --k-ink: #f4f4f4; --k-on-ink: #161616; --k-muted: #a8a8a8;
   --k-line: #2e2e2e; --k-soft: #262626; --k-late: #fa4d56; --k-warn-bg: #3d3000; --k-warn-fg: #f1c21b; --k-ok: #42be65;
   --ink: var(--k-ink); --ink-3: var(--k-muted); --line: var(--k-line); --paper: var(--k-surface);

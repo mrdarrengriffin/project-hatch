@@ -511,7 +511,9 @@ Chosen in the design lab (2026-12-18) from a review of the current KDS and a mix
 10 layouts: **Public Sans** with a monospace for times, prices and quantities (JetBrains Mono, since **Roboto Mono**: the
 timer's font, round 4), **neutral greys** (white tickets on
 light grey by day and on near-black at night, as on the legacy KDS; no warm tints) and **card tickets**. The fonts are stored in the app
-(`public/fonts/`, Latin subset, variable weights, about 58 KB, SIL Open Font Licence) rather than loaded from Google,
+(`src/assets/fonts/`, Latin subset, variable weights, about 58 KB, SIL Open Font Licence) rather than loaded from Google,
+through Astro's Fonts API (`fonts` in `astro.config.mjs`, `<Font />` in the Screen layout), which serves them from our origin,
+preloads them and adds fallbacks sized to match,
 so a truck on a weak signal still sees them. They are scoped to the KDS for now; the design system (#4) decides the rest.
 - **Status colour on the header:** the whole ticket header is the order status's colour (the business's own, as on the
   legacy KDS; the owner preferred it to a small dot, 2026-12-18). The timer is a light tint of the header colour; a late order

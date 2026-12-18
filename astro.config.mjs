@@ -1,5 +1,5 @@
 // @ts-check
-import { defineConfig } from 'astro/config';
+import { defineConfig, fontProviders } from 'astro/config';
 import cloudflare from '@astrojs/cloudflare';
 
 // Truck tablets (KDS, kiosk admin) should stay signed in across a few shifts.
@@ -28,6 +28,24 @@ export default defineConfig({
     // so pages, the login origin check and printer addresses see the real https address.
     allowedDomains: [{ hostname: '*.hatch-app.dev', protocol: 'https' }],
   },
+  // Fonts (D47), stored in the app so screens look right with no signal (licences beside the files). Astro serves them
+  // from our own origin, preloads them and adds fallbacks sized to match, so text barely moves when they load.
+  fonts: [
+    {
+      provider: fontProviders.local(),
+      name: 'Public Sans',
+      cssVariable: '--font-public-sans',
+      fallbacks: ['system-ui', 'sans-serif'],
+      options: { variants: [{ weight: '100 900', style: 'normal', src: ['./src/assets/fonts/public-sans-latin.woff2'] }] },
+    },
+    {
+      provider: fontProviders.local(),
+      name: 'Roboto Mono',
+      cssVariable: '--font-roboto-mono',
+      fallbacks: ['ui-monospace', 'monospace'],
+      options: { variants: [{ weight: '100 700', style: 'normal', src: ['./src/assets/fonts/roboto-mono-latin.woff2'] }] },
+    },
+  ],
   session: {
     ttl: SESSION_SECONDS,
     cookie: { name: 'hatch-session', maxAge: SESSION_SECONDS },
