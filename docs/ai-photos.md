@@ -1,7 +1,7 @@
 # AI menu photos: what we tested and what we learned
 
 Research for issue #11 (paid AI add-ons), done 2026-12-17. Nothing is built in the app yet; this is the evidence
-and the design to build from. Where the settings live (which model each feature uses) is issue #12.
+and the design to build from. The settings (AI on or off, which model) live in the Console, issue #12.
 
 ## Goal
 
@@ -18,6 +18,15 @@ surface against a plain warm off-white backdrop. It came from the first test rou
 FLUX.2 max's results were the favourites: the food sits on the table at a natural, appetising angle, which a cut-out on
 white can't give. Each menu would use one style for every item. The warm prompt hasn't had the later fixes yet
 (packaging named, sauce drops, no sharpening), so it needs the same rounds before it's used.
+
+## Decided (2026-12-17)
+
+- **Four models to offer:** FLUX.2 max, FLUX 3.1, Nano Banana 2 and Nano Banana 3 (the shortlist below).
+- **Chosen per business, in the Console** (issue #12), not in the business's own admin: we decide how each business's
+  photos come out. The Console also turns AI features on or off per business (off by default).
+- **One image per enhance**, no variations to choose from, to keep each enhance cheap. Revisit if staff often redo.
+- Square output, 1024 × 1024.
+- Default model for a business still to confirm; FLUX.2 max is the suggestion (most natural results).
 
 ## How we tested
 
@@ -96,7 +105,7 @@ what went wrong in each round:
    photo will give a much better result" instead of a poor enhancement (and don't use up an allowance).
 2. **Pick the prompt from the check:** normal photo, studio prompt (white, or transparent on models that support
    it); close-up, the close-up prompt.
-3. **Enhance** with the model set for the platform (issue #12), possibly two versions to choose from.
+3. **Enhance** with the model set for the business in the Console (issue #12): one image per enhance.
 4. **Finish in code, the same for every item:** trim to the food and its container, then scale and centre with the
    same margin (models frame inconsistently, so framing is not left to them); clean near-transparent haze from
    transparent results (one model left a 2-5 % background haze); add a shadow only if the menu's style asks for one.
@@ -106,7 +115,7 @@ Still to try:
 
 - **Faithful upscaling of small photos first** (e.g. Recraft Crisp Upscale on the gateway), so the editing model has
   less detail to invent.
-- **The final studio prompt across all photos** with the four shortlisted models, then choose the default model.
+- **The final studio prompt across all photos** with the four shortlisted models, then confirm the default model.
 - **The automatic photo check** (step 1): prompt and model for the vision check, tested on the same photos.
 - **The warm style with the studio fixes**: the studio prompt's PRESERVE list and detail rules with the warm wood
   surface and backdrop as the background, on FLUX.2 max first.
