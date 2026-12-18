@@ -16,7 +16,8 @@ export default defineConfig({
   output: 'server',
   // `npm run e2e` runs a second dev server on its own local state, so tests never touch your dev data.
   adapter: cloudflare(E2E_STATE ? { persistState: { path: E2E_STATE } } : {}),
-  server: { host: true, port: LANE?.port ?? 4380 },
+  // strictPort: if the port is taken, stop with an error instead of quietly moving to the next one (devices expect 4380).
+  server: { host: true, port: LANE?.port ?? 4380, strictPort: true },
   // Local test domains: *.hatch-app.dev through the Cloudflare Tunnel (https), *.hatch.test on the LAN (AdGuard
   // DNS), <slug>.localhost on this machine. Each subdomain is a business.
   vite: {
