@@ -77,6 +77,7 @@ touch `env` need explicit return types, or TypeScript reports a type cycle.
 Astro 7 needs Node ≥ 22.23, and workerd/esbuild ship native binaries, so development runs in
 `.devcontainer/` (Node 24) with `node_modules` in a named volume. Same setup for every contributor and
 self-hoster.
+Superseded 2026-12-18: development runs in WSL on port 4380 (`docs/setup.md`); the dev container was removed.
 
 ### D15. Simulated payments until Square lands
 `PAYMENTS_MODE` (`simulated` | `square`) in `cloudflare.config.ts`. In simulated mode the kiosk shows
@@ -178,6 +179,7 @@ test files then run in order on one worker, since they share the database. Tests
 and assertions, never screenshots; the reporter is one line per test, with traces kept only on failure. The
 point is cheap, repeatable verification: sessions check features with `npm run e2e` instead of driving a
 browser by hand.
+Superseded 2026-12-18: development runs in WSL on port 4380 (`docs/setup.md`); the dev container was removed.
 
 ### D24. One module per domain, one shape per module
 From the redesign (`docs/design.md` §11). Domain code lives in `src/modules/<domain>/` (catalogue, inventory,
@@ -482,8 +484,8 @@ one deploy. `console` is a reserved subdomain like `auth`; its pages live in `sr
 serves them from the root of that address, so business addresses never reach them. Only platform users (role
 `platform`, no business) sign in there; its session is separate from any business's (cookies are per host).
 Console queries work across businesses, so they take the database rather than a business's `Ctx`
-(`src/modules/console/`); tables that belong to the platform rather than a business (the support visit log, plans,
-the platform team, platform settings) carry no `tenant_id`. This is the one exception to the tenancy rule, and only
+(`src/modules/console/`); tables that belong to the platform rather than a business (plans, the platform
+team, platform settings) carry no `tenant_id`. This is the one exception to the tenancy rule, and only
 Console code reads them. The Console is core, not a plugin: someone self-hosting several trucks needs it too; plans
 and billing inside it come from the `billing` plugin and are hidden while it is off. A business's status (trial,
 active, paused, cancelled) is a label in the Console for now; real effects come with billing.

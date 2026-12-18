@@ -1,8 +1,7 @@
 # Setting up a machine
 
 Hatch is developed in WSL2 (Ubuntu) on Windows, with the code on the Linux filesystem: files are fast and the dev server
-picks up changes by itself. Any Linux or macOS machine with Node 24 works the same way from step 2. (`.devcontainer/`
-also works, but on a Windows folder it has no file watching, so the dev server needs a restart after each change.)
+picks up changes by itself. Any Linux or macOS machine with Node 24 works the same way from step 2.
 
 1. **WSL with mirrored networking**, so tablets, the printer and the Cloudflare Tunnel reach the dev server. In
    `%UserProfile%\.wslconfig`:

@@ -1,13 +1,15 @@
 # Plugins
 
+**Status: designed, not built (issue #5).** None of the files or tables below exist yet; paths are the plan.
+
 Hatch has a small core (menu, basket, payments, orders, KDS, printing, admin, reports) and **plugins** for
 anything a specific truck needs on top: an order tracker, ordering by time slot, platform billing, and so on.
 
 ## Model: build-time plugins, enabled per tenant
 Cloudflare Workers can't load code at runtime, so plugins are **compiled in**, not installed from an admin page.
 
-- Each plugin lives in `src/plugins/<id>/` with an `index.ts` that exports `definePlugin({...})`.
-- `hatch.config.ts` lists the plugins included in a build. Every listed plugin ships in the one Worker.
+- Each plugin will live in `src/plugins/<id>/` with an `index.ts` that exports `definePlugin({...})`.
+- `hatch.config.ts` will list the plugins included in a build. Every listed plugin ships in the one Worker.
 - Whether a plugin is **on for a tenant** is data: a row in `tenant_plugins` (`tenant_id`, `plugin_id`,
   `enabled`, `settings` JSON). Off by default unless the plugin says otherwise.
 - Each plugin declares a Zod `settings` schema. Settings are validated on save and on read; the admin settings
@@ -15,7 +17,7 @@ Cloudflare Workers can't load code at runtime, so plugins are **compiled in**, n
 
 ```ts
 // src/plugins/time-slots/index.ts (sketch)
-import { definePlugin, z } from '../../server/plugins/api';
+import { definePlugin, z } from '../../modules/plugins/api';
 
 export default definePlugin({
   id: 'time-slots',
@@ -59,9 +61,9 @@ Every handler gets a context with the **tenant**, the plugin's validated **setti
 and a logger. Handlers and slots only run for tenants that have the plugin enabled.
 
 ## Rules
-- **Core never imports a plugin.** Core calls the registry (`src/server/plugins/registry.ts`), which is built
-  from `hatch.config.ts`.
-- **Plugins only use the documented plugin API** (`src/server/plugins/api.ts`): context, tenant-scoped DB, events,
+- **Core never imports a plugin.** Core calls the registry (planned: `src/modules/plugins/registry.ts`), which is
+  built from `hatch.config.ts`.
+- **Plugins only use the documented plugin API** (planned: `src/modules/plugins/api.ts`): context, tenant-scoped DB, events,
   filters, slots, Square/printing helpers that core chooses to expose. No reaching into core internals; if a
   plugin needs something, add it to the API.
 - **Tenant-aware always.** Every query a plugin makes goes through the tenant-scoped helper.

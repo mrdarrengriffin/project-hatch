@@ -1,12 +1,12 @@
 # Hatch design: domain model, admin and server structure
 
-**Status: agreed with the owner and being built (2026-12-14): steps 1-6 of §13 are done; see `docs/roadmap.md`.** Inputs: `docs/legacy-audit.md`
-(what clients use today), the confirmed scope in `docs/research-plan.md`, and Square's catalogue model
+**Status: agreed with the owner on 2026-12-14 and built on since; see `docs/roadmap.md`.** Inputs: `docs/legacy-audit.md`
+(what clients use today), the confirmed scope in `docs/archive/research-plan.md`, and Square's catalogue model
 (Items → Variations → Modifier lists, Locations, Devices), which the owner knows.
 
 Sections: 1 principles · 2 business structure · 3 catalogue · 4 inventory · 5 orders, payments and adjustments ·
 6 trading sessions and reports · 7 devices, printing, Square · 8 staff · 9 settings · 10 admin · 11 server
-layout · 12 legacy coverage · 13 migration from the current code · 14 open questions.
+layout · 12 legacy coverage · 13 migration (done) · 14 open questions.
 
 ---
 
@@ -23,8 +23,8 @@ layout · 12 legacy coverage · 13 migration from the current code · 14 open qu
    with defaults (§9). No scattered option keys.
 6. **One shape for every server module** (§11): schema, inputs, service, actions, tests. Tenancy and role
    checks live at one boundary.
-7. **Function first, design later.** Admin uses plain semantic HTML styled by a classless CSS file (§10), so it
-   looks orderly with no design effort until the design pass.
+7. **Function first, design later.** Admin uses Bootstrap CSS (§10, D25), so it looks orderly with no design
+   effort until the design pass.
 
 Conventions from `CLAUDE.md` still hold: integer pence, basis points, `tenant_id` on every row, UTC storage,
 London display, ids as UUID text.
@@ -97,7 +97,7 @@ Time-of-day menus can come later via a schedule on `menus` without changing the 
 **Cost and margin:** a variation's cost is its manual `cost_pence`, or, when it has a recipe and every
 ingredient has a cost, the recipe cost. Modifiers add their recipe cost. Both are snapshotted on order lines.
 
-**Allergens:** the 14 UK allergens (existing `src/server/menu/labels.ts`) on items **and on modifiers**
+**Allergens:** the 14 UK allergens (`src/modules/catalogue/labels.ts`) on items **and on modifiers**
 (confirmed for MVP). The kiosk shows each modifier's allergens next to it, and the product sheet shows the
 combined allergens of the item plus the chosen modifiers, updating as choices change. Order lines snapshot the
 combined list so receipts and the KDS can show it.
@@ -217,12 +217,12 @@ last_seen_at, token_hash (kiosk/KDS), external_id (Square device id or printer M
 - **Kiosk / KDS screens** pair by entering a code shown in admin; the device then holds a long-lived device
   token (not a staff login). Staff still sign in on the KDS for refunds/voids (role check).
 - **Terminal:** Square Devices API device code, created from the brand's connection.
-- **Printer:** Star CloudPRNT polls `/api/cloudprnt` with its MAC; `print_jobs` (device_id, kind
+- **Printer:** Star CloudPRNT polls `/api/cloudprnt/<printer key>` (D33); `print_jobs` (device_id, kind
   receipt/kitchen/report, order_id, payload, state, attempts, created_at, printed_at). Clear queue = cancel
   pending jobs. Receipts include brand header, location, order number, lines with modifiers, totals, VAT
   breakdown when registered, footer.
-- **Square:** `src/modules/square/` owns OAuth (per brand), token refresh (cron), Terminal checkouts, refunds,
-  webhook verification. Sandbox vs production per connection.
+- **Square:** `src/providers/payments/square/`, behind the payment provider interface (D49): OAuth (per brand),
+  token refresh (cron), Terminal checkouts, refunds, webhook verification. Sandbox vs production per connection.
 
 ---
 
@@ -273,9 +273,8 @@ reports. Owner sees everything; staff only see the parts their role allows.
 | **Staff** | List · Person | Invite, role, brands, disable |
 | **Settings** | Business · Brands (incl. Connect Square) · Ordering · Kiosk · KDS · Payments · Printing · Order statuses · Reasons · Tax rates · Plugins | Generated from the Zod groups where possible |
 
-**UI approach for now:** Pico CSS (one classless stylesheet, no JavaScript, served as a static asset, not a UI
-framework) for admin pages, plus a small layout file for the sidebar. Kiosk and KDS keep their own CSS. Needs a
-`decisions.md` entry when adopted; replaced by Hatch's own design tokens in the design pass.
+**UI approach for now:** Bootstrap CSS (CSS only, no JavaScript) for admin pages, with a sidebar layout (D25).
+Kiosk and KDS keep their own CSS. To be replaced by Hatch's own design tokens in the design pass.
 
 ---
 
@@ -293,11 +292,14 @@ src/modules/
   reports/      read-only queries + CSV/printable renderers
   devices/      devices, pairing, device tokens
   printing/     print jobs, CloudPRNT protocol, receipt + report markup
-  square/       OAuth, Terminal, refunds, webhooks
   staff/        users, roles, brand access (auth primitives stay in src/server/auth)
   settings/     settings store, resolver, group registry
   live/         TruckHub Durable Object, socket tickets, broadcasts (from src/server/kds)
-  plugins/      plugin API + registry
+  ai/           AI menu photos through the AI Gateway (D50, D52)
+  console/      the Console: businesses, health, support access (D46)
+  platform/     platform settings: notice to businesses, what new businesses start with (D51)
+  problems/     problems log and the scheduled job's heartbeat
+src/providers/  payment and printer providers (D33, D49): payments/square, printers/star
 src/server/     cross-cutting only: db, auth, context, errors, time, media
 src/actions/    index.ts re-exports each module's actions
 ```
@@ -368,7 +370,7 @@ Every active custom (dgit) plugin and the kiosk theme, feature by feature. "Buil
 | | Prompt for receipt | `payments.prompt_receipt` |
 | | Status after payment (first KDS status) | First status by sort |
 | | Payment method title/description on kiosk | Kiosk tender labels |
-| | Refunds via Square | `refunds` via `square` module |
+| | Refunds via Square | `refunds` via the payment provider (D49) |
 | **Store locations** | Locations with weekly hours (split), closures | `locations`, `location_hours`, `location_closures` |
 | | Current location | Open trading session's location (§6) |
 | | Products per location, hide others | Menu per location (§3) |
@@ -387,28 +389,8 @@ Every active custom (dgit) plugin and the kiosk theme, feature by feature. "Buil
 
 ## 13. Migration from the current code
 
-No production data exists, so the schema can be rewritten as one new migration and the demo seed redone. The
-Playwright suite is the safety net: keep it green at every step, updating selectors where pages move.
-
-1. **Skeleton:** `src/modules/` with `Ctx`, `AppError`, settings store + resolver; Pico CSS + admin layout
-   with sidebar. Move existing code into modules without behaviour change (pricing, stock, auth, live,
-   menu admin). Tests green.
-2. **Structure:** brands, square_connections (empty), locations + hours/closures, trading sessions; `brand_id`
-   on devices, orders, stock. Seed one demo account with two brands.
-3. **Catalogue v2:** items/variations/tax rates, modifier lists + overrides, menus and sections, per-brand sold
-   out. Migrate current products → items with one variation; option groups → modifier lists. Kiosk reads menus.
-4. **Inventory v2:** ingredients with cost, recipes on variations, stock levels per brand + movements ledger.
-5. **Orders v2:** order lines + modifiers as rows, events, payment state vs status, statuses with flags.
-6. **Payments + adjustments:** payments table (simulated card + cash), cash collection, void/refund/comp with
-   reasons and restock.
-7. **Sessions + end-of-day report**, then the other reports.
-8. **Devices + settings pages:** pairing, kiosk/KDS/ordering/printing settings wired into kiosk and KDS
-   (splash, inactivity, pause, busy, sounds, item ticks...).
-9. **Printing:** CloudPRNT queue, receipts, report printing.
-10. **Square:** OAuth per brand, Terminal, webhooks, refunds (replaces the simulator, D15 stays for dev).
-11. **Legacy importer** (for Phase 2): WooCommerce products/extras/groups/costs → catalogue v2.
-
-Steps 1-7 give an end-to-end testable system with simulated payments; 8-10 reach legacy parity.
+Done: the redesign was built in steps from 2026-12-14 (`docs/roadmap.md`). The step-by-step plan is in git history
+(this file before 2026-12-18).
 
 ---
 

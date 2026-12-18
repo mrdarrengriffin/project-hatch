@@ -1,8 +1,7 @@
 # Structure: who uses Hatch, where things live, what they're called
 
 Agreed with the owner on 2026-12-16 (design Phase 1, GitHub issue #4). This is the reference for navigation, page
-structure and wording; the visual design system builds on it. The answers were a first draft before competitor
-research: the layout and names may be adjusted after that review, the rest stands.
+structure and wording; the visual design system builds on it.
 
 ## People and screens
 
@@ -79,5 +78,5 @@ One word per thing on every screen, receipt and report. Code may keep older name
 
 ## Still to decide
 
-- Competitor review (admin structure, settings, wording) before the visual design work.
+- Competitor review before the visual design work: this page was a first draft, and its layout and names may change.
 - Plans and add-ons (issue #5): an Add-ons area for owners, and plans managed in the Console (issue #12).
