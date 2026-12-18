@@ -2,7 +2,7 @@ import { env } from 'cloudflare:workers';
 import { AppError } from '~/server/errors';
 
 /**
- * Cloudflare's AI Gateway REST API (D?): one token runs Cloudflare's own models and third-party ones (Black Forest
+ * Cloudflare's AI Gateway REST API (D52): one token runs Cloudflare's own models and third-party ones (Black Forest
  * Labs, Google), billed through Cloudflare. Plain `fetch`, no SDK.
  */
 

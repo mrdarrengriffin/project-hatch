@@ -599,7 +599,7 @@ part, and "Use Hatch's defaults" puts it back. They're **copied when a business 
 them never changes a business that already exists, which owns its settings from then on. Starting settings are stored
 and copied as only the fields that differ from Hatch's defaults, so later changes to Hatch's own defaults still reach
 those fields. Not in this: the email provider (open question 4; it comes with email alerts).
-### D?. AI menu photos: third-party models through Cloudflare's AI Gateway, a photo check first, finishing in the browser
+### D52. AI menu photos: third-party models through Cloudflare's AI Gateway, a photo check first, finishing in the browser
 Agreed 2026-12-18 (issue #11; settings in D50). **Models:** the four image models (Black Forest Labs, Google) are
 other companies' services, called through **Cloudflare's AI Gateway REST API** (`/ai/run`) with one account token
 (`CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_TOKEN`; `AI_GATEWAY` names the gateway). Cloudflare hosts the route and bills

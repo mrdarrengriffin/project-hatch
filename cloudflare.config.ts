@@ -27,7 +27,7 @@ export default defineConfig({
       SESSION: bindings.kv(),
       // Menu photos (products and options). `IMAGES` is taken by the adapter for Cloudflare Images.
       MEDIA: bindings.r2({ name: 'hatch-media' }),
-      // AI menu photos (D?): models run through Cloudflare's AI Gateway REST API. The token needs Workers AI: Edit
+      // AI menu photos (D52): models run through Cloudflare's AI Gateway REST API. The token needs Workers AI: Edit
       // and AI Gateway: Read (for each request's cost from the gateway's logs).
       CLOUDFLARE_ACCOUNT_ID: bindings.secret(),
       CLOUDFLARE_AI_TOKEN: bindings.secret(),

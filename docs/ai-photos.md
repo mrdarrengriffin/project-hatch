@@ -1,6 +1,6 @@
 # AI menu photos: what we tested and what we learned
 
-Research for issue #11 (paid AI add-ons), done 2026-12-17; the feature was built on 2026-12-18 (D?, see "As built"
+Research for issue #11 (paid AI add-ons), done 2026-12-17; the feature was built on 2026-12-18 (D52, see "As built"
 below). The Console sets AI on or off and the model per business (D50), and the feature reads them with
 `aiFeature(ctx, 'menu-photos')` (`src/modules/ai/`).
 
@@ -137,7 +137,7 @@ The 11 photos plus two made blurry on purpose, three Cloudflare vision models, o
   photos are at most 1,200 px on the long side, so a 4:3 phone photo is 1,200 × 900; the photos that came back with
   invented texture were 456-531 px.
 
-## As built (2026-12-18, D?)
+## As built (2026-12-18, D52)
 
 - **Item page:** "Enhance photo" under the photo (only when the Console has AI photos on and the item has a photo).
   The result shows beside the staff's photo with **Use this photo** / **Keep my photo**; once used, **Restore original
@@ -150,7 +150,7 @@ The 11 photos plus two made blurry on purpose, three Cloudflare vision models, o
   margin, so near-white background reached from the edges is made pure white before trimming.
 - **Results** come back as short-lived links (Black Forest Labs, Google) and are copied to R2 straight away.
 - **Each run** is a row in `ai_generations`; the cron fills in its cost from the gateway's logs (the check's cost isn't
-  logged, see D?).
+  logged, see D52).
 
 ## The prompts
 
