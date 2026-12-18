@@ -119,7 +119,8 @@ host port **4380**. Bare `localhost` serves the `demo` tenant in dev; `<slug>.lo
   screenshot of new UI.
 - Design lab: throwaway UI explorations in `public/lab/` (git-ignored), served at `/lab` by the dev server.
 - **No file watching on this mount:** the dev server doesn't reliably see new or edited files. Restart it after every
-  code change, before anyone (or a screenshot) uses the app.
+  code change, before anyone (or a screenshot) uses the app: `npm run dev:restart` (runs it in the background; then
+  `npx astro dev status`, `npx astro dev logs`, `npx astro dev stop`).
 - `npm run generate-types`: regenerate `Env` types from `cloudflare.config.ts` after changing bindings
 - `npm run db:generate`: new migration from `src/db/schema.ts`
 - `npm run db:reset:local`: wipe local state, apply migrations, then the demo seed
