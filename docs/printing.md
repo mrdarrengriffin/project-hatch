@@ -139,7 +139,7 @@ The printer **polls** Hatch; Hatch never connects to the printer. So it works be
 |---|---|---|
 | `X-Star-Buzzerstartpattern` / `X-Star-Buzzerendpattern` | 1–3 | Beeps before / after the receipt |
 | `X-Star-CashDrawer` | `start`, `end`, `none` | Opening the drawer for cash orders (Printing → Open cash drawer) |
-| `X-Star-Cut` | `full`, `partial`, `none` (+ `feed=true`) | Not used: StarPRNT jobs cut themselves |
+| `X-Star-Cut` | `full`, `partial`, `none` (+ `feed=true`) | `none; feed=false` on StarPRNT jobs that have their own cut: otherwise the printer cuts again at the end, and with `none` alone it still feeds (seen on the mC-Print2) |
 | `X-Star-ImageDitherPattern` | `fs` (default), `none` | Only for PNG jobs |
 
 **Asking the printer things** (`clientAction`): `ClientType` (model), `ClientVersion` (firmware), `Encodings`

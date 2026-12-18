@@ -133,7 +133,12 @@ describe('images, small text, PDF417 and job headers', () => {
   });
   it('rings the buzzer and opens the drawer through CloudPRNT headers', () => {
     const job = renderJob({ blocks: [{ type: 'buzzer', times: 1 }, { type: 'text', text: 'x' }, { type: 'cut' }, { type: 'buzzer', times: 5 }], openDrawer: true }, { clientType: 'Star mC-Print2' }, null);
-    expect(job.headers).toEqual({ 'X-Star-Buzzerstartpattern': '1', 'X-Star-Buzzerendpattern': '3', 'X-Star-CashDrawer': 'end', 'X-Star-UseDeviceCommand': 'true' });
+    expect(job.headers).toEqual({ 'X-Star-Buzzerstartpattern': '1', 'X-Star-Buzzerendpattern': '3', 'X-Star-CashDrawer': 'end', 'X-Star-UseDeviceCommand': 'true', 'X-Star-Cut': 'none; feed=false' });
     expect(renderJob({ blocks: [{ type: 'text', text: 'x' }] }, null, null).headers).toEqual({});
+  });
+  it('cuts once: the printer adds no cut of its own to a job that has one, and keeps its own for plain text', () => {
+    const cut = { blocks: [{ type: 'buzzer' as const, times: 1 }, { type: 'text' as const, text: 'x' }, { type: 'cut' as const }] };
+    expect(renderJob(cut, null, null).headers['X-Star-Cut']).toBe('none; feed=false');
+    expect(renderJob(cut, null, 'text/plain').headers['X-Star-Cut']).toBeUndefined();
   });
 });

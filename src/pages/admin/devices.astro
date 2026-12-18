@@ -223,6 +223,7 @@ const machines = provider?.capabilities.cardMachines;
             </div>
             <div class="actions">
               <button class="btn btn-sm btn-outline-secondary" data-do="test-print">Test print</button>
+              <button class="btn btn-sm btn-outline-secondary" data-do="test-print" data-full="true">Full test page (long)</button>
               <button class="btn btn-sm btn-outline-secondary" data-do="online" data-value={String(p.status === 'offline')}>{p.status === 'offline' ? 'Bring online' : 'Take offline'}</button>
               <button class="btn btn-sm btn-outline-secondary" data-do="rename">Rename</button>
               <button class="btn btn-sm btn-outline-danger" data-do="remove">Remove</button>
@@ -306,7 +307,7 @@ const machines = provider?.capabilities.cardMachines;
       case 'check':
         return run(() => actions.kds.checkTerminals({}));
       case 'test-print':
-        return run(() => actions.kds.testPrint({ id }));
+        return run(() => actions.kds.testPrint({ id, full: btn.dataset.full === 'true' }));
       case 'copy':
         void navigator.clipboard?.writeText(btn.dataset.value ?? '').catch(() => {});
         status.textContent = 'Address copied';

@@ -12,7 +12,7 @@ import { notifyTruck } from '~/modules/live/notify';
 import { getTicket } from '~/modules/orders/service';
 import { getOverrides, getSettings, saveOverrides } from '~/modules/settings/service';
 import { kdsSettings, printingSettings } from '~/modules/settings/groups';
-import { claimSlip, orderReceipt, testSlip } from './receipt';
+import { claimSlip, fullTestPage, orderReceipt, testSlip } from './receipt';
 import { reportProblem } from '~/modules/problems/service';
 
 export type PrintJob = typeof printJobs.$inferSelect;
@@ -203,14 +203,16 @@ export async function reprintOrder(ctx: Ctx, orderId: string) {
   for (const p of printers) await queue(ctx, p, 'receipt', (await receiptFor(ctx, orderId, p)).doc, orderId);
 }
 
-export async function testPrint(ctx: Ctx, deviceId: string) {
+/** Test print: the short slip, or the full test page of everything a receipt can use (#13). */
+export async function testPrint(ctx: Ctx, deviceId: string, full = false) {
   const device = await ctx.db.query.devices.findFirst({ where: and(eq(devices.tenantId, ctx.tenantId), eq(devices.id, deviceId), eq(devices.kind, 'printer')) });
   if (!device?.brandId) throw notFound('Printer');
   const brand = await getBrand(ctx, device.brandId);
   const logo = await receiptLogo(ctx, device.brandId);
   const provider = providerOf(device.info);
   const summary = provider.describe(device.info);
-  await queue(ctx, device, 'test', testSlip(device.name, brand.name, summary.model ?? provider.name, summary.columns, logo));
+  const info = { printerName: device.name, brandName: brand.name, model: summary.model ?? provider.name, columns: summary.columns, logo };
+  await queue(ctx, device, 'test', full ? fullTestPage(info) : testSlip(info));
 }
 
 /** Jobs still waiting per printer, for the KDS. */

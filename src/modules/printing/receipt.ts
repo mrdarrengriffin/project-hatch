@@ -72,8 +72,41 @@ export function orderReceipt(o: ReceiptOrder, opt: ReceiptOptions): PrintDocumen
   return { blocks, openDrawer: !!opt.openCashDrawer && o.paymentState === 'awaiting_cash' };
 }
 
-/** Printed when staff tap Test print on the KDS: everything a receipt can use, to check the printer and paper. */
-export function testSlip(printerName: string, brandName: string, model: string, columns: number, logo?: { wide: Bitmap; narrow: Bitmap } | null): PrintDocument {
+export interface TestSlipInfo {
+  printerName: string;
+  brandName: string;
+  model: string;
+  columns: number;
+  logo?: { wide: Bitmap; narrow: Bitmap } | null;
+}
+
+/**
+ * Test print (KDS and Devices, #13): a short slip that shows the printer works, prints the logo and cuts. A few
+ * centimetres, so staff can use it freely.
+ */
+export function testSlip(t: TestSlipInfo): PrintDocument {
+  return {
+    blocks: [
+      { type: 'buzzer', times: 1 },
+      ...(t.logo ? ([{ type: 'image', image: t.logo.wide, narrow: t.logo.narrow }] as Block[]) : []),
+      { type: 'text', text: 'Printer test', align: 'center', bold: true, size: 2 },
+      { type: 'text', text: `${t.printerName} · ${t.brandName}`, align: 'center' },
+      { type: 'text', text: `${when(new Date())} · ${t.model}`, align: 'center', small: true },
+      { type: 'rule' },
+      { type: 'row', left: '1 x Classic Burger', right: '£9.50' },
+      { type: 'text', text: '  + Extra cheese' },
+      { type: 'row', left: 'TOTAL', right: '£9.50', bold: true },
+      { type: 'rule' },
+      { type: 'text', text: 'It works.', align: 'center' },
+      { type: 'feed', lines: 2 },
+      { type: 'cut' },
+    ],
+  };
+}
+
+/** Full test page (Devices, #13): everything a receipt can use, to check a new printer and its paper. Long. */
+export function fullTestPage(t: TestSlipInfo): PrintDocument {
+  const { printerName, brandName, model, columns, logo } = t;
   const heading = (text: string): Block[] => [{ type: 'feed' }, { type: 'text', text, bold: true, underline: true }];
   return {
     blocks: [

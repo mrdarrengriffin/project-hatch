@@ -22,11 +22,11 @@ Feature-by-feature status is in `docs/features.md`; the reasons behind each part
 - **2026-12-15 to 12-17:** reports (D30), devices and pairing (D32, D40-D43), CloudPRNT printing (D33), Square
   (D34-D38), staff and access (D43), the last settings pages, test mode (D44).
 - **2026-12-17 to 12-18:** the Console (D46, D50, D51), payment providers (D49), AI menu photos (D52), printer
-  providers (#14).
+  providers (#14), the short test print (#13).
 
 ## Next
 One feature at a time, in this order (agreed 2026-12-18). Each issue holds the plan and where it stands.
-1. **Shorter test print** (#13) and several printers (#6), on the printer providers from #14 (done).
+1. **Several printers** (#6), on the printer providers from #14 (done).
 2. **Standalone card machine and payments loose ends** (#10), then pay at the window (#1).
 3. **Pause and close ordering from the admin** (#8).
 4. **Legacy importer** (#9).

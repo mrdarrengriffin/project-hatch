@@ -124,6 +124,9 @@ export function renderJob(doc: PrintDocument, info: StarInfo | null, type: strin
   const columns = columnsFor(info);
   const headers = jobHeaders(doc);
   if (type?.startsWith('text/plain')) return { contentType: 'text/plain; charset=utf-8', body: renderText(doc, columns), headers };
+  // A StarPRNT job carries its own cut. Without this the printer adds its default cut at the end as well, and with
+  // `none` alone it still feeds to the cutter (both seen on the mC-Print2). Plain text has no cut: it keeps the printer's.
+  if (doc.blocks.some((b) => b.type === 'cut')) headers['X-Star-Cut'] = 'none; feed=false';
   return { contentType: STARPRNT, body: renderStarPrnt(doc, columns), headers };
 }
 

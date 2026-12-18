@@ -8,8 +8,8 @@ const id = z.string().min(1);
 /** Printing from the KDS: any signed-in staff member. */
 export const kdsPrintActions = {
   testPrint: defineAction({
-    input: z.object({ id }),
-    handler: guarded(kitchen('devices'), ({ id }, ctx) => testPrint(ctx, id)),
+    input: z.object({ id, full: z.boolean().optional() }),
+    handler: guarded(kitchen('devices'), ({ id, full }, ctx) => testPrint(ctx, id, full)),
   }),
   clearPrintQueue: defineAction({
     input: z.object({ id }),
