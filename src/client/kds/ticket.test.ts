@@ -90,11 +90,11 @@ describe('ticket timer', () => {
     expect(elapsed(placed, after(7 * 60 + 42))).toBe('07:42');
     expect(elapsed(placed, after(59 * 60 + 59))).toBe('59:59');
   });
-  it('switches to hours and minutes, then days and hours', () => {
-    expect(elapsed(placed, after(3600))).toBe('1h 00m');
-    expect(elapsed(placed, after(3600 + 7 * 60 + 42))).toBe('1h 07m');
-    expect(elapsed(placed, after(23 * 3600 + 59 * 60))).toBe('23h 59m');
-    expect(elapsed(placed, after(2 * 86400 + 3 * 3600))).toBe('2d 03h');
+  it('puts hours in front after an hour, still in digits, and keeps counting past a day', () => {
+    expect(elapsed(placed, after(3600))).toBe('1:00:00');
+    expect(elapsed(placed, after(3600 + 7 * 60 + 42))).toBe('1:07:42');
+    expect(elapsed(placed, after(23 * 3600 + 59 * 60 + 59))).toBe('23:59:59');
+    expect(elapsed(placed, after(2 * 86400 + 3 * 3600))).toBe('51:00:00');
   });
   it('never goes negative and handles no time', () => {
     expect(elapsed(placed, placed - 5000)).toBe('00:00');

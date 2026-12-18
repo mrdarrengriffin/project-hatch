@@ -66,17 +66,15 @@ const pad = (n: number) => String(n).padStart(2, '0');
 const waitedSeconds = (placedAt: number, now: number) => Math.max(0, Math.floor((now - placedAt) / 1000));
 
 /**
- * Time since the order was placed, short enough for the ticket: "07:42" (minutes and seconds) under an hour, then
- * "1h 07m" (seconds stop mattering), then "2d 03h".
+ * Time since the order was placed, in digits only: "07:42" (minutes and seconds) under an hour, then hours in front,
+ * "1:07:42" (they keep counting past a day, "26:07:42").
  */
 export function elapsed(placedAt: number | null, now: number): string {
   if (!placedAt) return '--:--';
   const s = waitedSeconds(placedAt, now);
   const m = Math.floor(s / 60);
   const h = Math.floor(m / 60);
-  if (h >= 24) return `${Math.floor(h / 24)}d ${pad(h % 24)}h`;
-  if (h >= 1) return `${h}h ${pad(m % 60)}m`;
-  return `${pad(m)}:${pad(s % 60)}`;
+  return `${h ? `${h}:` : ''}${pad(m % 60)}:${pad(s % 60)}`;
 }
 
 /** The same wait in words, for the timer's tooltip and screen readers: "Waiting 1 hour 7 minutes". */
