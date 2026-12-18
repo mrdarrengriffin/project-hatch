@@ -62,6 +62,8 @@ export interface PricedModifier {
   name: string;
   pricePence: number;
   costPence: number;
+  /** Chosen by default on the menu (e.g. "Regular" crust): the kitchen only needs to see what's different. */
+  isDefault: boolean;
 }
 
 /** A priced line: exactly what `order_lines` stores. */

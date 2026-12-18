@@ -59,6 +59,7 @@ export function priceModifiers(item: CatalogItem, modifierIds: readonly string[]
         name: m.name,
         pricePence: m.pricePence,
         costPence: m.costPence ?? 0,
+        isDefault: m.isDefault,
         allergens: m.allergens,
         recipe: m.recipe,
       });

@@ -1,0 +1,1 @@
+ALTER TABLE `order_line_modifiers` ADD `is_default` integer DEFAULT false NOT NULL;

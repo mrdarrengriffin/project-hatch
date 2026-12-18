@@ -122,6 +122,8 @@ export const orderLineModifiers = sqliteTable(
     name: text('name').notNull(),
     pricePence: integer('price_pence').notNull(),
     costPence: integer('cost_pence').notNull().default(0),
+    /** A default choice on the menu at the time (D47): the KDS leaves it off the ticket. */
+    isDefault: bool('is_default', false),
     sort: sort(),
   },
   (t) => [index('olm_line_idx').on(t.lineId), index('olm_tenant_idx').on(t.tenantId, t.modifierId)],
