@@ -24,7 +24,8 @@ picks up changes by itself. Any Linux or macOS machine with Node 24 works the sa
    git clone https://github.com/mrdarrengriffin/project-hatch.git && cd project-hatch
    ```
 4. **Local files that aren't in git:** `.dev.vars` (secrets; the names are the `bindings.secret()` entries in
-   `cloudflare.config.ts`), and if you have them, `.private/` (AI photo test material), `public/lab/` (design lab) and
+   `cloudflare.config.ts`: the Square ones, plus `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_TOKEN` for AI menu photos,
+   which otherwise say the photo service didn't respond), and if you have them, `.private/` (AI photo test material), `public/lab/` (design lab) and
    `.cloudflare/state/` (a local database to keep).
 5. **Install and check:**
    ```
