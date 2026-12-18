@@ -106,7 +106,7 @@ export const modifierListInput = z
     maxSelect: select.min(1),
     display: z.enum(['chips', 'images']),
   })
-  .refine((g) => g.minSelect <= g.maxSelect, { message: 'The minimum can’t be more than the maximum.', path: ['minSelect'] });
+  .refine((g) => g.minSelect <= g.maxSelect, { error: 'The minimum can’t be more than the maximum.', path: ['minSelect'] });
 export type ModifierListInput = z.output<typeof modifierListInput>;
 
 export const modifierInput = z.object({

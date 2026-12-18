@@ -29,8 +29,8 @@ export const recipeLineInput = z
     ingredientId: id,
     qty: z.coerce.number().int('Whole numbers only.').min(-10_000).max(10_000),
   })
-  .refine((v) => v.qty !== 0, { message: 'Enter a quantity.', path: ['qty'] })
-  .refine((v) => v.target === 'modifier' || v.qty > 0, { message: 'A size uses a positive amount.', path: ['qty'] });
+  .refine((v) => v.qty !== 0, { error: 'Enter a quantity.', path: ['qty'] })
+  .refine((v) => v.target === 'modifier' || v.qty > 0, { error: 'A size uses a positive amount.', path: ['qty'] });
 export type RecipeLineInput = z.infer<typeof recipeLineInput>;
 
 export const recipeRemoveInput = z.object({ target: z.enum(['variation', 'modifier']), targetId: id, ingredientId: id });
@@ -47,7 +47,7 @@ export const countsInput = z
     ids: formList(id),
     quantities: formList(z.preprocess((v) => (v === '' ? null : Number(v)), z.number().int('Whole numbers only.').min(0, 'Counts can’t be negative.').max(1_000_000).nullable())),
   })
-  .refine((v) => v.ids.length === v.quantities.length, { message: 'Every changed row needs a count.' });
+  .refine((v) => v.ids.length === v.quantities.length, { error: 'Every changed row needs a count.' });
 
 /** A delivery (adds) or waste (takes away, with a reason) on one truck. */
 export const movementInput = z.object({
