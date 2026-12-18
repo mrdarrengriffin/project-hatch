@@ -575,7 +575,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     for (const id of ui.opened) if (!strip.some((o) => o.id === id)) ui.opened.delete(id);
     readyEl.hidden = !strip.length;
     readyEl.innerHTML = strip.length
-      ? `<b>Ready</b>${strip
+      ? `<b>Ready to collect<small>Tap a number to see the order</small></b>${strip
           .map((o) => {
             const mins = Math.max(0, Math.floor((now - (o.statusAt ?? now)) / 60_000));
             const ago = mins < 60 ? `${mins}m` : `${Math.floor(mins / 60)}h`;

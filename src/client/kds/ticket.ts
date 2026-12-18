@@ -107,13 +107,11 @@ export function groupModifiers(mods: readonly TicketModifier[]): { list: string;
 }
 
 /**
- * What the kitchen needs to read about a line's extras: defaults left off, removals ("No onion") marked, paid
- * add-ons as "+ Bacon", other choices as they are ("Thin").
+ * What the kitchen needs to read about a line's extras: defaults left off, removals ("No onion") marked, everything
+ * else as "+ Bacon", so an option never reads like another item.
  */
-export function kitchenExtras(mods: readonly TicketModifier[]): { text: string; kind: 'add' | 'remove' | 'choice' }[] {
-  return mods
-    .filter((m) => !m.isDefault)
-    .map((m) => (/^no\s/i.test(m.name) ? { text: m.name, kind: 'remove' as const } : m.pricePence ? { text: `+ ${m.name}`, kind: 'add' as const } : { text: m.name, kind: 'choice' as const }));
+export function kitchenExtras(mods: readonly TicketModifier[]): { text: string; kind: 'add' | 'remove' }[] {
+  return mods.filter((m) => !m.isDefault).map((m) => (/^no\s/i.test(m.name) ? { text: m.name, kind: 'remove' as const } : { text: `+ ${m.name}`, kind: 'add' as const }));
 }
 
 function paymentLabel(t: TicketData): string {

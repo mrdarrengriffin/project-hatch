@@ -25,7 +25,7 @@ describe('refund on the ticket', () => {
 });
 
 describe('extras the kitchen way', () => {
-  it('leaves defaults off, marks removals, adds a plus to paid add-ons', () => {
+  it('leaves defaults off, marks removals, and puts a plus on every other option', () => {
     expect(
       kitchenExtras([
         { list: 'Crust', name: 'Regular', isDefault: true },
@@ -35,7 +35,7 @@ describe('extras the kitchen way', () => {
         { list: 'Drink', name: 'Cola', pricePence: 120 },
       ]),
     ).toEqual([
-      { text: 'Thin', kind: 'choice' },
+      { text: '+ Thin', kind: 'add' },
       { text: '+ Bacon', kind: 'add' },
       { text: 'No onion', kind: 'remove' },
       { text: '+ Cola', kind: 'add' },
