@@ -40,8 +40,8 @@ const when = (d: Date | null) => (d ? d.toLocaleString('en-GB', { timeZone: 'Eur
         <div class="person" data-person={p.email}>
           <div class="who">
             <strong>{p.name}</strong> <span class="text-body-secondary">· {p.email}</span>
-            {p.id === me && <span class="badge text-bg-light">You</span>}
-            {p.disabled && <span class="badge text-bg-secondary">Can’t sign in</span>}
+            {p.id === me && <span class="badge text-bg-light ms-2">You</span>}
+            {p.disabled && <span class="badge text-bg-secondary ms-2">Can’t sign in</span>}
             <div class="text-body-secondary small">
               {ROLE[p.role]} · last signed in {when(p.lastLoginAt)}{p.role !== 'staff' && (p.pinHash ? ' · has a PIN' : ' · no PIN')}
             </div>
