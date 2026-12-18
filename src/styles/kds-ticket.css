@@ -21,8 +21,11 @@
 /* Closed orders fade until they drop off. New orders announce themselves with a sound, not a flashing ring. */
 .kt--closed { opacity: .5; }
 
-/* Header in the order status's colour (New, Preparing, Ready...): number and name with the timer, then the details. */
-.kt-head { display: grid; gap: 6px; padding: 14px var(--kt-pad) 12px; background: var(--s); color: #fff; }
+/*
+ * Header in the order status's colour (New, Preparing, Ready...): number and name with the timer, then the details.
+ * Tap it for the order's menu. .kt in front: the general .kt button reset would clear its colour.
+ */
+.kt .kt-head { display: grid; gap: 6px; width: 100%; padding: 14px var(--kt-pad) 12px; background: var(--s); color: #fff; text-align: left; }
 .kt-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .kt-title { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .kt-num { font-size: 28px; font-weight: 800; line-height: 1; letter-spacing: -.03em; }
@@ -44,10 +47,10 @@
 /* .kt in front: the page's general .screen-body button rule (color: inherit) loads later and would win a tie. */
 .kt .kt-cash button { padding: 9px 12px; line-height: normal; border-radius: 10px; background: var(--k-ink); color: var(--k-on-ink); font-weight: 700; font-size: 14px; }
 
-/* Lines: thin rules; tap a line to tick it. */
-.kt .kt-lines { flex: 1; padding: 2px var(--kt-pad); }
+/* Lines: rules the full width of the ticket; tap a line to tick it. */
+.kt .kt-lines { flex: 1; padding: 2px 0; }
 .kt-line + .kt-line { border-top: 1px solid var(--line); }
-.kt-tick { width: 100%; display: grid; grid-template-columns: 30px 1fr auto; gap: 2px 6px; text-align: left; padding: 9px 0; min-height: 40px; }
+.kt-tick { width: 100%; display: grid; grid-template-columns: 30px 1fr auto; gap: 2px 6px; text-align: left; padding: 9px var(--kt-pad); min-height: 40px; }
 .kt-qty { font: 700 15px var(--font-mono); }
 .kt-item strong { font-weight: 600; }
 .kt-mods { grid-column: 2 / 4; display: flex; flex-direction: column; font-size: 14px; font-weight: 500; }
@@ -56,22 +59,19 @@
 .is-done { opacity: .4; }
 .is-done strong { text-decoration: line-through; }
 
-/* Footer: the next step, and more actions. */
-.kt-foot { display: flex; gap: 8px; padding: 10px 12px 12px; }
-.kt-spacer { flex: 1; }
-.kt .kt-next { flex: 1; min-height: 50px; padding: 0 12px; border-radius: 10px; background: var(--k-ink); color: var(--k-on-ink); font-weight: 700; font-size: 16px; }
-.kt .kt-more { flex: none; width: 50px; min-height: 50px; border-radius: 10px; border: 1px solid var(--line); background: var(--paper); font-size: 18px; font-weight: 400; letter-spacing: 2px; }
+/* Footer: the next step, under a rule. Other actions are in the header's menu. */
+.kt-foot { display: flex; padding: 10px 12px; border-top: 1px solid var(--line); }
+.kt .kt-next { flex: 1; min-height: 42px; padding: 0 12px; border-radius: 10px; background: var(--k-ink); color: var(--k-on-ink); font-weight: 700; font-size: 15px; }
 
 /* Compact: narrower, tighter lines and smaller buttons, extras on one line. */
 .kt--compact { --kt-pad: 10px; width: 236px; font-size: 14px; }
-.kt--compact .kt-head { gap: 6px; padding: 8px var(--kt-pad); }
+.kt.kt--compact .kt-head { gap: 6px; padding: 8px var(--kt-pad); }
 .kt--compact .kt-num { font-size: 22px; }
 .kt--compact .kt-meta { font-size: 12px; }
 .kt--compact .kt-timer { font-size: 13px; padding: 4px 6px; }
-.kt--compact .kt-tick { grid-template-columns: 26px 1fr auto; padding: 6px 0; min-height: 40px; }
+.kt--compact .kt-tick { grid-template-columns: 26px 1fr auto; padding: 6px var(--kt-pad); min-height: 40px; }
 .kt--compact .kt-mods { flex-direction: row; flex-wrap: wrap; gap: 0 8px; font-size: 13px; }
-.kt--compact .kt-foot { padding: 6px 8px 8px; }
-.kt.kt--compact .kt-next, .kt.kt--compact .kt-more { min-height: 40px; font-size: 14px; }
-.kt.kt--compact .kt-more { width: 40px; }
+.kt--compact .kt-foot { padding: 8px; }
+.kt.kt--compact .kt-next { min-height: 36px; font-size: 14px; }
 .kt--compact .kt-cash { padding-block: 4px; font-size: 13px; }
 .kt.kt--compact .kt-cash button { min-height: 32px; padding: 0 8px; font-size: 13px; }

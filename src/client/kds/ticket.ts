@@ -154,20 +154,18 @@ export function ticketHtml(t: TicketData, o: TicketOptions): string {
     cash ? '' : `<span>${paymentLabel(t)}</span>`,
     t.refund ? `<b class="kt-refund kt-refund--${t.refund}">${refundText(t.refund)}</b>` : '',
   ].filter(Boolean);
-  const header = `<header class="kt-head">
-      <div class="kt-top">
-        <p class="kt-title"><strong class="kt-num">${t.number ?? '—'}</strong>${t.customerName ? `<span class="kt-name">${esc(t.customerName)}</span>` : ''}</p>
+  // Tapping the header opens the order's menu (status, reprint, cancel, refund...), so it's a button.
+  const header = `<button class="kt-head" data-more="${t.id}" aria-haspopup="menu" aria-label="Order ${t.number ?? ''}: more actions">
+      <span class="kt-top">
+        <span class="kt-title"><strong class="kt-num">${t.number ?? '—'}</strong>${t.customerName ? `<span class="kt-name">${esc(t.customerName)}</span>` : ''}</span>
         <span class="kt-timer kt-timer--${u}" data-placed="${t.placedAt ?? ''}" title="${waited(t.placedAt, o.now)}">${elapsed(t.placedAt, o.now)}</span>
-      </div>
-      <p class="kt-meta">${details.join('<span class="kt-sep" aria-hidden="true">·</span>')}</p>
-    </header>`;
+      </span>
+      <span class="kt-meta">${details.join('<span class="kt-sep" aria-hidden="true">·</span>')}</span>
+    </button>`;
 
   const collect = cash ? `<div class="kt-cash"><span>Cash due <b>${money(t.totalPence)}</b></span><button data-collect="${t.id}">Cash taken</button></div>` : '';
 
-  const footer = `<footer class="kt-foot">
-      ${o.nextStatus ? `<button class="kt-next" data-advance="${t.id}">${esc(o.nextStatus)} →</button>` : '<span class="kt-spacer"></span>'}
-      <button class="kt-more" data-more="${t.id}" aria-label="More actions">•••</button>
-    </footer>`;
+  const footer = o.nextStatus ? `<footer class="kt-foot"><button class="kt-next" data-advance="${t.id}">${esc(o.nextStatus)} →</button></footer>` : '';
 
   return `<article class="${classes}" style="--s:${t.statusColour}" data-order="${t.id}">${header}${collect}<ol class="kt-lines">${lines}</ol>${footer}</article>`;
 }
