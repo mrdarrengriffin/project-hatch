@@ -120,6 +120,13 @@
       "when": 1797619663356,
       "tag": "0016_ai_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1797619782588,
+      "tag": "0017_card_providers",
+      "breakpoints": true
     }
   ]
 }

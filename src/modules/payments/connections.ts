@@ -8,15 +8,17 @@ import { paymentProvider } from '~/providers/payments';
 import { tokenKey } from '~/providers/payments/square/config';
 import { ProviderError, type Access, type PaymentProvider, type ProviderEnvironment, type ProviderId, type ProviderLocation, type Tokens } from '~/providers/payments/types';
 import { getBrand } from '~/modules/tenancy/service';
-import { getSettings } from '~/modules/settings/service';
+import { getOverrides, getSettings, saveOverrides } from '~/modules/settings/service';
 import { paymentSettings } from '~/modules/settings/groups';
 import { isTestMode } from './flags';
 import { reportProblem } from '~/modules/problems/service';
 
 /**
- * Each brand's own payment account (D34, D49): today Square. The business connects it with the provider's OAuth
- * ("Connect Square"); Hatch keeps the tokens encrypted and refreshes them on a schedule. Money always goes straight to
- * the business. The rest of core reaches the provider through `providerAccess`.
+ * Each brand's own payment accounts (D34, D49): one or more card providers, each with a live and a test-mode
+ * connection. The business connects each with the provider's sign-in (OAuth); Hatch keeps the tokens encrypted and
+ * refreshes them on a schedule. Money always goes straight to the business. One provider is in use for card payments
+ * (Settings → Payments); card machines and payments keep their own. The rest of core reaches providers through
+ * `providerAccess`.
  */
 
 export type Connection = typeof paymentConnections.$inferSelect;
@@ -78,22 +80,50 @@ export async function inTestMode(ctx: Ctx): Promise<boolean> {
   return isTestMode(environment, rows);
 }
 
-async function connectionRow(ctx: Ctx, brandId: string, environment: ProviderEnvironment) {
+async function connectionRow(ctx: Ctx, brandId: string, providerId: string, environment: ProviderEnvironment) {
   return ctx.db.query.paymentConnections.findFirst({
+    where: and(
+      eq(paymentConnections.tenantId, ctx.tenantId),
+      eq(paymentConnections.brandId, brandId),
+      eq(paymentConnections.provider, providerId as ProviderId),
+      eq(paymentConnections.environment, environment),
+    ),
+  });
+}
+
+/**
+ * Which connected provider takes the brand's card payments (D49): the one chosen in Settings → Payments, or the first
+ * connected if that one isn't connected in this mode. Card machines keep the provider they were paired with.
+ */
+async function inUseRow(ctx: Ctx, brandId: string, environment: ProviderEnvironment) {
+  const rows = await ctx.db.query.paymentConnections.findMany({
     where: and(eq(paymentConnections.tenantId, ctx.tenantId), eq(paymentConnections.brandId, brandId), eq(paymentConnections.environment, environment)),
   });
+  if (!rows.length) return undefined;
+  const chosen = (await getSettings(ctx, paymentSettings)).cardProvider;
+  return rows.find((r) => r.provider === chosen) ?? rows.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())[0];
 }
 
 /** The connection in use now (live or test, per the business's mode). */
 export async function getConnection(ctx: Ctx, brandId: string): Promise<ConnectionView | null> {
-  const c = await connectionRow(ctx, brandId, await activeEnvironment(ctx));
+  const c = await inUseRow(ctx, brandId, await activeEnvironment(ctx));
   return c ? view(c) : null;
 }
 
-/** The provider of the brand's connection in the current mode, for screens that follow its capabilities (D49). */
+/** The provider in use in the current mode, for screens that follow its capabilities (D49). */
 export async function brandProvider(ctx: Ctx, brandId: string): Promise<PaymentProvider | null> {
-  const c = await connectionRow(ctx, brandId, await activeEnvironment(ctx));
+  const c = await inUseRow(ctx, brandId, await activeEnvironment(ctx));
   return c ? paymentProvider(c.provider) : null;
+}
+
+/** Settings → Payments: card payments use this connected provider (business-wide). */
+export async function useCardProvider(ctx: Ctx, providerId: ProviderId) {
+  const provider = paymentProvider(providerId);
+  if (!provider) throw new AppError('Choose a card provider Hatch supports.');
+  const connected = await ctx.db.query.paymentConnections.findFirst({ where: and(eq(paymentConnections.tenantId, ctx.tenantId), eq(paymentConnections.provider, provider.id)) });
+  if (!connected) throw new AppError(`Connect ${provider.name} first.`, 'conflict');
+  const current = await getOverrides(ctx, paymentSettings, 'account', ctx.tenantId);
+  await saveOverrides(ctx, paymentSettings, 'account', ctx.tenantId, { ...current, cardProvider: provider.id });
 }
 
 export async function listConnections(ctx: Ctx): Promise<ConnectionView[]> {
@@ -143,7 +173,7 @@ async function save(db: Db, tenantId: string, brandId: string, provider: Payment
     connectedBy: userId,
     refreshedAt: new Date(),
   };
-  await db.insert(paymentConnections).values(values).onConflictDoUpdate({ target: [paymentConnections.brandId, paymentConnections.environment], set: values });
+  await db.insert(paymentConnections).values(values).onConflictDoUpdate({ target: [paymentConnections.brandId, paymentConnections.provider, paymentConnections.environment], set: values });
 }
 
 /**
@@ -190,12 +220,16 @@ export interface ProviderAccess {
   connection: Connection;
 }
 
-/** The brand's provider and credentials in the current mode (live or test); refreshes the token first if it's due. */
-export async function providerAccess(ctx: Ctx, brandId: string): Promise<ProviderAccess> {
+/**
+ * A provider's credentials for the brand in the current mode (live or test); refreshes the token first if it's due.
+ * `providerId`: the provider a card machine or payment belongs to; without it, the one in use.
+ */
+export async function providerAccess(ctx: Ctx, brandId: string, providerId?: string | null): Promise<ProviderAccess> {
   const environment = await activeEnvironment(ctx);
-  const c = await connectionRow(ctx, brandId, environment);
+  const c = providerId ? await connectionRow(ctx, brandId, providerId, environment) : await inUseRow(ctx, brandId, environment);
   if (!c || c.status !== 'connected') {
-    throw new AppError(`Card payments ${environment === 'sandbox' ? 'in test mode ' : ''}aren't connected. Connect them in Admin → Settings → Payments.`, 'conflict');
+    const name = providerId ? (paymentProvider(providerId)?.name ?? providerId) : 'Card payments';
+    throw new AppError(`${name} ${environment === 'sandbox' ? 'in test mode ' : ''}isn't connected. Connect it in Admin → Settings → Payments.`, 'conflict');
   }
   const provider = providerFor(c.provider, c.environment);
   if (!c.locationId) throw new AppError(`Choose which ${provider.name} location this brand uses (Admin → Settings → Payments).`, 'conflict');
@@ -240,25 +274,32 @@ export async function refreshDueConnections(db: Db): Promise<number> {
 }
 
 /** Locations on the brand's account, for the owner to choose from. */
-export async function connectionLocations(ctx: Ctx, brandId: string, environment: ProviderEnvironment): Promise<ProviderLocation[]> {
-  const c = await connectionRow(ctx, brandId, environment);
+export async function connectionLocations(ctx: Ctx, brandId: string, providerId: ProviderId, environment: ProviderEnvironment): Promise<ProviderLocation[]> {
+  const c = await connectionRow(ctx, brandId, providerId, environment);
   if (!c || c.status !== 'connected') return [];
   const token = await decryptSecret(c.accessToken, key());
   return providerFor(c.provider, c.environment).locations(c.environment, token);
 }
 
-export async function chooseLocation(ctx: Ctx, brandId: string, environment: ProviderEnvironment, locationId: string) {
-  const loc = (await connectionLocations(ctx, brandId, environment)).find((l) => l.id === locationId);
+export async function chooseLocation(ctx: Ctx, brandId: string, providerId: ProviderId, environment: ProviderEnvironment, locationId: string) {
+  const loc = (await connectionLocations(ctx, brandId, providerId, environment)).find((l) => l.id === locationId);
   if (!loc) throw new AppError('That location is not on this account.');
   await ctx.db
     .update(paymentConnections)
     .set({ locationId: loc.id, locationName: loc.name, currency: loc.currency ?? 'GBP' })
-    .where(and(eq(paymentConnections.tenantId, ctx.tenantId), eq(paymentConnections.brandId, brandId), eq(paymentConnections.environment, environment)));
+    .where(
+      and(
+        eq(paymentConnections.tenantId, ctx.tenantId),
+        eq(paymentConnections.brandId, brandId),
+        eq(paymentConnections.provider, providerId),
+        eq(paymentConnections.environment, environment),
+      ),
+    );
 }
 
 /** Disconnect: tell the provider to drop Hatch's access (best effort), then forget the tokens. */
-export async function disconnect(ctx: Ctx, brandId: string, environment: ProviderEnvironment) {
-  const c = await connectionRow(ctx, brandId, environment);
+export async function disconnect(ctx: Ctx, brandId: string, providerId: ProviderId, environment: ProviderEnvironment) {
+  const c = await connectionRow(ctx, brandId, providerId, environment);
   if (!c) return;
   if (c.refreshToken) {
     try {

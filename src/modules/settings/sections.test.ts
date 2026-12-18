@@ -24,9 +24,11 @@ describe('settings sections (docs/structure.md)', () => {
   it('puts every setting somewhere on screen, exactly once', () => {
     const shown = [...SECTIONS.flatMap((s) => s.parts), formParts('stock')!.parts[0]!, formParts('menu')!.parts[0]!].flatMap((p) => p.keys.map((k) => `${p.group.id}.${k}`));
     expect(new Set(shown).size).toBe(shown.length);
-    // Every field of these groups has a home (splashLogoKey is set by the logo upload, not typed).
+    // Every field of these groups has a home (splashLogoKey is set by the logo upload, cardProvider by "Use for card
+    // payments" under Card providers; neither is typed).
+    const elsewhere = new Set(['splashLogoKey', 'cardProvider']);
     for (const g of [kioskSettings, kdsSettings, paymentSettings]) {
-      for (const f of fieldsOf(g)) if (f.key !== 'splashLogoKey') expect(shown).toContain(`${g.id}.${f.key}`);
+      for (const f of fieldsOf(g)) if (!elsewhere.has(f.key)) expect(shown).toContain(`${g.id}.${f.key}`);
     }
   });
 

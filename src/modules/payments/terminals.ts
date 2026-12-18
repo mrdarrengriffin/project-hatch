@@ -12,11 +12,12 @@ import { currentBrand } from '~/modules/tenancy/service';
 import { activeEnvironment, providerAccess } from './connections';
 
 /**
- * Card machines (D36, D40, D49): their own section in Devices, from the brand's payment provider (today Square
- * Terminals). A business pairs as many as it has, then assigns each to a kiosk (one per kiosk); a spare stays
- * unassigned until it's swapped in. Live, for a provider that pairs by code: Hatch asks it for a code, staff sign the
- * machine in with it ("Sign in with device code" on a Square Terminal), and the provider tells us when it's paired
- * (webhook, or we check). Test mode: the provider's simulated card machines.
+ * Card machines (D36, D40, D49): their own section in Devices, each from one of the brand's card providers (today
+ * Square Terminals). A business pairs as many as it has, then assigns each to a kiosk (one per kiosk); a spare stays
+ * unassigned until it's swapped in. New ones come from the provider in use (Settings → Payments) and keep it. Live,
+ * for a provider that pairs by code: Hatch asks it for a code, staff sign the machine in with it ("Sign in with device
+ * code" on a Square Terminal), and the provider tells us when it's paired (webhook, or we check). Test mode: the
+ * provider's simulated card machines.
  *
  * A card machine is a `devices` row: kind `terminal`, `kioskId` the kiosk it's assigned to (null: spare),
  * `info.provider` whose it is, `info.environment` live or test, `info.paused` when staff paused card on it. While
@@ -29,6 +30,9 @@ const CODE_PREFIX = 'code:';
 const inMode = (environment: ProviderEnvironment) => sql`json_extract(${devices.info}, '$.environment') = ${environment}`;
 
 export type Terminal = Device;
+
+/** Whose card machine it is (machines paired before D49 are Square's). */
+const providerOf = (t: Terminal) => t.info?.provider ?? 'square';
 
 async function announce(ctx: Ctx, brandId: string | null) {
   await notifyTruck(ctx.tenantId, { type: 'device.changed', brandId });
@@ -99,7 +103,7 @@ export async function checkPairing(ctx: Ctx, id: string): Promise<'paired' | 'wa
   if (t.status === 'active') return 'paired';
   const codeId = t.info?.deviceCodeId;
   if (!codeId) return 'none';
-  const { provider, access } = await providerAccess(ctx, t.brandId!);
+  const { provider, access } = await providerAccess(ctx, t.brandId!, providerOf(t));
   const dc = await provider.checkPairingCode(access, codeId);
   if (dc.status === 'paired' && dc.deviceId) {
     await paired(ctx.db, t, dc.deviceId);
@@ -176,7 +180,7 @@ export async function syncTerminalHealth(ctx: Ctx): Promise<number> {
   let changed = 0;
   for (const t of rows) {
     try {
-      const { provider, access } = await providerAccess(ctx, t.brandId!);
+      const { provider, access } = await providerAccess(ctx, t.brandId!, providerOf(t));
       if (!provider.capabilities.cardMachines?.health) continue;
       const health = await provider.health(access, t.externalId!);
       const before = t.info?.health;

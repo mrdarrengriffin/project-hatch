@@ -39,18 +39,22 @@ A provider has an `id`, a `name` and `capabilities`, and implements what those c
 Screens follow the capabilities: no Cancel on the kiosk if the machine can't cancel, no health line if there's none,
 "Refund it on your card machine" instead of a refund button if refunds are by hand.
 
-### Admin flow (to build)
+### Admin flow
 
-1. **Settings → Payments → Add a provider:** a list of providers with what each can do (badges from its capabilities).
-2. **Connect:** the provider's sign-in (OAuth) or a key to paste, then choose the account's location.
-3. **Devices → Add card machine:** choose a provider the business has connected, then that provider's pairing (a code on
-   the screen for Square; a list of machines; or just a name for a standalone one). Assign it to a kiosk as now.
+1. ✅ **Settings → Payments → Card providers:** the connected ones (live and test mode each), one marked **in use for
+   card payments**; under **Connect a card provider**, the ones not yet connected with what each can do (labels from
+   its capabilities, `src/providers/payments/describe.ts`).
+2. ✅ **Connect:** the provider's sign-in (OAuth, `/admin/settings/payments/connect/<provider>`), then choose the
+   account's location. A pasted key for `api_key` providers when one arrives.
+3. **Devices → Add card machine:** new machines come from the provider in use today; with two connected, choose one
+   here, then that provider's pairing (a code on the screen for Square; a list of machines; or just a name for a
+   standalone one). Assign it to a kiosk as now.
 
 ### Steps
 1. ✅ Interface, Square as the first provider, neutral storage and routes (D49). No change on screen.
 2. A **standalone card machine** provider: proves the interface against a second, very different case, and lets a truck
    with any card machine use Hatch.
-3. The **Add a provider** screen and a provider-neutral connect step.
+3. ✅ The **card providers** list in Settings → Payments, several connected at once, one in use (D49).
 4. A second real provider when a client needs one (check its terminal API, webhooks and refunds against the levels).
 
 ## Printers

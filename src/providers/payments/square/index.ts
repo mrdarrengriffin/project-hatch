@@ -75,6 +75,7 @@ interface SquareEvent {
 export const square: PaymentProvider = {
   id: 'square',
   name: 'Square',
+  description: 'Square Terminal card machines. Payments go straight to your Square account.',
   capabilities: {
     connect: 'oauth',
     testMode: true,

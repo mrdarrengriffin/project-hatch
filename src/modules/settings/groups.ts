@@ -94,6 +94,8 @@ export const paymentSettings = defineGroup({
   schema: z.object({
     /** Which Square connection is used (D34): test mode is Square's sandbox, nobody is charged. Business-wide. */
     squareMode: z.enum(['live', 'test']).default('live'),
+    /** The connected card provider card payments use (D49), chosen under Card providers; blank: the first connected. */
+    cardProvider: z.string().max(40).default(''),
     terminalTipping: z.boolean().default(false),
     terminalReceiptPrompt: z.boolean().default(false),
     /** Take cash: customers pay at the window (docs/structure.md). The one cash switch. */

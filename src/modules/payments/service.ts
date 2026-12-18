@@ -20,6 +20,8 @@ export interface TerminalCheckout {
 }
 
 const simulated = (p: Pick<Payment, 'provider'>) => p.provider === 'simulator';
+/** The provider a card payment went through (card payments from before D49 were all Square's). */
+const providerOf = (p: Pick<Payment, 'provider'>) => p.provider ?? 'square';
 
 /**
  * Start card payment on the kiosk's card machine (D37, D49). With a paired card machine, Hatch asks the provider to
@@ -29,7 +31,8 @@ const simulated = (p: Pick<Payment, 'provider'>) => p.provider === 'simulator';
 export async function startTerminalPayment(ctx: Ctx, order: Order): Promise<TerminalCheckout> {
   const terminal = order.deviceId ? await activeTerminal(ctx, order.deviceId) : null;
   if (terminal?.externalId) {
-    const { provider, access } = await providerAccess(ctx, order.brandId);
+    // The card machine's own provider (D49), which may not be the one in use for new card machines.
+    const { provider, access } = await providerAccess(ctx, order.brandId, terminal.info?.provider ?? 'square');
     const pay = await getSettings(ctx, paymentSettings, { brandId: order.brandId });
     const [payment] = await ctx.db
       .insert(payments)
@@ -93,7 +96,7 @@ export async function settleCheckout(ctx: Ctx, payment: Payment, checkout: Check
   if (checkout.status === 'completed') {
     let tipPence = 0;
     try {
-      const { provider, access } = await providerAccess(ctx, payment.brandId);
+      const { provider, access } = await providerAccess(ctx, payment.brandId, providerOf(payment));
       if (provider.capabilities.cardMachines?.tipping) tipPence = await provider.tipOn(access, checkout.paymentId);
     } catch (err) {
       await reportProblem(ctx.db, ctx.tenantId, 'payments', 'Reading the tip from the card payment failed (payment recorded without it)', err);
@@ -121,7 +124,7 @@ export async function syncTerminalPayment(ctx: Ctx, orderId: string) {
   const now = Date.now();
   if (now - payment.createdAt.getTime() < CHECK_EVERY_MS || (payment.checkedAt && now - payment.checkedAt.getTime() < CHECK_EVERY_MS)) return;
   await ctx.db.update(payments).set({ checkedAt: new Date(now) }).where(eq(payments.id, payment.id));
-  const { provider, access } = await providerAccess(ctx, payment.brandId);
+  const { provider, access } = await providerAccess(ctx, payment.brandId, providerOf(payment));
   await settleCheckout(ctx, payment, await provider.getCheckout(access, payment.providerCheckoutId));
 }
 
@@ -133,7 +136,7 @@ export async function cancelTerminalPayment(ctx: Ctx, orderId: string) {
     .where(and(eq(payments.tenantId, ctx.tenantId), eq(payments.orderId, orderId), eq(payments.tender, 'card_terminal'), eq(payments.state, 'pending')));
   if (!payment?.providerCheckoutId) return;
   if (simulated(payment)) return failTerminalPayment(ctx, orderId, 'cancelled');
-  const { provider, access } = await providerAccess(ctx, payment.brandId);
+  const { provider, access } = await providerAccess(ctx, payment.brandId, providerOf(payment));
   if (!provider.capabilities.cardMachines?.cancel) return;
   try {
     await settleCheckout(ctx, payment, await provider.cancelCheckout(access, payment.providerCheckoutId));
@@ -203,7 +206,7 @@ export async function prepareRefunds(ctx: Ctx, orderId: string, amountPence: num
     if (p.tender === 'cash' || simulated(p)) {
       prepared.rows.push({ id, paymentId: p.id, amountPence: take, state: 'completed', providerRefundId: null });
     } else if (p.providerPaymentId) {
-      const { provider, access } = await providerAccess(ctx, p.brandId);
+      const { provider, access } = await providerAccess(ctx, p.brandId, providerOf(p));
       if (provider.capabilities.refunds !== 'api') throw new AppError(`Refund this card payment on your ${provider.name} card machine or app.`, 'conflict');
       let r: RefundResult;
       try {
@@ -263,7 +266,7 @@ export async function syncPendingRefunds(ctx: Ctx, orderIds?: string[]): Promise
   for (const { refund, payment } of rows) {
     if (!refund.providerRefundId || (orderIds && !orderIds.includes(payment.orderId))) continue;
     try {
-      const { provider, access } = await providerAccess(ctx, payment.brandId);
+      const { provider, access } = await providerAccess(ctx, payment.brandId, providerOf(payment));
       const r = await provider.getRefund(access, refund.providerRefundId);
       if (await refundUpdated(ctx.db, r)) changed++;
       else console.log(`${provider.id}: refund still`, r.status, refund.id);

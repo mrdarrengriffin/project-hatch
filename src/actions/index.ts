@@ -4,7 +4,7 @@ import { adminOrderActions, kdsActions, kioskPaymentActions, orderActions, statu
 import { settingsActions } from '~/modules/settings/actions';
 import { deviceActions, kdsDeviceActions } from '~/modules/devices/actions';
 import { kdsPrintActions, receiptLogoActions } from '~/modules/printing/actions';
-import { squareSettingsActions } from '~/modules/payments/connection-actions';
+import { paymentConnectionActions } from '~/modules/payments/connection-actions';
 import { kdsTerminalActions } from '~/modules/payments/terminal-actions';
 import { staffActions } from '~/modules/staff/actions';
 import { locationActions } from '~/modules/tenancy/actions';
@@ -25,6 +25,6 @@ export const server = {
   menu: { ...catalogueActions, ...recipeActions },
   inventory: inventoryActions,
   stock: { ...soldOutActions, ...countActions },
-  settings: { ...settingsActions, ...statusActions, ...receiptLogoActions, ...squareSettingsActions, ...locationActions, ...reasonActions, ...taxRateActions },
+  settings: { ...settingsActions, ...statusActions, ...receiptLogoActions, ...paymentConnectionActions, ...locationActions, ...reasonActions, ...taxRateActions },
   staff: staffActions,
 };

@@ -39,7 +39,7 @@ export const SECTIONS: Section[] = [
   {
     id: 'payments',
     label: 'Payments',
-    description: 'Your Square account, live or test mode, cash, and what the card machine asks customers.',
+    description: 'Your card providers, live or test mode, cash, and what the card machine asks customers.',
     access: 'owner',
     custom: true,
     parts: [
@@ -124,7 +124,7 @@ export function sectionsFor(user: Person): Section[] {
 export const FIELD_TEXT: Record<string, { label: string; help?: string }> = {
   'business.dayStartsAt': { label: 'Business day starts at', help: 'Orders before this time count towards the previous day, for late-night trading. 24-hour time, e.g. 04:00.' },
 
-  'payments.squareMode': { label: 'Live or test mode', help: 'Test mode uses your Square test account: nobody is charged. Use it for training and demos.' },
+  'payments.squareMode': { label: 'Live or test mode', help: 'Test mode uses your card provider’s test account: nobody is charged. Use it for training and demos.' },
   'payments.cashAccepted': { label: 'Take cash', help: 'Kiosks offer "Pay cash at the window". The order goes to the kitchen straight away, marked cash due.' },
   'payments.terminalTipping': { label: 'Ask for a tip on the card machine', help: 'The card machine offers tip amounts before the customer pays.' },
   'payments.terminalReceiptPrompt': { label: 'Offer a receipt on the card machine', help: 'The card machine asks if the customer wants an email or text receipt from Square.' },

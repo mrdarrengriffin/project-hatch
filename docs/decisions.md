@@ -564,9 +564,14 @@ directly and stored `square_*` ids. Now:
   `provider_refund_id`. The development simulator is provider `simulator`, not an id prefix.
 - **Routes:** a provider's webhook and OAuth return are `/api/payments/<provider>/webhook` and `/oauth/callback`. Square's
   dashboard still has the old `/api/square/...` addresses registered, so those stay as aliases.
-- **Not yet:** the "Add a provider" screen (only worth it with two to show), the standalone card machine provider, and a
-  second real provider when a client needs one. Plan and admin flow in `docs/providers.md`. Square stays the only real
-  provider until a decision adds another; the Settings → Payments connect card is still Square's own.
+- **Several at once** (owner, 2026-12-18): Settings → Payments lists the card providers connected (each with a live and a
+  test-mode connection) and, under "Connect a card provider", the ones Hatch has that aren't, with what each can do.
+  One is **in use for card payments** (`payments.cardProvider`, set by "Use for card payments"; the first connected
+  until chosen): new card machines pair with it. Each card machine and payment keeps its own provider, so switching
+  never breaks a paired machine or a refund. Connections are unique per brand, provider and mode.
+- **Not yet:** the standalone card machine provider, choosing the provider when pairing a card machine, and a second
+  real provider when a client needs one. Plan in `docs/providers.md`. Square stays the only real provider until a
+  decision adds another.
 
 ### D50. AI settings live in the Console: a default model per task, and per business AI on or off with overrides
 Agreed 2026-12-18 (issues #11, #12). AI is a paid add-on, so whether a business has it and which models it uses are

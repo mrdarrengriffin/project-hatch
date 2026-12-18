@@ -56,7 +56,7 @@ export const refunds = sqliteTable(
 export type ConnectionStatus = 'connected' | 'revoked' | 'error';
 
 /**
- * A brand's connection to its own payment account (D34): today Square, by OAuth (D49: `provider`); one live and one test mode at most. Tokens are encrypted with the
+ * A brand's connection to its own payment account (D34, D49): one per provider and mode (live, test), by OAuth. Tokens are encrypted with the
  * server's key (never stored readable). `environment` sandbox = test mode, no real money.
  */
 export const paymentConnections = sqliteTable(
@@ -83,5 +83,5 @@ export const paymentConnections = sqliteTable(
     createdAt: createdAt(),
     refreshedAt: timestamp('refreshed_at'),
   },
-  (t) => [uniqueIndex('payment_connections_brand_env_idx').on(t.brandId, t.environment), index('payment_connections_merchant_idx').on(t.provider, t.merchantId)],
+  (t) => [uniqueIndex('payment_connections_brand_provider_env_idx').on(t.brandId, t.provider, t.environment), index('payment_connections_merchant_idx').on(t.provider, t.merchantId)],
 );

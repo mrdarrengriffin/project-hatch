@@ -143,6 +143,8 @@ export interface PaymentProvider {
   id: ProviderId;
   /** As staff see it: "Square". */
   name: string;
+  /** One line for the list of card providers to connect. */
+  description: string;
   capabilities: Capabilities;
   /** Set up on this server (its app credentials are present) for this environment. */
   available(environment: ProviderEnvironment): boolean;
