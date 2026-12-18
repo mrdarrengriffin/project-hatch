@@ -1,4 +1,4 @@
-import { printerProblem } from '~/providers/printers/star/cloudprnt';
+import { providerOf } from '~/providers/printers';
 import { healthProblem, LOW_BATTERY } from '~/providers/payments/health';
 import type { Device } from './service';
 
@@ -47,7 +47,7 @@ export function kioskState(k: Device, o: StateOptions): DeviceState {
 export function printerState(p: Device, o: StateOptions): DeviceState {
   if (p.status === 'offline') return { level: 'off', text: 'Taken offline' };
   if (!isOnline(p, o.now)) return notSeen(p, o);
-  const problem = printerProblem(p.info?.status);
+  const problem = providerOf(p.info).describe(p.info).problem;
   return problem ? { level: problem.kind, text: problem.text } : { level: 'ok', text: 'Online' };
 }
 

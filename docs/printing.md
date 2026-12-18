@@ -2,8 +2,8 @@
 
 What our Star CloudPRNT printers can do, what Hatch uses today, and the numbers to design receipts with.
 Written against the **Star mC-Print2** (the test printer), with notes where 80 mm printers (mC-Print3, TSP100IV)
-differ. Code: `src/providers/printers/` (document model, StarPRNT encoder, CloudPRNT protocol) and
-`src/modules/printing/` (jobs, receipt layouts, logos). Decision: D33.
+differ. Code: `src/providers/printers/` (document model, the printer provider interface, and Star's provider in
+`star/`: StarPRNT encoder, CloudPRNT protocol) and `src/modules/printing/` (jobs, receipt layouts, logos). Decision: D33.
 
 Sources: Star *StarPRNT Command Specifications* Ver 1.3E (2023), Star *CloudPRNT Protocol Guide* (HTTP, 2.7.0),
 Star mC-Print2 spec sheet and manual. Where this page says "not verified", it comes from the docs but hasn't been
@@ -124,7 +124,8 @@ Always check a printed code with the actual scanner (Star's own advice).
 
 The printer **polls** Hatch; Hatch never connects to the printer. So it works behind any router, with no ports opened.
 
-1. **POST** `/api/cloudprnt/<printer key>` every few seconds (poll interval set on the printer; 5 s is a good
+1. **POST** `/api/printers/star/<printer key>` every few seconds (printers set up before printer providers use
+   `/api/cloudprnt/<printer key>`, which still works) (poll interval set on the printer; 5 s is a good
    value). Sends its MAC address and status. Hatch answers `jobReady` with a job token when there's something to
    print.
 2. **GET** the job, in a format it chooses from Hatch's list. Hatch offers **StarPRNT** (full control) and plain

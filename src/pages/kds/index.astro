@@ -76,6 +76,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
       testDevices: { id: string; name: string }[];
       printers: { id: string; name: string; status: 'active' | 'offline'; online: boolean; lastSeenAt: number | null; state: DeviceState; details: string[]; queued: number }[];
       printerUrl: string;
+      printerSetup: string;
     };
     orders: TicketData[];
   }
@@ -545,7 +546,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
       })
       .join('');
     const setup = `<div class="kd kd-setup"><strong>Add a printer</strong>
-      <p class="kd-term">In the printer's settings, turn on CloudPRNT and set the server address to:</p>
+      <p class="kd-term">${esc(d.devices.printerSetup)}</p>
       <code class="kd-url">${esc(d.devices.printerUrl)}</code>
       <p class="kd-term">Use an address the printer can reach (on a home network, this computer's IP). It prints a code; accept it from the bell.</p>
       <div class="kd-actions"><button class="kb-text" data-copy-url>Copy address</button></div></div>`;

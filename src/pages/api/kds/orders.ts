@@ -12,7 +12,8 @@ import { listLocations, currentBrand } from '~/modules/tenancy/service';
 import { isOnline, listDevices, listKiosks, listPairing, listPending, midOrder, ordersByKiosk, PAIR_TTL_MS } from '~/modules/devices/service';
 import { kioskState, printerState, terminalState, type DeviceState } from '~/modules/devices/health';
 import { kioskDetails, printerDetails } from '~/modules/devices/describe';
-import { printerKey, printStats, waitingJobs } from '~/modules/printing/service';
+import { printerAddress, printerKey, printStats, waitingJobs } from '~/modules/printing/service';
+import { DEFAULT_PRINTER_PROVIDER, PRINTER_PROVIDERS } from '~/providers/printers';
 import { activeEnvironment, brandProvider, inTestMode } from '~/modules/payments/connections';
 import { currentNotice } from '~/modules/platform/service';
 import { canTakeCard, cardSimulated, listTerminals } from '~/modules/payments/terminals';
@@ -215,9 +216,10 @@ export const GET: APIRoute = async ({ locals, url }) => {
           details: printerDetails(d, printed.get(d.id), queued.get(d.id)),
           queued: queued.get(d.id) ?? 0,
         })),
-        // Where printers are pointed (CloudPRNT). On a phone or laptop address staff swap the host for one the
-        // printer can reach.
-        printerUrl: `${url.origin}/api/cloudprnt/${key}`,
+        // Where printers are pointed, and what to do on the printer (its provider's words). On a phone or laptop
+        // address staff swap the host for one the printer can reach.
+        printerUrl: printerAddress(url.origin, key),
+        printerSetup: PRINTER_PROVIDERS[DEFAULT_PRINTER_PROVIDER].setup,
       },
       orders,
     },

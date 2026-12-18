@@ -3,7 +3,8 @@ import { devices, printJobs, receiptLogos, tenants } from '~/db/schema';
 import type { Ctx } from '~/server/context';
 import { AppError, notFound } from '~/server/errors';
 import { rowBytes, type Bitmap, type PrintDocument } from '~/providers/printers/document';
-import { columnsFor, updateInfo, type Poll, type PrinterInfo } from '~/providers/printers/star/cloudprnt';
+import { DEFAULT_PRINTER_PROVIDER, printerProvider, providerOf } from '~/providers/printers';
+import type { PrinterData, PrinterHooks, PrinterProvider, PrinterProviderId } from '~/providers/printers/types';
 import { getBrand } from '~/modules/tenancy/service';
 import { touchDevice, type Device } from '~/modules/devices/service';
 import { notifyTruck } from '~/modules/live/notify';
@@ -51,11 +52,16 @@ async function queue(ctx: Ctx, device: Pick<Device, 'id'>, kind: PrintJob['kind'
 }
 
 /**
- * A printer polled (CloudPRNT). A printer we haven't seen asks to join: it becomes a pending device and prints a
- * slip with its code for staff to match on the KDS. Returns the printer and the job it should fetch, if any.
+ * A printer checked in. A printer we haven't seen asks to join: it becomes a pending device and prints a slip with
+ * its code for staff to match on the KDS. Returns the printer and the job it should fetch, if any.
  */
-export async function printerPolled(ctx: Ctx, poll: Poll): Promise<{ device: Device; job: PrintJob | null }> {
-  let device = await ctx.db.query.devices.findFirst({ where: and(eq(devices.tenantId, ctx.tenantId), eq(devices.kind, 'printer'), eq(devices.externalId, poll.mac)) });
+async function printerCheckedIn(
+  ctx: Ctx,
+  provider: PrinterProvider,
+  printerId: string,
+  update: (data: PrinterData | null) => PrinterData,
+): Promise<{ device: Device; job: PrintJob | null }> {
+  let device = await printerById(ctx, printerId);
   if (!device) {
     const [waiting] = await ctx.db
       .select({ n: count() })
@@ -63,25 +69,46 @@ export async function printerPolled(ctx: Ctx, poll: Poll): Promise<{ device: Dev
       .where(and(eq(devices.tenantId, ctx.tenantId), eq(devices.kind, 'printer'), eq(devices.status, 'pending')));
     if (waiting!.n >= MAX_PENDING) throw new AppError('Too many printers are waiting to be accepted.', 'conflict');
     const pairingCode = code();
+    const info = { ...update(null), printerProvider: provider.id };
     [device] = await ctx.db
       .insert(devices)
-      .values({ tenantId: ctx.tenantId, kind: 'printer', name: `Printer ${poll.mac.slice(-5).toUpperCase()}`, status: 'pending', pairingCode, externalId: poll.mac, info: updateInfo(null, poll), lastSeenAt: new Date() })
+      .values({ tenantId: ctx.tenantId, kind: 'printer', name: `Printer ${printerId.slice(-5).toUpperCase()}`, status: 'pending', pairingCode, externalId: printerId, info, lastSeenAt: new Date() })
       .returning();
     await queue(ctx, device!, 'claim', claimSlip(pairingCode));
     await notifyTruck(ctx.tenantId, { type: 'device.changed', brandId: null });
   } else {
-    const info = updateInfo(device.info, poll);
-    const changed = JSON.stringify(info) !== JSON.stringify(device.info);
-    if (changed) {
+    const info = update(device.info);
+    if (JSON.stringify(info) !== JSON.stringify(device.info)) {
       await ctx.db.update(devices).set({ info, lastSeenAt: new Date() }).where(eq(devices.id, device.id));
       // A new problem (paper out, cover open) or its fix shows on the KDS straight away.
-      if (info.status !== device.info?.status) await notifyTruck(ctx.tenantId, { type: 'device.changed', brandId: device.brandId });
+      const problem = (data: PrinterData | null) => JSON.stringify(provider.describe(data).problem);
+      if (problem(info) !== problem(device.info)) await notifyTruck(ctx.tenantId, { type: 'device.changed', brandId: device.brandId });
       device = { ...device, info };
     } else await touchDevice(ctx.db, device);
   }
   // Rejected or offline printers get nothing; a pending one only gets its claim slip.
   if (device!.status === 'rejected' || device!.status === 'offline') return { device: device!, job: null };
   return { device: device!, job: await nextJob(ctx, device!) };
+}
+
+/** What core does for a printer provider's protocol, for this business (D33). */
+export function printerHooks(ctx: Ctx, provider: PrinterProvider): PrinterHooks {
+  return {
+    async checkedIn(printerId, update) {
+      const { device, job } = await printerCheckedIn(ctx, provider, printerId, update);
+      return { data: device.info ?? {}, job: job && { id: job.id, document: job.document } };
+    },
+    async takeJob(printerId, jobId) {
+      const device = await printerById(ctx, printerId);
+      const job = device && (await takeJob(ctx, device, jobId));
+      return device && job ? { data: device.info ?? {}, job: { id: job.id, document: job.document } } : null;
+    },
+    async finishJob(printerId, jobId, ok, result) {
+      const device = await printerById(ctx, printerId);
+      if (device) await finishJob(ctx, device, jobId, ok, result);
+    },
+    problem: (message, err) => reportProblem(ctx.db, ctx.tenantId, 'printing', message, err),
+  };
 }
 
 async function nextJob(ctx: Ctx, device: Device): Promise<PrintJob | null> {
@@ -94,12 +121,14 @@ async function nextJob(ctx: Ctx, device: Device): Promise<PrintJob | null> {
   );
 }
 
-export async function printerByMac(ctx: Ctx, mac: string): Promise<Device | null> {
-  return (await ctx.db.query.devices.findFirst({ where: and(eq(devices.tenantId, ctx.tenantId), eq(devices.kind, 'printer'), eq(devices.externalId, mac.toLowerCase())) })) ?? null;
+/** A printer by its provider's id for it (a MAC address for Star). */
+async function printerById(ctx: Ctx, printerId: string): Promise<Device | null> {
+  if (!printerId) return null;
+  return (await ctx.db.query.devices.findFirst({ where: and(eq(devices.tenantId, ctx.tenantId), eq(devices.kind, 'printer'), eq(devices.externalId, printerId)) })) ?? null;
 }
 
 /** The printer fetches a job: the one named by its token, else its next one. */
-export async function takeJob(ctx: Ctx, device: Device, token: string | null): Promise<PrintJob | null> {
+async function takeJob(ctx: Ctx, device: Device, token: string | null): Promise<PrintJob | null> {
   const job = token
     ? await ctx.db.query.printJobs.findFirst({ where: and(eq(printJobs.id, token), eq(printJobs.deviceId, device.id)) })
     : await nextJob(ctx, device);
@@ -108,13 +137,12 @@ export async function takeJob(ctx: Ctx, device: Device, token: string | null): P
   return job;
 }
 
-/** The printer reports how the job went ("200 OK" when printed). Failures are retried, up to MAX_ATTEMPTS. */
-export async function finishJob(ctx: Ctx, device: Device, token: string | null, result: string) {
+/** The printer reports how the job went (its provider says whether it printed). Failures are retried, up to MAX_ATTEMPTS. */
+async function finishJob(ctx: Ctx, device: Device, token: string | null, ok: boolean, result: string) {
   const job = token
     ? await ctx.db.query.printJobs.findFirst({ where: and(eq(printJobs.id, token), eq(printJobs.deviceId, device.id)) })
     : await ctx.db.query.printJobs.findFirst({ where: and(eq(printJobs.deviceId, device.id), eq(printJobs.state, 'sent')), orderBy: asc(printJobs.createdAt) });
   if (!job || job.state !== 'sent') return;
-  const ok = result.startsWith('2') || result === 'OK';
   const state = ok ? 'printed' : job.attempts >= MAX_ATTEMPTS ? 'failed' : 'queued';
   await ctx.db.update(printJobs).set({ state, result, printedAt: ok ? new Date() : null }).where(eq(printJobs.id, job.id));
 }
@@ -179,7 +207,9 @@ export async function testPrint(ctx: Ctx, deviceId: string) {
   if (!device?.brandId) throw notFound('Printer');
   const brand = await getBrand(ctx, device.brandId);
   const logo = await receiptLogo(ctx, device.brandId);
-  await queue(ctx, device, 'test', testSlip(device.name, brand.name, device.info?.clientType ?? 'Star CloudPRNT', columnsFor(device.info), logo));
+  const provider = providerOf(device.info);
+  const summary = provider.describe(device.info);
+  await queue(ctx, device, 'test', testSlip(device.name, brand.name, summary.model ?? provider.name, summary.columns, logo));
 }
 
 /** Jobs still waiting per printer, for the KDS. */
@@ -217,8 +247,6 @@ export async function clearQueue(ctx: Ctx, deviceId: string) {
     .set({ state: 'cancelled' })
     .where(and(eq(printJobs.tenantId, ctx.tenantId), eq(printJobs.deviceId, deviceId), inArray(printJobs.state, ['queued', 'sent'])));
 }
-
-export type { PrinterInfo };
 
 // ---------- Receipt logos ----------
 
@@ -262,4 +290,21 @@ export async function setAutoPrint(ctx: Ctx, brandId: string, on: boolean) {
   const current = await getOverrides(ctx, kdsSettings, 'account', ctx.tenantId);
   await saveOverrides(ctx, kdsSettings, 'account', ctx.tenantId, { ...current, autoPrint: on });
   await notifyTruck(ctx.tenantId, { type: 'menu.changed' });
+}
+
+// ---------- The printer address ----------
+
+/**
+ * A request from a printer to `/api/printers/<provider>/<printer key>` (or Star's older `/api/cloudprnt/<key>`).
+ * Public, but useless without the key, and a new printer must still be accepted on the KDS before it prints orders.
+ */
+export async function printerRequest(ctx: Ctx, providerId: string, key: string, request: Request): Promise<Response> {
+  const provider = printerProvider(providerId);
+  if (!provider || !(await checkPrinterKey(ctx, key))) return new Response(null, { status: 404 });
+  return provider.handle(request, printerHooks(ctx, provider));
+}
+
+/** Where the business's printers of a make are pointed, on the address staff are using. */
+export function printerAddress(origin: string, key: string, providerId: PrinterProviderId = DEFAULT_PRINTER_PROVIDER): string {
+  return `${origin}/api/printers/${providerId}/${key}`;
 }

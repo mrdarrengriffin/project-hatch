@@ -1,4 +1,5 @@
 import type { PrintDocument } from '../document';
+import type { PrinterData } from '../types';
 import { renderStarPrnt, renderText, STARPRNT } from './starprnt';
 
 /**
@@ -7,8 +8,8 @@ import { renderStarPrnt, renderText, STARPRNT } from './starprnt';
  * the result. Everything here is pure: the API route handles storage through the printing module.
  */
 
-/** What we learn about a printer from its polls; kept on the device row. */
-export interface PrinterInfo {
+/** What we learn about a printer from its polls; kept on the device row (only this provider reads it). */
+export interface StarInfo extends PrinterData {
   /** e.g. "Star mC-Print2". */
   clientType?: string;
   clientVersion?: string;
@@ -59,8 +60,8 @@ export function parsePoll(body: unknown): Poll | null {
 }
 
 /** Fold a poll into what we know about the printer. */
-export function updateInfo(info: PrinterInfo | null, poll: Poll): PrinterInfo {
-  const next: PrinterInfo = { ...info, status: poll.status || info?.status, accessories: poll.accessories };
+export function updateInfo(info: StarInfo | null, poll: Poll): StarInfo {
+  const next: StarInfo = { ...info, printerProvider: 'star', status: poll.status || info?.status, accessories: poll.accessories };
   if (poll.answers.ClientType) next.clientType = poll.answers.ClientType;
   if (poll.answers.ClientVersion) next.clientVersion = poll.answers.ClientVersion;
   if (poll.answers.Encodings) next.encodings = poll.answers.Encodings.split(';').map((s) => s.trim()).filter(Boolean);
@@ -78,12 +79,12 @@ export function updateInfo(info: PrinterInfo | null, poll: Poll): PrinterInfo {
 }
 
 /** Ask the printer what it is once, so jobs use the right width and format and Devices can describe it. */
-export function infoRequests(info: PrinterInfo | null): { request: string }[] | undefined {
+export function infoRequests(info: StarInfo | null): { request: string }[] | undefined {
   if (info?.clientType && info.encodings && info.printWidthMm && info.pollSeconds) return undefined;
   return [{ request: 'ClientType' }, { request: 'ClientVersion' }, { request: 'Encodings' }, { request: 'PageInfo' }, { request: 'GetPollInterval' }];
 }
 
-export function pollResponse(jobToken: string | null, info: PrinterInfo | null) {
+export function pollResponse(jobToken: string | null, info: StarInfo | null) {
   const clientAction = infoRequests(info);
   return {
     jobReady: !!jobToken,
@@ -93,7 +94,7 @@ export function pollResponse(jobToken: string | null, info: PrinterInfo | null) 
 }
 
 /** Characters per line: 58 mm printers (mC-Print2) fit 32, 80 mm ones 48. */
-export function columnsFor(info: PrinterInfo | null): number {
+export function columnsFor(info: StarInfo | null): number {
   if (info?.printWidthMm) return info.printWidthMm <= 48 ? 32 : 48;
   return /mC-Print2/i.test(info?.clientType ?? '') ? 32 : 48;
 }
@@ -119,7 +120,7 @@ export function jobHeaders(doc: PrintDocument): Record<string, string> {
 }
 
 /** The job body in the media type the printer asked for (StarPRNT unless it asked for plain text), with headers. */
-export function renderJob(doc: PrintDocument, info: PrinterInfo | null, type: string | null): { contentType: string; body: Uint8Array; headers: Record<string, string> } {
+export function renderJob(doc: PrintDocument, info: StarInfo | null, type: string | null): { contentType: string; body: Uint8Array; headers: Record<string, string> } {
   const columns = columnsFor(info);
   const headers = jobHeaders(doc);
   if (type?.startsWith('text/plain')) return { contentType: 'text/plain; charset=utf-8', body: renderText(doc, columns), headers };
@@ -135,9 +136,4 @@ export function printerProblem(status: string | undefined): { kind: 'warn' | 'ba
   if (code === '211') return { kind: 'warn', text: PROBLEMS[code]! };
   if (status.startsWith('2')) return null;
   return { kind: 'bad', text: PROBLEMS[code] ?? (status.replace(/^\d+\s*/, '') || status) };
-}
-
-/** A human label for a printer status, or null when all is well. */
-export function statusProblem(status: string | undefined): string | null {
-  return printerProblem(status)?.text ?? null;
 }

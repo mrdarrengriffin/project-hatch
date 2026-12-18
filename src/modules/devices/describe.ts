@@ -1,3 +1,4 @@
+import { providerOf } from '~/providers/printers';
 import { tabletName } from './health';
 import type { Device } from './service';
 
@@ -6,13 +7,13 @@ import type { Device } from './service';
  * the KDS and the admin so both describe a device the same way.
  */
 export function printerDetails(p: Device, stats?: { printed: number; failed: number }, queued = 0): string[] {
-  const i = p.info;
-  const extras = [i?.accessories?.display && 'customer display', i?.accessories?.scanner && 'barcode scanner'].filter(Boolean);
+  const provider = providerOf(p.info);
+  const s = provider.describe(p.info);
   return [
-    i?.clientType ?? 'Star CloudPRNT',
-    i?.clientVersion && `firmware ${i.clientVersion}`,
-    i?.paperWidthMm && `${i.paperWidthMm} mm paper`,
-    extras.length ? `${extras.join(' and ')} connected` : null,
+    s.model ?? provider.name,
+    s.firmware && `firmware ${s.firmware}`,
+    s.paperWidthMm && `${s.paperWidthMm} mm paper`,
+    s.accessories.length ? `${s.accessories.join(' and ')} connected` : null,
     stats && `${stats.printed} printed${stats.failed ? `, ${stats.failed} failed` : ''} in 24 hours`,
     queued ? `${queued} waiting to print` : null,
   ].filter((x): x is string => !!x);

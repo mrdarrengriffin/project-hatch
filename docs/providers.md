@@ -59,9 +59,18 @@ Screens follow the capabilities: no Cancel on the kiosk if the machine can't can
 
 ## Printers
 
-Already mostly in this shape (D33): core builds a printer-neutral `PrintDocument` (`src/providers/printers/document.ts`)
-and the Star CloudPRNT provider lays it out and encodes it. To match payments, a printer provider will declare:
-- **How it connects:** it calls in to Hatch (Star CloudPRNT; Epson has an equivalent) or needs a small relay on the
-  truck's network.
-- **Paper widths**, and whether it does **logos, a buzzer, a cash drawer, cutting**, and **status** (paper out, cover open).
-- Then Devices → Add printer picks a make the same way as card machines.
+Built (#14, D33), in the same shape as payments. Core builds a printer-neutral `PrintDocument`
+(`src/providers/printers/document.ts`); a printer provider (`src/providers/printers/<id>/`, interface in `types.ts`,
+list in `index.ts`) declares:
+- **Capabilities:** how it connects (the printer calls Hatch, as Star CloudPRNT does; Hatch sends to it; or a relay on
+  the truck's network), paper widths, logo, buzzer, cash drawer, cut, status (paper out, cover open), and how a new
+  printer joins (it prints a code staff accept on the KDS).
+- **Setup words** for the KDS ("turn on CloudPRNT and set the server address to:").
+- **`describe`:** what the printer reported, in neutral words (model, firmware, paper width, characters a line,
+  accessories, problem). Core never reads the provider's own fields in `devices.info`; rows without
+  `printerProvider` are Star's.
+- **`handle`:** its own protocol at `/api/printers/<provider>/<printer key>`, calling core's hooks (a printer checked
+  in, take its job, finish a job). Core keeps the printer key, pairing slips and the queue. Star's first address,
+  `/api/cloudprnt/<printer key>`, stays for printers already set up.
+
+Star CloudPRNT is the only provider. Later: Devices → Add printer picks a make the same way as card machines (#10).

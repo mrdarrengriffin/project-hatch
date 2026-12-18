@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { row, wrap } from '../document';
-import { columnsFor, parsePoll, pollResponse, printerProblem, renderJob, statusProblem, updateInfo } from './cloudprnt';
+import { columnsFor, parsePoll, pollResponse, printerProblem, renderJob, updateInfo } from './cloudprnt';
 import { renderStarPrnt, STARPRNT } from './starprnt';
 import { orderReceipt } from '~/modules/printing/receipt';
 
@@ -45,7 +45,7 @@ describe('CloudPRNT', () => {
   it('reads a poll and what the printer says about itself', () => {
     expect(poll.mac).toBe('00:11:62:aa:bb:cc');
     expect(poll.status).toBe('200 OK');
-    expect(updateInfo(null, poll)).toEqual({ status: '200 OK', clientType: 'Star mC-Print2', encodings: ['application/vnd.star.starprnt', 'text/plain'], accessories: { display: false, scanner: false } });
+    expect(updateInfo(null, poll)).toEqual({ printerProvider: 'star', status: '200 OK', clientType: 'Star mC-Print2', encodings: ['application/vnd.star.starprnt', 'text/plain'], accessories: { display: false, scanner: false } });
     expect(parsePoll({ printerMAC: 'nope' })).toBeNull();
   });
   // A real mC-Print2 poll (firmware 3.8), answering the second round of questions.
@@ -85,8 +85,8 @@ describe('CloudPRNT', () => {
     expect(printerProblem('200 OK')).toBeNull();
     expect(printerProblem('211 Paper Low')).toEqual({ kind: 'warn', text: 'Paper low' });
     expect(printerProblem('410 Paper Empty')).toEqual({ kind: 'bad', text: 'Out of paper' });
-    expect(statusProblem('420 Cover Open')).toBe('Cover open');
-    expect(statusProblem('520 Timeout')).toBe('Timeout');
+    expect(printerProblem('420 Cover Open')?.text).toBe('Cover open');
+    expect(printerProblem('520 Timeout')?.text).toBe('Timeout');
   });
 });
 

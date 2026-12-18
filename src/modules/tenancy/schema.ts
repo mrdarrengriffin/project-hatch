@@ -9,7 +9,7 @@ export const tenants = sqliteTable('tenants', {
   id: id(),
   slug: text('slug').notNull().unique(),
   name: text('name').notNull(),
-  /** Secret in the address the business's printers poll (CloudPRNT, D33); made on first use. */
+  /** Secret in the address the business's printers call (any printer provider, D33); made on first use. */
   printerKey: text('printer_key'),
   /** Set in the Console (issue #12). A label only for now: real effects come with billing (D46). */
   status: text('status').$type<BusinessStatus>().notNull().default('active'),

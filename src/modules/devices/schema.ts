@@ -1,6 +1,6 @@
 import { index, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { createdAt, id, tenantId, timestamp } from '../../db/columns';
-import type { PrinterInfo } from '../../providers/printers/star/cloudprnt';
+import type { PrinterData } from '../../providers/printers/types';
 import type { CardMachineHealth, ProviderEnvironment, ProviderId } from '../../providers/payments/types';
 
 /** A card machine paired to a kiosk (D36, D49). Test-mode ones are the provider's simulated card machines. */
@@ -77,8 +77,8 @@ export const devices = sqliteTable(
     /** A kiosk's card terminal and printer; a KDS's printer. */
     terminalId: text('terminal_id'),
     printerId: text('printer_id'),
-    /** What a printer reports about itself (D33), or a card machine's provider details (D36). */
-    info: text('info', { mode: 'json' }).$type<PrinterInfo & TerminalInfo & KioskInfo & KdsInfo>(),
+    /** What a printer reports about itself, read only by its provider (D33); a card machine's provider details (D36). */
+    info: text('info', { mode: 'json' }).$type<PrinterData & TerminalInfo & KioskInfo & KdsInfo>(),
     /** A card machine's kiosk (D36). */
     kioskId: text('kiosk_id'),
     pairedAt: timestamp('paired_at'),
