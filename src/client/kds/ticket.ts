@@ -116,12 +116,12 @@ export function kitchenExtras(mods: readonly TicketModifier[]): { text: string; 
   return mods.filter((m) => !m.isDefault).map((m) => (/^no\s/i.test(m.name) ? { text: m.name, kind: 'remove' as const } : { text: `+ ${m.name}`, kind: 'add' as const }));
 }
 
+/** The footer's money line: the total, unless it was given free or refunded. Cash still owed has its own strip. */
 function paymentLabel(t: TicketData): string {
-  if (t.paymentState === 'awaiting_cash') return `Cash due ${money(t.totalPence)}`;
   if (t.paymentState === 'comped') return 'Free';
   if (t.paymentState === 'refunded') return 'Refunded';
   if (t.paymentState === 'part_refunded') return `Part refunded ${money(t.totalPence)}`;
-  return `Paid ${money(t.totalPence)}`;
+  return `Total: ${money(t.totalPence)}`;
 }
 
 /** A card refund Square hasn't settled, or one that failed (D44): empty when there's neither. */

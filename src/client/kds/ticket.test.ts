@@ -61,8 +61,13 @@ describe('ticket states', () => {
     const t = { ...base, paymentState: 'paid', totalPence: 2220, lines: [{ id: 'l1', name: 'Cola', quantity: 2, done: false, modifiers: [] }, { id: 'l2', name: 'Fries', quantity: 1, done: false, modifiers: [] }] };
     const html = ticketHtml(t, opts);
     const [head, foot] = [html.slice(0, html.indexOf('</button>')), html.slice(html.indexOf('<footer'))];
-    expect(foot).toContain('<b>3 items</b><span>Paid £22.20</span>');
-    expect(head).not.toContain('Paid');
+    expect(foot).toContain('<b>3 items</b><span>Total: £22.20</span>');
+    expect(head).not.toContain('Total');
+  });
+  it('shows the total in the footer for cash too, so "Cash due" is only on the strip', () => {
+    const html = ticketHtml({ ...base, paymentState: 'awaiting_cash', totalPence: 1600 }, opts);
+    expect(html.slice(html.indexOf('<footer'))).toContain('<span>Total: £16.00</span>');
+    expect(html.match(/Cash due/g)).toHaveLength(1);
   });
   it('shows the next status with its colour, and no button at the last one', () => {
     expect(ticketHtml(base, { ...opts, nextStatus: 'Ready', nextColour: '#16a34a' })).toContain('<i style="background:#16a34a"></i>Ready</button>');

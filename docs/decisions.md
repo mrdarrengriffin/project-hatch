@@ -521,6 +521,7 @@ so a truck on a weak signal still sees them. They are scoped to the KDS for now;
 - **Tap the header for the menu** (status, reprint, cancel, refund, free): no ••• button.
 - **Footer** (lab footer rounds, no. 12, owner, 2026-12-18): a grey tray with the item count and payment (moved down from
   the header, a check before bagging) and the next step on a white button with a dot in the colour the ticket turns next.
+  The money line reads "Total: £16.00" (cash too, so "Cash due" is only on the cash strip); free and refunded orders say so.
   The timer is in Roboto Mono (round 4), stored in the app with the other fonts.
 - **"Cash taken"** on the cash strip, so it no longer reads like the "Collected" status button.
 - **Ready strip:** an order at the last open status, with nothing owed, shrinks to its number in a strip above the board
