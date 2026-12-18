@@ -1,0 +1,48 @@
+---
+import type { ReasonDefault, StatusDefault, TaxRateDefault } from '~/modules/platform/inputs';
+import { bpToPercent } from '~/modules/catalogue/vat';
+
+/**
+ * One row of a list a new business starts with (Console, Settings, New businesses), for `RowList`. `n` is its
+ * number, or `__n__` in the row list's template.
+ */
+type Props =
+  | { list: 'status'; n: number | '__n__'; row?: StatusDefault }
+  | { list: 'vat'; n: number | '__n__'; row?: TaxRateDefault }
+  | { list: `reason-${ReasonDefault['kind']}`; n: number | '__n__'; row?: ReasonDefault };
+const props = Astro.props;
+const name = (field: string) => `${props.list}-${props.n}-${field}`;
+const status = props.list === 'status' ? (props.row ?? { name: '', colour: '#2563eb', alerting: false, closed: false, customerVisible: true }) : null;
+const vat = props.list === 'vat' ? (props.row ?? { name: '', rateBp: null }) : null;
+const reason = props.list.startsWith('reason-') ? ((props.row as ReasonDefault | undefined) ?? { label: '' }) : null;
+---
+
+<div data-row>
+  {
+    status && (
+      <>
+        <input type="color" name={name('colour')} value={status.colour} aria-label="Colour" style="width: 2.6rem; flex: none; padding: 0.1rem" />
+        <input name={name('name')} value={status.name} required maxlength="40" aria-label="Status name" placeholder="e.g. Cooking" style="max-width: 14rem" />
+        <label class="check"><input type="checkbox" name={name('alerting')} checked={status.alerting} /> Alerting</label>
+        <label class="check"><input type="checkbox" name={name('closed')} checked={status.closed} /> Closed</label>
+        <label class="check"><input type="checkbox" name={name('customerVisible')} checked={status.customerVisible} /> Shown to customers</label>
+      </>
+    )
+  }
+  {
+    vat && (
+      <>
+        <input name={name('name')} value={vat.name} required maxlength="40" aria-label="VAT rate name" placeholder="e.g. Reduced (5%)" style="max-width: 16rem" />
+        <span class="d-flex align-items-center gap-1">
+          <input name={name('rate')} value={vat.rateBp === null ? '' : bpToPercent(vat.rateBp)} required inputmode="decimal" maxlength="6" aria-label="Rate (%)" style="width: 5rem" />%
+        </span>
+      </>
+    )
+  }
+  {reason && <input name={name('label')} value={reason.label} required maxlength="40" aria-label="Reason" style="max-width: 20rem" />}
+  <span class="row-controls">
+    <button type="button" class="btn btn-sm btn-outline-secondary" data-up aria-label="Move up">↑</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" data-down aria-label="Move down">↓</button>
+    <button type="button" class="btn btn-sm btn-outline-danger" data-remove>Remove</button>
+  </span>
+</div>

@@ -14,3 +14,4 @@ export * from '../modules/printing/schema';
 export * from '../modules/settings/schema';
 export * from '../modules/problems/schema';
 export * from '../modules/ai/schema';
+export * from '../modules/platform/schema';

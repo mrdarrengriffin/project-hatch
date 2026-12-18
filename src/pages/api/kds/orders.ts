@@ -14,6 +14,7 @@ import { kioskState, printerState, terminalState, type DeviceState } from '~/mod
 import { kioskDetails, printerDetails } from '~/modules/devices/describe';
 import { printerKey, printStats, waitingJobs } from '~/modules/printing/service';
 import { activeEnvironment, brandProvider, inTestMode } from '~/modules/payments/connections';
+import { currentNotice } from '~/modules/platform/service';
 import { canTakeCard, cardSimulated, listTerminals } from '~/modules/payments/terminals';
 import { businessDate } from '~/server/time';
 
@@ -70,7 +71,12 @@ export const GET: APIRoute = async ({ locals, url }) => {
   // A business that has never set up a card machine and takes cash is cash only: no nagging (D40).
   const usesCard = terminals.some((t) => t.status === 'active');
   const tickets = await listKitchenOrders(ctx, brand.id, kds.hideClosedAfterSeconds);
-  const [refundsByOrder, testMode, provider] = await Promise.all([refundFlags(ctx, tickets.map((t) => t.order.id)), inTestMode(ctx), brandProvider(ctx, brand.id)]);
+  const [refundsByOrder, testMode, provider, notice] = await Promise.all([
+    refundFlags(ctx, tickets.map((t) => t.order.id)),
+    inTestMode(ctx),
+    brandProvider(ctx, brand.id),
+    currentNotice(ctx.db),
+  ]);
 
   const orders: TicketData[] = tickets.map(({ order, status, lines }) => ({
     id: order.id,
@@ -142,6 +148,8 @@ export const GET: APIRoute = async ({ locals, url }) => {
       brand: { id: brand.id, name: brand.name, slug: brand.slug },
       // Test mode (D44): Square sandbox, no real payments; the KDS shows a banner.
       testMode,
+      // The platform's notice (issue #12), set in the Console. The KDS loads this at least every two minutes.
+      notice,
       settings: {
         sounds: kds.sounds,
         showPrices: kds.showPrices,

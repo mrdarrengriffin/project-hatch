@@ -1,9 +1,10 @@
 import { and, asc, eq, inArray } from 'drizzle-orm';
-import { brands, invites, locations, orderStatuses, reasons, taxRates, tenants, users, type BusinessStatus } from '~/db/schema';
+import { brands, invites, locations, orderStatuses, reasons, settings, taxRates, tenants, users, type BusinessStatus } from '~/db/schema';
 import type { Db } from '~/server/db';
 import { AppError, notFound } from '~/server/errors';
 import type { Tenant } from '~/modules/tenancy/service';
-import { DEFAULT_REASONS, DEFAULT_STATUSES, DEFAULT_TAX_RATES, sortWithinKind } from '~/modules/tenancy/defaults';
+import { sortWithinKind } from '~/modules/tenancy/defaults';
+import { newBusinessDefaults } from '~/modules/platform/service';
 import { newOwnerInvite, pendingInvites, retireInvites, type Invite } from '~/modules/staff/invites';
 import type { NewBusinessInput } from './inputs';
 
@@ -52,23 +53,29 @@ export async function getBusiness(db: Db, id: string): Promise<Business> {
 
 /**
  * A new business with everything it needs to work from the first sign-in: its brand (one per business, D35), a
- * location, the default order statuses, reasons and VAT rates, and an invite for its owner. Starts as a trial.
- * Returns the invite token: the link is shown once.
+ * location, the order statuses, reasons, VAT rates and settings new businesses start with (Console, Settings), and
+ * an invite for its owner. Starts as a trial. Returns the invite token: the link is shown once.
  */
 export async function createBusiness(db: Db, input: NewBusinessInput): Promise<{ tenant: Tenant; token: string }> {
   const taken = await db.query.tenants.findFirst({ where: eq(tenants.slug, input.slug) });
   if (taken) throw new AppError('Another business already has that address.', 'conflict');
 
   const tenantId = crypto.randomUUID();
-  const { token, row } = await newOwnerInvite(tenantId, { name: input.ownerName, email: input.ownerEmail });
+  const [{ token, row }, defaults] = await Promise.all([
+    newOwnerInvite(tenantId, { name: input.ownerName, email: input.ownerEmail }),
+    newBusinessDefaults(db),
+  ]);
+  const updatedAt = new Date();
+  const starting = Object.entries(defaults.settings).map(([group, values]) => ({ tenantId, scope: 'account' as const, scopeId: tenantId, group, values, updatedAt }));
   await db.batch([
     db.insert(tenants).values({ id: tenantId, slug: input.slug, name: input.name, status: 'trial' }),
     db.insert(brands).values({ tenantId, slug: input.slug, name: input.name, receiptHeader: input.name, sort: 1 }),
     db.insert(locations).values({ tenantId, name: input.name, sort: 1 }),
-    db.insert(orderStatuses).values(DEFAULT_STATUSES.map((s, i) => ({ tenantId, ...s, sort: i + 1 }))),
-    db.insert(reasons).values(sortWithinKind(DEFAULT_REASONS).map((r) => ({ tenantId, ...r }))),
-    db.insert(taxRates).values(DEFAULT_TAX_RATES.map((t, i) => ({ tenantId, ...t, sort: i + 1 }))),
+    db.insert(orderStatuses).values(defaults.statuses.map((s, i) => ({ tenantId, ...s, sort: i + 1 }))),
+    db.insert(taxRates).values(defaults.taxRates.map((t, i) => ({ tenantId, ...t, sort: i + 1 }))),
     db.insert(invites).values(row),
+    ...(defaults.reasons.length ? [db.insert(reasons).values(sortWithinKind(defaults.reasons).map((r) => ({ tenantId, ...r })))] : []),
+    ...(starting.length ? [db.insert(settings).values(starting)] : []),
   ]);
   const tenant = await db.query.tenants.findFirst({ where: eq(tenants.id, tenantId) });
   return { tenant: tenant!, token };

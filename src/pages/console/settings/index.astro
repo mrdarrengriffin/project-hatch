@@ -1,0 +1,92 @@
+---
+import ConsoleShell from '~/components/ConsoleShell.astro';
+import NoticeBanner from '~/components/NoticeBanner.astro';
+import { bpToPercent } from '~/modules/catalogue/vat';
+import { changedParts } from '~/modules/platform/new-business';
+import { noticeFromForm, noticeInput } from '~/modules/platform/inputs';
+import { noticeState, type NoticeState } from '~/modules/platform/notice';
+import { getNotice, newBusinessDefaults, saveNotice } from '~/modules/platform/service';
+import { noteFrom, zodProblem, type FormProblem } from '~/server/admin/forms';
+import { getDb } from '~/server/db';
+import { toLondonInput } from '~/server/time';
+
+/** Platform settings (issue #12): the notice to every business, and what new businesses start with. */
+const db = getDb();
+let problem: FormProblem | null = null;
+let posted: Record<string, string> | null = null;
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const parsed = noticeInput.safeParse(noticeFromForm(form));
+  if (parsed.success) {
+    await saveNotice(db, parsed.data);
+    return Astro.redirect('/settings?note=saved');
+  }
+  problem = zodProblem(parsed.error);
+  posted = Object.fromEntries(['on', 'message', 'from', 'until'].map((k) => [k, String(form.get(k) ?? '')]));
+  Astro.response.status = 400;
+}
+
+const [notice, defaults] = await Promise.all([getNotice(db), newBusinessDefaults(db)]);
+const values = posted
+  ? { on: posted.on === 'on', message: posted.message!, from: posted.from!, until: posted.until! }
+  : {
+      on: notice.on,
+      message: notice.message,
+      from: notice.from === null ? '' : toLondonInput(notice.from),
+      until: notice.until === null ? '' : toLondonInput(notice.until),
+    };
+const state = noticeState(notice, Date.now());
+const STATE_TEXT: Record<NoticeState, string> = {
+  off: 'Not showing.',
+  waiting: 'Not showing yet: it starts at the time below.',
+  showing: 'Showing now on every business’s admin and kitchen display.',
+  ended: 'Not showing: its end time has passed.',
+};
+const changed = changedParts(defaults);
+const own = (yes: boolean) => (yes ? 'Changed here' : 'Hatch’s defaults');
+---
+
+<ConsoleShell title="Settings" note={noteFrom(Astro.url)} problem={problem}>
+  <section class="panel">
+    <h2>Notice to businesses</h2>
+    <p class="muted mb-0">
+      A message across the top of every business’s admin and kitchen display, e.g. planned maintenance. Customers at the
+      kiosk never see it. Times are UK time.
+    </p>
+    <p class="mb-0"><span class:list={['pill', { 'text-bg-primary': state === 'showing' }]}>{STATE_TEXT[state]}</span></p>
+    {state === 'showing' && <NoticeBanner message={notice.message} />}
+    <form method="post" class="d-grid gap-3">
+      <label class="check"><input type="checkbox" name="on" checked={values.on} /> Show the notice</label>
+      <label>Message
+        <input name="message" maxlength="200" value={values.message} placeholder="e.g. Hatch will be down for maintenance from 2am to 3am on Monday." />
+        {problem?.fields.message && <span class="field-error">{problem.fields.message}</span>}
+      </label>
+      <div class="row">
+        <label>From <span class="muted fw-normal">(empty: straight away)</span>
+          <input type="datetime-local" name="from" value={values.from} style="max-width: 16rem" />
+          {problem?.fields.from && <span class="field-error">{problem.fields.from}</span>}
+        </label>
+        <label>Until <span class="muted fw-normal">(empty: until switched off)</span>
+          <input type="datetime-local" name="until" value={values.until} style="max-width: 16rem" />
+          {problem?.fields.until && <span class="field-error">{problem.fields.until}</span>}
+        </label>
+      </div>
+      <div><button class="btn btn-primary">Save notice</button></div>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2>New businesses</h2>
+    <p class="muted mb-0">What a business starts with when you add it. The owner can change all of it in their Settings; changing it here doesn’t touch businesses you’ve already added.</p>
+    <table>
+      <tbody>
+        <tr><th>Order statuses</th><td>{defaults.statuses.map((s) => s.name).join(', ')}</td><td class="muted">{own(changed.statuses)}</td></tr>
+        <tr><th>Reasons</th><td>{defaults.reasons.length} reasons</td><td class="muted">{own(changed.reasons)}</td></tr>
+        <tr><th>VAT rates</th><td>{defaults.taxRates.map((t) => (t.name.includes('%') ? t.name : `${t.name} (${bpToPercent(t.rateBp)}%)`)).join(', ')}</td><td class="muted">{own(changed.taxRates)}</td></tr>
+        <tr><th>Settings</th><td>Business day, kiosk, kitchen display, receipts and stock</td><td class="muted">{own(changed.settings)}</td></tr>
+      </tbody>
+    </table>
+    <div><a class="btn btn-outline-primary" href="/settings/new-businesses">Change what new businesses start with</a></div>
+  </section>
+</ConsoleShell>

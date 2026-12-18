@@ -1,0 +1,153 @@
+---
+import ConsoleShell from '~/components/ConsoleShell.astro';
+import DefaultsRow from '~/components/DefaultsRow.astro';
+import RowList from '~/components/RowList.astro';
+import SettingsForm from '~/components/SettingsForm.astro';
+import { REASON_KINDS } from '~/modules/orders/reasons';
+import {
+  listProblem,
+  REASON_LISTS,
+  reasonDefaults,
+  reasonsFromForm,
+  statusDefaults,
+  statusesFromForm,
+  taxRateDefaults,
+  taxRatesFromForm,
+} from '~/modules/platform/inputs';
+import { changedParts, startingFromForm, startingGroups, STARTING_PARTS, type DefaultsPart } from '~/modules/platform/new-business';
+import { newBusinessDefaults, saveNewBusinessPart } from '~/modules/platform/service';
+import { resolveSettings } from '~/modules/settings/resolve';
+import { noteFrom, type FormProblem } from '~/server/admin/forms';
+import { getDb } from '~/server/db';
+
+/**
+ * What a new business starts with (issue #12): order statuses, reasons, VAT rates and settings. Each list saves on its
+ * own; Hatch's own values apply until changed, and "Use Hatch's defaults" puts one back.
+ */
+const db = getDb();
+const PARTS: DefaultsPart[] = ['statuses', 'reasons', 'taxRates', 'settings'];
+let problem: FormProblem | null = null;
+let failed: DefaultsPart | null = null;
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  // The settings form is the shared SettingsForm, which names itself in `section`.
+  const part = PARTS.find((p) => p === (form.get('intent') ?? form.get('section')));
+  const back = `/settings/new-businesses?note=saved#${part}`;
+  if (part && form.get('reset') === 'yes') {
+    await saveNewBusinessPart(db, part, null);
+    return Astro.redirect(back);
+  }
+  if (part === 'statuses' || part === 'reasons' || part === 'taxRates') {
+    const lists = {
+      statuses: [statusDefaults, statusesFromForm, 'Status'],
+      reasons: [reasonDefaults, reasonsFromForm, undefined],
+      taxRates: [taxRateDefaults, taxRatesFromForm, 'VAT rate'],
+    } as const;
+    const [schema, read, noun] = lists[part];
+    const parsed = schema.safeParse(read(form));
+    if (parsed.success) {
+      await saveNewBusinessPart(db, part, parsed.data as never);
+      return Astro.redirect(back);
+    }
+    problem = listProblem(parsed.error, noun);
+  } else if (part === 'settings') {
+    const read = startingFromForm(form);
+    if ('settings' in read) {
+      await saveNewBusinessPart(db, 'settings', read.settings);
+      return Astro.redirect(back);
+    }
+    problem = { message: read.problem, fields: {} };
+  }
+  failed = part ?? null;
+  Astro.response.status = 400;
+}
+
+const defaults = await newBusinessDefaults(db);
+const changed = changedParts(defaults);
+const settingValues = Object.fromEntries(
+  startingGroups().map(({ group }) => [group.id, resolveSettings(group, [defaults.settings[group.id]]) as Record<string, unknown>]),
+);
+const kindText = (kind: string) => REASON_KINDS.find((k) => k.kind === kind)!;
+---
+
+<ConsoleShell title="New businesses" note={noteFrom(Astro.url)} problem={problem}>
+  <p class="muted mb-0">
+    What a business starts with when you add it. The owner can change all of it in their Settings. Changing it here
+    doesn’t touch businesses you’ve already added. <a href="/settings">Back to Settings</a>
+  </p>
+  {failed && <p class="field-error mb-0">Nothing was saved in that section: put it right and save again.</p>}
+
+  <section class="panel" id="statuses">
+    <h2>Order statuses</h2>
+    <p class="muted mb-0">
+      The steps an order goes through on the kitchen display, in order. <strong>Alerting</strong> statuses flash and come
+      first; <strong>closed</strong> ones drop off the kitchen display.
+    </p>
+    <form method="post" class="d-grid gap-3">
+      <input type="hidden" name="intent" value="statuses" />
+      <RowList prefix="status" addLabel="Add a status">
+        {defaults.statuses.map((row, n) => <DefaultsRow list="status" n={n} row={row} />)}
+        <DefaultsRow slot="template" list="status" n="__n__" />
+      </RowList>
+      <div class="d-flex gap-2">
+        <button class="btn btn-primary">Save statuses</button>
+        {changed.statuses && <button class="btn btn-outline-secondary" name="reset" value="yes" formnovalidate>Use Hatch’s defaults</button>}
+      </div>
+    </form>
+  </section>
+
+  <section class="panel" id="reasons">
+    <h2>Reasons</h2>
+    <p class="muted mb-0">What staff choose when they cancel, refund or give an order free, and when they throw stock away.</p>
+    <form method="post" class="d-grid gap-3">
+      <input type="hidden" name="intent" value="reasons" />
+      {
+        REASON_LISTS.map((kind) => (
+          <div class="d-grid gap-1">
+            <h3 class="h6 mb-0">{kindText(kind).label}</h3>
+            <span class="muted small">{kindText(kind).help}</span>
+            <RowList prefix={`reason-${kind}`} addLabel="Add a reason">
+              {defaults.reasons.filter((r) => r.kind === kind).map((row, n) => <DefaultsRow list={`reason-${kind}`} n={n} row={row} />)}
+              <DefaultsRow slot="template" list={`reason-${kind}`} n="__n__" />
+            </RowList>
+          </div>
+        ))
+      }
+      <div class="d-flex gap-2">
+        <button class="btn btn-primary">Save reasons</button>
+        {changed.reasons && <button class="btn btn-outline-secondary" name="reset" value="yes" formnovalidate>Use Hatch’s defaults</button>}
+      </div>
+    </form>
+  </section>
+
+  <section class="panel" id="taxRates">
+    <h2>VAT rates</h2>
+    <p class="muted mb-0">The rates a business’s items can use. New items get the first one.</p>
+    <form method="post" class="d-grid gap-3">
+      <input type="hidden" name="intent" value="taxRates" />
+      <RowList prefix="vat" addLabel="Add a VAT rate">
+        {defaults.taxRates.map((row, n) => <DefaultsRow list="vat" n={n} row={row} />)}
+        <DefaultsRow slot="template" list="vat" n="__n__" />
+      </RowList>
+      <div class="d-flex gap-2">
+        <button class="btn btn-primary">Save VAT rates</button>
+        {changed.taxRates && <button class="btn btn-outline-secondary" name="reset" value="yes" formnovalidate>Use Hatch’s defaults</button>}
+      </div>
+    </form>
+  </section>
+
+  <section id="settings" class="d-grid gap-3">
+    <h2 class="h4 mb-0">Settings</h2>
+    <p class="muted mb-0">The business-wide settings a new business starts with. Payments and staff access are always the business’s own choice.</p>
+    {
+      changed.settings && (
+        <form method="post">
+          <input type="hidden" name="intent" value="settings" />
+          <button class="btn btn-sm btn-outline-secondary" name="reset" value="yes">Use Hatch’s defaults for every setting</button>
+        </form>
+      )
+    }
+    <SettingsForm form="settings" parts={STARTING_PARTS} saveLabel="Save settings" given={{ values: settingValues, action: '/settings/new-businesses' }} />
+  </section>
+</ConsoleShell>

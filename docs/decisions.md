@@ -586,3 +586,16 @@ given its own model; a saved model that later leaves the catalogue falls back to
 question, `aiFeature(ctx, featureId)`: the model to use, or null when AI or that feature is off, and a feature that
 gets null stays out of sight. Not yet: usage, allowances and costs (each generation will record business, feature,
 model and cost), plans and billing (#5), and the photo feature itself (#11).
+
+### D?. Platform settings in the Console: a notice to every business, and what new businesses start with
+Agreed 2026-12-18 (issue #12). The Console's Settings page holds two platform settings, stored in `platform_settings`
+(D46), which moves to its own `platform` module (`src/modules/platform/`); the ai module keeps its `ai.defaults` key
+there. **The notice:** one message, on or off, with an optional start and end (typed in UK time, stored UTC). It shows
+as a strip across every business's admin and kitchen display (the KDS picks it up within two minutes), never on the
+kiosk: it's for owners and staff, not customers. **New businesses:** the order statuses, reasons, VAT rates and
+business-wide settings (business day, kiosk, kitchen display, receipts, stock; not payments or staff access) a business
+starts with. Hatch's own values (`tenancy/defaults.ts`, each setting's default) apply until the Console changes a
+part, and "Use Hatch's defaults" puts it back. They're **copied when a business is added**, not read live: changing
+them never changes a business that already exists, which owns its settings from then on. Starting settings are stored
+and copied as only the fields that differ from Hatch's defaults, so later changes to Hatch's own defaults still reach
+those fields. Not in this: the email provider (open question 4; it comes with email alerts).

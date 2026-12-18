@@ -11,7 +11,7 @@ research: the layout and names may be adjusted after that review, the rest stand
 | Customer | Kiosk; phone (QR, later) | Order in under a minute, never stuck, allergens visible |
 | Kitchen staff | Kitchen display (KDS tablet) | Readable at arm's length, one-tap actions, nothing to read twice |
 | Owner or manager | Admin (laptop or phone) | Change the menu, see takings, fix problems, without training |
-| Platform admin | Console (`console.<domain>`, issue #12, D46, D50) | Set up, support and bill businesses; see every truck's health. Built: Businesses, Health, AI (sidebar), support access from a business's page. Later: plans, usage, billing, platform team |
+| Platform admin | Console (`console.<domain>`, issue #12, D46, D50) | Set up, support and bill businesses; see every truck's health. Built: Businesses, Health, AI, Settings (sidebar; Settings holds the notice to businesses and what new businesses start with), support access from a business's page. Later: plans, usage, billing, platform team |
 
 ## Admin navigation
 

@@ -1,0 +1,23 @@
+---
+/**
+ * The platform's notice (issue #12), set in the Console: shown across a business's admin and kitchen display.
+ * `message` null renders it hidden (the KDS fills it in from its data).
+ */
+interface Props {
+  message: string | null;
+}
+const { message } = Astro.props;
+---
+
+<div class="platform-notice" role="status" data-notice hidden={!message}>{message}</div>
+
+<style>
+  .platform-notice {
+    padding: 0.4rem 1rem;
+    text-align: center;
+    font-weight: 600;
+    color: #fff;
+    background: #1d4ed8;
+  }
+  .platform-notice[hidden] { display: none; }
+</style>

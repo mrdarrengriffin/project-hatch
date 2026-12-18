@@ -16,16 +16,23 @@ interface Props {
   /** Choices for fields whose values come from data (e.g. which menu is on sale): `group.key` → options. */
   choices?: Record<string, { value: string; label: string }[]>;
   saveLabel?: string;
+  /**
+   * The Console's use (what new businesses start with): the values to show, by group, and where the form posts.
+   * Without them the form shows the business's settings and saves through the settings action.
+   */
+  given?: { values: Record<string, Record<string, unknown>>; action: string };
 }
-const { form, parts, choices = {}, saveLabel = 'Save' } = Astro.props;
-const ctx = ctxFrom(Astro.locals);
-const values = new Map<string, Record<string, unknown>>();
-for (const p of parts) if (!values.has(p.group.id)) values.set(p.group.id, (await getSettings(ctx, p.group)) as Record<string, unknown>);
+const { form, parts, choices = {}, saveLabel = 'Save', given } = Astro.props;
+const values = new Map<string, Record<string, unknown>>(given ? Object.entries(given.values) : []);
+if (!given) {
+  const ctx = ctxFrom(Astro.locals);
+  for (const p of parts) if (!values.has(p.group.id)) values.set(p.group.id, (await getSettings(ctx, p.group)) as Record<string, unknown>);
+}
 const show = (v: unknown) => (v === null || v === undefined ? '' : String(v));
 const id = (group: string, key: string) => `s-${group}-${key}`;
 ---
 
-<form method="post" action={actions.settings.saveSection} class="settings-form">
+<form method="post" action={given?.action ?? actions.settings.saveSection} class="settings-form">
   <input type="hidden" name="section" value={form} />
   {
     parts.map((p) => (

@@ -1,0 +1,69 @@
+---
+/**
+ * A list edited on one form: rows can be added, moved and removed before saving. Each row is a `[data-row]` with
+ * fields named `<prefix>-<n>-<field>` and `[data-up]`, `[data-down]` and `[data-remove]` buttons; the `template`
+ * slot is a new row with `__n__` for its number. After each change the rows are numbered again, in order, so the
+ * server reads them in the order shown (`formRows` in `src/modules/platform/inputs.ts`).
+ */
+interface Props {
+  prefix: string;
+  addLabel: string;
+}
+const { prefix, addLabel } = Astro.props;
+---
+
+<row-list data-prefix={prefix}>
+  <div class="row-list" data-rows><slot /></div>
+  <template><slot name="template" /></template>
+  <button type="button" class="btn btn-sm btn-outline-secondary" data-add>{addLabel}</button>
+</row-list>
+
+<script>
+  class RowList extends HTMLElement {
+    connectedCallback() {
+      this.addEventListener('click', (e) => {
+        const button = (e.target as HTMLElement).closest('button');
+        if (!button || button.closest('row-list') !== this) return;
+        const rows = this.querySelector<HTMLElement>('[data-rows]')!;
+        const row = button.closest<HTMLElement>('[data-row]');
+        if (button.hasAttribute('data-add')) {
+          // Node's methods: the Workers types replace Element's append, before and after with HTMLRewriter's.
+          rows.appendChild(this.querySelector('template')!.content.cloneNode(true));
+          this.number();
+          rows.lastElementChild?.querySelector<HTMLElement>('input:not([type=hidden]), select')?.focus();
+          return;
+        }
+        if (!row) return;
+        if (button.hasAttribute('data-up')) row.previousElementSibling && rows.insertBefore(row, row.previousElementSibling);
+        else if (button.hasAttribute('data-down')) row.nextElementSibling && rows.insertBefore(row.nextElementSibling, row);
+        else if (button.hasAttribute('data-remove')) row.remove();
+        else return;
+        this.number();
+      });
+    }
+
+    /** `<prefix>-<n>-<field>` in the order shown. */
+    number() {
+      const pattern = new RegExp(`^${this.dataset.prefix}-(\\d+|__n__)-`);
+      this.querySelectorAll<HTMLElement>('[data-rows] > [data-row]').forEach((row, n) => {
+        row.querySelectorAll<HTMLInputElement>('[name]').forEach((field) => {
+          field.name = field.name.replace(pattern, `${this.dataset.prefix}-${n}-`);
+        });
+      });
+    }
+  }
+  customElements.define('row-list', RowList);
+</script>
+
+<style is:global>
+  row-list { display: grid; gap: 0.5rem; justify-items: start; }
+  .row-list { display: grid; gap: 0.4rem; width: 100%; }
+  .row-list > [data-row] {
+    display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center;
+    padding: 0.4rem 0; border-top: 1px solid var(--bs-border-color);
+  }
+  .row-list > [data-row]:first-child { border-top: 0; }
+  .row-list > [data-row]:first-child [data-up],
+  .row-list > [data-row]:last-child [data-down] { visibility: hidden; }
+  .row-list .row-controls { display: flex; gap: 0.25rem; margin-left: auto; }
+</style>
