@@ -3,8 +3,9 @@ import { devices, printJobs, receiptLogos, tenants } from '~/db/schema';
 import type { Ctx } from '~/server/context';
 import { AppError, notFound } from '~/server/errors';
 import { rowBytes, type Bitmap, type PrintDocument } from '~/providers/printers/document';
-import { DEFAULT_PRINTER_PROVIDER, printerProvider, providerOf } from '~/providers/printers';
-import type { PrinterData, PrinterHooks, PrinterProvider, PrinterProviderId } from '~/providers/printers/types';
+import { DEFAULT_PRINTER_PROVIDER, PRINTER_PROVIDERS, printerProvider, providerOf } from '~/providers/printers';
+import { printerCapabilityLabels } from '~/providers/printers/describe';
+import type { PrinterData, PrinterHooks, PrinterProvider, PrinterProviderId, PrinterSetup } from '~/providers/printers/types';
 import { getBrand } from '~/modules/tenancy/service';
 import { touchDevice, type Device } from '~/modules/devices/service';
 import { notifyTruck } from '~/modules/live/notify';
@@ -305,6 +306,30 @@ export async function printerRequest(ctx: Ctx, providerId: string, key: string, 
 }
 
 /** Where the business's printers of a make are pointed, on the address staff are using. */
-export function printerAddress(origin: string, key: string, providerId: PrinterProviderId = DEFAULT_PRINTER_PROVIDER): string {
+export function printerAddress(origin: string, key: string, providerId: PrinterProviderId): string {
   return `${origin}/api/printers/${providerId}/${key}`;
+}
+
+/** One make in Add a printer (Devices and the KDS): what it can do, and how to set one up with this business. */
+export interface PrinterMake {
+  id: PrinterProviderId;
+  name: string;
+  /** What it can do, in short phrases. */
+  can: string[];
+  setup: PrinterSetup;
+  /** For `address` setups: where the printer calls, on the address staff are using. */
+  address: string | null;
+}
+
+/** Every make a business can add, the usual one first (D33). */
+export async function printerMakes(ctx: Ctx, origin: string): Promise<PrinterMake[]> {
+  const key = await printerKey(ctx);
+  const providers = Object.values(PRINTER_PROVIDERS).sort((a, b) => Number(b.id === DEFAULT_PRINTER_PROVIDER) - Number(a.id === DEFAULT_PRINTER_PROVIDER));
+  return providers.map((p) => ({
+    id: p.id,
+    name: p.name,
+    can: printerCapabilityLabels(p.capabilities),
+    setup: p.setup,
+    address: p.setup.kind === 'address' ? printerAddress(origin, key, p.id) : null,
+  }));
 }

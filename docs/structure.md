@@ -25,7 +25,8 @@ Settings         its own page with a sections menu (below)
 [Open kitchen display] [Open kiosk]   buttons in the top bar, not a sidebar group
 ```
 
-Devices are managed from both the admin and the kitchen display (same actions, same rules).
+Devices are managed from both the admin and the kitchen display (same actions, same rules). Printers: "Add a printer"
+lists each make (what it can do, then its own setup steps and address); the printer prints a code that staff accept.
 
 ## Settings sections
 

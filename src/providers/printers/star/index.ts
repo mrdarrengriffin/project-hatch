@@ -38,7 +38,10 @@ export const starPrinters: PrinterProvider = {
     status: true,
     claim: 'printed-code',
   },
-  setup: 'In the printer’s settings, turn on CloudPRNT and set the server address to:',
+  setup: {
+    kind: 'address',
+    steps: ['Open the printer’s settings and turn on CloudPRNT.', 'Set the server address to the address below.', 'Set it to check every 5 seconds.'],
+  },
   describe: describeStar,
 
   async handle(request, hooks) {

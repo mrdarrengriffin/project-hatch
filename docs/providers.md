@@ -65,7 +65,10 @@ list in `index.ts`) declares:
 - **Capabilities:** how it connects (the printer calls Hatch, as Star CloudPRNT does; Hatch sends to it; or a relay on
   the truck's network), paper widths, logo, buzzer, cash drawer, cut, status (paper out, cover open), and how a new
   printer joins (it prints a code staff accept on the KDS).
-- **Setup words** for the KDS ("turn on CloudPRNT and set the server address to:").
+- **Setup:** how staff set up one of its printers, as a kind each make declares. Today the only kind is `address`
+  (the printer calls Hatch: numbered steps, then the business's address for that make). A make that works
+  differently brings its own kind with its provider, e.g. an account to sign in to and choose printers from (as card
+  providers do), or a relay to install on the truck's network, and Add a printer shows it.
 - **`describe`:** what the printer reported, in neutral words (model, firmware, paper width, characters a line,
   accessories, problem). Core never reads the provider's own fields in `devices.info`; rows without
   `printerProvider` are Star's.
@@ -73,4 +76,5 @@ list in `index.ts`) declares:
   in, take its job, finish a job). Core keeps the printer key, pairing slips and the queue. Star's first address,
   `/api/cloudprnt/<printer key>`, stays for printers already set up.
 
-Star CloudPRNT is the only provider. Later: Devices → Add printer picks a make the same way as card machines (#10).
+Star CloudPRNT is the only provider. **Add a printer** (admin Devices → Printers, and the KDS) lists every make with
+what it can do and its setup; the admin picks a make from a list.

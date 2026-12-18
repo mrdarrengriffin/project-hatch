@@ -35,6 +35,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
   import { actions } from 'astro:actions';
   import { elapsed, onReadyStrip, ticketHtml, urgency, waited, type TicketData } from '~/client/kds/ticket';
   import { isNight, londonTime, type ThemeSetting } from '~/client/theme';
+  import type { PrinterMake } from '~/modules/printing/service';
 
   interface Status { id: string; name: string; colour: string; closed: boolean; alerting: boolean }
   /** A device's one status (D41), worked out on the server. */
@@ -75,8 +76,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
       squareMode: 'live' | 'test';
       testDevices: { id: string; name: string }[];
       printers: { id: string; name: string; status: 'active' | 'offline'; online: boolean; lastSeenAt: number | null; state: DeviceState; details: string[]; queued: number }[];
-      printerUrl: string;
-      printerSetup: string;
+      printerMakes: PrinterMake[];
     };
     orders: TicketData[];
   }
@@ -545,11 +545,21 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
         </div>`;
       })
       .join('');
-    const setup = `<div class="kd kd-setup"><strong>Add a printer</strong>
-      <p class="kd-term">${esc(d.devices.printerSetup)}</p>
-      <code class="kd-url">${esc(d.devices.printerUrl)}</code>
-      <p class="kd-term">Use an address the printer can reach (on a home network, this computer's IP). It prints a code; accept it from the bell.</p>
-      <div class="kd-actions"><button class="kb-text" data-copy-url>Copy address</button></div></div>`;
+    // Add a printer: each make sets up its own way (D33); today every make's printer calls Hatch at an address.
+    const makes = d.devices.printerMakes;
+    const setup = makes
+      .map((m) => {
+        const steps = m.setup.steps.map((s, i) => `<p class="kd-term">${i + 1}. ${esc(s)}</p>`).join('');
+        const address = m.address
+          ? `<code class="kd-url">${esc(m.address)}</code>
+      <p class="kd-term">Use an address the printer can reach (on a home network, this computer's IP).</p>
+      <div class="kd-actions"><button class="kb-text" data-copy-url="${esc(m.address)}">Copy address</button></div>`
+          : '';
+        return `<div class="kd kd-setup"><strong>Add a printer${makes.length > 1 ? ` · ${esc(m.name)}` : ''}</strong>
+      <p class="kd-term">${esc(m.name)}: ${esc(m.can.join(' · '))}</p>${steps}${address}
+      <p class="kd-term">It prints a code; accept it from the bell.</p></div>`;
+      })
+      .join('');
     return `<div class="km km-left km-wide" data-devices-panel><p class="km-title">Pair a device</p>${pairingHtml(d)}<p class="km-title">Kiosks · ${esc(d.brand.name)}</p>${
       rows || '<p class="kn-empty">No kiosks yet. Choose Pair a kiosk above.</p>'
     }<p class="km-title">Kitchen displays</p>${screensHtml(d)}${terminalsHtml(d)}<p class="km-title">Printers</p>${printers}${setup}</div>`;
@@ -795,7 +805,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     if (d.testPrint) return run(() => actions.kds.testPrint({ id: d.testPrint! }), 'Test print sent');
     if (d.clearQueue) return run(() => actions.kds.clearPrintQueue({ id: d.clearQueue! }), 'Print queue cleared');
     if (d.copyUrl) {
-      void navigator.clipboard?.writeText(data.devices.printerUrl).catch(() => {});
+      void navigator.clipboard?.writeText(d.copyUrl).catch(() => {});
       return toast('Address copied');
     }
     if (d.filter) return (ui.filter = d.filter), draw();

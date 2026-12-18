@@ -33,6 +33,15 @@ export interface PrinterData {
   [field: string]: unknown;
 }
 
+/**
+ * How staff set up one of a make's printers. Each make works its own way, and Devices and the KDS show whichever
+ * kind it declares. `address`: the printer calls Hatch, so staff enter Hatch's address (shown after the steps) in
+ * the printer's settings. A make that connects differently brings its own kind with its provider, for example an
+ * account to sign in to and then choose its printers from (as card providers do), or a relay to install on the
+ * truck's network.
+ */
+export type PrinterSetup = { kind: 'address'; steps: string[] };
+
 /** A printer in neutral words, for Devices, the KDS and the health board. */
 export interface PrinterSummary {
   /** e.g. "Star mC-Print2"; null until the printer says. */
@@ -76,8 +85,7 @@ export interface PrinterProvider {
   /** The make, as staff know it. */
   name: string;
   capabilities: PrinterCapabilities;
-  /** What staff do on the printer to point it at Hatch; the address follows. */
-  setup: string;
+  setup: PrinterSetup;
   describe(data: PrinterData | null): PrinterSummary;
   /** The provider's protocol, for printers that call Hatch: one HTTP request in, its answer out. */
   handle(request: Request, hooks: PrinterHooks): Promise<Response>;
