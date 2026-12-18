@@ -1,0 +1,120 @@
+---
+import { actions } from 'astro:actions';
+
+/**
+ * AI menu photos (issue #11): enhance an item's photo, compare it with the original, then use it or keep the original.
+ * Only shown when the Console has AI photos on for the business (`aiFeature`), and the item has a photo.
+ */
+interface Props {
+  itemId: string;
+  /** An enhanced photo is in use and the staff's own is kept. */
+  enhanced: boolean;
+}
+const { itemId, enhanced } = Astro.props;
+---
+
+<section class="panel">
+  <h2>Enhance photo</h2>
+  <p class="muted">
+    Turns your photo into a clean, studio-style menu photo. The food stays exactly as it is; you see the result before
+    anything changes, and your own photo is always kept.
+  </p>
+  <photo-enhance data-item={itemId}>
+    <p class="row">
+      <button type="button" class="btn btn-primary" data-enhance>{enhanced ? 'Enhance again' : 'Enhance photo'}</button>
+      <span class="muted" data-status role="status"></span>
+    </p>
+    <div class="compare" data-compare hidden>
+      <figure><img data-before alt="Your photo" /><figcaption>Your photo</figcaption></figure>
+      <figure><img data-after alt="Enhanced photo" /><figcaption>Enhanced</figcaption></figure>
+      <p class="row">
+        <button type="button" class="btn btn-primary" data-use>Use this photo</button>
+        <button type="button" class="btn" data-keep>Keep my photo</button>
+      </p>
+    </div>
+  </photo-enhance>
+  {
+    enhanced && (
+      <form method="post" action={actions.menu.restorePhoto} data-confirm="Go back to your own photo? The enhanced one is deleted.">
+        <input type="hidden" name="itemId" value={itemId} />
+        <p class="muted">The menu shows an enhanced photo. <button class="btn small">Restore original photo</button></p>
+      </form>
+    )
+  }
+</section>
+
+<style>
+  .compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 1rem; }
+  .compare[hidden] { display: none; }
+  .compare figure { margin: 0; }
+  .compare img { width: 100%; aspect-ratio: 1; object-fit: contain; background: #fff; border: 1px solid var(--bs-border-color); border-radius: .5rem; }
+  .compare figcaption { text-align: center; }
+  .compare .row { grid-column: 1 / -1; }
+</style>
+
+<script>
+  import { actions } from 'astro:actions';
+  import { finishPhoto } from '~/client/finish-photo';
+
+  class PhotoEnhance extends HTMLElement {
+    #id: string | null = null;
+    #finished: Blob | null = null;
+
+    connectedCallback() {
+      const $ = <T extends HTMLElement>(sel: string) => this.querySelector<T>(sel)!;
+      const enhance = $<HTMLButtonElement>('[data-enhance]');
+      const status = $('[data-status]');
+      const compare = $('[data-compare]');
+      const use = $<HTMLButtonElement>('[data-use]');
+      const keep = $<HTMLButtonElement>('[data-keep]');
+      const say = (text: string) => (status.textContent = text);
+      const busy = (on: boolean) => [enhance, use, keep].forEach((b) => (b.disabled = on));
+
+      enhance.addEventListener('click', async () => {
+        busy(true);
+        compare.hidden = true;
+        say('Enhancing… this can take up to a minute.');
+        const { data, error } = await actions.menu.enhancePhoto({ itemId: this.dataset.item! });
+        busy(false);
+        if (error) return say(error.message);
+        if ('refused' in data) return say(data.refused);
+        try {
+          this.#finished = await finishPhoto(data.after, { studio: data.prompt === 'studio', transparent: data.transparent });
+        } catch {
+          return say('The result couldn’t be shown. Please try again.');
+        }
+        this.#id = data.id;
+        $<HTMLImageElement>('[data-before]').src = data.before;
+        $<HTMLImageElement>('[data-after]').src = URL.createObjectURL(this.#finished);
+        compare.hidden = false;
+        say('');
+      });
+
+      use.addEventListener('click', async () => {
+        if (!this.#id || !this.#finished) return;
+        busy(true);
+        say('Saving…');
+        const form = new FormData();
+        form.set('id', this.#id);
+        form.set('image', new File([this.#finished], `photo.${this.#finished.type === 'image/webp' ? 'webp' : 'png'}`, { type: this.#finished.type }));
+        const { error } = await actions.menu.usePhoto(form);
+        if (error) {
+          busy(false);
+          return say(error.message);
+        }
+        location.reload();
+      });
+
+      keep.addEventListener('click', async () => {
+        if (!this.#id) return;
+        busy(true);
+        await actions.menu.discardPhoto({ id: this.#id });
+        this.#id = this.#finished = null;
+        compare.hidden = true;
+        busy(false);
+        say('Kept your photo.');
+      });
+    }
+  }
+  customElements.define('photo-enhance', PhotoEnhance);
+</script>

@@ -2,6 +2,7 @@
 import { actions } from 'astro:actions';
 import AdminShell from '~/components/AdminShell.astro';
 import PhotoInput from '~/components/PhotoInput.astro';
+import PhotoEnhance from '~/components/PhotoEnhance.astro';
 import RecipeEditor from '~/components/RecipeEditor.astro';
 import { afterActions, noteFrom } from '~/server/admin/forms';
 import { ctxFrom } from '~/server/context';
@@ -10,6 +11,8 @@ import { penceToInput } from '~/modules/catalogue/inputs';
 import { formatPence } from '~/modules/catalogue/pricing/price-basket';
 import { getItem, itemLists, itemOverrides, listCategories, listModifierLists, listTaxRates } from '~/modules/catalogue/service';
 import { listIngredients, recipesFor } from '~/modules/inventory/service';
+import { aiFeature } from '~/modules/ai/service';
+import { FEATURE as AI_PHOTOS } from '~/modules/ai/photos/service';
 import { recipeCost } from '~/modules/inventory/stock';
 
 const ctx = ctxFrom(Astro.locals);
@@ -28,18 +31,20 @@ const { redirect, problem } = afterActions(Astro, [
   [actions.menu.moveLinkedList, null],
   [actions.menu.setListRules, 'saved'],
   [actions.menu.setOverride, 'saved'],
+  [actions.menu.restorePhoto, 'saved'],
 ]);
 if (redirect) return Astro.redirect(redirect);
 
 const item = isNew ? null : await getItem(ctx, Astro.params.id!);
 if (!isNew && !item) return new Response('Item not found', { status: 404 });
-const [cats, rates, lists, links, overrides, ingredients] = await Promise.all([
+const [cats, rates, lists, links, overrides, ingredients, aiPhotos] = await Promise.all([
   listCategories(ctx),
   listTaxRates(ctx),
   listModifierLists(ctx),
   item ? itemLists(ctx, item.id) : Promise.resolve([]),
   item ? itemOverrides(ctx, item.id) : Promise.resolve([]),
   listIngredients(ctx),
+  aiFeature(ctx, AI_PHOTOS),
 ]);
 if (cats.length === 0) return Astro.redirect('/admin/items');
 const recipes = await recipesFor(ctx, 'variation', item?.variations.map((v) => v.id) ?? []);
@@ -120,6 +125,8 @@ const margin = (price: number, cost: number | null) => (cost === null ? '' : `${
     {err.image && <span class="field-error">{err.image}</span>}
     <p><button class="btn btn-primary">{item ? 'Save item' : 'Create item'}</button></p>
   </form>
+
+  {item?.imageKey && aiPhotos && <PhotoEnhance itemId={item.id} enhanced={!!item.originalImageKey} />}
 
   {
     item && (

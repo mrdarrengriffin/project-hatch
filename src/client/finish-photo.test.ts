@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest';
+import { clearHaze, contentBox, FILL, placement } from './finish-photo';
+
+/** A w × h RGBA image, white and opaque, with a dark opaque rectangle. */
+function image(w: number, h: number, rect: { x: number; y: number; width: number; height: number } | null, transparent = false) {
+  const data = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      const inside = rect && x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height;
+      data.set(inside ? [120, 80, 40, 255] : transparent ? [0, 0, 0, 0] : [255, 255, 255, 255], i);
+    }
+  }
+  return data;
+}
+
+describe('finishing an AI photo', () => {
+  it('finds the food on white', () => {
+    expect(contentBox(image(100, 80, { x: 10, y: 20, width: 50, height: 30 }), 100, 80, false)).toEqual({ x: 10, y: 20, width: 50, height: 30 });
+  });
+
+  it('finds the food on transparent, ignoring haze once cleared', () => {
+    const data = image(100, 100, { x: 30, y: 30, width: 20, height: 40 }, true);
+    for (let i = 3; i < data.length; i += 4) if (data[i] === 0) data[i] = 10; // a 4 % haze everywhere
+    clearHaze(data);
+    expect(data[3]).toBe(0);
+    expect(contentBox(data, 100, 100, true)).toEqual({ x: 30, y: 30, width: 20, height: 40 });
+  });
+
+  it('ignores a stray speck near the edge', () => {
+    const data = image(200, 200, { x: 50, y: 50, width: 100, height: 100 });
+    data.set([0, 0, 0, 255], (2 * 200 + 2) * 4); // one dark pixel at (2, 2)
+    expect(contentBox(data, 200, 200, false)).toEqual({ x: 50, y: 50, width: 100, height: 100 });
+  });
+
+  it('gives null when there is only background', () => {
+    expect(contentBox(image(50, 50, null), 50, 50, false)).toBeNull();
+  });
+
+  it('scales the longer side to the fill and centres', () => {
+    const at = placement({ width: 400, height: 200 }, 1000);
+    expect(at).toEqual({ x: (1000 - 1000 * FILL) / 2, y: 300, width: 1000 * FILL, height: 400 });
+  });
+});
