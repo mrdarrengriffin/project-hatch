@@ -21,7 +21,7 @@
 .kt--closed { opacity: .5; }
 
 /* Header: number and name, status dot and word, how it came in; the timer on the right. */
-.kt-head { display: grid; gap: 10px; padding: 14px var(--kt-pad) 12px; border-bottom: 1px solid var(--line); }
+.kt-head { display: grid; gap: 6px; padding: 14px var(--kt-pad) 12px; border-bottom: 1px solid var(--line); }
 .kt-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .kt-title { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .kt-num { font-size: 28px; font-weight: 800; line-height: 1; letter-spacing: -.03em; }
