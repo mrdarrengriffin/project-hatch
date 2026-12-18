@@ -24,7 +24,15 @@ Feature-by-feature status is in `docs/features.md`; the reasons behind each part
 - **2026-12-17 to 12-18:** the Console (D46, D50, D51), payment providers (D49), AI menu photos (D52).
 
 ## Next
-Being re-planned (2026-12-18); see the GitHub issues.
+One feature at a time, in this order (agreed 2026-12-18). Each issue holds the plan and where it stands.
+1. **Console basics** (#12): change password, a fuller businesses list, AI usage and costs, email, retire `/setup`.
+2. **Printer providers** (#14), then the shorter test print (#13) and several printers (#6).
+3. **Standalone card machine and payments loose ends** (#10), then pay at the window (#1).
+4. **Pause and close ordering from the admin** (#8).
+5. **Legacy importer** (#9).
+6. **Plans, add-ons and the plugin API** (#5), then billing.
+
+Later: AI photos for options and charging (#15), design system (#4), loyalty (#3), Square sandbox e2e (#7).
 
 ## Phase 2: Migrate clients
 - Import each client's catalogue and settings; run Hatch alongside the legacy system for a service or two, then
