@@ -2,7 +2,7 @@
 import ConsoleShell from '~/components/ConsoleShell.astro';
 import ProblemList from '~/components/ProblemList.astro';
 import { healthBoard } from '~/modules/console/health';
-import { cronCheck } from '~/modules/console/health-rules';
+import { agoText, cronCheck } from '~/modules/console/health-rules';
 import { lastCronRun } from '~/modules/problems/heartbeat';
 import { recentProblems } from '~/modules/problems/service';
 import { getDb } from '~/server/db';
@@ -15,12 +15,6 @@ const names = new Map(rows.map((r) => [r.tenant.id, r.name]));
 const tone = { ok: 'text-success', warn: 'text-warning-emphasis', bad: 'text-danger', off: 'text-body-secondary' } as const;
 const dot = { ok: 'bg-success', warn: 'bg-warning', bad: 'bg-danger', off: 'bg-secondary-subtle' } as const;
 const trading = { open: 'Open', paused: 'Paused', closed: 'Closed' } as const;
-const ago = (d: Date) => {
-  const m = Math.floor((Date.now() - d.getTime()) / 60_000);
-  if (m < 60) return `${Math.max(m, 0)} min ago`;
-  if (m < 48 * 60) return `${Math.floor(m / 60)} h ago`;
-  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Europe/London' });
-};
 const needing = rows.filter((r) => r.level === 'bad' || r.level === 'warn').length;
 ---
 
@@ -65,7 +59,7 @@ const needing = rows.filter((r) => r.level === 'bad' || r.level === 'warn').leng
               </td>
               <td class={tone[r.square.level]}>{r.square.text}</td>
               <td class={tone[r.problems.level]}>{r.problems.text}</td>
-              <td>{r.lastOrderAt ? ago(r.lastOrderAt) : <span class="muted">Never</span>}</td>
+              <td>{r.lastOrderAt ? agoText(r.lastOrderAt) : <span class="muted">Never</span>}</td>
             </tr>
           ))
         }

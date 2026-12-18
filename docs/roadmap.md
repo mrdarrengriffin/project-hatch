@@ -25,7 +25,7 @@ Feature-by-feature status is in `docs/features.md`; the reasons behind each part
 
 ## Next
 One feature at a time, in this order (agreed 2026-12-18). Each issue holds the plan and where it stands.
-1. **Console basics** (#12): change password, a fuller businesses list, AI usage and costs, email, retire `/setup`.
+1. **Console basics** (#12): AI usage and costs, email, retire `/setup`.
 2. **Printer providers** (#14), then the shorter test print (#13) and several printers (#6).
 3. **Standalone card machine and payments loose ends** (#10), then pay at the window (#1).
 4. **Pause and close ordering from the admin** (#8).

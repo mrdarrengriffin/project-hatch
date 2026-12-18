@@ -1,11 +1,17 @@
 ---
 import ConsoleShell from '~/components/ConsoleShell.astro';
+import { healthBoard } from '~/modules/console/health';
+import { agoText } from '~/modules/console/health-rules';
 import { listBusinesses } from '~/modules/console/service';
 import { getDb } from '~/server/db';
 
-const rows = await listBusinesses(getDb());
+/** Every business by name, with what the health board knows about each (issue #12): card, devices, orders, problems. */
+const db = getDb();
+const [rows, board] = await Promise.all([listBusinesses(db), healthBoard(db)]);
+const health = new Map(board.map((h) => [h.tenant.id, h]));
 const since = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/London' });
 const statusLabel = (s: string) => s[0]!.toUpperCase() + s.slice(1);
+const tone = { ok: 'text-success', warn: 'text-warning-emphasis', bad: 'text-danger', off: 'text-body-secondary' } as const;
 ---
 
 <ConsoleShell title="Businesses">
@@ -15,18 +21,28 @@ const statusLabel = (s: string) => s[0]!.toUpperCase() + s.slice(1);
       rows.length ? (
         <table>
           <thead>
-            <tr><th>Business</th><th>Address</th><th>Status</th><th>Owner</th><th>Since</th></tr>
+            <tr><th>Business</th><th>Status</th><th>Owner</th><th>Card</th><th>Devices</th><th>Last order</th><th>Problems</th><th>Since</th></tr>
           </thead>
           <tbody>
-            {rows.map(({ tenant, owners }) => (
-              <tr>
-                <td><a href={`/businesses/${tenant.id}`}>{tenant.name}</a></td>
-                <td><code>{tenant.slug}</code></td>
-                <td><span class="pill">{statusLabel(tenant.status)}</span></td>
-                <td>{owners.length ? owners.map((o) => <div>{o.name} <span class="muted">{o.email}</span></div>) : <span class="muted">Not set up yet</span>}</td>
-                <td>{since(tenant.createdAt)}</td>
-              </tr>
-            ))}
+            {rows.map(({ tenant, owners }) => {
+              const h = health.get(tenant.id);
+              return (
+                <tr>
+                  <td>
+                    <a href={`/businesses/${tenant.id}`}>{tenant.name}</a>
+                    <div><code class="small">{tenant.slug}</code></div>
+                    {h?.failed && <div class="field-error">Couldn’t check: {h.failed}</div>}
+                  </td>
+                  <td><span class="pill">{statusLabel(tenant.status)}</span></td>
+                  <td>{owners.length ? owners.map((o) => <div>{o.name} <span class="muted">{o.email}</span></div>) : <span class="muted">Not set up yet</span>}</td>
+                  <td class={h ? tone[h.square.level] : ''}>{h?.square.text ?? '–'}</td>
+                  <td class={h?.devices ? tone[h.devices.needing ? (h.devices.overall === 'bad' ? 'bad' : 'warn') : h.devices.overall] : ''}>{h?.devices?.summary ?? '–'}</td>
+                  <td>{h?.lastOrderAt ? agoText(h.lastOrderAt) : <span class="muted">Never</span>}</td>
+                  <td class={h ? tone[h.problems.level] : ''}>{h?.problems.text ?? '–'}</td>
+                  <td>{since(tenant.createdAt)}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       ) : (

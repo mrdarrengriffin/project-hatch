@@ -37,6 +37,14 @@ export function problemsCheck(count: number): Check {
   return { level: 'warn', text: `${count} in 24 hours` };
 }
 
+/** When something last happened, short: minutes, then hours up to two days, then the date. */
+export function agoText(d: Date, now = Date.now()): string {
+  const m = Math.floor((now - d.getTime()) / 60_000);
+  if (m < 60) return `${Math.max(m, 0)} min ago`;
+  if (m < 48 * 60) return `${Math.floor(m / 60)} h ago`;
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Europe/London' });
+}
+
 const RANK: Record<Level, number> = { bad: 0, warn: 1, ok: 2, off: 3 };
 
 /** Worst first, then by name. */

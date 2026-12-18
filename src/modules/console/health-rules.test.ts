@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { byWorst, cronCheck, overallLevel, problemsCheck, squareCheck } from './health-rules';
+import { agoText, byWorst, cronCheck, overallLevel, problemsCheck, squareCheck } from './health-rules';
 
 const MIN = 60_000;
 
@@ -8,6 +8,12 @@ describe('health board checks', () => {
     expect(cronCheck(null).level).toBe('warn');
     expect(cronCheck(new Date(0), 3 * MIN)).toEqual({ level: 'ok', text: 'Ran 3 min ago' });
     expect(cronCheck(new Date(0), 20 * MIN)).toEqual({ level: 'bad', text: 'Last ran 20 min ago' });
+  });
+
+  it('says when something last happened', () => {
+    expect(agoText(new Date(0), 5 * MIN)).toBe('5 min ago');
+    expect(agoText(new Date(0), 3 * 60 * MIN)).toBe('3 h ago');
+    expect(agoText(new Date(Date.UTC(2026, 11, 1, 12)), Date.UTC(2026, 11, 10, 12))).toBe('1 Dec');
   });
 
   it('judges Square by what the business is doing', () => {
