@@ -557,9 +557,10 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     const lateAfter = d?.settings.lateAfterMinutes ?? 10;
     return { lateAfter, warnAfter: Math.max(1, Math.floor(lateAfter / 2)) };
   };
+  /** The status an order moves to next, for its button: name (shortened) and colour. */
   const nextStatus = (d: Data, o: TicketData) => {
-    const i = d.statuses.findIndex((s) => s.name === o.statusName);
-    return d.statuses[i + 1]?.name.replace(/ to collect$/, '') ?? null;
+    const s = o.closed ? null : d.statuses[d.statuses.findIndex((x) => x.name === o.statusName) + 1];
+    return { nextStatus: s?.name.replace(/ to collect$/, '') ?? null, nextColour: s?.colour ?? null };
   };
 
   /** The last open status ("Ready to collect"): its orders shrink to the Ready strip after a while (D47). */
@@ -585,7 +586,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
       : '';
     board.innerHTML = shown.length
       ? shown
-          .map((o) => ticketHtml(o, { density: ui.compact ? 'compact' : 'comfortable', showPrices: ui.prices, now, nextStatus: o.closed ? null : nextStatus(d, o), ...lateness(d) }))
+          .map((o) => ticketHtml(o, { density: ui.compact ? 'compact' : 'comfortable', showPrices: ui.prices, now, ...nextStatus(d, o), ...lateness(d) }))
           .join('')
       : `<p class="kds-none">${f === 'All' ? 'No open orders.' : `No ${esc(f)} orders.`}</p>`;
     root.classList.toggle('is-closed', d.ordering.state === 'closed');

@@ -52,6 +52,8 @@ export interface TicketOptions {
   now: number;
   /** Name of the next status, for the advance button; none at the last one. */
   nextStatus?: string | null;
+  /** Its colour, shown as a dot on the button: the colour the ticket turns next. */
+  nextColour?: string | null;
   /** Minutes after which the timer turns amber, then red. */
   warnAfter?: number;
   lateAfter?: number;
@@ -146,12 +148,10 @@ export function ticketHtml(t: TicketData, o: TicketOptions): string {
     })
     .join('');
 
-  // Top row: number, name and timer. Under it, the order's details in full: status, how it came in, payment.
-  // Cash due has its own strip, so the details don't repeat it.
+  // Top row: number, name and timer. Under it, the order's details: status and how it came in. Payment is in the footer.
   const details = [
     `<span class="kt-status"><i></i>${esc(t.statusName)}</span>`,
     `<span>${esc(t.channel)}${t.collectAt ? ` · collect ${esc(t.collectAt)}` : ''}</span>`,
-    cash ? '' : `<span>${paymentLabel(t)}</span>`,
     t.refund ? `<b class="kt-refund kt-refund--${t.refund}">${refundText(t.refund)}</b>` : '',
   ].filter(Boolean);
   // Tapping the header opens the order's menu (status, reprint, cancel, refund...), so it's a button.
@@ -165,7 +165,13 @@ export function ticketHtml(t: TicketData, o: TicketOptions): string {
 
   const collect = cash ? `<div class="kt-cash"><span>Cash due <b>${money(t.totalPence)}</b></span><button data-collect="${t.id}">Cash taken</button></div>` : '';
 
-  const footer = o.nextStatus ? `<footer class="kt-foot"><button class="kt-next" data-advance="${t.id}">${esc(o.nextStatus)} →</button></footer>` : '';
+  // Footer (lab footer round 2, no. 12): item count and payment, a check before bagging, then the next step with
+  // the colour the ticket turns next.
+  const items = t.lines.reduce((n, l) => n + l.quantity, 0);
+  const next = o.nextStatus
+    ? `<button class="kt-next" data-advance="${t.id}">${o.nextColour ? `<i style="background:${esc(o.nextColour)}"></i>` : ''}${esc(o.nextStatus)}</button>`
+    : '';
+  const footer = `<footer class="kt-foot"><p class="kt-sum"><b>${items} item${items === 1 ? '' : 's'}</b><span>${paymentLabel(t)}</span></p>${next}</footer>`;
 
   return `<article class="${classes}" style="--s:${t.statusColour}" data-order="${t.id}">${header}${collect}<ol class="kt-lines">${lines}</ol>${footer}</article>`;
 }

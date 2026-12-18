@@ -15,8 +15,10 @@ describe('refund on the ticket', () => {
     expect(refundText(null)).toBe('');
     expect(refundText(undefined)).toBe('');
   });
-  it('shows it beside the payment', () => {
-    expect(ticketHtml({ ...t, refund: 'pending' }, opts)).toContain('Part refunded £10.00</span><span class="kt-sep" aria-hidden="true">·</span><b class="kt-refund kt-refund--pending">Refund pending</b>');
+  it('flags it in the header, with the payment in the footer', () => {
+    const html = ticketHtml({ ...t, refund: 'pending' }, opts);
+    expect(html).toContain('<span class="kt-sep" aria-hidden="true">·</span><b class="kt-refund kt-refund--pending">Refund pending</b>');
+    expect(html.slice(html.indexOf('<footer'))).toContain('<span>Part refunded £10.00</span>');
     expect(ticketHtml({ ...t, refund: 'failed' }, { ...opts, density: 'compact' })).toContain('kt-refund--failed">Refund failed</b>');
   });
   it('says nothing when there is no refund problem', () => {
@@ -54,6 +56,17 @@ describe('ticket states', () => {
     const html = ticketHtml({ ...base, paymentState: 'awaiting_cash', totalPence: 1600 }, { ...opts, nextStatus: 'Collected' });
     expect(html).toContain('Cash due <b>£16.00</b>');
     expect(html).toContain('>Cash taken</button>');
+  });
+  it('puts the item count and payment in the footer, not the header', () => {
+    const t = { ...base, paymentState: 'paid', totalPence: 2220, lines: [{ id: 'l1', name: 'Cola', quantity: 2, done: false, modifiers: [] }, { id: 'l2', name: 'Fries', quantity: 1, done: false, modifiers: [] }] };
+    const html = ticketHtml(t, opts);
+    const [head, foot] = [html.slice(0, html.indexOf('</button>')), html.slice(html.indexOf('<footer'))];
+    expect(foot).toContain('<b>3 items</b><span>Paid £22.20</span>');
+    expect(head).not.toContain('Paid');
+  });
+  it('shows the next status with its colour, and no button at the last one', () => {
+    expect(ticketHtml(base, { ...opts, nextStatus: 'Ready', nextColour: '#16a34a' })).toContain('<i style="background:#16a34a"></i>Ready</button>');
+    expect(ticketHtml(base, { ...opts, nextStatus: null })).not.toContain('data-advance');
   });
   it('is marked late after the late time (shown as "Late")', () => {
     const placed = 1_000_000_000_000;

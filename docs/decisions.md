@@ -518,8 +518,10 @@ so a truck on a weak signal still sees them. They are scoped to the KDS for now;
 - **Extras the kitchen way:** default choices are left off ("Regular" crust), removals ("No onion") are red, paid
   add-ons read "+ Bacon", other choices as they are. Order lines now snapshot whether each extra was a default
   (`order_line_modifiers.is_default`); orders saved before this show every extra, as before.
-- **Tap the header for the menu** (status, reprint, cancel, refund, free): no ••• button, so the footer holds only the
-  next step, a smaller button under a full-width rule (owner, 2026-12-18).
+- **Tap the header for the menu** (status, reprint, cancel, refund, free): no ••• button.
+- **Footer** (lab footer rounds, no. 12, owner, 2026-12-18): a grey tray with the item count and payment (moved down from
+  the header, a check before bagging) and the next step on a white button with a dot in the colour the ticket turns next.
+  The timer is in Roboto Mono (round 4), stored in the app with the other fonts.
 - **"Cash taken"** on the cash strip, so it no longer reads like the "Collected" status button.
 - **Ready strip:** an order at the last open status, with nothing owed, shrinks to its number in a strip above the board
   after a while (setting, default 2 minutes; 0 for straight away). Tap a number to show its ticket again.
