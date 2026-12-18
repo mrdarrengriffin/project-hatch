@@ -108,8 +108,9 @@ const current = (l: { href: string; match?: (p: string) => boolean }) => (l.matc
 <script>
   import { watchMenu } from '~/client/menu-live';
 
-  // Another device changed the menu: reload to show it, unless the owner is part-way through typing here, or a form
-  // is being sent (reloading then would throw away its result).
+  // Another device changed the menu: reload to show it, unless the owner is part-way through typing here, a form is
+  // being sent (reloading then would throw away its result), or the page has work in hand (an element marked
+  // data-busy, e.g. AI photo results waiting for a choice).
   let dirty = false;
   document.addEventListener('input', () => (dirty = true));
   document.addEventListener('submit', () => (dirty = true));
@@ -124,6 +125,7 @@ const current = (l: { href: string; match?: (p: string) => boolean }) => (l.matc
   const showsDevices = location.pathname === '/admin' || location.pathname === '/admin/devices';
   watchMenu(
     () => {
+      if (document.querySelector('[data-busy]')) return;
       if (!dirty) refresh();
       else document.querySelector<HTMLElement>('[data-changed]')!.hidden = false;
     },

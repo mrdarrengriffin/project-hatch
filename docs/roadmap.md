@@ -13,7 +13,9 @@ describe the parts that carried over.
   D34-D38), now behind the payment provider interface with several card providers connectable (D49).
 - **Console** (platform admin, D46, #12): businesses, owner invites, support access, health board and problems log,
   AI settings per business (D50), platform settings: a notice to every business and what new businesses start with (D51).
-- **Next:** the AI photo feature in the business's admin (#11); admin restructure continues (`docs/structure.md`);
+- **AI menu photos** (#11, D?): Enhance photo on the item page and Enhance all photos; staff approve each result and
+  their own photo is kept; each run's cost is recorded. Not yet: option photos, the warm style, allowances and billing.
+- **Next:** admin restructure continues (`docs/structure.md`);
   the standalone card machine provider (D49).
 
 ## Done: the redesign, steps 1-6 (2026-12-14)

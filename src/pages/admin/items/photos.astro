@@ -1,0 +1,145 @@
+---
+import AdminShell from '~/components/AdminShell.astro';
+import { ctxFrom } from '~/server/context';
+import { imageUrl } from '~/server/media/images';
+import { listItems } from '~/modules/catalogue/service';
+import { aiFeature } from '~/modules/ai/service';
+import { FEATURE as AI_PHOTOS } from '~/modules/ai/photos/service';
+
+/**
+ * "Enhance all photos" (issue #11): every item whose photo hasn't been enhanced yet, one after another; staff use or
+ * keep each result as it arrives. Only there when the Console has AI photos on for the business.
+ */
+const ctx = ctxFrom(Astro.locals);
+if (!(await aiFeature(ctx, AI_PHOTOS))) return Astro.redirect('/admin/items');
+const items = (await listItems(ctx)).filter((i) => i.imageKey && !i.originalImageKey);
+---
+
+<AdminShell title="Enhance all photos">
+  <p><a href="/admin/items">← All items</a></p>
+  <p class="muted">
+    Each photo becomes a clean, studio-style menu photo, one at a time. The food stays exactly as it is. For each one,
+    choose <strong>Use this photo</strong> or <strong>Keep my photo</strong>. Nothing changes on the menu until you
+    choose, and your own photos are always kept.
+  </p>
+  {
+    items.length === 0 ? (
+      <p class="panel">Every item with a photo already has an enhanced one. Add photos to more items to enhance them.</p>
+    ) : (
+      <photo-batch>
+        <p class="row">
+          <button type="button" class="btn btn-primary" data-start>Enhance {items.length} {items.length === 1 ? 'photo' : 'photos'}</button>
+          <button type="button" class="btn" data-stop hidden>Stop after this one</button>
+          <span class="muted" data-status role="status"></span>
+        </p>
+        <div class="cards">
+          {items.map((i) => (
+            <article class="panel card" data-item={i.id}>
+              <h2>{i.name}</h2>
+              <div class="pair">
+                <figure><img src={imageUrl(i.imageKey)} alt={`${i.name}: your photo`} /><figcaption>Your photo</figcaption></figure>
+                <figure><img data-after alt={`${i.name}: enhanced`} hidden /><span class="muted" data-note>Waiting</span><figcaption>Enhanced</figcaption></figure>
+              </div>
+              <p class="row" data-choose hidden>
+                <button type="button" class="btn btn-primary small" data-use>Use this photo</button>
+                <button type="button" class="btn small" data-keep>Keep my photo</button>
+              </p>
+            </article>
+          ))}
+        </div>
+      </photo-batch>
+    )
+  }
+</AdminShell>
+
+<style>
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: 1rem; align-items: start; }
+  .card h2 { font-size: 1.1rem; }
+  .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+  .pair figure { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; }
+  .pair img, .pair [data-note] { width: 100%; aspect-ratio: 1; object-fit: contain; background: #fff; border: 1px solid var(--bs-border-color); border-radius: .5rem; }
+  .pair [data-note] { display: grid; place-items: center; padding: .5rem; text-align: center; font-size: .8rem; line-height: 1.3; }
+  .pair img[hidden], .pair [data-note][hidden], [data-choose][hidden], [data-stop][hidden] { display: none; }
+  .pair figcaption { text-align: center; }
+</style>
+
+<script>
+  import { discardEnhanced, enhanceItem, useEnhanced } from '~/client/enhance-photo';
+
+  /** Enhances the cards one after another; each card's buttons work while the next one is being made. */
+  class PhotoBatch extends HTMLElement {
+    #stop = false;
+
+    connectedCallback() {
+      const start = this.querySelector<HTMLButtonElement>('[data-start]')!;
+      const stop = this.querySelector<HTMLButtonElement>('[data-stop]')!;
+      const status = this.querySelector('[data-status]')!;
+      start.addEventListener('click', async () => {
+        // Results wait here for a choice: the admin's live reload mustn't throw them away (AdminShell).
+        this.dataset.busy = '';
+        start.hidden = true;
+        stop.hidden = false;
+        this.#stop = false;
+        const cards = [...this.querySelectorAll<HTMLElement>('[data-item]')].filter((c) => !c.dataset.done);
+        for (const [n, card] of cards.entries()) {
+          if (this.#stop) break;
+          status.textContent = `Enhancing ${n + 1} of ${cards.length}…`;
+          await this.#enhance(card);
+        }
+        status.textContent = this.#stop ? 'Stopped.' : 'All done. Choose a photo for each item.';
+        stop.hidden = true;
+        // Stopped part way: the rest can be carried on with.
+        start.hidden = !this.#stop;
+        start.textContent = 'Carry on';
+      });
+      stop.addEventListener('click', () => {
+        this.#stop = true;
+        stop.hidden = true;
+        status.textContent = 'Stopping after this one…';
+      });
+    }
+
+    async #enhance(card: HTMLElement) {
+      const note = card.querySelector<HTMLElement>('[data-note]')!;
+      const after = card.querySelector<HTMLImageElement>('[data-after]')!;
+      const choose = card.querySelector<HTMLElement>('[data-choose]')!;
+      note.textContent = 'Enhancing…';
+      const result = await enhanceItem(card.dataset.item!);
+      card.dataset.done = '1';
+      if (typeof result === 'string') {
+        note.textContent = result;
+        return;
+      }
+      after.src = result.after;
+      after.hidden = false;
+      note.hidden = true;
+      choose.hidden = false;
+      const [use, keep] = choose.querySelectorAll('button');
+      use!.addEventListener('click', async () => {
+        use!.disabled = keep!.disabled = true;
+        const error = await useEnhanced(result);
+        if (error) {
+          use!.disabled = keep!.disabled = false;
+          return alertIn(card, error);
+        }
+        choose.hidden = true;
+        after.parentElement!.querySelector('figcaption')!.textContent = 'Now on the menu';
+      });
+      keep!.addEventListener('click', async () => {
+        use!.disabled = keep!.disabled = true;
+        await discardEnhanced(result);
+        choose.hidden = after.hidden = true;
+        note.hidden = false;
+        note.textContent = 'Kept your photo';
+      });
+    }
+  }
+
+  function alertIn(card: HTMLElement, text: string) {
+    let p = card.querySelector<HTMLElement>('.field-error');
+    if (!p) card.append((p = Object.assign(document.createElement('p'), { className: 'field-error' })));
+    p.textContent = text;
+  }
+
+  customElements.define('photo-batch', PhotoBatch);
+</script>

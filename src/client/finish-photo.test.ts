@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clearHaze, contentBox, FILL, placement } from './finish-photo';
+import { clearHaze, contentBox, FILL, placement, whitenBackground } from './finish-photo';
 
 /** A w × h RGBA image, white and opaque, with a dark opaque rectangle. */
 function image(w: number, h: number, rect: { x: number; y: number; width: number; height: number } | null, transparent = false) {
@@ -31,6 +31,15 @@ describe('finishing an AI photo', () => {
     const data = image(200, 200, { x: 50, y: 50, width: 100, height: 100 });
     data.set([0, 0, 0, 255], (2 * 200 + 2) * 4); // one dark pixel at (2, 2)
     expect(contentBox(data, 200, 200, false)).toEqual({ x: 50, y: 50, width: 100, height: 100 });
+  });
+
+  it('makes the off-white background pure white, but not light parts inside the food', () => {
+    const data = image(20, 20, { x: 5, y: 5, width: 10, height: 10 });
+    for (let i = 0; i < data.length; i += 4) if (data[i] === 255) data.fill(250, i, i + 3); // background at 250
+    data.fill(250, (10 * 20 + 10) * 4, (10 * 20 + 10) * 4 + 3); // a light pixel inside the food
+    whitenBackground(data, 20, 20);
+    expect([...data.subarray(0, 4)]).toEqual([255, 255, 255, 255]);
+    expect(data[(10 * 20 + 10) * 4]).toBe(250);
   });
 
   it('gives null when there is only background', () => {

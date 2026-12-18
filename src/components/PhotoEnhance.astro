@@ -53,12 +53,10 @@ const { itemId, enhanced } = Astro.props;
 </style>
 
 <script>
-  import { actions } from 'astro:actions';
-  import { finishPhoto } from '~/client/finish-photo';
+  import { discardEnhanced, enhanceItem, useEnhanced, type Enhanced } from '~/client/enhance-photo';
 
   class PhotoEnhance extends HTMLElement {
-    #id: string | null = null;
-    #finished: Blob | null = null;
+    #result: Enhanced | null = null;
 
     connectedCallback() {
       const $ = <T extends HTMLElement>(sel: string) => this.querySelector<T>(sel)!;
@@ -74,42 +72,33 @@ const { itemId, enhanced } = Astro.props;
         busy(true);
         compare.hidden = true;
         say('Enhancing… this can take up to a minute.');
-        const { data, error } = await actions.menu.enhancePhoto({ itemId: this.dataset.item! });
+        const result = await enhanceItem(this.dataset.item!);
         busy(false);
-        if (error) return say(error.message);
-        if ('refused' in data) return say(data.refused);
-        try {
-          this.#finished = await finishPhoto(data.after, { studio: data.prompt === 'studio', transparent: data.transparent });
-        } catch {
-          return say('The result couldn’t be shown. Please try again.');
-        }
-        this.#id = data.id;
-        $<HTMLImageElement>('[data-before]').src = data.before;
-        $<HTMLImageElement>('[data-after]').src = URL.createObjectURL(this.#finished);
+        if (typeof result === 'string') return say(result);
+        this.#result = result;
+        this.dataset.busy = ''; // a result waits for a choice: no live reload (AdminShell)
+        $<HTMLImageElement>('[data-before]').src = result.before;
+        $<HTMLImageElement>('[data-after]').src = result.after;
         compare.hidden = false;
         say('');
       });
 
       use.addEventListener('click', async () => {
-        if (!this.#id || !this.#finished) return;
+        if (!this.#result) return;
         busy(true);
         say('Saving…');
-        const form = new FormData();
-        form.set('id', this.#id);
-        form.set('image', new File([this.#finished], `photo.${this.#finished.type === 'image/webp' ? 'webp' : 'png'}`, { type: this.#finished.type }));
-        const { error } = await actions.menu.usePhoto(form);
-        if (error) {
-          busy(false);
-          return say(error.message);
-        }
-        location.reload();
+        const error = await useEnhanced(this.#result);
+        if (!error) return location.reload();
+        busy(false);
+        say(error);
       });
 
       keep.addEventListener('click', async () => {
-        if (!this.#id) return;
+        if (!this.#result) return;
         busy(true);
-        await actions.menu.discardPhoto({ id: this.#id });
-        this.#id = this.#finished = null;
+        await discardEnhanced(this.#result);
+        this.#result = null;
+        delete this.dataset.busy;
         compare.hidden = true;
         busy(false);
         say('Kept your photo.');

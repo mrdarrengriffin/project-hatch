@@ -6,6 +6,8 @@ import { ctxFrom } from '~/server/context';
 import { imageUrl } from '~/server/media/images';
 import { listCategories, listItems } from '~/modules/catalogue/service';
 import { formatPence } from '~/modules/catalogue/pricing/price-basket';
+import { aiFeature } from '~/modules/ai/service';
+import { FEATURE as AI_PHOTOS } from '~/modules/ai/photos/service';
 
 /** The shared catalogue: categories and their items. Brands choose what they sell on the Menus page. */
 const { redirect, problem } = afterActions(Astro, [
@@ -17,7 +19,8 @@ const { redirect, problem } = afterActions(Astro, [
 if (redirect) return Astro.redirect(redirect);
 
 const ctx = ctxFrom(Astro.locals);
-const [cats, items] = await Promise.all([listCategories(ctx), listItems(ctx)]);
+const [cats, items, aiPhotos] = await Promise.all([listCategories(ctx), listItems(ctx), aiFeature(ctx, AI_PHOTOS)]);
+const toEnhance = aiPhotos ? items.filter((i) => i.imageKey && !i.originalImageKey).length : 0;
 const price = (vs: { pricePence: number }[]) => {
   const p = vs.map((v) => v.pricePence);
   return Math.min(...p) === Math.max(...p) ? formatPence(p[0]!) : `${formatPence(Math.min(...p))}–${formatPence(Math.max(...p))}`;
@@ -29,6 +32,14 @@ const price = (vs: { pricePence: number }[]) => {
     The items every brand shares. An item has one or more sizes, each with its price, cost and recipe; extras add
     choices. Put items on a brand's menu under <a href="/admin/menus">Menus</a>.
   </p>
+  {
+    toEnhance > 0 && (
+      <p class="panel row cat-head">
+        <span>{toEnhance} {toEnhance === 1 ? 'photo hasn’t' : 'photos haven’t'} been enhanced yet.</span>
+        <a class="btn small btn-primary" href="/admin/items/photos">Enhance all photos</a>
+      </p>
+    )
+  }
 
   {
     cats.map((c, ci) => {

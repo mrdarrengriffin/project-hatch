@@ -1,8 +1,8 @@
 # AI menu photos: what we tested and what we learned
 
-Research for issue #11 (paid AI add-ons), done 2026-12-17. The photo feature isn't built yet; this is the evidence
-and the design to build from. Its settings are built (D50): the Console sets AI on or off and the model per business,
-and the feature reads them with `aiFeature(ctx, 'menu-photos')` (`src/modules/ai/`).
+Research for issue #11 (paid AI add-ons), done 2026-12-17; the feature was built on 2026-12-18 (D?, see "As built"
+below). The Console sets AI on or off and the model per business (D50), and the feature reads them with
+`aiFeature(ctx, 'menu-photos')` (`src/modules/ai/`).
 
 ## Goal
 
@@ -101,8 +101,8 @@ what went wrong in each round:
 
 **No special settings per photo**: every decision about a photo is made automatically.
 
-1. **Check the photo first** (cheap vision model, fractions of a penny): is the whole dish in view or is it a
-   close-up? Is it too small (under about 800 px) or blurry? Small or blurry photos get a friendly "a larger, sharper
+1. **Check the photo first** (cheap vision model, fractions of a penny; tested below): is the whole dish in view or is it a
+   close-up? Is it too small (under 600 px) or blurry? Small or blurry photos get a friendly "a larger, sharper
    photo will give a much better result" instead of a poor enhancement (and don't use up an allowance).
 2. **Pick the prompt from the check:** normal photo, studio prompt (white, or transparent on models that support
    it); close-up, the close-up prompt.
@@ -115,15 +115,42 @@ what went wrong in each round:
 Still to try:
 
 - **Faithful upscaling of small photos first** (e.g. Recraft Crisp Upscale on the gateway), so the editing model has
-  less detail to invent.
+  less detail to invent, and small photos needn't be turned away.
 - **The final studio prompt across all photos** with the four shortlisted models, then confirm the default model.
-- **The automatic photo check** (step 1): prompt and model for the vision check, tested on the same photos.
 - **The warm style with the studio fixes**: the studio prompt's PRESERVE list and detail rules with the warm wood
   surface and backdrop as the background, on FLUX.2 max first.
 
-Before building: a decision in `docs/decisions.md` on calling third-party models (Google, Black Forest Labs, OpenAI)
-through Cloudflare's AI Gateway. It stays inside Cloudflare for hosting and billing, but the models are other
-companies' services.
+## The photo check (tested 2026-12-18)
+
+The 11 photos plus two made blurry on purpose, three Cloudflare vision models, one JSON answer each:
+
+- **Asking "is it a close-up?" failed:** two models called the burger and fried chicken cut-outs close-ups (whole
+  food, large, no container). Asking the concrete question, **"does the food run off the edges of the photo?"**, fixed
+  it.
+- **Llama 4 Scout** (`@cf/meta/llama-4-scout-17b-16e-instruct`) was right on 12 of 13: the stew is cut off, the rest
+  aren't, and both blurred copies are blurry. Its one miss is the plantain (the plate runs off the edges), which gets
+  the close-up prompt: the result keeps every slice but crops tighter, since the portrait photo becomes square. About
+  1,200 tokens a check, well under a penny; 1-6 s (once 19 s).
+- Mistral Small 3.1 is quicker (about 1 s) but got 10 of 13 (it called the plantain and the patty on steel cut off).
+  Gemma 4 spent its whole answer thinking and gave no JSON.
+- **Size** is read from the file's header in code. The shorter side must be at least **600 px** (not 800): stored
+  photos are at most 1,200 px on the long side, so a 4:3 phone photo is 1,200 × 900; the photos that came back with
+  invented texture were 456-531 px.
+
+## As built (2026-12-18, D?)
+
+- **Item page:** "Enhance photo" under the photo (only when the Console has AI photos on and the item has a photo).
+  The result shows beside the staff's photo with **Use this photo** / **Keep my photo**; once used, **Restore original
+  photo** puts their own back. Enhancing again always starts from their own photo.
+- **Enhance all photos** (`/admin/items/photos`, linked from Items when any photo hasn't been enhanced): every such
+  item, one at a time; each result can be used or kept as soon as it arrives. A refused photo shows why.
+- **Code:** prompts `src/modules/ai/photos/prompts.ts` (copied from below; change both), the check and size
+  `check.ts`, each model's request body `requests.ts`, the flow `service.ts`, finishing `src/client/finish-photo.ts`.
+- **Finishing in the browser:** the models' "pure white" comes back at about 253, which showed as a box against the
+  margin, so near-white background reached from the edges is made pure white before trimming.
+- **Results** come back as short-lived links (Black Forest Labs, Google) and are copied to R2 straight away.
+- **Each run** is a row in `ai_generations`; the cron fills in its cost from the gateway's logs (the check's cost isn't
+  logged, see D?).
 
 ## The prompts
 

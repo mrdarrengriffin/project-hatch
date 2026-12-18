@@ -599,3 +599,23 @@ part, and "Use Hatch's defaults" puts it back. They're **copied when a business 
 them never changes a business that already exists, which owns its settings from then on. Starting settings are stored
 and copied as only the fields that differ from Hatch's defaults, so later changes to Hatch's own defaults still reach
 those fields. Not in this: the email provider (open question 4; it comes with email alerts).
+### D?. AI menu photos: third-party models through Cloudflare's AI Gateway, a photo check first, finishing in the browser
+Agreed 2026-12-18 (issue #11; settings in D50). **Models:** the four image models (Black Forest Labs, Google) are
+other companies' services, called through **Cloudflare's AI Gateway REST API** (`/ai/run`) with one account token
+(`CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_TOKEN`; `AI_GATEWAY` names the gateway). Cloudflare hosts the route and bills
+them ("unified billing"), so there's no new platform, account or SDK: plain `fetch` (`src/modules/ai/gateway.ts`).
+Only the photo (as a data URI) and a fixed prompt are sent; nothing about the business or its customers.
+**Photo check:** before every enhance, a cheap Cloudflare vision model (Llama 4 Scout, right on 12 of 13 test photos)
+says whether it's food, whether the food runs off the edges (close-up prompt) and whether it's blurry; the size is
+read in code (shorter side under 600 px is turned away). Turned-away photos cost only the check. A failed check
+doesn't block: the studio prompt is used. **Finishing** (trim to the food, scale and centre at 80 %, pure white
+background, clear transparent haze) happens **in the browser** on a canvas before the result is saved: Workers have no
+image library, and this needs no new dependency or Cloudflare Images. **Approval:** a result waits in R2 until staff
+choose "Use this photo" or "Keep my photo"; using one keeps the staff's own photo in `items.original_image_key`, and
+"Restore original photo" puts it back. Enhancing always starts from the staff's own photo. Uploading a new photo drops
+both. Unchosen results are discarded by the cron after a day. **Costs:** every run is a row in `ai_generations`
+(business, feature, model, subject, prompt, outcome, gateway log ids); the cron fills `cost_micros` (millionths of a
+US dollar, as the gateway bills) from the gateway's logs. The photo check runs on Workers AI outside the gateway, so its
+cost (well under a penny) isn't recorded. **Core, not a plugin:** `docs/features.md` once listed this as plugin
+`menu-images`; D50 put AI in core, turned on per business in the Console, and the feature follows it (`aiFeature`).
+Not yet: option (modifier) photos, the "warm" style, upscaling small photos, allowances and billing (#5).

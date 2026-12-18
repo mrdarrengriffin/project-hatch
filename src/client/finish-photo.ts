@@ -18,6 +18,31 @@ export function clearHaze(data: Uint8ClampedArray): void {
   for (let i = 3; i < data.length; i += 4) if (data[i]! < HAZE_ALPHA) data[i] = 0;
 }
 
+/**
+ * Models' "pure white" comes back a shade off (253), which shows as a box against the margin. Turn the near-white
+ * background reached from the edges into pure white; light parts of the food aren't reached. Changes `data` in place.
+ */
+export function whitenBackground(data: Uint8ClampedArray, width: number, height: number): void {
+  const seen = new Uint8Array(width * height);
+  const stack: number[] = [];
+  const visit = (p: number) => {
+    if (seen[p]) return;
+    seen[p] = 1;
+    if (isBackground(data, p * 4, false)) stack.push(p);
+  };
+  for (let x = 0; x < width; x++) visit(x), visit((height - 1) * width + x);
+  for (let y = 0; y < height; y++) visit(y * width), visit(y * width + width - 1);
+  while (stack.length) {
+    const p = stack.pop()!;
+    data.fill(255, p * 4, p * 4 + 3);
+    const x = p % width;
+    if (x > 0) visit(p - 1);
+    if (x < width - 1) visit(p + 1);
+    if (p >= width) visit(p - width);
+    if (p < width * (height - 1)) visit(p + width);
+  }
+}
+
 const isBackground = (data: Uint8ClampedArray, i: number, transparent: boolean) =>
   transparent ? data[i + 3]! < HAZE_ALPHA : data[i]! >= WHITE && data[i + 1]! >= WHITE && data[i + 2]! >= WHITE;
 
@@ -71,10 +96,9 @@ export async function finishPhoto(url: string, opts: { studio: boolean; transpar
   let out = source;
   if (opts.studio) {
     const pixels = sctx.getImageData(0, 0, source.width, source.height);
-    if (opts.transparent) {
-      clearHaze(pixels.data);
-      sctx.putImageData(pixels, 0, 0);
-    }
+    if (opts.transparent) clearHaze(pixels.data);
+    else whitenBackground(pixels.data, source.width, source.height);
+    sctx.putImageData(pixels, 0, 0);
     const box = contentBox(pixels.data, source.width, source.height, opts.transparent);
     if (box) {
       out = document.createElement('canvas');
