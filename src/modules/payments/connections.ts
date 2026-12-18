@@ -177,6 +177,15 @@ async function save(db: Db, tenantId: string, brandId: string, provider: Payment
 }
 
 /**
+ * The business a connect link was for, when the link is one Hatch signed, even if it has expired: so a failed connect
+ * is logged against that business. Null for anything else.
+ */
+export async function connectStateTenant(params: URLSearchParams): Promise<string | null> {
+  const state = await verifyValue<State>(params.get('state') ?? '', key()).catch(() => null);
+  return state?.t ?? null;
+}
+
+/**
  * Step 2 (the provider sends the owner back to Hatch's fixed return address with a code): swap it for tokens and
  * store them on the brand named in the signed state. Returns where to send the owner next.
  */
