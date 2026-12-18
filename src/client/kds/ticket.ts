@@ -131,7 +131,7 @@ export function ticketHtml(t: TicketData, o: TicketOptions): string {
   const compact = o.density === 'compact';
   const cash = t.paymentState === 'awaiting_cash';
   const u = urgency(t.placedAt, o.now, o.warnAfter, o.lateAfter);
-  // The header is the status colour; a late order shows on its timer (D47).
+  // The header is the status colour; a late order says "Late" beside its number (D47).
   const late = u === 'late' && !t.closed;
   const classes = ['kt', compact ? 'kt--compact' : '', late ? 'kt--late' : '', t.alerting ? 'kt--alert' : '', t.closed ? 'kt--closed' : ''].filter(Boolean).join(' ');
 
