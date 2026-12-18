@@ -104,11 +104,6 @@ export async function loadPlatformUser(db: Db, userId: string): Promise<SessionU
   return { id: user.id, name: user.name, email: user.email, role: user.role, tenantId: null, can: [] };
 }
 
-export async function countTenantUsers(db: Db, tenantId: string): Promise<number> {
-  const [row] = await db.select({ n: count() }).from(users).where(eq(users.tenantId, tenantId));
-  return row?.n ?? 0;
-}
-
 export async function createUser(
   db: Db,
   input: { tenantId: string | null; email: string; name: string; role: Role; password: string },

@@ -1,7 +1,7 @@
 ---
 import AuthCard from '~/components/AuthCard.astro';
 import Base from '~/layouts/Base.astro';
-import { authenticate, countTenantUsers } from '~/server/auth/auth';
+import { authenticate } from '~/server/auth/auth';
 import { safeNextPath } from '~/server/auth/guard';
 import { getDb } from '~/server/db';
 
@@ -29,8 +29,6 @@ if (Astro.request.method === 'POST') {
       ? 'Too many attempts. Please wait 15 minutes and try again.'
       : 'That email and password don’t match.';
 }
-
-const canSetUp = import.meta.env.DEV && (await countTenantUsers(db, tenant.id)) === 0;
 ---
 
 <Base title={`Sign in · ${tenant.name}`}>
@@ -42,6 +40,5 @@ const canSetUp = import.meta.env.DEV && (await countTenantUsers(db, tenant.id)) 
       <label>Password <input name="password" type="password" autocomplete="current-password" required /></label>
       <button class="btn btn-primary">Sign in</button>
     </form>
-    {canSetUp && <p class="hint">No accounts yet. <a href="/setup">Create the owner account</a> (development only).</p>}
   </AuthCard>
 </Base>
