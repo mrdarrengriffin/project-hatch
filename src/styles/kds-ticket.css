@@ -21,13 +21,14 @@
 .kt--closed { opacity: .5; }
 
 /* Header: number and name, status dot and word, how it came in; the timer on the right. */
-.kt-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 12px var(--kt-pad) 10px; border-bottom: 1px solid var(--line); }
-.kt-who { min-width: 0; }
+.kt-head { display: grid; gap: 10px; padding: 14px var(--kt-pad) 12px; border-bottom: 1px solid var(--line); }
+.kt-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .kt-title { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .kt-num { font-size: 28px; font-weight: 800; line-height: 1; letter-spacing: -.03em; }
 .kt-name { font-size: 17px; font-weight: 600; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.kt-meta { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 12.5px; font-weight: 500; color: var(--ink-3); white-space: nowrap; overflow: hidden; }
-.kt-meta .kt-channel { overflow: hidden; text-overflow: ellipsis; }
+.kt-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 13px; font-weight: 500; line-height: 1.35; color: var(--ink-3); }
+.kt-meta > span { white-space: nowrap; }
+.kt-sep { opacity: .5; }
 .kt-status { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; color: var(--ink); white-space: nowrap; }
 .kt-status i { width: 8px; height: 8px; border-radius: 50%; background: var(--s); }
 .kt-timer { flex: none; white-space: nowrap; font: 700 18px/1 var(--font-mono); padding: 6px 9px; border-radius: 10px; background: var(--k-soft); color: var(--ink); }
@@ -68,9 +69,9 @@
 
 /* Compact: narrower, tighter lines and smaller buttons, extras on one line. */
 .kt--compact { --kt-pad: 10px; width: 236px; font-size: 14px; }
-.kt--compact .kt-head { padding: 8px var(--kt-pad); align-items: center; }
+.kt--compact .kt-head { gap: 6px; padding: 8px var(--kt-pad); }
 .kt--compact .kt-num { font-size: 22px; }
-.kt--compact .kt-meta { margin-top: 3px; }
+.kt--compact .kt-meta { font-size: 12px; }
 .kt--compact .kt-timer { font-size: 15px; padding: 4px 6px; }
 .kt--compact .kt-tick { grid-template-columns: 26px 1fr auto; padding: 6px 0; min-height: 40px; }
 .kt--compact .kt-mods { flex-direction: row; flex-wrap: wrap; gap: 0 8px; font-size: 13px; }

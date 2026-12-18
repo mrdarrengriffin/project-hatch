@@ -16,7 +16,7 @@ describe('refund on the ticket', () => {
     expect(refundText(undefined)).toBe('');
   });
   it('shows it beside the payment', () => {
-    expect(ticketHtml({ ...t, refund: 'pending' }, opts)).toContain('Part refunded £10.00</span><b class="kt-refund kt-refund--pending">Refund pending</b>');
+    expect(ticketHtml({ ...t, refund: 'pending' }, opts)).toContain('Part refunded £10.00</span><span class="kt-sep" aria-hidden="true">·</span><b class="kt-refund kt-refund--pending">Refund pending</b>');
     expect(ticketHtml({ ...t, refund: 'failed' }, { ...opts, density: 'compact' })).toContain('kt-refund--failed">Refund failed</b>');
   });
   it('says nothing when there is no refund problem', () => {

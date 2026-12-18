@@ -146,15 +146,20 @@ export function ticketHtml(t: TicketData, o: TicketOptions): string {
     })
     .join('');
 
-  // Cash due has its own strip, so the line under the number doesn't repeat it.
-  const paid = cash ? '' : ` · ${paymentLabel(t)}`;
-  const refund = t.refund ? `<b class="kt-refund kt-refund--${t.refund}">${refundText(t.refund)}</b>` : '';
+  // Top row: number, name and timer. Under it, the order's details in full: status, how it came in, payment.
+  // Cash due has its own strip, so the details don't repeat it.
+  const details = [
+    `<span class="kt-status"><i></i>${esc(t.statusName)}</span>`,
+    `<span>${esc(t.channel)}${t.collectAt ? ` · collect ${esc(t.collectAt)}` : ''}</span>`,
+    cash ? '' : `<span>${paymentLabel(t)}</span>`,
+    t.refund ? `<b class="kt-refund kt-refund--${t.refund}">${refundText(t.refund)}</b>` : '',
+  ].filter(Boolean);
   const header = `<header class="kt-head">
-      <div class="kt-who">
+      <div class="kt-top">
         <p class="kt-title"><strong class="kt-num">${t.number ?? '—'}</strong>${t.customerName ? `<span class="kt-name">${esc(t.customerName)}</span>` : ''}</p>
-        <p class="kt-meta"><span class="kt-status"><i></i>${esc(t.statusName)}</span><span class="kt-channel">${esc(t.channel)}${t.collectAt ? ` · collect ${esc(t.collectAt)}` : ''}${paid}</span>${refund}</p>
+        <span class="kt-timer kt-timer--${u}" data-placed="${t.placedAt ?? ''}" title="${waited(t.placedAt, o.now)}">${elapsed(t.placedAt, o.now)}</span>
       </div>
-      <span class="kt-timer kt-timer--${u}" data-placed="${t.placedAt ?? ''}" title="${waited(t.placedAt, o.now)}">${elapsed(t.placedAt, o.now)}</span>
+      <p class="kt-meta">${details.join('<span class="kt-sep" aria-hidden="true">·</span>')}</p>
     </header>`;
 
   const collect = cash ? `<div class="kt-cash"><span>Cash due <b>${money(t.totalPence)}</b></span><button data-collect="${t.id}">Cash taken</button></div>` : '';
