@@ -16,12 +16,13 @@ export default defineConfig({
   output: 'server',
   // `npm run e2e` runs a second dev server on its own local state, so tests never touch your dev data.
   adapter: cloudflare(E2E_STATE ? { persistState: { path: E2E_STATE } } : {}),
-  // strictPort: if the port is taken, stop with an error instead of quietly moving to the next one (devices expect 4380).
-  server: { host: true, port: LANE?.port ?? 4380, strictPort: true },
+  server: { host: true, port: LANE?.port ?? 4380 },
   // Local test domains: *.hatch-app.dev through the Cloudflare Tunnel (https), *.hatch.test on the LAN (AdGuard
   // DNS), <slug>.localhost on this machine. Each subdomain is a business.
   vite: {
-    server: { allowedHosts: ['.hatch-app.dev', '.hatch.test', '.localhost'] },
+    // strictPort (Vite's, Astro's server has none): if the port is taken, stop with an error instead of quietly moving
+    // to the next one (devices expect 4380).
+    server: { allowedHosts: ['.hatch-app.dev', '.hatch.test', '.localhost'], strictPort: true },
     // Separate Vite cache for the e2e server, so it can run beside `npm run dev`.
     ...(E2E_STATE && { cacheDir: 'node_modules/.vite-e2e' }),
   },
