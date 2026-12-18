@@ -587,7 +587,7 @@ question, `aiFeature(ctx, featureId)`: the model to use, or null when AI or that
 gets null stays out of sight. Not yet: usage, allowances and costs (each generation will record business, feature,
 model and cost), plans and billing (#5), and the photo feature itself (#11).
 
-### D?. Platform settings in the Console: a notice to every business, and what new businesses start with
+### D51. Platform settings in the Console: a notice to every business, and what new businesses start with
 Agreed 2026-12-18 (issue #12). The Console's Settings page holds two platform settings, stored in `platform_settings`
 (D46), which moves to its own `platform` module (`src/modules/platform/`); the ai module keeps its `ai.defaults` key
 there. **The notice:** one message, on or off, with an optional start and end (typed in UK time, stored UTC). It shows

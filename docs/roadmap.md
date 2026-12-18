@@ -12,7 +12,7 @@ describe the parts that carried over.
 - **Payments:** Square end to end (Connect Square live or test mode, card machines, Terminal payments, refunds,
   D34-D38), now behind the payment provider interface with several card providers connectable (D49).
 - **Console** (platform admin, D46, #12): businesses, owner invites, support access, health board and problems log,
-  AI settings per business (D50), platform settings: a notice to every business and what new businesses start with (D?).
+  AI settings per business (D50), platform settings: a notice to every business and what new businesses start with (D51).
 - **Next:** the AI photo feature in the business's admin (#11); admin restructure continues (`docs/structure.md`);
   the standalone card machine provider (D49).
 
