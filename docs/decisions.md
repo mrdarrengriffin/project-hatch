@@ -519,7 +519,7 @@ so a truck on a weak signal still sees them. They are scoped to the KDS for now;
   add-ons read "+ Bacon", other choices as they are. Order lines now snapshot whether each extra was a default
   (`order_line_modifiers.is_default`); orders saved before this show every extra, as before.
 - **Tap the header for the menu** (status, reprint, cancel, refund, free): no ••• button, so the footer holds only the
-  next step, a smaller button under a rule. Line rules run the full width of the ticket (owner, 2026-12-18).
+  next step, a smaller button under a full-width rule (owner, 2026-12-18).
 - **"Cash taken"** on the cash strip, so it no longer reads like the "Collected" status button.
 - **Ready strip:** an order at the last open status, with nothing owed, shrinks to its number in a strip above the board
   after a while (setting, default 2 minutes; 0 for straight away). Tap a number to show its ticket again.
