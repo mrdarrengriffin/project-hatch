@@ -1,7 +1,8 @@
 # AI menu photos: what we tested and what we learned
 
-Research for issue #11 (paid AI add-ons), done 2026-12-17. Nothing is built in the app yet; this is the evidence
-and the design to build from. The settings (AI on or off, which model) live in the Console, issue #12.
+Research for issue #11 (paid AI add-ons), done 2026-12-17. The photo feature isn't built yet; this is the evidence
+and the design to build from. Its settings are built (D50): the Console sets AI on or off and the model per business,
+and the feature reads them with `aiFeature(ctx, 'menu-photos')` (`src/modules/ai/`).
 
 ## Goal
 
