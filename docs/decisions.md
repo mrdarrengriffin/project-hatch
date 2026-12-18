@@ -509,7 +509,7 @@ later (agreed 2026-12-17).
 ### D47. KDS redesign: card tickets in Public Sans, neutral greys, red only when late, a Ready strip
 Chosen in the design lab (2026-12-18) from a review of the current KDS and a mixer of 10 fonts × 10 colour schemes ×
 10 layouts: **Public Sans** with **JetBrains Mono** for times, prices and quantities, **neutral greys** (white tickets on
-light grey by day, near-black at night, no warm tints) and **card tickets**. The fonts are stored in the app
+light grey by day and on near-black at night, as on the legacy KDS; no warm tints) and **card tickets**. The fonts are stored in the app
 (`public/fonts/`, Latin subset, variable weights, about 58 KB, SIL Open Font Licence) rather than loaded from Google,
 so a truck on a weak signal still sees them. They are scoped to the KDS for now; the design system (#4) decides the rest.
 - **Status colour on the header:** the whole ticket header is the order status's colour (the business's own, as on the

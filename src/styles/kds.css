@@ -23,6 +23,16 @@
   --k-line: #e0e0e0; --k-soft: #f4f4f4; --k-late: #da1e28; --k-warn-bg: #fcf4d6; --k-warn-fg: #6b4d00; --k-ok: #198038;
   color-scheme: light;
 }
+/* Tickets stay light in both themes, as on the legacy KDS: white cards read best on the dark board. */
+.kds { --k-ring: var(--k-ink); --k-edge: var(--k-line); }
+.kds .kt {
+  /* The card's outline is the board's line colour: a light one would frame every ticket in white at night. */
+  border-color: var(--k-edge);
+  --k-ink: #161616; --k-on-ink: #fff; --k-muted: #6f6f6f; --k-line: #e0e0e0; --k-soft: #f4f4f4;
+  --k-late: #da1e28; --k-warn-bg: #fcf4d6; --k-warn-fg: #6b4d00;
+  --ink: var(--k-ink); --ink-3: var(--k-muted); --line: var(--k-line); --paper: #fff;
+  color-scheme: light;
+}
 
 .kds { position: relative; display: flex; flex-direction: column; gap: var(--space-3); height: 100dvh; padding: var(--space-3); background: var(--k-bg); color: var(--k-ink); overflow: hidden; color-scheme: dark; }
 .kds svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -87,7 +97,7 @@ input.kb-field { width: 9.5rem; }
 
 /* Ticket menu (•••): beside the ticket, level with its top, everything else dimmed. Light, as on the legacy KDS. */
 .kds-shade { position: absolute; inset: 0; z-index: 4; background: rgb(0 0 0 / .65); }
-.kt.kt--selected { position: relative; z-index: 5; box-shadow: 0 0 0 3px var(--k-ink); animation: none; }
+.kt.kt--selected { position: relative; z-index: 5; box-shadow: 0 0 0 3px var(--k-ring); animation: none; }
 .kp { position: absolute; z-index: 6; width: 260px; max-height: calc(100dvh - 40px); overflow-y: auto; background: var(--k-surface); color: var(--k-ink); border: 1px solid var(--k-line); border-radius: var(--radius-md); padding: var(--space-2) 0; box-shadow: var(--shadow-2); }
 .kp .km-title { color: var(--ink-3); }
 .kp-item { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 44px; padding: 0 var(--space-4); border: 0; background: none; text-align: left; }
