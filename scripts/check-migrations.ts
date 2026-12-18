@@ -1,5 +1,5 @@
 // CI: the migration list is one unbroken sequence (no two 0016s, no file the journal doesn't list, no gaps), which is
-// what two lanes generating migrations at once would break (docs/working.md).
+// what two branches generating migrations at once would break.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 
 const journal = JSON.parse(readFileSync('migrations/meta/_journal.json', 'utf8')) as { entries: { idx: number; tag: string }[] };

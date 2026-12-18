@@ -1,4 +1,4 @@
-# Every push (main and lane branches): the checks the lead relies on before merging (docs/working.md).
+# Every push: types, unit tests and the migration sequence.
 name: Checks
 on: push
 jobs:

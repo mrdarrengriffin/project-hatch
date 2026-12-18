@@ -20,9 +20,3 @@ public/lab/
 
 # Private test material (client photos, AI photo lab): never committed
 .private/
-
-# Claude Code worktrees (a second session working on its own branch)
-.claude/worktrees/
-
-# A lane's own settings (npm run lane, docs/working.md)
-.lane.json
