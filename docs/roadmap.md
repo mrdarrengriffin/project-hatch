@@ -37,7 +37,7 @@ One feature at a time, in this order (agreed 2026-12-18). New ideas join the end
 7. **Public demo** (#21): try Hatch before signing up, reset nightly.
 8. **Self-service sign-up** (#22): free; fees start when a card provider is connected.
 
-Open question: how Hatch charges businesses (#23).
+Open question: how Hatch charges businesses (#23), helped by research comparing UK card providers (#24, a brief for another researcher).
 
 Later: legacy importer (#9, until the first trucks move across), several printers (#6, once there's a second printer to test with), AI photos for options and charging (#15), design system (#4), loyalty (#3), Square sandbox e2e (#7), email (owner invites, problem alerts, receipts; open question 4 in architecture.md).
 
