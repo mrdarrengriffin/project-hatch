@@ -27,11 +27,12 @@ Feature-by-feature status is in `docs/features.md`; the reasons behind each part
   (#10, D49).
 
 ## Next
-One feature at a time, in this order (agreed 2026-12-18). Each issue holds the plan and where it stands.
+One feature at a time, in this order (agreed 2026-12-18). New ideas join the end of the list. Each issue holds the plan and where it stands.
 1. **Pay at the window** (#1): the card-due flow from #10, offered when a kiosk's card machine is down.
 2. **Pause and close ordering from the admin** (#8).
 3. **Legacy importer** (#9).
 4. **Plans, add-ons and the plugin API** (#5), then billing.
+5. **Estimated waiting time** on the kiosk (#16): set by staff, or worked out from recent orders.
 
 Later: several printers (#6, once there's a second printer to test with), AI photos for options and charging (#15), design system (#4), loyalty (#3), Square sandbox e2e (#7), email (owner invites, problem alerts, receipts; open question 4 in architecture.md).
 
