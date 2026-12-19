@@ -24,18 +24,17 @@ Feature-by-feature status is in `docs/features.md`; the reasons behind each part
 - **2026-12-17 to 12-18:** the Console (D46, D50, D51), payment providers (D49), AI menu photos (D52), printer
   providers (#14), the short test print (#13).
 - **2026-12-19:** the standalone card machine (any card machine; card due like cash) and no Square names left in core
-  (#10, D49); pay at the window (#1, D53); pause, close and busy from the admin (#8, D54); optional features given per business in the Console (#5, D58).
+  (#10, D49); pay at the window (#1, D53); pause, close and busy from the admin (#8, D54); optional features given per business in the Console (#5, D58); estimated waiting time on the kiosk (#16, D59).
 
 ## Next
 One feature at a time, in this order (agreed 2026-12-18). New ideas join the end of the list. Each issue holds the plan and where it stands.
-1. **Estimated waiting time** on the kiosk (#16): set by staff, or worked out from recent orders.
-2. **"Any allergies?" filter** on the kiosk (#17), from the chosen design.
-3. **Language picker** on the kiosk (#18), from the chosen design.
-4. **Better Sale UI** on the kiosk (#19): sale price and savings, a clearer look.
-5. **Smaller, muted "from"** before kiosk prices (#20).
-6. **Public demo** (#21): try Hatch before signing up, reset nightly.
-7. **Self-service sign-up** (#22): free; fees start when a card provider is connected.
-8. **Billing in the admin** (#26): invoices, the extras a business has, usage and limits.
+1. **"Any allergies?" filter** on the kiosk (#17), from the chosen design.
+2. **Language picker** on the kiosk (#18), from the chosen design.
+3. **Better Sale UI** on the kiosk (#19): sale price and savings, a clearer look.
+4. **Smaller, muted "from"** before kiosk prices (#20).
+5. **Public demo** (#21): try Hatch before signing up, reset nightly.
+6. **Self-service sign-up** (#22): free; fees start when a card provider is connected.
+7. **Billing in the admin** (#26): invoices, the extras a business has, usage and limits.
 
 Open question: how Hatch charges businesses (#23), helped by research comparing UK card providers (#24, a brief for another researcher).
 

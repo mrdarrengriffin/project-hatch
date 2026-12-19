@@ -705,3 +705,17 @@ tracking** the Stock page, recipes, counts, "Put stock back" and low-stock warni
 counted (everything is unlimited); sold-out switches stay, as every truck needs them. Businesses that existed before
 kept stock tracking, and AI where it was on. Not yet: plans (which features each includes) and billing (#23, #26).
 
+### D59. Waiting time: a starting time plus a little per order waiting
+Agreed 2026-12-19 (issue #16). The kiosk can show an estimated wait ("About 10–15 minutes") on the welcome screen,
+above the menu and with the order number. The estimate is **a starting time plus a per-order time for each order
+already waiting** (placed, not yet at the ready status or later; the ready status is the last one before a closed
+one, as on the KDS). Replaying a legacy truck's real orders (analysed outside the repo; no figures recorded) showed
+the queue is what drives the wait: this beat one fixed time and a recent average, and a queue-over-finishing-rate
+formula did worst. Settings → Kiosk → Waiting time: off (the default), the staff's two numbers, or learned: a nightly
+job (3am London) fits the two numbers to the brand's last four weeks of finished real orders (least squares, rounded
+to half minutes) into `wait_models`, falling back to the staff's numbers until there are enough orders. Shown as a
+5-minute band so it doesn't jump with every order. Kept live without exposing orders: the hub echoes each staff-only
+`order.changed` to public sockets as `queue.changed` (brand id only), and kiosks fetch the words from
+`/api/kiosk/wait`. Busy stays a separate message; the queue already captures how busy the truck is. Later: the receipt
+and QR ordering, and a replay check on Hatch's own orders.
+
