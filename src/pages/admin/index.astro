@@ -17,7 +17,7 @@ import { listStock } from '~/modules/inventory/service';
 import { formatQuantity } from '~/modules/inventory/stock';
 import { getSettings } from '~/modules/settings/service';
 import { orderingSettings } from '~/modules/settings/groups';
-import { listBrands, listLocations } from '~/modules/tenancy/service';
+import { currentBrand, listLocations } from '~/modules/tenancy/service';
 import { devicesAtAGlance } from '~/modules/devices/glance';
 import { allows } from '~/modules/staff/permissions';
 
@@ -39,7 +39,8 @@ const runsTheTruck = allows(user, 'settings');
 const seesTakings = allows(user, 'reports');
 const now = new Date();
 const today = businessDate(now);
-const [brands, locations] = await Promise.all([listBrands(ctx), listLocations(ctx)]);
+// One brand per business for now (D35): Today shows the business's own brand.
+const [brands, locations] = await Promise.all([currentBrand(ctx).then((b) => [b]), listLocations(ctx)]);
 
 const trucks = await Promise.all(
   brands.map(async (b) => {
@@ -69,9 +70,7 @@ const trucks = await Promise.all(
     };
   }),
 );
-const several = trucks.length > 1;
-
-// Figures across every brand: what the business took today.
+// Figures for the day (summed, so several brands would add up if they come back).
 const add = (pick: (g: (typeof trucks)[number]['glance']) => DayFigures) =>
   trucks.reduce<DayFigures>(
     (s, t) => {
@@ -108,10 +107,9 @@ const figures = [
 type Need = { level: 'now' | 'soon'; text: string; detail: string; href?: string };
 const needs: Need[] = [];
 for (const t of trucks) {
-  const where = several ? `${t.brand.name} · ` : '';
   for (const d of t.devices.devices.filter((d) => d.state.level === 'bad' || d.state.level === 'warn'))
-    needs.push({ level: d.state.level === 'bad' ? 'now' : 'soon', text: `${d.kind} ${d.name}: ${d.state.text.toLowerCase()}`, detail: `${where}Devices`, href: allows(user, 'devices') ? '/admin/devices' : undefined });
-  for (const s of t.low) needs.push({ level: 'soon', text: `${s.name} running low`, detail: `${where}${formatQuantity(s.quantity!, s.unit)} left`, href: '/admin/stock' });
+    needs.push({ level: d.state.level === 'bad' ? 'now' : 'soon', text: `${d.kind} ${d.name}: ${d.state.text.toLowerCase()}`, detail: 'Devices', href: allows(user, 'devices') ? '/admin/devices' : undefined });
+  for (const s of t.low) needs.push({ level: 'soon', text: `${s.name} running low`, detail: `${formatQuantity(s.quantity!, s.unit)} left`, href: '/admin/stock' });
 }
 if (seesTakings) {
   if (day.cashDuePence) needs.push({ level: 'soon', text: 'Cash to collect', detail: formatPence(day.cashDuePence), href: '/admin/orders?state=awaiting_cash' });
@@ -120,26 +118,13 @@ if (seesTakings) {
 }
 needs.sort((a, b) => (a.level === b.level ? 0 : a.level === 'now' ? -1 : 1));
 const deviceCount = trucks.reduce((s, t) => s + t.devices.devices.length, 0);
-const anyBusy = trucks.some((t) => t.busy);
 
 const firstName = user?.name.split(/\s+/)[0] ?? '';
-const dateLine = [now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/London' }), !several && trucks[0]?.location].filter(Boolean).join(' · ');
+const dateLine = [now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/London' }), trucks[0]?.location].filter(Boolean).join(' · ');
 const minutesLeft = (until: Date) => Math.max(1, Math.ceil((until.getTime() - Date.now()) / 60_000));
 ---
 
 <AdminShell title="Today" heading={firstName ? `${greeting(now.getTime())}, ${firstName}` : 'Today'} note={noteFrom(Astro.url)} problem={problem}>
-  {/* Busy is one setting for the whole business (every kiosk): one switch, beside the title with several brands. */}
-  {
-    runsTheTruck && several && trucks[0] && (
-      <form slot="actions" method="post" action={actions.orders.setBusy}>
-        <input type="hidden" name="brandId" value={trucks[0].brand.id} />
-        <input type="hidden" name="busy" value={anyBusy ? 'off' : 'on'} />
-        <button class="btn" aria-pressed={anyBusy ? 'true' : 'false'} title="Kiosks say you’re busier than usual, without a waiting time">
-          <AdminIcon name="busy" />Busy
-        </button>
-      </form>
-    )
-  }
   <p class="muted date-line">{dateLine}</p>
 
   {
@@ -154,7 +139,6 @@ const minutesLeft = (until: Date) => Math.max(1, Math.ceil((until.getTime() - Da
         : s === 'open'
           ? [
               t.state.session ? `Since ${londonTime(t.state.session.openedAt.getTime())}` : 'Opens with the first order',
-              several && t.location,
               t.busy ? 'Busy: kiosks say you’re busier than usual' : `${t.wait.waiting} waiting · new orders ready ${waitPhrase(t.wait.minutes)}`,
             ].filter(Boolean).join(' · ')
           : s === 'paused'
@@ -164,13 +148,13 @@ const minutesLeft = (until: Date) => Math.max(1, Math.ceil((until.getTime() - Da
         <section class:list={['panel status', tone]}>
           <span class="status-icon" aria-hidden="true"><AdminIcon name={tone === 'open' ? 'check' : tone === 'paused' ? 'pause' : 'closed'} /></span>
           <div class="status-text">
-            <h2>{several && <span class="brand-name">{t.brand.name} · </span>}{title}</h2>
+            <h2>{title}</h2>
             <p class="muted">{detail}</p>
           </div>
           {
             runsTheTruck && (
               <div class="status-actions">
-                {!several && s !== 'closed' && (
+                {s !== 'closed' && (
                   <form method="post" action={actions.orders.setBusy}>
                     <input type="hidden" name="brandId" value={t.brand.id} />
                     <input type="hidden" name="busy" value={t.busy ? 'off' : 'on'} />
@@ -260,7 +244,6 @@ const minutesLeft = (until: Date) => Math.max(1, Math.ceil((until.getTime() - Da
   .status.paused .status-icon { background: var(--warn); color: var(--bg); }
   .status-icon :global(svg) { width: 22px; height: 22px; stroke-width: 2.6; }
   .status h2 { font-size: 17px; }
-  .brand-name { color: var(--muted); font-weight: 500; }
   .status-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
   .pause { display: flex; gap: 6px; }
   .pause select { width: auto; padding-top: 6px; padding-bottom: 6px; font-size: 13px; }
