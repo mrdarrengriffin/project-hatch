@@ -683,3 +683,10 @@ then anyone can sign up free and set everything up on simulated payments. Fees s
 card provider and takes real money. Idle sign-ups cost little (a few rows) and are tidied away later. No general
 setup fee; hardware and hands-on onboarding are charged for. How charging works beyond that is open (#23).
 
+
+### D57. The fee scales with takings, invoiced monthly, paid by card in the admin
+Agreed 2026-12-19 (#23). Hatch's fee is a percentage of what a business takes, never a flat price: it scales with
+the business. Hatch works it out from the business's own orders and invoices it monthly (taking it through the card
+provider instead only where the provider allows, D10). The owner pays the invoice by card from their own admin. The
+card is entered on the payment service's hosted page, never in a Hatch form, and **no card is kept on file**, so
+Hatch never holds card data. Which payment service collects invoice payments is still open (#23).
