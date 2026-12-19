@@ -24,19 +24,18 @@ Feature-by-feature status is in `docs/features.md`; the reasons behind each part
 - **2026-12-17 to 12-18:** the Console (D46, D50, D51), payment providers (D49), AI menu photos (D52), printer
   providers (#14), the short test print (#13).
 - **2026-12-19:** the standalone card machine (any card machine; card due like cash) and no Square names left in core
-  (#10, D49); pay at the window (#1, D53); pause, close and busy from the admin (#8, D54); optional features given per business in the Console (#5, D58); estimated waiting time and busy badge on the kiosk (#16 with #27, D59); "Dietary needs?" on the kiosk (#17); kiosk languages (#18, D60); sales and dish labels, with a Deals section (#19, D61); a smaller, muted "from" before prices (#20); billing in the admin without online paying (#26, D62).
+  (#10, D49); pay at the window (#1, D53); pause, close and busy from the admin (#8, D54); optional features given per business in the Console (#5, D58); estimated waiting time and busy badge on the kiosk (#16 with #27, D59); "Dietary needs?" on the kiosk (#17); kiosk languages (#18, D60); sales and dish labels, with a Deals section (#19, D61); a smaller, muted "from" before prices (#20); billing in the admin without online paying (#26, D62); the admin redesign: its own look with Day/Night, and Today, Items, an item and Settings rebuilt (#28, D63).
 
 ## Next
 One feature at a time, in this order (agreed 2026-12-18). New ideas join the end of the list. Each issue holds the plan and where it stands.
-1. **Admin redesign** (#28): Hatch's own look on the design system (#4). The look is chosen and in (D63, Bootstrap removed); Today, Items, an item (with a save bar) and the settings rows are built to the mockup. Waiting on Darren's look.
-2. **QR ordering** (#29): order and pay on your phone, with a live order page.
-3. **KDS "Ready to collect"** (#31): rethink the ready step and the Ready strip.
-4. **AI translation suggestions** (#32): AI fills the blank menu translations for the owner to check.
-5. **Compact item sheet** (#33): one narrow card for dishes with nothing to choose (lab option 1).
-6. **Icons for sizes and extras** (#34): Hatch's own drawn icons (pizza sizes, double burgers, drinks) owners can pick instead of photos.
-7. **Admin search** (#36): one box that finds any page, item, order or setting.
-8. **Items: act on several, sold out per brand** (#37): tick items to mark sold out, move or put on sale; per-brand switches in the list.
-9. **Admin tidy-up** (#38): the parts of the admin that don't make sense yet, collected as they come up.
+1. **QR ordering** (#29): order and pay on your phone, with a live order page.
+2. **KDS "Ready to collect"** (#31): rethink the ready step and the Ready strip.
+3. **AI translation suggestions** (#32): AI fills the blank menu translations for the owner to check.
+4. **Compact item sheet** (#33): one narrow card for dishes with nothing to choose (lab option 1).
+5. **Icons for sizes and extras** (#34): Hatch's own drawn icons (pizza sizes, double burgers, drinks) owners can pick instead of photos.
+6. **Admin search** (#36): one box that finds any page, item, order or setting.
+7. **Items: act on several, sold out per brand** (#37): tick items to mark sold out, move or put on sale; per-brand switches in the list.
+8. **Admin tidy-up** (#38): the parts of the admin that don't make sense yet, collected as they come up.
 
 Open question: how Hatch charges businesses (#23), helped by research comparing UK card providers (#24, a brief for another researcher).
 
