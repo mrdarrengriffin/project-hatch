@@ -5,7 +5,7 @@ export function capabilityLabels(c: Capabilities): string[] {
   const out: string[] = [];
   const m = c.cardMachines;
   if (m) {
-    if (m.level === 'standalone') out.push('Staff key in the amount');
+    if (m.level === 'standalone') out.push('Staff key in the amount', 'Staff tap Paid in Hatch');
     else out.push('Sends the amount to the card machine', m.level === 'full' ? 'Knows straight away when it’s paid' : 'Checks when it’s paid');
     if (m.tipping) out.push('Tips on the card machine');
     if (m.health) out.push('Battery and signal');

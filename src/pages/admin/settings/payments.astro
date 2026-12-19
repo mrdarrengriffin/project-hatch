@@ -37,7 +37,9 @@ const connected = await Promise.all(
       ),
     })),
 );
-const toConnect = providers.filter((p) => !connections.some((c) => c.provider === p.id));
+// A provider with no account to connect (a standalone card machine) is listed above once it's in use.
+const withoutAccount = inUse?.capabilities.connect === 'none' ? inUse : null;
+const toConnect = providers.filter((p) => !connections.some((c) => c.provider === p.id) && p.id !== withoutAccount?.id);
 
 const error = Astro.url.searchParams.get('error');
 const justConnected = Astro.url.searchParams.has('connected');
@@ -56,7 +58,20 @@ if (saved.redirect) return Astro.redirect(saved.redirect);
     the provider they were paired with.
   </p>
 
-  {connected.length === 0 && <p>No card provider connected yet. Kiosks only take cash until you connect one.</p>}
+  {connected.length === 0 && !withoutAccount && <p>No card provider connected yet. Kiosks only take cash until you connect one.</p>}
+
+  {
+    withoutAccount && (
+      <section class="panel" data-provider={withoutAccount.id} data-brand={brand.id}>
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+          <h2 class="h5 mb-0">{withoutAccount.name}</h2>
+          <span class="badge text-bg-success">In use for card payments</span>
+        </div>
+        <p class="muted small">{capabilityLabels(withoutAccount.capabilities).join(' · ')}</p>
+        <p class="mb-0">{withoutAccount.description} Add your card machines in Devices.</p>
+      </section>
+    )
+  }
 
   {
     connected.map(({ provider, modes }) => (
@@ -143,7 +158,12 @@ if (saved.redirect) return Astro.redirect(saved.redirect);
             <ul class="caps">
               {capabilityLabels(p.capabilities).map((label) => <li>{label}</li>)}
             </ul>
-            {p.available('production') || p.available('sandbox') ? (
+            {p.capabilities.connect === 'none' ? (
+              <div data-provider={p.id} data-brand={brand.id}>
+                <p class="mb-0"><button class="btn btn-primary" data-use>Use for card payments</button></p>
+                <p class="muted mb-0" role="status" data-status></p>
+              </div>
+            ) : p.available('production') || p.available('sandbox') ? (
               <p class="d-flex flex-wrap gap-2 mb-0">
                 {p.available('production') && <a class="btn btn-primary" href={`/admin/settings/payments/connect/${p.id}?env=production`}>Connect {p.name}</a>}
                 {p.capabilities.testMode && p.available('sandbox') && <a class="btn btn-outline-secondary" href={`/admin/settings/payments/connect/${p.id}?env=sandbox`}>Connect test mode</a>}
@@ -185,8 +205,7 @@ if (saved.redirect) return Astro.redirect(saved.redirect);
 
 <script>
   import { actions } from 'astro:actions';
-
-  type ProviderId = 'square';
+  import type { ProviderId } from '~/providers/payments/types';
 
   document.querySelectorAll<HTMLElement>('[data-provider]').forEach((section) => {
     const brandId = section.dataset.brand!;

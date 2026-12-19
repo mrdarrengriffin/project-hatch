@@ -4,7 +4,7 @@
  * the kiosk and the KDS never see a provider's field names or errors. Plan: `docs/providers.md`.
  */
 
-export type ProviderId = 'square';
+export type ProviderId = 'square' | 'standalone';
 export type ProviderEnvironment = 'production' | 'sandbox';
 
 /**

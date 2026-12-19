@@ -110,18 +110,28 @@ export async function getConnection(ctx: Ctx, brandId: string): Promise<Connecti
   return c ? view(c) : null;
 }
 
+/** The provider chosen in Settings → Payments when it needs no account (a standalone card machine), else null. */
+async function chosenWithoutAccount(ctx: Ctx): Promise<PaymentProvider | null> {
+  const chosen = paymentProvider((await getSettings(ctx, paymentSettings)).cardProvider ?? '');
+  return chosen?.capabilities.connect === 'none' ? chosen : null;
+}
+
 /** The provider in use in the current mode, for screens that follow its capabilities (D49). */
 export async function brandProvider(ctx: Ctx, brandId: string): Promise<PaymentProvider | null> {
+  const own = await chosenWithoutAccount(ctx);
+  if (own) return own;
   const c = await inUseRow(ctx, brandId, await activeEnvironment(ctx));
   return c ? paymentProvider(c.provider) : null;
 }
 
-/** Settings → Payments: card payments use this connected provider (business-wide). */
+/** Settings → Payments: card payments use this provider (business-wide): a connected one, or one with no account. */
 export async function useCardProvider(ctx: Ctx, providerId: ProviderId) {
   const provider = paymentProvider(providerId);
   if (!provider) throw new AppError('Choose a card provider Hatch supports.');
-  const connected = await ctx.db.query.paymentConnections.findFirst({ where: and(eq(paymentConnections.tenantId, ctx.tenantId), eq(paymentConnections.provider, provider.id)) });
-  if (!connected) throw new AppError(`Connect ${provider.name} first.`, 'conflict');
+  if (provider.capabilities.connect !== 'none') {
+    const connected = await ctx.db.query.paymentConnections.findFirst({ where: and(eq(paymentConnections.tenantId, ctx.tenantId), eq(paymentConnections.provider, provider.id)) });
+    if (!connected) throw new AppError(`Connect ${provider.name} first.`, 'conflict');
+  }
   const current = await getOverrides(ctx, paymentSettings, 'account', ctx.tenantId);
   await saveOverrides(ctx, paymentSettings, 'account', ctx.tenantId, { ...current, cardProvider: provider.id });
 }
