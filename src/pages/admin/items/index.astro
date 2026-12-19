@@ -1,15 +1,21 @@
 ---
 import { actions } from 'astro:actions';
 import AdminShell from '~/components/AdminShell.astro';
+import AdminIcon from '~/components/AdminIcon.astro';
 import { afterActions, noteFrom } from '~/server/admin/forms';
 import { ctxFrom } from '~/server/context';
 import { imageUrl } from '~/server/media/images';
 import { listCategories, listItems } from '~/modules/catalogue/service';
 import { formatPence } from '~/modules/catalogue/pricing/price-basket';
+import { BADGES } from '~/modules/catalogue/labels';
+import { priceNow } from '~/modules/catalogue/sale';
 import { aiFeature } from '~/modules/ai/service';
 import { FEATURE as AI_PHOTOS } from '~/modules/ai/photos/service';
 
-/** The shared catalogue: categories and their items. Brands choose what they sell on the Menus page. */
+/**
+ * The shared catalogue (#28): every item in one list, by category in kiosk order, with tabs for a category and a
+ * search box (both work in the page). Brands choose what they sell on the Menus page.
+ */
 const { redirect, problem } = afterActions(Astro, [
   [actions.menu.saveCategory, 'saved'],
   [actions.menu.deleteCategory, 'deleted'],
@@ -21,89 +27,202 @@ if (redirect) return Astro.redirect(redirect);
 const ctx = ctxFrom(Astro.locals);
 const [cats, items, aiPhotos] = await Promise.all([listCategories(ctx), listItems(ctx), aiFeature(ctx, AI_PHOTOS)]);
 const toEnhance = aiPhotos ? items.filter((i) => i.imageKey && !i.originalImageKey).length : 0;
-const price = (vs: { pricePence: number }[]) => {
-  const p = vs.map((v) => v.pricePence);
-  return Math.min(...p) === Math.max(...p) ? formatPence(p[0]!) : `${formatPence(Math.min(...p))}–${formatPence(Math.max(...p))}`;
-};
+const now = Date.now();
+const range = (p: number[]) => (Math.min(...p) === Math.max(...p) ? formatPence(p[0]!) : `${formatPence(Math.min(...p))}–${formatPence(Math.max(...p))}`);
+const rows = items.map((i) => {
+  const prices = i.variations.map((v) => priceNow(v, i.saleEndsAt, now));
+  const onSale = prices.some((p) => p.wasPence !== null);
+  return {
+    ...i,
+    photo: imageUrl(i.imageKey),
+    price: range(prices.map((p) => p.pricePence)),
+    was: onSale ? range(i.variations.map((v) => v.pricePence)) : null,
+  };
+});
+const byCat = cats.map((c) => ({ ...c, items: rows.filter((r) => r.categoryId === c.id) }));
 ---
 
 <AdminShell title="Items" note={noteFrom(Astro.url)} problem={problem}>
-  <p class="muted">
-    The items every brand shares. An item has one or more sizes, each with its price, cost and recipe; extras add
-    choices. Put items on a brand's menu under <a href="/admin/menus">Menus</a>.
+  <a slot="actions" class="btn btn-primary" href="/admin/items/new"><AdminIcon name="extras" />Add item</a>
+  <p class="muted intro">
+    {items.length} {items.length === 1 ? 'item' : 'items'} every brand shares, in the order the kiosk shows them. Choose what each brand sells under <a href="/admin/menus">Menus</a>.
   </p>
   {
     toEnhance > 0 && (
-      <p class="panel row cat-head">
+      <div class="panel enhance">
+        <AdminIcon name="ai" />
         <span>{toEnhance} {toEnhance === 1 ? 'photo hasn’t' : 'photos haven’t'} been enhanced yet.</span>
-        <a class="btn small btn-primary" href="/admin/items/photos">Enhance all photos</a>
-      </p>
+        <a class="btn btn-sm" href="/admin/items/photos">Enhance photos</a>
+      </div>
     )
   }
 
-  {
-    cats.map((c, ci) => {
-      const inCat = items.filter((i) => i.categoryId === c.id);
-      return (
-        <section class="panel">
-          <div class="row cat-head">
-            <h2>{c.name}</h2>
-            <form method="post" action={actions.menu.moveCategory} class="inline">
-              <input type="hidden" name="id" value={c.id} />
-              <button class="btn small" name="direction" value="up" disabled={ci === 0} aria-label={`Move ${c.name} up`}>↑</button>
-              <button class="btn small" name="direction" value="down" disabled={ci === cats.length - 1} aria-label={`Move ${c.name} down`}>↓</button>
-            </form>
-            <a class="btn small btn-primary" href={`/admin/items/new?category=${c.id}`}>Add item</a>
-          </div>
-          {inCat.length === 0 ? (
-            <p class="muted">No items yet.</p>
-          ) : (
-            <table>
-              <tbody>
-                {inCat.map((i, ii) => (
-                  <tr>
-                    <td style="width: 56px">{imageUrl(i.imageKey) ? <img class="thumb" src={imageUrl(i.imageKey)} alt="" /> : <span class="thumb" />}</td>
-                    <td>
-                      <a href={`/admin/items/${i.id}`}><strong>{i.name}</strong></a>
-                      {i.variations.length > 1 && <span class="muted"> · {i.variations.map((v) => v.name).join(', ')}</span>}
-                    </td>
-                    <td class="price">{price(i.variations)}</td>
-                    <td class="actions">
-                      <form method="post" action={actions.menu.moveItem} class="inline">
-                        <input type="hidden" name="id" value={i.id} />
-                        <button class="btn small" name="direction" value="up" disabled={ii === 0} aria-label={`Move ${i.name} up`}>↑</button>
-                        <button class="btn small" name="direction" value="down" disabled={ii === inCat.length - 1} aria-label={`Move ${i.name} down`}>↓</button>
-                      </form>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          <details>
-            <summary class="muted">Rename or delete category</summary>
-            <form method="post" action={actions.menu.saveCategory} class="row">
-              <input type="hidden" name="id" value={c.id} />
-              <label>Name <input name="name" value={c.name} required maxlength="80" /></label>
-              <button class="btn">Rename</button>
-            </form>
-            <form method="post" action={actions.menu.deleteCategory} data-confirm={`Delete the ${c.name} category?`}>
-              <input type="hidden" name="id" value={c.id} />
-              <button class="btn small danger">Delete category</button>
-            </form>
-          </details>
-        </section>
-      );
-    })
-  }
+  <section class="panel list" data-list>
+    <div class="toolbar">
+      <div class="tabs" role="tablist" aria-label="Categories">
+        <button type="button" role="tab" aria-selected="true" data-tab="all">All <small>{items.length}</small></button>
+        {byCat.map((c) => <button type="button" role="tab" aria-selected="false" data-tab={c.id}>{c.name} <small>{c.items.length}</small></button>)}
+      </div>
+      <label class="search"><AdminIcon name="search" /><input type="search" placeholder="Search items" aria-label="Search items" data-search /></label>
+    </div>
+    <table>
+      {
+        byCat.map((c, ci) => (
+          <tbody data-cat={c.id}>
+            <tr class="cat">
+              <th colspan="3" scope="rowgroup">
+                {c.name} <span class="muted">{c.items.length}</span>
+              </th>
+              <td class="actions">
+                <form method="post" action={actions.menu.moveCategory} class="inline">
+                  <input type="hidden" name="id" value={c.id} />
+                  <button class="btn btn-sm icon" name="direction" value="up" disabled={ci === 0} aria-label={`Move ${c.name} up`} title="Move up">↑</button>
+                  <button class="btn btn-sm icon" name="direction" value="down" disabled={ci === cats.length - 1} aria-label={`Move ${c.name} down`} title="Move down">↓</button>
+                </form>
+                <a class="btn btn-sm" href={`/admin/items/new?category=${c.id}`}>Add</a>
+                <details class="more">
+                  <summary class="btn btn-sm icon" aria-label={`More for ${c.name}`} title="Rename or delete"><AdminIcon name="more" /></summary>
+                  <div class="menu">
+                    <form method="post" action={actions.menu.saveCategory}>
+                      <input type="hidden" name="id" value={c.id} />
+                      <label>Name <input name="name" value={c.name} required maxlength="80" /></label>
+                      <button class="btn btn-sm">Rename</button>
+                    </form>
+                    <form method="post" action={actions.menu.deleteCategory} data-confirm={`Delete the ${c.name} category?`}>
+                      <input type="hidden" name="id" value={c.id} />
+                      <button class="btn btn-sm danger">Delete category</button>
+                    </form>
+                  </div>
+                </details>
+              </td>
+            </tr>
+            {c.items.length === 0 && (
+              <tr class="empty"><td colspan="4" class="muted">No items yet.</td></tr>
+            )}
+            {c.items.map((i, ii) => (
+              <tr data-item data-name={i.name.toLowerCase()}>
+                <td class="pic">{i.photo ? <img class="thumb" src={i.photo} alt="" loading="lazy" /> : <span class="thumb none" title="No photo"><AdminIcon name="photo" /></span>}</td>
+                <td>
+                  <a href={`/admin/items/${i.id}`} class="name">{i.name}</a>
+                  {i.badge && <span class="pill">{BADGES[i.badge].replace('!', '')}</span>}
+                  {i.was && <span class="pill sale">On sale</span>}
+                  {i.variations.length > 1 && <div class="muted sizes">{i.variations.map((v) => v.name).join(' · ')}</div>}
+                </td>
+                <td class="price">
+                  {i.price}
+                  {i.was && <s class="muted">{i.was}</s>}
+                </td>
+                <td class="actions">
+                  <form method="post" action={actions.menu.moveItem} class="inline">
+                    <input type="hidden" name="id" value={i.id} />
+                    <button class="btn btn-sm icon" name="direction" value="up" disabled={ii === 0} aria-label={`Move ${i.name} up`} title="Move up">↑</button>
+                    <button class="btn btn-sm icon" name="direction" value="down" disabled={ii === c.items.length - 1} aria-label={`Move ${i.name} down`} title="Move down">↓</button>
+                  </form>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        ))
+      }
+    </table>
+    <p class="muted no-match" data-none hidden>No items match.</p>
+  </section>
 
-  <form method="post" action={actions.menu.saveCategory} class="panel row">
+  <form method="post" action={actions.menu.saveCategory} class="panel new-cat">
     <label>New category <input name="name" required maxlength="80" placeholder="e.g. Desserts" /></label>
-    <button class="btn btn-primary">Add category</button>
+    <button class="btn">Add category</button>
   </form>
 </AdminShell>
 
+<script>
+  // Category tabs and the search box: both just show and hide rows already on the page.
+  const list = document.querySelector<HTMLElement>('[data-list]')!;
+  const tabs = [...list.querySelectorAll<HTMLButtonElement>('[data-tab]')];
+  const search = list.querySelector<HTMLInputElement>('[data-search]')!;
+  const groups = [...list.querySelectorAll<HTMLElement>('tbody[data-cat]')];
+  let tab = 'all';
+  const apply = () => {
+    const q = search.value.trim().toLowerCase();
+    let shown = 0;
+    for (const g of groups) {
+      const inTab = tab === 'all' || g.dataset.cat === tab;
+      let any = false;
+      for (const r of g.querySelectorAll<HTMLElement>('[data-item]')) {
+        const show = inTab && (!q || r.dataset.name!.includes(q));
+        r.hidden = !show;
+        if (show) any = true;
+      }
+      // Searching hides categories with nothing matching; a chosen tab shows its category even when empty.
+      g.hidden = !inTab || (!!q && !any);
+      if (any) shown++;
+    }
+    list.querySelector<HTMLElement>('[data-none]')!.hidden = !q || shown > 0;
+  };
+  tabs.forEach((t) =>
+    t.addEventListener('click', () => {
+      tab = t.dataset.tab!;
+      tabs.forEach((x) => x.setAttribute('aria-selected', String(x === t)));
+      apply();
+    }),
+  );
+  search.addEventListener('input', apply);
+</script>
+
 <style>
-  .cat-head { align-items: center; }
-  .cat-head h2 { flex: 1; }
+  .intro { margin-top: -6px; }
+  .enhance { display: flex; align-items: center; gap: 10px; padding: 10px 14px; }
+  .enhance :global(svg) { color: var(--accent); width: 16px; height: 16px; }
+  .enhance .btn { margin-left: auto; }
+  .list { padding: 0; gap: 0; }
+  .toolbar { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  .tabs { display: flex; gap: 2px; flex-wrap: wrap; }
+  .tabs button { border: 0; background: none; padding: 5px 10px; border-radius: var(--radius-sm); font: inherit; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; }
+  .tabs button:hover { color: var(--ink); }
+  .tabs button[aria-selected='true'] { background: var(--soft); color: var(--ink); }
+  .tabs small { color: var(--faint); font-weight: 500; font-size: 12px; margin-left: 2px; }
+  .search { display: flex; align-items: center; gap: 8px; position: relative; font-weight: 400; }
+  .search :global(svg) { position: absolute; left: 10px; color: var(--faint); width: 14px; height: 14px; }
+  .search input { padding-left: 30px !important; width: 220px !important; font-size: 13px !important; padding-top: 6px !important; padding-bottom: 6px !important; }
+  table td, table th { padding-left: 14px; padding-right: 14px; }
+  tr.cat th, tr.cat td { background: var(--soft); border-bottom: 1px solid var(--line); padding-top: 7px; padding-bottom: 7px; font-size: 13px; font-weight: 600; color: var(--ink); }
+  tbody:not(:first-child) tr.cat th, tbody:not(:first-child) tr.cat td { border-top: 1px solid var(--line); }
+  tr.cat .muted { font-weight: 500; margin-left: 4px; }
+  tr.cat:hover td, tr.cat:hover th { background: var(--soft) !important; }
+  tbody tr:last-child td { border-bottom: 0; }
+  .pic { width: 56px; padding-right: 0 !important; }
+  .thumb.none { display: grid; place-items: center; color: var(--faint); border: 1px dashed var(--line-strong); background: none; }
+  .thumb.none :global(svg) { width: 16px; height: 16px; }
+  .name { font-weight: 600; color: var(--ink); margin-right: 6px; }
+  .pill { margin-right: 4px; }
+  .pill.sale { background: var(--accent-soft); color: var(--accent-text); }
+  .sizes { font-size: 12.5px; margin-top: 1px; }
+  .price { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .price s { margin-left: 6px; font-size: 12.5px; }
+  .actions { width: 1%; }
+  .actions .inline, .actions > a, .actions > details { vertical-align: middle; }
+  .btn.icon { padding: 3px 8px; min-width: 28px; }
+  .btn.icon :global(svg) { width: 14px; height: 14px; }
+  tr[data-item] .actions .inline { opacity: .35; transition: opacity .12s; }
+  tr[data-item]:hover .actions .inline, tr[data-item]:focus-within .actions .inline { opacity: 1; }
+  .more { display: inline-block; position: relative; }
+  .more summary { list-style: none; color: var(--ink); }
+  .more summary::-webkit-details-marker { display: none; }
+  .more .menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 5; width: 260px; display: grid; gap: 10px; padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 24px rgb(0 0 0 / .12); text-align: left; font-weight: 400; white-space: normal; }
+  .more .menu form { display: grid; gap: 8px; }
+  .more .menu form + form { border-top: 1px solid var(--line); padding-top: 10px; }
+  .no-match { padding: 14px; }
+  .new-cat { display: flex; gap: 10px; align-items: end; }
+  .new-cat label { flex: 1; }
+  /* Phone: no reordering (a job for a bigger screen), tabs scroll sideways. */
+  @media (max-width: 640px) {
+    .tabs { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; }
+    .tabs button { white-space: nowrap; }
+    .search { flex: 1 1 100%; }
+    .search input { width: 100% !important; }
+    tr[data-item] .actions > *, tr.cat .actions .inline, .price s { display: none; }
+    tr[data-item] .actions { padding: 0; width: 0; }
+    .price { text-align: right; }
+    table td, table th { padding-left: 10px; padding-right: 10px; }
+    .pic { width: 50px; }
+  }
 </style>
