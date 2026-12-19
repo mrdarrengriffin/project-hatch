@@ -28,18 +28,17 @@ Feature-by-feature status is in `docs/features.md`; the reasons behind each part
 
 ## Next
 One feature at a time, in this order (agreed 2026-12-18). New ideas join the end of the list. Each issue holds the plan and where it stands.
-1. **Self-service sign-up** (#22): free; fees start when a card provider is connected.
-2. **Billing in the admin** (#26): invoices, the extras a business has, usage and limits.
-3. **Admin redesign** (#28): Hatch's own look on the design system (#4), replacing the Bootstrap placeholder.
-4. **QR ordering** (#29): order and pay on your phone, with a live order page.
-5. **KDS "Ready to collect"** (#31): rethink the ready step and the Ready strip.
-6. **AI translation suggestions** (#32): AI fills the blank menu translations for the owner to check.
-7. **Compact item sheet** (#33): one narrow card for dishes with nothing to choose (lab option 1).
-8. **Icons for sizes and extras** (#34): Hatch's own drawn icons (pizza sizes, double burgers, drinks) owners can pick instead of photos.
+1. **Billing in the admin** (#26): invoices, the extras a business has, usage and limits.
+2. **Admin redesign** (#28): Hatch's own look on the design system (#4), replacing the Bootstrap placeholder.
+3. **QR ordering** (#29): order and pay on your phone, with a live order page.
+4. **KDS "Ready to collect"** (#31): rethink the ready step and the Ready strip.
+5. **AI translation suggestions** (#32): AI fills the blank menu translations for the owner to check.
+6. **Compact item sheet** (#33): one narrow card for dishes with nothing to choose (lab option 1).
+7. **Icons for sizes and extras** (#34): Hatch's own drawn icons (pizza sizes, double burgers, drinks) owners can pick instead of photos.
 
 Open question: how Hatch charges businesses (#23), helped by research comparing UK card providers (#24, a brief for another researcher).
 
-Later: public demo (#21, moved out of Next 2026-12-19), legacy importer (#9, until the first trucks move across), several printers (#6, once there's a second printer to test with), AI photos for options and charging (#15), design system (#4), loyalty (#3), Square sandbox e2e (#7), email (owner invites, problem alerts, receipts; open question 4 in architecture.md).
+Later: public demo (#21) and self-service sign-up (#22), both moved out of Next 2026-12-19; legacy importer (#9, until the first trucks move across), several printers (#6, once there's a second printer to test with), AI photos for options and charging (#15), design system (#4), loyalty (#3), Square sandbox e2e (#7), email (owner invites, problem alerts, receipts; open question 4 in architecture.md).
 
 ## Phase 2: Migrate clients
 - Import each client's catalogue and settings; run Hatch alongside the legacy system for a service or two, then
