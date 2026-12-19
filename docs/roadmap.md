@@ -28,15 +28,14 @@ Feature-by-feature status is in `docs/features.md`; the reasons behind each part
 
 ## Next
 One feature at a time, in this order (agreed 2026-12-18). New ideas join the end of the list. Each issue holds the plan and where it stands.
-1. **Legacy importer** (#9).
-2. **Plans, add-ons and the plugin API** (#5), then billing.
-3. **Estimated waiting time** on the kiosk (#16): set by staff, or worked out from recent orders.
-4. **"Any allergies?" filter** on the kiosk (#17), from the chosen design.
-5. **Language picker** on the kiosk (#18), from the chosen design.
-6. **Better Sale UI** on the kiosk (#19): sale price and savings, a clearer look.
-7. **Smaller, muted "from"** before kiosk prices (#20).
+1. **Plans, add-ons and the plugin API** (#5), then billing.
+2. **Estimated waiting time** on the kiosk (#16): set by staff, or worked out from recent orders.
+3. **"Any allergies?" filter** on the kiosk (#17), from the chosen design.
+4. **Language picker** on the kiosk (#18), from the chosen design.
+5. **Better Sale UI** on the kiosk (#19): sale price and savings, a clearer look.
+6. **Smaller, muted "from"** before kiosk prices (#20).
 
-Later: several printers (#6, once there's a second printer to test with), AI photos for options and charging (#15), design system (#4), loyalty (#3), Square sandbox e2e (#7), email (owner invites, problem alerts, receipts; open question 4 in architecture.md).
+Later: legacy importer (#9, until the first trucks move across), several printers (#6, once there's a second printer to test with), AI photos for options and charging (#15), design system (#4), loyalty (#3), Square sandbox e2e (#7), email (owner invites, problem alerts, receipts; open question 4 in architecture.md).
 
 ## Phase 2: Migrate clients
 - Import each client's catalogue and settings; run Hatch alongside the legacy system for a service or two, then
