@@ -24,15 +24,14 @@ Feature-by-feature status is in `docs/features.md`; the reasons behind each part
 - **2026-12-17 to 12-18:** the Console (D46, D50, D51), payment providers (D49), AI menu photos (D52), printer
   providers (#14), the short test print (#13).
 - **2026-12-19:** the standalone card machine (any card machine; card due like cash) and no Square names left in core
-  (#10, D49).
+  (#10, D49); pay at the window (#1, D53).
 
 ## Next
 One feature at a time, in this order (agreed 2026-12-18). New ideas join the end of the list. Each issue holds the plan and where it stands.
-1. **Pay at the window** (#1): the card-due flow from #10, offered when a kiosk's card machine is down.
-2. **Pause and close ordering from the admin** (#8).
-3. **Legacy importer** (#9).
-4. **Plans, add-ons and the plugin API** (#5), then billing.
-5. **Estimated waiting time** on the kiosk (#16): set by staff, or worked out from recent orders.
+1. **Pause and close ordering from the admin** (#8), with a busy switch on the kitchen display.
+2. **Legacy importer** (#9).
+3. **Plans, add-ons and the plugin API** (#5), then billing.
+4. **Estimated waiting time** on the kiosk (#16): set by staff, or worked out from recent orders.
 
 Later: several printers (#6, once there's a second printer to test with), AI photos for options and charging (#15), design system (#4), loyalty (#3), Square sandbox e2e (#7), email (owner invites, problem alerts, receipts; open question 4 in architecture.md).
 

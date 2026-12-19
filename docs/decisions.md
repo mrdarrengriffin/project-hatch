@@ -636,3 +636,17 @@ US dollar, as the gateway bills) from the gateway's logs. The photo check runs o
 cost (well under a penny) isn't recorded. **Core, not a plugin:** `docs/features.md` once listed this as plugin
 `menu-images`; D50 put AI in core, turned on per business in the Console, and the feature follows it (`aiFeature`).
 Not yet: option (modifier) photos, the "warm" style, upscaling small photos, allowances and billing (#5).
+
+### D53. Pay at the window: one "due" state; staff record how it was paid
+Agreed 2026-12-19 (issue #1). The kiosk's "Pay cash at the window" becomes **Pay at the window**. It shows when cash
+is taken, or when the kiosk's card machine can't take card (none assigned, paused or offline) and **Take cards at the
+window when a card machine is down** is on (Settings → Payments, on by default): the customer pays by card on a phone
+or another machine. The rules are one pure function (`src/modules/payments/window.ts`) used by both the kiosk page and
+checkout, so the screen and the server agree. The order goes to the kitchen at once in a new payment state,
+**`awaiting_payment`** ("Due"); no payment is recorded until staff tap **Card** or **Cash** on the KDS ticket (or "Paid
+by card" / "Paid in cash" in the admin, with an optional reference), because the customer chooses at the window. A
+card taken that way is its own tender, **`card_elsewhere`** ("Card (other device)"), so reports show it apart from card
+machine and cash takings and it reconciles with the provider's own figures. Its refunds are recorded in Hatch and
+staff are told to refund where the card was taken. Orders from before keep `awaiting_cash`; a standalone card
+machine keeps `awaiting_card` (D49), since the customer chose card at the kiosk.
+

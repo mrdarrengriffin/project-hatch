@@ -74,7 +74,9 @@ One word per thing on every screen, receipt and report. Code may keep older name
 | Kiosk | |
 | Card machine | terminal, reader |
 | Card provider | Square (when it means any provider), payment provider |
-| Cash due · Card due | unpaid, awaiting cash (money still to take at the window) |
+| Due · Cash due · Card due | unpaid, awaiting cash (money still to take at the window) |
+| Pay at the window | Pay cash at the window (the kiosk button) |
+| Card (other device) | card elsewhere, phone payment (a card taken at the window on a phone or another machine) |
 | Cash taken · Card paid | collected (the KDS button once the money is in) |
 | Devices | |
 | Location | pitch, site |

@@ -25,6 +25,7 @@ current code.
 | Square Terminal payments | MVP | Core | Device pairing, checkout, webhook result; optional tipping |
 | Square test mode | MVP | Core | Built (D44): a TEST MODE strip on kiosk, KDS and admin; orders taken in test mode are marked and left out of reports and takings |
 | Cash payments | MVP | Core | Built: to the kitchen at once, pinned on the KDS until collected |
+| Pay at the window | MVP | Core | Built (D53, #1): when cash is taken or the kiosk's card machine is down, the order goes to the kitchen as due; staff tap Card (taken on another device) or Cash; card on another device reported separately |
 | Custom order statuses | MVP | Core | Built: per account, with alerting / closed flags; managed under Settings → Order statuses; set from the KDS or the admin order page |
 | Kitchen display (KDS) | MVP | Core | Built, redesigned (D31) and restyled (D47: card tickets, Public Sans, neutral greys in day or night, header in the status colour, "Late" in words, short extras, Ready strip): legacy-style ticket with live timer and compact mode, T2 bar, tabs by order type or status, notifications (low stock, failed payments), ticket menu for status / void / comp |
 | Void / refund / comp with preset reasons | MVP | Core | Built: void, refund and comp on the KDS and in the admin, with restock choice. Staff meals are cash orders refunded as "Staff meal" (D32). Reasons managed under Settings → Reasons (cancel, refund, free, waste) |
