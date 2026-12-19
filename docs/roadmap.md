@@ -37,6 +37,7 @@ One feature at a time, in this order (agreed 2026-12-18). New ideas join the end
 7. **Admin redesign** (#28): Hatch's own look on the design system (#4), replacing the Bootstrap placeholder.
 8. **QR ordering** (#29): order and pay on your phone, with a live order page.
 9. **Dish labels** (#30): one way to show Sale, New and dietary labels on the kiosk (with #19).
+10. **KDS "Ready to collect"** (#31): rethink the ready step and the Ready strip.
 
 Open question: how Hatch charges businesses (#23), helped by research comparing UK card providers (#24, a brief for another researcher).
 
