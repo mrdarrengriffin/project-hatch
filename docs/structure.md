@@ -17,7 +17,7 @@ structure and wording; the visual design system builds on it.
 ```
 Today            open/paused/closed with Pause, Unpause and Close; the Busy switch; takings, money due, problems
 Orders
-Menu             Items · Extras · Menus · Sold out
+Menu             Items · Extras · Menus · Translations (kiosk languages) · Sold out
 Stock
 Reports
 Devices          Kiosks · Kitchen displays · Printers · Card machines

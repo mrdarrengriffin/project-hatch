@@ -88,6 +88,7 @@ Menu (per brand) ─< MenuSection ─< MenuItem → Item
 | `menus` | brand_id, name, is_default | A brand's menu. Several per brand allowed (event menu, breakfast) |
 | `menu_sections` | menu_id, name, sort | Defaults to the categories; can differ (e.g. "Meal deals") |
 | `menu_items` | section_id, item_id, sort | Item can appear in several menus/sections |
+| `menu_translations` | lang, source (the English wording), text | The owner's menu translations for the kiosk's languages (D60) |
 | `sold_out` | brand_id, target (variation/modifier), target_id, set_by, set_at | Per brand, so one truck running out doesn't hide it on the other. Cleared at session close (setting) |
 
 **Which menu shows where:** location settings (§9) pick the brand's menu for that location, defaulting to the

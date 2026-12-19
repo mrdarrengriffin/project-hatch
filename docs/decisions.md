@@ -725,3 +725,19 @@ it:** red, its own headline ("We’re busier than usual."), no time, whatever th
 setting is gone: the level works itself out. Later: the receipt and QR ordering, and a replay check on Hatch's own
 orders.
 
+### D60. Kiosk languages: English-keyed words, owners translate their menu once per wording
+The kiosk can switch to Polish, Spanish or French (#18), for customers who'd rather not order in English. It's an
+optional feature (D58): the Console gives it, the owner picks the languages in Settings → Kiosk.
+- **Hatch's own words** live in one dictionary keyed by the English (`src/modules/kiosk/words.ts`), with templates for
+  numbers and names ("Up to {n}", "Contains {name}") and plural forms (Polish has three). The kiosk is still written in
+  English; marked text and what its script writes go through `translate()`, so anything not in the dictionary (an
+  owner's own message) stays as written, and Hatch's default messages translate until the owner changes them.
+  Allergen names follow each language's official food-labelling wording (EU 1169/2011, Annex II). The translations
+  were written for Hatch, not by native speakers: a native check of each language is still to do.
+- **The menu** is translated by the owner on one **Translations** page (Menu → Translations): every dish, description,
+  size, section, extras list and extra, once each, a box per language. Stored by the English wording
+  (`menu_translations`), so "Single" or "No onion" is translated once wherever it appears; renaming a dish leaves the
+  new name in English until translated. A blank box shows the English. Later (#32), with the AI feature, AI can suggest the
+  blanks for the owner to check (they still type or approve them; nothing is translated behind their back).
+- **Switching** happens in the browser, without a reload, so the basket survives; the language goes back to English for
+  the next customer (order placed, Start again, timed out). Orders, the KDS and receipts stay in English.
