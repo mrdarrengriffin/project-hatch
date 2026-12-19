@@ -5,7 +5,7 @@ a live kitchen display, cloud receipt printing, and an admin for menus, discount
 
 Built with Astro on Cloudflare (Workers, D1, Durable Objects), with payments through Square.
 
-Small core plus build-time plugins (e.g. an order tracker, ordering by time slot).
+Everything is built in; the platform admin (the Console) decides which features each business gets.
 
 **Status:** planning. See [`docs/`](docs/) for the architecture, decisions, feature list and roadmap.
 

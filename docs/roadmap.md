@@ -28,7 +28,7 @@ Feature-by-feature status is in `docs/features.md`; the reasons behind each part
 
 ## Next
 One feature at a time, in this order (agreed 2026-12-18). New ideas join the end of the list. Each issue holds the plan and where it stands.
-1. **Plans, add-ons and the plugin API** (#5), then billing.
+1. **Feature access from the Console** (#5): which features each business gets, then plans and billing.
 2. **Estimated waiting time** on the kiosk (#16): set by staff, or worked out from recent orders.
 3. **"Any allergies?" filter** on the kiosk (#17), from the chosen design.
 4. **Language picker** on the kiosk (#18), from the chosen design.

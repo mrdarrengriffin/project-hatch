@@ -46,7 +46,7 @@ are verified with Web Crypto. Keeps the bundle small and Workers-compatible. Exc
 SDK, which is a browser script from Square's CDN (required for Apple Pay / Google Pay), not an npm dependency.
 
 ### D10. Platform fees per payment, with a monthly minimum
-Implemented as the `billing` plugin (D12), off by default. The platform charges a configurable percentage per channel, collected automatically by Square `app_fee_money`,
+To be built in core (D55), off unless switched on in the Console, so self-hosted installs charge nothing. The platform charges a configurable percentage per channel, collected automatically by Square `app_fee_money`,
 plus a configurable monthly minimum topped up by invoice. No invoicing for normal months; revenue scales with
 usage.
 
@@ -56,6 +56,7 @@ service must share their changes. Revenue comes from the hosted service (setup, 
 from the code. Detail in `docs/hosting-model.md`.
 
 ### D12. Build-time plugins, enabled per tenant
+**Replaced by D55** (everything in core; the Console decides what each business gets).
 Some features only matter to some trucks (order tracker, time slots, platform billing). Workers can't load code
 at runtime, so plugins are compiled into the one Worker from `src/plugins/<id>/`, listed in `hatch.config.ts`,
 and switched on per tenant in `tenant_plugins` with Zod-validated settings. Extension points are events, filters,
@@ -489,8 +490,8 @@ serves them from the root of that address, so business addresses never reach the
 Console queries work across businesses, so they take the database rather than a business's `Ctx`
 (`src/modules/console/`); tables that belong to the platform rather than a business (plans, the platform
 team, platform settings) carry no `tenant_id`. This is the one exception to the tenancy rule, and only
-Console code reads them. The Console is core, not a plugin: someone self-hosting several trucks needs it too; plans
-and billing inside it come from the `billing` plugin and are hidden while it is off. A business's status (trial,
+Console code reads them. The Console is core: someone self-hosting several trucks needs it too; plans
+and billing inside it are hidden while billing is off (D55). A business's status (trial,
 active, paused, cancelled) is a label in the Console for now; real effects come with billing.
 Console pages handle their own form posts (as the sign-in page does) rather than Astro Actions: actions are
 business-scoped and aren't served on the Console address. A new business gets its owner by an **invite link**
@@ -661,4 +662,13 @@ the truck, and opening from afar could take orders with nobody there. Closing fr
 shows the busy message on every kiosk, off goes back to normal. It is one business-wide setting (`busyStatus`), so
 Today shows one switch rather than one per brand, and switching it clears a busy level set for the current location so
 the switch always wins. "Quiet" stays a choice in Settings.
+
+### D55. Everything in core; the Console decides what each business gets
+Agreed 2026-12-19 (issue #5), replacing D12. There is no plugin system: every feature is built into core, including
+ones only some trucks want (order tracker, waiting time, suggestions, billing). What a business can use is decided in
+the Console, per business (the way AI is switched on today, D50), and owners switch on what they've been given, so
+not every business gets every feature. Why: plugins mean an extension API, hooks in every screen and a second way of
+building things, for features that so far fit fine in core. Building them as a plugin later would mean adding hooks
+then; that cost is accepted. Cloud-only code (outside the open-source repo) isn't needed for now; if it is, it gets
+its own decision. The old design is kept in `docs/archive/plugins.md`.
 

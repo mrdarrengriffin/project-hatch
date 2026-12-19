@@ -76,19 +76,16 @@ One handler in `src/worker.ts`; each job runs on its own, and a failure goes to 
 - Keep pages light (no framework runtime) so they load fast on weak signal.
 
 ## Platform fees (planned)
-To be provided by the `billing` plugin, off by default (self-hosted installs charge nothing). Not built yet.
+To be built in core, off unless switched on in the Console (self-hosted installs charge nothing; D55). Not built yet.
 - Configurable per-channel rates per tenant (e.g. one rate for kiosk/card machine payments, another for QR),
   stored as basis points, applied as `app_fee_money` on each Square payment.
 - Configurable monthly minimum per tenant, topped up by the monthly invoice cron.
 
-## Plugins (designed, not built: #5)
-- To be compiled into the Worker from `src/plugins/<id>/`, listed in `hatch.config.ts`; core reaches them only
-  through a registry.
-- At each extension point core asks the registry for the handlers of plugins **enabled for the current tenant**
-  (`tenant_plugins`), runs them with a tenant-scoped context, and logs and skips any that throw.
-- Events fire after the core write succeeds (e.g. after an order is paid and broadcast), so a plugin can never
-  undo or block a payment. Only `checkout.validate` can reject, and it runs before payment is requested.
-- Detail and examples: `docs/plugins.md`.
+## Optional features (#5)
+- No plugins (D55): every feature is in core. The Console decides which features each business may use; the owner
+  switches on what they've been given. A feature that's off is invisible, not broken.
+- Optional work that runs after an order (a tracker update, a notification) runs after the core write succeeds, and
+  a failure is logged, never undoing or blocking a payment.
 
 ## Stack
 | Concern | Choice |
@@ -108,8 +105,8 @@ To be provided by the `billing` plugin, off by default (self-hosted installs cha
 | Scheduled jobs | Cron Triggers |
 | Customer email receipts | Cloudflare email sending if available, else Resend via `fetch` (open question) |
 | PDFs | None: printable HTML pages (receipts, reports); the browser saves to PDF |
-| Plugins | Planned (#5): build-time, enabled per tenant (`docs/plugins.md`) |
-| Platform fees | Planned: `billing` plugin (off by default), Square `app_fee_money` per payment + monthly minimum invoice |
+| Optional features | In core; the Console decides per business (D55, #5) |
+| Platform fees | Planned: billing in core (off unless switched on), Square `app_fee_money` per payment + monthly minimum invoice |
 | Tests | Vitest beside the code; Playwright end-to-end flows (paused, D23) |
 
 ## Repo layout

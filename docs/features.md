@@ -2,8 +2,8 @@
 
 **MVP** = needed for parity with the legacy WordPress/WooCommerce system so clients can move across.
 **Later** = new, after migration.
-**Core / Plugin:** plugins will be enabled per tenant; the plugin API is designed, not built yet (`docs/plugins.md`,
-#5). The legacy system also had these as separate WordPress plugins.
+**Core / Optional:** everything is built into core (D55). "Optional" features are given to a business in the Console
+and switched on by its owner (#5).
 
 The parity list comes from the audit of a live client site: `docs/legacy-audit.md`. Status notes refer to the
 current code.
@@ -50,10 +50,10 @@ current code.
 | Discounts / coupons | Later | Core | Off in the legacy site |
 | QR ordering from customers' phones | Later | Core | Apple Pay / Google Pay / card via Square Web Payments; live order page. Legacy online ordering was barely used |
 | Email receipts + printable receipt | Later | Core | |
-| Order time slots | Later | Plugin `time-slots` | Legacy plugin existed but was inactive: slot length, orders per slot, days ahead |
-| Order tracker | Later | Plugin `order-tracker` | Customer status page updated live |
-| Platform fees (`app_fee_money`) per channel | Later | Plugin `billing` | |
-| Monthly minimum top-up invoice | Later | Plugin `billing` | Cron + Square Invoices |
+| Order time slots | Later | Optional | Legacy plugin existed but was inactive: slot length, orders per slot, days ahead |
+| Order tracker | Later | Optional | Customer status page updated live |
+| Platform fees (`app_fee_money`) per channel | Later | Optional (billing) | |
+| Monthly minimum top-up invoice | Later | Optional (billing) | Cron + Square Invoices |
 | AI menu photos | Later | Core, `src/modules/ai/` (D50, D52) | Optional paid add-on that tidies product photos; staff approve each result. Built for items (#11): Enhance photo and Enhance all photos, set per business in the Console. Not yet: option photos, the warm style, billing (#5). See `docs/ai-photos.md` |
 | Printer setup tool | Later | Dev script | A laptop tool (`npm run printer-setup`) that finds Star printers on the local network, sets their CloudPRNT address and prints a test slip. Browsers can't search the local network, so it runs as a Node script. Needs Star's discovery and configuration docs checked first |
 | Claim printers by code | Later | Core | Every printer is set up with one shared Hatch address; a printer no business has claimed prints a slip with a claim code, and staff accept it on their KDS (like kiosks, D32). Lets printers be prepared before knowing which client gets them |

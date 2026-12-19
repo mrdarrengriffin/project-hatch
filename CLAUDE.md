@@ -20,8 +20,8 @@ Status and next steps: `docs/roadmap.md`. Read this file, then only the doc the 
 - **Orders snapshot at payment** (lines, prices, discounts, taxes as JSON); order statuses are per-tenant data. Payment
   state comes from the provider (webhook, or Hatch asking it), never from the browser. Times stored UTC, shown
   Europe/London.
-- **Plugins** (`docs/plugins.md`; the plugin API is designed, not built yet, #5): core never imports a plugin; plugins
-  only use the plugin API; a plugin failure never blocks payment or orders. Only some trucks need it? Then it's a plugin.
+- **Everything is core (D55), no plugins.** A feature only some trucks want is still built in; the Console decides which
+  businesses get it and the owner switches it on. An optional feature that fails never blocks payment or orders.
 - **Public repo, AGPL:** no client names, figures, pricing, credentials or personal details anywhere (code, docs,
   fixtures, commits). Demo data is made up; never use the name "Leah". Secrets live in `.dev.vars` (untracked).
 - **Pages and actions call module services** (`src/modules/<domain>/service.ts`), never Drizzle tables. Imports use `~/`.
@@ -52,5 +52,5 @@ Status and next steps: `docs/roadmap.md`. Read this file, then only the doc the 
 `roadmap` status and next steps · `setup` setting up a machine to work on Hatch · `structure` who uses Hatch, navigation,
 on-screen words · `design` domain model, modules · `architecture` stack, repo layout, flows, tenancy, open questions ·
 `decisions` why each choice (read before changing the stack) · `features` parity list · `providers` payment and printer
-providers · `printing` Star CloudPRNT · `plugins` plugin model · `ai-photos` AI menu photos · `legacy-audit` the old
+providers · `printing` Star CloudPRNT · `ai-photos` AI menu photos · `legacy-audit` the old
 system · `hosting-model` licence and hosted service · `archive/` historical plans.

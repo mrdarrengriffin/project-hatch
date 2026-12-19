@@ -136,7 +136,7 @@ export async function placeOrder(ctx: Ctx, orderId: string, state: 'paid' | 'awa
       .returning(),
     ctx.db.insert(orderEvents).values(eventValues(ctx, orderId, 'placed', { as: state, number })),
   ]);
-  // TODO: fire `order.placed` for plugins.
+  // Optional features that react to a placed order hook in here (D55).
   await takeOrderStock(ctx, order.brandId, orderId, order.stockUsed);
   // Dev sample orders skip the printer (a real one may be polling the dev server).
   if (opts.print !== false) await printNewOrder(ctx, orderId, order.brandId);

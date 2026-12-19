@@ -1,5 +1,7 @@
 # Plugins
 
+> **Replaced by D55 (2026-12-19):** there are no plugins; everything is built into core and the Console decides what each business gets. Kept for history.
+
 **Status: designed, not built (issue #5).** None of the files or tables below exist yet; paths are the plan.
 
 Hatch has a small core (menu, basket, payments, orders, KDS, printing, admin, reports) and **plugins** for

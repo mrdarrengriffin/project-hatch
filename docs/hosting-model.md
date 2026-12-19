@@ -17,8 +17,8 @@ Hatch is **open source (AGPL-3.0)**, and there is a **paid hosted service** for 
 ## Self-hosting
 - Bring your own Cloudflare account and your own Square developer application (OAuth credentials, webhooks,
   Apple Pay domain verification).
-- The `billing` plugin (platform fees and monthly minimum) is **off by default**, so a self-hosted install charges
-  nothing. See `docs/plugins.md`.
+- Billing (platform fees and monthly minimum) is **off unless switched on in the Console**, so a self-hosted install
+  charges nothing (D55).
 - Community support only, through GitHub issues. No guaranteed response.
 - A self-hosting guide will be written once the app is scaffolded.
 
