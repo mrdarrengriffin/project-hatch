@@ -28,7 +28,7 @@ Feature-by-feature status is in `docs/features.md`; the reasons behind each part
 
 ## Next
 One feature at a time, in this order (agreed 2026-12-18). New ideas join the end of the list. Each issue holds the plan and where it stands.
-1. **QR ordering** (#29): order and pay on your phone, with a live order page.
+1. **QR ordering** (#29): order on your phone, with a live order page. Built, paying at the window (D64); waiting on Darren's look. Paying online waits for #24.
 2. **KDS "Ready to collect"** (#31): rethink the ready step and the Ready strip.
 3. **AI translation suggestions** (#32): AI fills the blank menu translations for the owner to check.
 4. **Compact item sheet** (#33): one narrow card for dishes with nothing to choose (lab option 1).
