@@ -46,14 +46,16 @@ Screens follow the capabilities: no Cancel on the kiosk if the machine can't can
    its capabilities, `src/providers/payments/describe.ts`).
 2. ✅ **Connect:** the provider's sign-in (OAuth, `/admin/settings/payments/connect/<provider>`), then choose the
    account's location. A pasted key for `api_key` providers when one arrives.
-3. **Devices → Add card machine:** new machines come from the provider in use today; with two connected, choose one
-   here, then that provider's pairing (a code on the screen for Square; a list of machines; or just a name for a
-   standalone one). Assign it to a kiosk as now.
+3. ✅ **Devices → Card machines** (and the KDS): one button per provider Hatch has, then that provider's way in (a
+   code on the screen for Square, a simulated machine in test mode; just added for a standalone one). Assign it to a
+   kiosk as now. Each machine keeps its provider.
+4. ✅ **Standalone at the kiosk:** like cash. The order goes to the kitchen as **card due**, the kiosk says to pay by
+   card at the window, staff tap **Card paid**; refunds are recorded in Hatch and done on the machine (D49).
 
 ### Steps
 1. ✅ Interface, Square as the first provider, neutral storage and routes (D49). No change on screen.
-2. A **standalone card machine** provider: proves the interface against a second, very different case, and lets a truck
-   with any card machine use Hatch.
+2. ✅ A **standalone card machine** provider: proves the interface against a second, very different case, and lets a
+   truck with any card machine use Hatch (D49, #10).
 3. ✅ The **card providers** list in Settings → Payments, several connected at once, one in use (D49).
 4. A second real provider when a client needs one (check its terminal API, webhooks and refunds against the levels).
 

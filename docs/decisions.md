@@ -84,6 +84,8 @@ Superseded 2026-12-18: development runs in WSL on port 4380 (`docs/setup.md`); t
 Approve / Decline buttons that call `/api/dev/simulate-payment`, which stands in for Square's
 `terminal.checkout.updated` webhook and goes through the same `markOrderPaid` path. The route returns 404 in
 any other mode. The flow shape (pending order → payment started → result by webhook) is already the real one.
+Since D49 the modes are `simulated` | `live` (card payments through the business's card provider); `square` is still
+read as live.
 
 ### D16. Local D1 id and demo seed
 The `cf d1` commands take a database id, not a binding name, so the D1 binding has a fixed placeholder id for
@@ -571,9 +573,22 @@ directly and stored `square_*` ids. Now:
   One is **in use for card payments** (`payments.cardProvider`, set by "Use for card payments"; the first connected
   until chosen): new card machines pair with it. Each card machine and payment keeps its own provider, so switching
   never breaks a paired machine or a refund. Connections are unique per brand, provider and mode.
-- **Not yet:** the standalone card machine provider, choosing the provider when pairing a card machine, and a second
-  real provider when a client needs one. Plan in `docs/providers.md`. Square stays the only real provider until a
-  decision adds another.
+- **Optional abilities:** a provider has only the abilities its capabilities say (sign-in, checkouts, refunds, pairing,
+  health, webhooks); core reaches each through `need()`, which says plainly when one is missing.
+- **Standalone card machine** (2026-12-19, #10): a provider with no account (`standalone`). Choosing it in Settings →
+  Payments needs no connection, and its machines are just added (Devices → Add a standalone card machine) and are
+  ready at once, in live and test mode alike. At the kiosk it works **like cash**: the order goes to the kitchen at
+  once as **card due** (payment state `awaiting_card`), the kiosk says to pay by card at the window, and staff tap
+  **Card paid** on the KDS ticket or the admin order. Receipts say CARD DUE; reports and Today show card still to
+  take. Refunds are recorded in Hatch without a provider and staff are told to refund on the machine.
+- **Adding a card machine:** Devices and the KDS offer one way in per provider Hatch has ("Pair a Square card
+  machine", "Add a standalone card machine"); each machine keeps its provider.
+- **No Square names in core:** the payments setting is `mode` (live or test; migration 0019 renamed `squareMode`),
+  the token key is read in core (the secret is still `SQUARE_TOKEN_KEY`, so servers need no change), the Console
+  shows Card payments for the provider in use, and a provider can offer its own test-token hint.
+- **Not yet:** a second real provider when a client needs one, and whether the development simulator becomes a
+  provider. Plan in `docs/providers.md`. Square stays the only real provider with an account until a decision adds
+  another.
 
 ### D50. AI settings live in the Console: a default model per task, and per business AI on or off with overrides
 Agreed 2026-12-18 (issues #11, #12). AI is a paid add-on, so whether a business has it and which models it uses are

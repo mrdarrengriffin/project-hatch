@@ -23,10 +23,12 @@ Feature-by-feature status is in `docs/features.md`; the reasons behind each part
   (D34-D38), staff and access (D43), the last settings pages, test mode (D44).
 - **2026-12-17 to 12-18:** the Console (D46, D50, D51), payment providers (D49), AI menu photos (D52), printer
   providers (#14), the short test print (#13).
+- **2026-12-19:** the standalone card machine (any card machine; card due like cash) and no Square names left in core
+  (#10, D49).
 
 ## Next
 One feature at a time, in this order (agreed 2026-12-18). Each issue holds the plan and where it stands.
-1. **Standalone card machine and payments loose ends** (#10), then pay at the window (#1).
+1. **Pay at the window** (#1): the card-due flow from #10, offered when a kiosk's card machine is down.
 2. **Pause and close ordering from the admin** (#8).
 3. **Legacy importer** (#9).
 4. **Plans, add-ons and the plugin API** (#5), then billing.

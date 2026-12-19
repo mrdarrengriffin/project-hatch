@@ -34,7 +34,7 @@ lists each make (what it can do, then its own setup steps and address); the prin
 |---|---|---|
 | Business details | Name, address, VAT number, receipt header and footer, when the business day starts | Owner |
 | Locations | Where the business trades | Owner |
-| Payments | Square account (live and test mode), live or test mode, take cash, tipping and receipt prompt on the card machine | Owner |
+| Payments | Live or test mode, take cash, tipping and receipt prompt on the card machine; card providers (connect Square, or use a standalone card machine) and which one takes card payments | Owner |
 | Kiosk | Welcome screen, messages (busy, paused, closed, thank you), what customers are asked, timers | Owner, manager |
 | Kitchen display | Sound, prices, tabs, compact tickets, how long finished orders stay | Owner, manager |
 | Receipts and printing | Layout, logo, copies, beeps, cash drawer, print new orders automatically | Owner, manager |
@@ -73,6 +73,9 @@ One word per thing on every screen, receipt and report. Code may keep older name
 | Kitchen display | KDS (on screen) |
 | Kiosk | |
 | Card machine | terminal, reader |
+| Card provider | Square (when it means any provider), payment provider |
+| Cash due · Card due | unpaid, awaiting cash (money still to take at the window) |
+| Cash taken · Card paid | collected (the KDS button once the money is in) |
 | Devices | |
 | Location | pitch, site |
 | Test mode | sandbox (on screen) |
