@@ -20,6 +20,7 @@ current code.
 | Items, sizes, categories, pricing | MVP | Core | Built: items with sizes (variations), VAT rate per size |
 | Modifier lists as a reusable library | MVP | Core | Built, with per-item price / default / hidden overrides and per-item min/max |
 | Allergens, dietary tags, badges | MVP | Core | Built, including allergens on modifiers, combined live on the kiosk and copied onto order lines |
+| Sales (sale price per size, optional end) and a Deals section on the kiosk | MVP | Core | Built (D61, #19): Sale and New flags, the old price struck through, "Save £1.50 · ends 3pm"; dietary labels as words under the description |
 | Cost of goods and margin | MVP | Core | Built: cost per size or from the recipe, copied onto order lines; margin shown in the item editor and in reports |
 | Several brands / Square accounts per business | MVP | Core | Built: brands with their own menus, stock, numbers and takings; each brand connects its own card providers (D34, D49) |
 | Locations (pitches), opening hours, closures | MVP | Core | Weekly hours (split sessions), closing days, current location, products per location |

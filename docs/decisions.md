@@ -741,3 +741,19 @@ optional feature (D58): the Console gives it, the owner picks the languages in S
   blanks for the owner to check (they still type or approve them; nothing is translated behind their back).
 - **Switching** happens in the browser, without a reload, so the basket survives; the language goes back to English for
   the next customer (order placed, Start again, timed out). Orders, the KDS and receipts stay in English.
+
+### D61. Sales: a sale price per size, priced once in the menu loader
+Owners put a dish on sale (#19) by giving one or more of its sizes a **sale price**, with an optional **end** (date and
+time, London) on the dish; with no end it stays on sale until the sale prices are cleared. After the end the usual
+prices come back by themselves, and the owner's sale prices stay for next time.
+- **Priced in one place.** The menu loader (`loadBrandMenu`) swaps in the sale price while the sale is on, so the kiosk
+  shows and checkout charges the same amount, and the order snapshot records what was paid. Rules in
+  `src/modules/catalogue/sale.ts`. A sale price must be below the usual price.
+- **Sale is a price, not a label.** The old "Sale!" badge is gone (migration 0025 clears it): a dish shows Sale only
+  when it really is cheaper. Badges are now New and Popular.
+- **On the kiosk** (lab round "sales and dish labels", option 1): dishes on sale lead the menu in a **Deals** section
+  above Popular; Sale and New are flags on the photo; the price shows the usual one struck through; a red line says the
+  saving ("Save £1.50", "Save up to £2.00" when sizes differ) and the end when it's later today ("ends 3pm"). Dietary
+  labels moved from the photo to green words under the description, so a dish can show all of them.
+- **Not yet:** a kiosk left open past the end shows the sale price until the menu reloads; checkout still charges the
+  usual price, and the payment screen shows the server's total.

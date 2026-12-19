@@ -78,8 +78,8 @@ Menu (per brand) ─< MenuSection ─< MenuItem → Item
 | Table | Key columns | Notes |
 |---|---|---|
 | `categories` | name, sort | Reporting group ("Burgers", "Drinks"). Also the default menu sections |
-| `items` | category_id, name, description, image_key, allergens (json), tags (json), badge, quick_add, sort, archived | `quick_add`: show "Add" alongside "Customise" when no choice is required |
-| `variations` | item_id, name, price_pence, cost_pence (nullable), tax_rate_id (nullable), sku, sort, archived | Every item has ≥1. A single variation is shown without a size picker. Legacy "Single/Double" become two variations of one item |
+| `items` | category_id, name, description, image_key, allergens (json), tags (json), badge (new, popular), sale_ends_at (nullable), quick_add, sort, archived | `quick_add`: show "Add" alongside "Customise" when no choice is required |
+| `variations` | item_id, name, price_pence, sale_price_pence (nullable, D61), cost_pence (nullable), tax_rate_id (nullable), sku, sort, archived | Every item has ≥1. A single variation is shown without a size picker. Legacy "Single/Double" become two variations of one item |
 | `modifier_lists` | name, description, min_select, max_select, display (chips/buttons/images) | Reusable library: "Add to burger", "Remove from burger", "Choose a sauce" |
 | `modifiers` | list_id, name, short_description, image_key, price_pence, allergens (json), diet (vegan/vegetarian/meat), is_default, sort, archived | Allergens the modifier adds (e.g. cheese → milk); who it suits, for the kiosk's "Dietary needs?" (allergens rule more out) |
 | `item_modifier_lists` | item_id, list_id, sort, min_select/max_select override (nullable) | Attach a list to an item |
