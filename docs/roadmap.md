@@ -35,6 +35,7 @@ One feature at a time, in this order (agreed 2026-12-18). New ideas join the end
 5. **"Any allergies?" filter** on the kiosk (#17), from the chosen design.
 6. **Language picker** on the kiosk (#18), from the chosen design.
 7. **Better Sale UI** on the kiosk (#19): sale price and savings, a clearer look.
+8. **Smaller, muted "from"** before kiosk prices (#20).
 
 Later: several printers (#6, once there's a second printer to test with), AI photos for options and charging (#15), design system (#4), loyalty (#3), Square sandbox e2e (#7), email (owner invites, problem alerts, receipts; open question 4 in architecture.md).
 
