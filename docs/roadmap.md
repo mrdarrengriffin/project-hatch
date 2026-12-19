@@ -24,7 +24,7 @@ Feature-by-feature status is in `docs/features.md`; the reasons behind each part
 - **2026-12-17 to 12-18:** the Console (D46, D50, D51), payment providers (D49), AI menu photos (D52), printer
   providers (#14), the short test print (#13).
 - **2026-12-19:** the standalone card machine (any card machine; card due like cash) and no Square names left in core
-  (#10, D49); pay at the window (#1, D53); pause, close and busy from the admin (#8, D54); optional features given per business in the Console (#5, D58); estimated waiting time and busy badge on the kiosk (#16 with #27, D59); "Any allergies?" on the kiosk (#17).
+  (#10, D49); pay at the window (#1, D53); pause, close and busy from the admin (#8, D54); optional features given per business in the Console (#5, D58); estimated waiting time and busy badge on the kiosk (#16 with #27, D59); "Dietary needs?" on the kiosk (#17).
 
 ## Next
 One feature at a time, in this order (agreed 2026-12-18). New ideas join the end of the list. Each issue holds the plan and where it stands.
@@ -36,6 +36,7 @@ One feature at a time, in this order (agreed 2026-12-18). New ideas join the end
 6. **Billing in the admin** (#26): invoices, the extras a business has, usage and limits.
 7. **Admin redesign** (#28): Hatch's own look on the design system (#4), replacing the Bootstrap placeholder.
 8. **QR ordering** (#29): order and pay on your phone, with a live order page.
+9. **Dish labels** (#30): one way to show Sale, New and dietary labels on the kiosk (with #19).
 
 Open question: how Hatch charges businesses (#23), helped by research comparing UK card providers (#24, a brief for another researcher).
 
