@@ -173,6 +173,8 @@ export const GET: APIRoute = async ({ locals, url }) => {
         locationId: ordering.session?.locationId ?? null,
         // Paused or closed, but a customer is still ordering here: it takes effect when they finish (D42).
         finishing: ordering.state === 'open' ? [] : kiosks.filter((k) => k.status === 'active' && isOnline(k) && midOrder(k.info?.report)).map((k) => k.name),
+        // The busy switch (#8): the busy message shows on the kiosk.
+        busy: orderingCfg.busyStatus === 'busy',
       },
       locations: locations.map((l) => ({ id: l.id, name: l.name })),
       statuses: statuses.map((s) => ({ id: s.id, name: s.name, colour: s.colour, closed: s.closed, alerting: s.alerting })),

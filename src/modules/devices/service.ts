@@ -125,6 +125,11 @@ export async function listKiosks(ctx: Ctx, brandId: string): Promise<Device[]> {
   return listDevices(ctx, brandId, 'kiosk');
 }
 
+/** Kiosks with a customer mid-order now: a pause or close takes effect there when they finish (D42). */
+export async function kiosksMidOrder(ctx: Ctx, brandId: string): Promise<string[]> {
+  return (await listKiosks(ctx, brandId)).filter((k) => k.status === 'active' && isOnline(k) && midOrder(k.info?.report)).map((k) => k.name);
+}
+
 export async function listDevices(ctx: Ctx, brandId: string, kind: DeviceKind): Promise<Device[]> {
   return ctx.db
     .select()

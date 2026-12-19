@@ -51,7 +51,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
       sounds: boolean; showPrices: boolean; tabs: 'channel' | 'status'; compactTickets: boolean; pauseMinutes: number; autoPrint: boolean;
       theme: { setting: ThemeSetting; nightFrom: string; dayFrom: string }; lateAfterMinutes: number; readyStripAfterMinutes: number;
     };
-    ordering: { state: 'open' | 'paused' | 'closed'; pausedUntil: number | null; locationId: string | null; finishing: string[] };
+    ordering: { state: 'open' | 'paused' | 'closed'; pausedUntil: number | null; locationId: string | null; finishing: string[]; busy: boolean };
     locations: { id: string; name: string }[];
     statuses: Status[];
     reasons: { id: string; kind: 'void' | 'comp' | 'refund'; label: string }[];
@@ -199,6 +199,9 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
   }
 
   // ---------- Bar ----------
+  /** The busy switch (#8): lit while the kiosk shows the busy message. */
+  const busyButton = (o: Data['ordering']) =>
+    `<button class="kb-text${o.busy ? ' solid' : ''}" data-do="busy" aria-pressed="${o.busy}">${o.busy ? 'Busy: on' : 'Busy'}</button>`;
   function orderingButtons(d: Data) {
     const o = d.ordering;
     // Pausing waits for a customer mid-order (D42): staff can still change their mind.
@@ -211,7 +214,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     }
     return ui.confirmClose
       ? '<input class="kb-field" data-counted inputmode="decimal" placeholder="Cash counted £" aria-label="Cash counted (£)"><button class="kb-text danger" data-do="close-yes">Confirm close</button><button class="kb-text" data-do="close-no">Keep open</button>'
-      : '<button class="kb-text" data-do="pause">Pause</button><button class="kb-text" data-do="close">Close</button>';
+      : `${busyButton(o)}<button class="kb-text" data-do="pause">Pause</button><button class="kb-text" data-do="close">Close</button>`;
   }
 
   function stateBadge(d: Data) {
@@ -866,6 +869,10 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     switch (d.do) {
       case 'pause':
         return run(() => actions.kds.pauseOrdering({ brandId, minutes: data.settings.pauseMinutes }), `Ordering paused for ${data.settings.pauseMinutes} minutes`);
+      case 'busy': {
+        const busy = !data.ordering.busy;
+        return run(() => actions.kds.setBusy({ brandId, busy }), busy ? 'Busy: the kiosk says orders may take longer' : 'Busy off');
+      }
       case 'resume':
         return run(() => actions.kds.resumeOrdering({ brandId }), 'Ordering back on');
       case 'cancel-pause':

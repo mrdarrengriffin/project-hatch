@@ -6,7 +6,7 @@ import { loadBrandMenu } from '~/modules/catalogue/menu';
 import { MAX_LINE_QUANTITY, priceBasket, PricingError } from '~/modules/catalogue/pricing/price-basket';
 import { cancelTerminalPayment, collectPayment, payAtWindow, startTerminalPayment } from '~/modules/payments/service';
 import { kioskPayment } from '~/modules/payments/terminals';
-import { closeSession, openSession, pauseOrdering, resumeOrdering, sessionForOrder } from '~/modules/sessions/service';
+import { closeSession, openSession, pauseOrdering, resumeOrdering, sessionForOrder, setBusy } from '~/modules/sessions/service';
 import { getSettings } from '~/modules/settings/service';
 import { accessSettings, kioskSettings, orderingSettings, paymentSettings, stockSettings } from '~/modules/settings/groups';
 import { approverByPin } from '~/modules/staff/service';
@@ -184,18 +184,64 @@ export const kdsActions = {
   }),
   closeOrdering: defineAction({
     input: z.object({ brandId: id, countedCashPence: z.number().int().min(0).nullable().default(null) }),
-    handler: guarded(kitchen('orders'), async ({ brandId, countedCashPence }, ctx) => {
+    handler: guarded(kitchen('orders'), async ({ brandId, countedCashPence }, ctx) => closeOrdering(ctx, brandId, countedCashPence)),
+  }),
+  /** The busy switch (#8): the busy message on the kiosk, on or off. */
+  setBusy: defineAction({
+    input: z.object({ brandId: id, busy: z.boolean() }),
+    handler: guarded(kitchen('orders'), async ({ brandId, busy }, ctx) => {
       await getBrand(ctx, brandId);
-      const session = await closeSession(ctx, brandId, countedCashPence);
-      const { clearSoldOutAtClose } = await getSettings(ctx, stockSettings, { brandId, locationId: session.locationId });
-      if (clearSoldOutAtClose) await clearSoldOut(ctx, brandId);
-      return { sessionId: session.id };
+      await setBusy(ctx, brandId, busy);
     }),
   }),
 };
 
+/** Close ordering (KDS or admin): kiosks show closed, and sold-out marks clear if the business wants that. */
+async function closeOrdering(ctx: Ctx, brandId: string, countedCashPence: number | null) {
+  await getBrand(ctx, brandId);
+  const session = await closeSession(ctx, brandId, countedCashPence);
+  const { clearSoldOutAtClose } = await getSettings(ctx, stockSettings, { brandId, locationId: session.locationId });
+  if (clearSoldOutAtClose) await clearSoldOut(ctx, brandId);
+  return { sessionId: session.id };
+}
+
+/** Today's pause, resume, close and busy (#8): owners and anyone who may change settings; the same rules as the KDS. */
+const brandForm = z.object({ brandId: id });
+const runsTheTruck = can('settings');
+
 /** Back-office order actions: managers and owners. */
 export const adminOrderActions = {
+  pauseOrdering: defineAction({
+    accept: 'form',
+    // Minutes, or 0 for until resumed.
+    input: brandForm.extend({ minutes: z.coerce.number().int().min(0).max(240) }),
+    handler: guarded(runsTheTruck, async ({ brandId, minutes }, ctx) => {
+      await getBrand(ctx, brandId);
+      await pauseOrdering(ctx, brandId, minutes || null);
+    }),
+  }),
+  resumeOrdering: defineAction({
+    accept: 'form',
+    input: brandForm,
+    handler: guarded(runsTheTruck, async ({ brandId }, ctx) => {
+      await getBrand(ctx, brandId);
+      await resumeOrdering(ctx, brandId);
+    }),
+  }),
+  closeOrdering: defineAction({
+    accept: 'form',
+    input: brandForm,
+    // Cash counted is entered at the truck (the KDS or the end-of-day report), not from afar.
+    handler: guarded(runsTheTruck, async ({ brandId }, ctx) => closeOrdering(ctx, brandId, null)),
+  }),
+  setBusy: defineAction({
+    accept: 'form',
+    input: brandForm.extend({ busy: z.enum(['on', 'off']) }),
+    handler: guarded(runsTheTruck, async ({ brandId, busy }, ctx) => {
+      await getBrand(ctx, brandId);
+      await setBusy(ctx, brandId, busy === 'on');
+    }),
+  }),
   setStatus: defineAction({
     accept: 'form',
     input: z.object({ orderId: id, statusId: id }),

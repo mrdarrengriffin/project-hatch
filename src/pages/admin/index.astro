@@ -1,28 +1,47 @@
 ---
+import { actions } from 'astro:actions';
 import AdminShell from '~/components/AdminShell.astro';
+import { afterActions, noteFrom } from '~/server/admin/forms';
 import { ctxFrom } from '~/server/context';
 import { businessDate } from '~/server/time';
 import { formatPence } from '~/modules/catalogue/pricing/price-basket';
 import { listOrders } from '~/modules/orders/service';
 import { splitTestOrders } from '~/modules/reports/summarise';
-import { orderingState } from '~/modules/sessions/service';
+import { isBusy, orderingState } from '~/modules/sessions/service';
+import { kiosksMidOrder } from '~/modules/devices/service';
+import { getSettings } from '~/modules/settings/service';
+import { orderingSettings } from '~/modules/settings/groups';
 import { currentBrand, listBrands, listLocations } from '~/modules/tenancy/service';
 import { devicesAtAGlance } from '~/modules/devices/glance';
 import { allows } from '~/modules/staff/permissions';
 
 /** Today at a glance: trading, takings, and whether every device is working (D41). */
 const ctx = ctxFrom(Astro.locals);
+// Pause, resume, close and busy (#8), the same as on the kitchen display.
+const { redirect, problem } = afterActions(Astro, [
+  [actions.orders.pauseOrdering, 'done'],
+  [actions.orders.resumeOrdering, 'done'],
+  [actions.orders.closeOrdering, 'done'],
+  [actions.orders.setBusy, 'done'],
+]);
+if (redirect) return Astro.redirect(redirect);
+const runsTheTruck = allows(Astro.locals.user, 'settings');
 const today = businessDate();
 const [brands, locations, brand] = await Promise.all([listBrands(ctx), listLocations(ctx), currentBrand(ctx)]);
 const cards = await Promise.all(
   brands.map(async (b) => {
-    const [state, all] = await Promise.all([orderingState(ctx, b.id), listOrders(ctx, { brandId: b.id, date: today })]);
+    const [state, all, busy, finishing] = await Promise.all([orderingState(ctx, b.id), listOrders(ctx, { brandId: b.id, date: today }), isBusy(ctx, b.id), kiosksMidOrder(ctx, b.id)]);
+    const { pauseMinutes } = await getSettings(ctx, orderingSettings, { brandId: b.id, locationId: state.session?.locationId });
     // Test-mode orders (D44) aren't takings: left out, and counted separately.
     const { real: orders, testOrders } = splitTestOrders(all.map((r) => ({ ...r, test: r.order.test })));
     const sum = (f: (o: (typeof orders)[number]['order']) => boolean) => orders.filter((r) => f(r.order)).reduce((s, r) => s + r.order.totalPence, 0);
     return {
       brand: b,
       state,
+      busy,
+      pauseMinutes,
+      // Paused or closed, but a customer is still ordering: it takes effect when they finish (D42).
+      finishing: state.state === 'open' ? [] : finishing,
       location: locations.find((l) => l.id === state.session?.locationId)?.name ?? null,
       count: orders.filter((r) => r.order.paymentState !== 'voided').length,
       takings: sum((o) => o.paymentState === 'paid' || o.paymentState === 'part_refunded'),
@@ -42,15 +61,58 @@ const { devices, needing, overall, summary } = await devicesAtAGlance(ctx, brand
 const tone = { ok: 'text-success', warn: 'text-warning-emphasis', bad: 'text-danger', off: 'text-body-secondary' } as const;
 ---
 
-<AdminShell title="Today">
+<AdminShell title="Today" note={noteFrom(Astro.url)} problem={problem}>
+  {/* Busy is one setting for the whole business (every kiosk), so one switch. */}
+  {runsTheTruck && cards[0] && (
+    <form method="post" action={actions.orders.setBusy} class="busy-row">
+      <input type="hidden" name="brandId" value={cards[0].brand.id} />
+      <input type="hidden" name="busy" value={cards[0].busy ? 'off' : 'on'} />
+      <button class:list={['btn btn-sm', cards[0].busy ? 'btn-warning' : 'btn-outline-secondary']} aria-pressed={cards[0].busy ? 'true' : 'false'}>{cards[0].busy ? 'Busy: on' : 'Busy'}</button>
+      <span class="muted">{cards[0].busy ? 'Kiosks say orders may take a little longer. Tap to turn off.' : 'Tap when you’re busy: kiosks say orders may take a little longer.'}</span>
+    </form>
+  )}
   {
     cards.map((c) => (
       <section class="panel">
+        {cards.length > 1 && <h2 class="h5">{c.brand.name}</h2>}
         <p>
-          <strong>{label[c.state.state]}</strong>
+          <strong>{c.finishing.length ? (c.state.state === 'paused' ? 'Pausing' : 'Closing') : label[c.state.state]}</strong>
+          {c.state.state === 'paused' && c.state.pausedUntil && !c.finishing.length && <span class="muted"> · back in {Math.max(1, Math.ceil((c.state.pausedUntil.getTime() - Date.now()) / 60_000))} min</span>}
+          {c.finishing.length > 0 && <span class="muted"> once the customer at {c.finishing.join(', ')} finishes</span>}
           {c.location && <span class="muted"> at {c.location}</span>}
           {!c.state.session && c.state.state === 'open' && <span class="muted"> (opens with the first order)</span>}
+          {c.busy && c.state.state === 'open' && <span class="badge text-bg-warning ms-1">Busy</span>}
         </p>
+        {runsTheTruck && (
+          <div class="controls">
+            {c.state.state === 'open' && (
+              <>
+                <form method="post" action={actions.orders.pauseOrdering} class="d-flex gap-2 align-items-center">
+                  <input type="hidden" name="brandId" value={c.brand.id} />
+                  <select class="form-select form-select-sm w-auto" name="minutes" aria-label="Pause for">
+                    <option value={c.pauseMinutes}>for {c.pauseMinutes} minutes</option>
+                    {[5, 10, 15, 30].filter((m) => m !== c.pauseMinutes).map((m) => <option value={m}>for {m} minutes</option>)}
+                    <option value="0">until I resume</option>
+                  </select>
+                  <button class="btn btn-sm btn-outline-secondary">Pause</button>
+                </form>
+              </>
+            )}
+            {c.state.state === 'paused' && (
+              <form method="post" action={actions.orders.resumeOrdering}>
+                <input type="hidden" name="brandId" value={c.brand.id} />
+                <button class="btn btn-sm btn-primary">{c.finishing.length ? 'Cancel pausing' : 'Unpause'}</button>
+              </form>
+            )}
+            {c.state.state !== 'closed' && (
+              <form method="post" action={actions.orders.closeOrdering} data-confirm="Close ordering? Kiosks stop taking orders until you open again on the kitchen display.">
+                <input type="hidden" name="brandId" value={c.brand.id} />
+                <button class="btn btn-sm btn-outline-danger">Close</button>
+              </form>
+            )}
+            {c.state.state === 'closed' && <span class="muted">Open again on the kitchen display.</span>}
+          </div>
+        )}
         <p>
           {c.count} orders{seesTakings && <> · {formatPence(c.takings)} taken</>}
           {seesTakings && c.cashDue > 0 && <strong> · {formatPence(c.cashDue)} cash to collect</strong>}
@@ -82,6 +144,8 @@ const tone = { ok: 'text-success', warn: 'text-warning-emphasis', bad: 'text-dan
 </AdminShell>
 
 <style>
+  .busy-row { display: flex; gap: .75rem; align-items: center; margin-bottom: 1rem; }
+  .controls { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-bottom: .75rem; }
   .devices { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
   .devices li { display: flex; align-items: center; gap: .6rem; }
   .dot { width: .6rem; height: .6rem; border-radius: 50%; background: var(--bs-secondary-color); flex: none; }
