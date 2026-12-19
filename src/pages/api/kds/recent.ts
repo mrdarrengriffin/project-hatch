@@ -4,8 +4,8 @@ import { currentBrand } from '~/modules/tenancy/service';
 import { recentSession } from '~/modules/sessions/service';
 import { listSessionOrders } from '~/modules/orders/service';
 import { syncPendingRefunds } from '~/modules/payments/service';
+import { channelName } from '~/modules/orders/channels';
 
-const CHANNELS: Record<string, string> = { kiosk: 'Kiosk', qr: 'QR', web: 'Online', staff: 'Staff' };
 
 /**
  * The KDS's Recent orders (staff): every order in this trading session, or the last one until the next opens,
@@ -26,7 +26,7 @@ export const GET: APIRoute = async ({ locals }) => {
         id: order.id,
         number: order.number,
         customerName: order.customerName,
-        channel: CHANNELS[order.channel] ?? order.channel,
+        channel: channelName(order.channel),
         placedAt: order.placedAt?.getTime() ?? null,
         totalPence: order.totalPence,
         paymentState: order.paymentState,

@@ -1,3 +1,4 @@
+import { channelName } from '~/modules/orders/channels';
 import { and, asc, count, eq, gte, inArray, isNull } from 'drizzle-orm';
 import { devices, printJobs, receiptLogos, tenants } from '~/db/schema';
 import type { Ctx } from '~/server/context';
@@ -23,7 +24,6 @@ const MAX_PENDING = 5;
 /** A job the printer fetched but never confirmed is offered again; after this many tries it's marked failed. */
 const MAX_ATTEMPTS = 3;
 
-const CHANNELS: Record<string, string> = { kiosk: 'Kiosk', qr: 'QR', web: 'Online', staff: 'Staff' };
 
 function randomKey(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(18));
@@ -165,7 +165,7 @@ async function receiptFor(ctx: Ctx, orderId: string, device?: Device): Promise<{
       number: order.number,
       brandName: brand.name,
       customerName: order.customerName,
-      channel: CHANNELS[order.channel] ?? order.channel,
+      channel: channelName(order.channel),
       note: order.note,
       placedAt: order.placedAt,
       paymentState: order.paymentState,

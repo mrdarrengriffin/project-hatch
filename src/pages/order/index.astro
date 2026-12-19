@@ -1,0 +1,580 @@
+---
+import { Font } from 'astro:assets';
+import Base from '~/layouts/Base.astro';
+import { ctxFrom } from '~/server/context';
+import { imageUrl } from '~/server/media/images';
+import { ALLERGEN_SHORT, ALLERGENS } from '~/modules/catalogue/labels';
+import { loadBrandMenu } from '~/modules/catalogue/menu';
+import { hasFrom, onSale, toMenuData, wasFor } from '~/modules/catalogue/menu-data';
+import { formatPence } from '~/modules/catalogue/pricing/price-basket';
+import { getSettings } from '~/modules/settings/service';
+import { kioskSettings, orderingSettings } from '~/modules/settings/groups';
+import { getLocation } from '~/modules/tenancy/service';
+import { kioskBadge, waitNow } from '~/modules/orders/waiting';
+import { waitPhrase } from '~/modules/orders/wait';
+import { phoneOrdering } from '~/modules/orders/phone';
+import { hasFeature } from '~/modules/features/service';
+
+/**
+ * Phone ordering (#29, D64): the page the QR poster opens. The same menu, prices, sold out and allergens as the kiosk,
+ * laid out for a phone (lab option 1, "The Pass"); the order is paid at the window. Display only: the server re-prices
+ * and re-checks everything at checkout.
+ */
+const ctx = ctxFrom(Astro.locals);
+if (!(await hasFeature(ctx, 'phone'))) return new Response('Not found', { status: 404 });
+const phone = await phoneOrdering(ctx);
+const { brand, state, closed } = phone;
+const locationId = state.session?.locationId ?? undefined;
+const chain = { brandId: brand.id, locationId };
+const [kiosk, orderingCfg] = await Promise.all([getSettings(ctx, kioskSettings, chain), getSettings(ctx, orderingSettings, chain)]);
+const [menu, location, badge, wait] = await Promise.all([
+  loadBrandMenu(ctx, brand.id, orderingCfg.menuId),
+  locationId ? getLocation(ctx, locationId) : null,
+  kioskBadge(ctx, brand.id, locationId),
+  waitNow(ctx, brand.id, locationId),
+]);
+
+const items = menu.sections.flatMap((s) => s.items);
+const once = <T extends { id: string }>(list: T[]) => [...new Map(list.map((i) => [i.id, i])).values()];
+const popular = once(items.filter((i) => i.badge === 'popular'));
+const deals = once(items.filter(onSale));
+const groups = [
+  ...(deals.length ? [{ id: 'deals', title: 'Deals', list: deals }] : []),
+  ...(popular.length ? [{ id: 'popular', title: 'Popular', list: popular }] : []),
+  ...menu.sections.filter((s) => s.items.length).map((s) => ({ id: `s-${s.id}`, title: s.name, list: s.items })),
+];
+const cover = [...popular, ...items].map((i) => imageUrl(i.imageKey)).find(Boolean) ?? null;
+const initials = brand.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+// The wait, as the kiosk works it out (D59); the Busy switch says busy instead of a time.
+const waitWords = orderingCfg.busyStatus === 'busy' ? (badge?.headline ?? 'Busier than usual') : `Ready ${waitPhrase(wait.minutes)}`;
+const status = closed === 'paused' ? 'Paused' : closed === 'closed' || closed === 'notTrading' ? 'Closed' : closed === 'off' ? 'Not taking phone orders' : 'Open';
+
+const menuData = toMenuData(items, { quickAdd: kiosk.quickAdd });
+const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGENS, allergenShort: ALLERGEN_SHORT, closed: !!closed, closedMessage: phone.message };
+// JSON in a <script> tag: `<` escaped so a dish name can never close the tag.
+const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
+---
+
+<Base title={`${brand.name} · Order`}>
+  <Font cssVariable="--font-inter" preload slot="head" />
+  <div class="app" data-live>
+    {cover ? <div class="cover"><img src={cover} alt="" /></div> : <div class="cover none" />}
+    <header class="pad head">
+      <span class="logo" aria-hidden="true">{initials}</span>
+      <h1>{brand.name}</h1>
+      <p class="meta">
+        {location && <span>{location.name}</span>}
+        {location && <span aria-hidden="true">·</span>}
+        <span class:list={['st', closed === 'paused' ? 'paused' : closed ? 'closed' : 'open']}><i></i>{status}</span>
+        {!closed && <span aria-hidden="true">·</span>}
+        {!closed && <span>{waitWords}</span>}
+      </p>
+      {closed && <p class:list={['banner', closed === 'paused' ? 'amber' : 'grey']} role="status">{phone.message}</p>}
+      <button type="button" class="allergy" data-allergy-open>
+        <span class="ai" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z" /></svg></span>
+        <span><b>Any allergies?</b><small data-allergy-summary>Tell us and we’ll mark what to avoid</small></span>
+        <span aria-hidden="true">›</span>
+      </button>
+    </header>
+
+    <nav class="pills" aria-label="Menu sections">
+      {groups.map((g, n) => <a href={`#${g.id}`} class:list={['pill', { on: n === 0 }]} data-pill={g.id}>{g.title}</a>)}
+    </nav>
+
+    <main class="pad">
+      {
+        groups.map((g) => (
+          <section id={g.id} data-group>
+            <h2>{g.title}</h2>
+            {g.list.map((i) => {
+              const photo = imageUrl(i.imageKey);
+              return (
+                <button type="button" class:list={['row', { sold: i.soldOut }]} data-item={i.id} disabled={i.soldOut}>
+                  <span class="row-t">
+                    <span class="row-n">
+                      {i.name}
+                      {!i.soldOut && (onSale(i) ? <span class="tag sale">Sale</span> : i.badge === 'new' && <span class="tag">New</span>)}
+                    </span>
+                    {i.description && <span class="row-d">{i.description}</span>}
+                    <span class="warn" data-warn hidden></span>
+                    <span class="row-b">
+                      {i.soldOut ? (
+                        <span class="so">Sold out</span>
+                      ) : (
+                        <span class="price">
+                          {onSale(i) && <s>{wasFor(i)}</s>}
+                          {hasFrom(i) && <span class="from">from</span>}
+                          {formatPence(i.fromPence)}
+                        </span>
+                      )}
+                      {i.allergens.length > 0 && <span class="als">{i.allergens.map((a) => ALLERGEN_SHORT[a]).join(' · ')}</span>}
+                    </span>
+                  </span>
+                  {photo && (
+                    <span class="row-p">
+                      <img src={photo} alt="" loading="lazy" />
+                      {!i.soldOut && !closed && <span class="plus" aria-hidden="true">+</span>}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </section>
+        ))
+      }
+      <p class="foot">Prices include VAT. Allergens are listed on each dish; ask at the hatch if you’re unsure.</p>
+    </main>
+    <script type="application/json" id="menu-data" set:html={json(menuData)} />
+    <script type="application/json" id="phone-config" set:html={json(config)} />
+  </div>
+
+  <button type="button" class="bbar" data-basket-open hidden>
+    <span class="bn" data-count>0</span>
+    <span>View order</span>
+    <b data-total>£0.00</b>
+  </button>
+
+  <!-- The dish, the order and the allergies open over the menu, filled in by the script below. -->
+  <div class="view" data-view="item" hidden role="dialog" aria-modal="true" aria-label="Dish"></div>
+  <div class="view" data-view="basket" hidden role="dialog" aria-modal="true" aria-label="Your order"></div>
+  <div class="scrim" data-scrim hidden></div>
+  <div class="sheet" data-view="allergy" hidden role="dialog" aria-modal="true" aria-labelledby="allergy-title">
+    <div class="grab" aria-hidden="true"></div>
+    <h3 id="allergy-title">Any allergies?</h3>
+    <p class="mute">Choose any you need to avoid. Dishes that contain them are marked. Always tell us at the hatch too.</p>
+    <div class="algrid">
+      {Object.entries(ALLERGENS).map(([key, name]) => <button type="button" class="alt" data-allergen={key} aria-pressed="false">{name}</button>)}
+    </div>
+    <div class="sheet-f">
+      <button type="button" class="ghost" data-allergy-clear>Clear</button>
+      <button type="button" class="cta" data-allergy-done>Done</button>
+    </div>
+  </div>
+</Base>
+
+<script>
+  import { actions } from 'astro:actions';
+  import { Basket, type MenuData, type MenuDataItem } from '~/client/basket';
+  import { watchMenu } from '~/client/menu-live';
+  import { combinedAllergens } from '~/modules/catalogue/pricing/price-basket';
+  import type { Allergen } from '~/modules/catalogue/labels';
+
+  type Config = { basketKey: string; allergenNames: Record<Allergen, string>; allergenShort: Record<Allergen, string>; closed: boolean; closedMessage: string };
+  const readJson = <T,>(id: string, doc: Document = document) => JSON.parse(doc.getElementById(id)?.textContent ?? 'null') as T;
+  let menu = readJson<MenuData>('menu-data');
+  let config = readJson<Config>('phone-config');
+  const basket = new Basket(config.basketKey, menu);
+  const AVOID_KEY = 'phone-avoid';
+  const NAME_KEY = 'phone-name';
+  let avoid = new Set<Allergen>(JSON.parse(localStorage.getItem(AVOID_KEY) ?? '[]') as Allergen[]);
+
+  const $ = <T extends Element = HTMLElement>(sel: string, root: Pick<Document, "querySelector"> = document) => root.querySelector<T>(sel)!;
+  const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const money = (p: number) => `£${(p / 100).toFixed(2)}`;
+
+  // ---------- Views ----------
+  const scrim = $('[data-scrim]');
+  function show(name: 'item' | 'basket' | 'allergy' | null) {
+    for (const v of document.querySelectorAll<HTMLElement>('[data-view]')) v.hidden = v.dataset.view !== name;
+    scrim.hidden = name !== 'allergy';
+    document.body.classList.toggle('locked', name !== null);
+    if (name !== 'allergy' && name) $(`[data-view="${name}"]`).scrollTop = 0;
+  }
+  scrim.addEventListener('click', () => show(null));
+  addEventListener('keydown', (e) => e.key === 'Escape' && show(null));
+
+  // ---------- The basket bar ----------
+  function renderBar() {
+    const count = basket.lines.reduce((n, l) => n + l.quantity, 0);
+    const bar = $<HTMLButtonElement>('[data-basket-open]');
+    bar.hidden = count === 0;
+    $('[data-count]').textContent = String(count);
+    $('[data-total]').textContent = money(basket.total);
+  }
+  $('[data-basket-open]').addEventListener('click', () => {
+    renderBasket();
+    show('basket');
+  });
+
+  // ---------- Allergies ----------
+  function clashes(allergens: Allergen[]) {
+    return allergens.filter((a) => avoid.has(a));
+  }
+  function markAllergies() {
+    for (const row of document.querySelectorAll<HTMLElement>('[data-item]')) {
+      const item = menu[row.dataset.item!];
+      const hit = item ? clashes(item.allergens) : [];
+      const warn = $('[data-warn]', row);
+      warn.hidden = hit.length === 0;
+      warn.textContent = hit.length ? `Contains ${hit.map((a) => config.allergenNames[a].toLowerCase()).join(', ')}` : '';
+      row.classList.toggle('clash', hit.length > 0);
+    }
+    const summary = document.querySelector('[data-allergy-summary]');
+    if (summary) summary.textContent = avoid.size ? `Avoiding ${[...avoid].map((a) => config.allergenNames[a].toLowerCase()).join(', ')}` : 'Tell us and we’ll mark what to avoid';
+    for (const b of document.querySelectorAll<HTMLElement>('[data-allergen]')) b.setAttribute('aria-pressed', String(avoid.has(b.dataset.allergen as Allergen)));
+  }
+  document.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest('[data-allergy-open]')) show('allergy');
+    const al = t.closest<HTMLElement>('[data-allergen]');
+    if (al) {
+      const a = al.dataset.allergen as Allergen;
+      avoid.has(a) ? avoid.delete(a) : avoid.add(a);
+      localStorage.setItem(AVOID_KEY, JSON.stringify([...avoid]));
+      markAllergies();
+    }
+    if (t.closest('[data-allergy-clear]')) {
+      avoid = new Set();
+      localStorage.removeItem(AVOID_KEY);
+      markAllergies();
+    }
+    if (t.closest('[data-allergy-done]')) show(null);
+  });
+
+  // ---------- A dish ----------
+  let open: { item: MenuDataItem; variationId: string; chosen: Set<string>; quantity: number } | null = null;
+
+  function openItem(id: string) {
+    const item = menu[id];
+    if (!item || item.soldOut) return;
+    const first = item.variations.find((v) => !v.soldOut);
+    if (!first) return;
+    const chosen = new Set(item.lists.flatMap((l) => l.modifiers.filter((m) => m.isDefault && !m.soldOut).map((m) => m.id)));
+    open = { item, variationId: first.id, chosen, quantity: 1 };
+    renderItem();
+    show('item');
+  }
+
+  function listProblem(): string | null {
+    if (!open) return null;
+    for (const l of open.item.lists) {
+      const n = l.modifiers.filter((m) => open!.chosen.has(m.id)).length;
+      if (n < l.minSelect) return l.minSelect === 1 ? `Choose ${l.name.toLowerCase()}` : `Choose at least ${l.minSelect}: ${l.name.toLowerCase()}`;
+    }
+    return null;
+  }
+
+  function itemTotal() {
+    if (!open) return 0;
+    const v = open.item.variations.find((x) => x.id === open!.variationId)!;
+    const extras = open.item.lists.flatMap((l) => l.modifiers).filter((m) => open!.chosen.has(m.id)).reduce((s, m) => s + m.pricePence, 0);
+    return (v.pricePence + extras) * open.quantity;
+  }
+
+  function renderItem() {
+    if (!open) return;
+    const { item } = open;
+    const v = item.variations.find((x) => x.id === open!.variationId)!;
+    const mods = item.lists.flatMap((l) => l.modifiers).filter((m) => open!.chosen.has(m.id));
+    const allergens = combinedAllergens(item.allergens, mods.map((m) => m.allergens));
+    const hit = clashes(allergens);
+    const rule = (min: number, max: number) => (min === 0 ? (max === 1 ? 'Optional' : `Up to ${max}`) : min === max ? (min === 1 ? 'Required' : `Choose ${min}`) : `Choose ${min}–${max}`);
+    const problem = listProblem();
+    $('[data-view="item"]').innerHTML = `
+      <div class="hero${item.imageUrl ? '' : ' none'}">${item.imageUrl ? `<img src="${esc(item.imageUrl)}" alt="">` : ''}
+        <button type="button" class="round" data-close aria-label="Back">‹</button></div>
+      <div class="pad body">
+        <h1>${esc(item.name)}</h1>
+        <p class="price big">${v.wasPence ? `<s>${money(v.wasPence)}</s> ` : ''}${money(v.pricePence)}</p>
+        ${item.sale ? `<p class="sale-line">${esc(item.sale.save)}${item.sale.ends ? ` · ${esc(item.sale.ends)}` : ''}</p>` : ''}
+        ${item.description ? `<p class="mute">${esc(item.description)}</p>` : ''}
+        ${item.tags.length ? `<p class="tags">${item.tags.map((t) => `<span class="tag diet">${esc(t)}</span>`).join('')}</p>` : ''}
+        <div class="contains${hit.length ? ' clash' : ''}"><b>${allergens.length ? 'Contains' : 'No listed allergens'}</b>
+          ${allergens.map((a) => `<span class="${avoid.has(a) ? 'hit' : ''}">${esc(config.allergenNames[a])}</span>`).join('')}</div>
+        ${item.variations.length > 1 ? `<fieldset class="group"><legend>Size <small>Required</small></legend><div class="sizes">${item.variations
+          .map((s) => `<label class="opt-card${s.soldOut ? ' off' : ''}"><input type="radio" name="size" value="${s.id}" ${s.id === v.id ? 'checked' : ''} ${s.soldOut ? 'disabled' : ''}><span>${esc(s.name)}</span><small>${s.soldOut ? 'Sold out' : money(s.pricePence)}</small></label>`)
+          .join('')}</div></fieldset>` : ''}
+        ${item.lists.map((l) => `<fieldset class="group" data-list="${l.id}"><legend>${esc(l.name)} <small>${rule(l.minSelect, l.maxSelect)}</small></legend>
+          ${l.description ? `<p class="mute small">${esc(l.description)}</p>` : ''}
+          ${l.modifiers.map((m) => {
+            const full = !open!.chosen.has(m.id) && l.maxSelect > 1 && l.modifiers.filter((x) => open!.chosen.has(x.id)).length >= l.maxSelect;
+            return `<label class="mod${m.soldOut ? ' off' : ''}"><input type="${l.maxSelect === 1 ? 'radio' : 'checkbox'}" name="l-${l.id}" value="${m.id}" ${open!.chosen.has(m.id) ? 'checked' : ''} ${m.soldOut || full ? 'disabled' : ''}>
+              <span>${esc(m.name)}${clashes(m.allergens).length ? ' <em class="hit">contains ' + esc(clashes(m.allergens).map((a) => config.allergenNames[a].toLowerCase()).join(', ')) + '</em>' : ''}</span>
+              <small>${m.soldOut ? 'Sold out' : m.pricePence ? `+${money(m.pricePence)}` : ''}</small></label>`;
+          }).join('')}</fieldset>`).join('')}
+      </div>
+      <div class="foot-bar">
+        <div class="qty"><button type="button" data-qty="-1" aria-label="One fewer" ${open.quantity <= 1 ? 'disabled' : ''}>−</button><span>${open.quantity}</span><button type="button" data-qty="1" aria-label="One more">+</button></div>
+        <button type="button" class="cta${problem || config.closed ? ' off' : ''}" data-add ${config.closed ? 'disabled' : ''}>${config.closed ? 'Not taking orders' : problem ? esc(problem) : `Add to order · ${money(itemTotal())}`}</button>
+      </div>`;
+  }
+
+  $('[data-view="item"]').addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest('[data-close]')) return show(null);
+    const q = t.closest<HTMLElement>('[data-qty]');
+    if (q && open) {
+      open.quantity = Math.max(1, Math.min(50, open.quantity + Number(q.dataset.qty)));
+      return renderItem();
+    }
+    if (t.closest('[data-add]') && open && !config.closed) {
+      if (listProblem()) return;
+      basket.add({ variationId: open.variationId, quantity: open.quantity, modifierIds: [...open.chosen] });
+      open = null;
+      show(null);
+      renderBar();
+    }
+  });
+  $('[data-view="item"]').addEventListener('change', (e) => {
+    const input = e.target as HTMLInputElement;
+    if (!open) return;
+    if (input.name === 'size') open.variationId = input.value;
+    else if (input.name.startsWith('l-')) {
+      const list = open.item.lists.find((l) => `l-${l.id}` === input.name)!;
+      if (list.maxSelect === 1) for (const m of list.modifiers) open.chosen.delete(m.id);
+      input.checked ? open.chosen.add(input.value) : open.chosen.delete(input.value);
+    }
+    renderItem();
+  });
+
+  document.addEventListener('click', (e) => {
+    const row = (e.target as HTMLElement).closest<HTMLElement>('[data-item]');
+    if (!row || row.closest('[data-view]')) return;
+    const item = menu[row.dataset.item!];
+    if (!item) return;
+    // One tap adds a simple dish (drinks, sauces), as on the kiosk.
+    if (item.quickAdd && !config.closed && !(e.target as HTMLElement).closest('.row-t')) {
+      basket.add({ variationId: item.variations[0]!.id, quantity: 1, modifierIds: [] });
+      renderBar();
+      return;
+    }
+    openItem(item.id);
+  });
+
+  // ---------- The order ----------
+  function renderBasket(message = '') {
+    const lines = basket.lines;
+    const name = localStorage.getItem(NAME_KEY) ?? '';
+    $('[data-view="basket"]').innerHTML = `
+      <div class="top pad"><button type="button" class="round flat" data-close aria-label="Back to the menu">‹</button><h1>Your order</h1></div>
+      <div class="pad body">
+        ${lines.length === 0 ? '<p class="mute">Nothing here yet.</p>' : ''}
+        <ul class="lines">${lines
+          .map((l, i) => {
+            const item = basket.item(l);
+            const mods = basket.modifierNames(l);
+            return `<li>${item?.imageUrl ? `<img src="${esc(item.imageUrl)}" alt="">` : '<span class="ph"></span>'}
+              <div><b>${esc(basket.lineName(l))}</b>${mods.length ? `<small>${esc(mods.join(', '))}</small>` : ''}
+              <div class="qty sm"><button type="button" data-step="${i}" data-by="-1" aria-label="One fewer">−</button><span>${l.quantity}</span><button type="button" data-step="${i}" data-by="1" aria-label="One more">+</button></div></div>
+              <b>${money(basket.lineTotal(l))}</b></li>`;
+          })
+          .join('')}</ul>
+        ${lines.length ? `<p class="total"><span>Total</span><b>${money(basket.total)}</b></p>
+        <label class="name">Your name <small>so we can call you when it’s ready</small>
+          <input name="customerName" maxlength="40" autocomplete="given-name" value="${esc(name)}" required></label>
+        <p class="pay-note">You pay at the window when you collect: card or cash.</p>` : ''}
+        ${message ? `<p class="banner red" role="alert">${esc(message)}</p>` : ''}
+      </div>
+      ${lines.length ? `<div class="foot-bar"><button type="button" class="cta${config.closed ? ' off' : ''}" data-place ${config.closed ? 'disabled' : ''}>${config.closed ? esc(config.closedMessage) : `Place order · ${money(basket.total)}`}</button></div>` : ''}`;
+  }
+
+  $('[data-view="basket"]').addEventListener('click', async (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest('[data-close]')) return show(null);
+    const step = t.closest<HTMLElement>('[data-step]');
+    if (step) {
+      basket.step(Number(step.dataset.step), Number(step.dataset.by) as 1 | -1);
+      renderBar();
+      return basket.lines.length ? renderBasket() : show(null);
+    }
+    const place = t.closest<HTMLButtonElement>('[data-place]');
+    if (!place || config.closed) return;
+    const nameInput = $<HTMLInputElement>('input[name=customerName]', $('[data-view="basket"]'));
+    const customerName = nameInput.value.trim();
+    if (!customerName) return nameInput.focus();
+    localStorage.setItem(NAME_KEY, customerName);
+    place.disabled = true;
+    place.textContent = 'Placing your order…';
+    const { data, error } = await actions.phoneCheckout({ lines: basket.lines, customerName });
+    if (error) {
+      renderBasket(error.message || 'That didn’t work. Please try again, or order at the hatch.');
+      return;
+    }
+    basket.clear();
+    location.href = `/order/${data.orderId}`;
+  });
+
+  // ---------- Section pills follow the scroll ----------
+  let pills = new Map<string, HTMLElement>();
+  const findPills = () => (pills = new Map([...document.querySelectorAll<HTMLElement>('[data-pill]')].map((p) => [p.dataset.pill!, p])));
+  findPills();
+  const seen = new IntersectionObserver(
+    (entries) => {
+      const top = entries.filter((x) => x.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+      if (!top) return;
+      for (const [id, p] of pills) p.classList.toggle('on', id === top.target.id);
+      pills.get(top.target.id)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    },
+    { rootMargin: '-80px 0px -60% 0px' },
+  );
+  document.querySelectorAll('[data-group]').forEach((s) => seen.observe(s));
+
+  // ---------- Live: sold out, paused or closed while the customer looks ----------
+  async function refresh() {
+    let doc: Document;
+    try {
+      const res = await fetch(location.pathname, { cache: 'no-store' });
+      if (!res.ok) return;
+      doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+    } catch {
+      return;
+    }
+    const fresh = doc.querySelector('[data-live]');
+    if (!fresh) return;
+    menu = readJson<MenuData>('menu-data', doc);
+    config = readJson<Config>('phone-config', doc);
+    const dropped = basket.setMenu(menu);
+    const y = scrollY;
+    $('[data-live]').replaceWith(fresh);
+    scrollTo(0, y);
+    findPills();
+    document.querySelectorAll('[data-group]').forEach((s) => seen.observe(s));
+    markAllergies();
+    renderBar();
+    if (!$('[data-view="basket"]').hidden) renderBasket(dropped.length ? `${dropped.join(', ')} ${dropped.length === 1 ? 'has' : 'have'} sold out and left your order.` : '');
+    if (open && !$('[data-view="item"]').hidden) {
+      const again = menu[open.item.id];
+      if (!again || again.soldOut) show(null);
+    }
+  }
+  watchMenu(refresh, undefined, ['menu.changed', 'ordering.changed'], { 'queue.changed': refresh });
+
+  markAllergies();
+  renderBar();
+</script>
+
+<style>
+  :global(html), :global(body) { background: #fff; }
+  :global(body) { margin: 0; color: #16181d; font-family: var(--font-inter), system-ui, sans-serif; font-size: 15px; line-height: 1.4; -webkit-font-smoothing: antialiased; }
+  :global(body.locked) { overflow: hidden; }
+  :global(*) { box-sizing: border-box; }
+  .app, .view, .sheet, .bbar { --brand: #e8590c; --ink: #16181d; --mute: #6b7079; --line: #ececec; --soft: #f5f5f4; }
+  :global(button) { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
+  .app { max-width: 560px; margin: 0 auto; padding-bottom: 110px; }
+  .pad { padding: 0 20px; }
+  .mute { color: var(--mute); }
+  .cover { height: 200px; overflow: hidden; background: var(--soft); }
+  .cover.none { height: 90px; }
+  .cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .logo { width: 68px; height: 68px; margin-top: -36px; border-radius: 50%; background: var(--brand); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 22px; border: 4px solid #fff; box-shadow: 0 4px 14px rgb(0 0 0 / .12); position: relative; }
+  h1 { font-size: 26px; letter-spacing: -.02em; font-weight: 700; line-height: 1.15; margin: 10px 0 0; }
+  .meta { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; color: var(--mute); font-size: 14px; flex-wrap: wrap; }
+  .st { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+  .st i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .st.open { color: #16794a; } .st.paused { color: #a86200; } .st.closed { color: #b42318; }
+  .banner { padding: 14px; border-radius: 14px; margin: 16px 0 0; font-size: 14px; }
+  .banner.amber { background: #fff4df; color: #6b3f00; }
+  .banner.grey { background: var(--soft); color: #3c3f45; }
+  .banner.red { background: #fdecea; color: #8a1c12; }
+  .allergy { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; margin-top: 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; }
+  .allergy .ai { width: 38px; height: 38px; border-radius: 50%; background: color-mix(in srgb, var(--brand) 12%, #fff); color: var(--brand); display: grid; place-items: center; flex: none; }
+  .allergy span:nth-child(2) { flex: 1; display: grid; }
+  .allergy small { color: var(--mute); font-size: 13px; }
+  .pills { position: sticky; top: 0; z-index: 5; background: rgb(255 255 255 / .96); backdrop-filter: blur(8px); display: flex; gap: 8px; padding: 12px 20px; margin-top: 18px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+  .pills::-webkit-scrollbar { display: none; }
+  .pill { padding: 7px 14px; border-radius: 999px; background: var(--soft); font-weight: 600; font-size: 14px; white-space: nowrap; color: var(--ink); text-decoration: none; flex: none; }
+  .pill.on { background: var(--ink); color: #fff; }
+  section { scroll-margin-top: 64px; }
+  h2 { font-size: 20px; letter-spacing: -.01em; margin: 28px 0 0; font-weight: 700; }
+  .row { display: flex; gap: 14px; width: 100%; padding: 16px 0; border-bottom: 1px solid var(--line); text-align: left; align-items: stretch; }
+  .row:disabled { cursor: default; }
+  .row-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .row-n { font-weight: 600; font-size: 16px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .tag { font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 999px; background: var(--soft); color: var(--mute); }
+  .tag.sale { background: #fdecea; color: #b42318; }
+  .tag.diet { background: #edf7f0; color: #16794a; }
+  .row-d { color: var(--mute); font-size: 13.5px; margin-top: 3px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .row-b { display: flex; align-items: center; gap: 10px; margin-top: auto; padding-top: 10px; flex-wrap: wrap; }
+  .price { font-weight: 700; font-size: 17px; letter-spacing: -.01em; }
+  .price s { color: var(--mute); font-weight: 500; font-size: 14px; margin-right: 4px; }
+  .from { color: var(--mute); font-weight: 500; font-size: 13px; margin-right: 4px; }
+  .so { color: var(--mute); font-weight: 600; font-size: 14px; }
+  .als { color: #8b9098; font-size: 12px; }
+  .warn { color: #c4320a; font-size: 12.5px; font-weight: 600; margin-top: 6px; }
+  .row.clash .row-p img { opacity: .55; }
+  .row-p { position: relative; flex: none; }
+  .row-p img { width: 108px; height: 108px; border-radius: 14px; object-fit: cover; display: block; }
+  .row.sold .row-p img { filter: grayscale(1); opacity: .6; }
+  .row.sold .row-n { color: var(--mute); }
+  .plus { position: absolute; right: -6px; bottom: -6px; width: 36px; height: 36px; border-radius: 50%; background: #fff; box-shadow: 0 2px 10px rgb(0 0 0 / .18); display: grid; place-items: center; font-size: 22px; font-weight: 500; }
+  .foot { text-align: center; color: var(--mute); font-size: 12.5px; padding: 28px 0 0; }
+  .bbar { position: fixed; left: 16px; right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); max-width: 528px; margin: 0 auto; height: 58px; border-radius: 18px; background: var(--brand); color: #fff; display: flex; align-items: center; gap: 12px; padding: 0 18px; font-weight: 600; font-size: 16px; box-shadow: 0 12px 28px -10px color-mix(in srgb, var(--brand) 70%, #000); z-index: 9; }
+  .bbar[hidden] { display: none; }
+  .bbar span:nth-child(2) { flex: 1; text-align: left; }
+  .bn { background: rgb(255 255 255 / .25); border-radius: 8px; padding: 2px 9px; font-size: 14px; }
+  /* A dish and the order: full screen over the menu. */
+  .view { position: fixed; inset: 0; z-index: 20; background: #fff; overflow-y: auto; padding-bottom: 110px; }
+  .view[hidden], .sheet[hidden], .scrim[hidden] { display: none; }
+  .view :global(.hero) { height: 300px; position: relative; background: var(--soft); }
+  .view :global(.hero.none) { height: 72px; }
+  .view :global(.hero img) { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .view :global(.round) { position: absolute; top: 16px; left: 16px; width: 40px; height: 40px; border-radius: 50%; background: #fff; display: grid; place-items: center; box-shadow: 0 2px 10px rgb(0 0 0 / .15); font-size: 26px; line-height: 1; }
+  .view :global(.round.flat) { position: static; box-shadow: none; background: var(--soft); flex: none; }
+  .view :global(.top) { display: flex; align-items: center; gap: 12px; padding-top: 16px; }
+  .view :global(.top h1) { margin: 0; }
+  .view :global(.pad) { padding: 0 20px; }
+  .view :global(h1) { font-size: 26px; letter-spacing: -.02em; font-weight: 700; line-height: 1.15; margin: 16px 0 0; }
+  .view :global(.body) { max-width: 560px; margin: 0 auto; }
+  .view :global(.mute) { color: var(--mute); }
+  .view :global(.small) { font-size: 13px; }
+  .view :global(.tag) { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; }
+  .view :global(.tag.diet) { background: #edf7f0; color: #16794a; }
+  .view :global(.banner) { padding: 14px; border-radius: 14px; font-size: 14px; }
+  .view :global(.banner.red) { background: #fdecea; color: #8a1c12; }
+  .view :global(.body > *) { margin: 10px 0 0; }
+  .view :global(.price.big) { font-size: 20px; color: var(--brand); }
+  .view :global(.sale-line) { color: #b42318; font-weight: 600; font-size: 13.5px; }
+  .view :global(.tags) { display: flex; gap: 6px; flex-wrap: wrap; }
+  .view :global(.contains) { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 12px; border: 1px solid var(--line); border-radius: 12px; font-size: 13px; }
+  .view :global(.contains b) { width: 100%; font-size: 14px; }
+  .view :global(.contains span) { padding: 3px 9px; border-radius: 999px; background: var(--soft); font-weight: 600; }
+  .view :global(.contains span.hit), .view :global(em.hit) { color: #c4320a; }
+  .view :global(.contains span.hit) { background: #fff4f1; }
+  .view :global(em.hit) { font-style: normal; font-size: 12px; font-weight: 600; margin-left: 4px; }
+  .view :global(.group) { border: 0; padding: 0; margin: 22px 0 0; }
+  .view :global(legend) { font-weight: 700; font-size: 16px; display: flex; justify-content: space-between; width: 100%; padding: 0; margin-bottom: 8px; }
+  .view :global(legend small) { font-weight: 600; font-size: 12px; color: var(--mute); background: var(--soft); padding: 2px 8px; border-radius: 999px; }
+  .view :global(.sizes) { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
+  .view :global(.opt-card) { display: grid; gap: 2px; justify-items: center; text-align: center; padding: 12px 8px; border: 1.5px solid var(--line); border-radius: 14px; font-weight: 600; cursor: pointer; }
+  .view :global(.opt-card small) { color: var(--mute); font-weight: 500; }
+  .view :global(.opt-card:has(input:checked)) { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 7%, #fff); }
+  .view :global(.opt-card input), .view :global(.mod input) { position: absolute; opacity: 0; pointer-events: none; }
+  .view :global(.mod) { display: flex; align-items: center; gap: 10px; padding: 13px 0; border-bottom: 1px solid var(--line); cursor: pointer; position: relative; }
+  .view :global(.mod::before) { content: ''; width: 20px; height: 20px; border: 1.5px solid #c9ccd1; border-radius: 6px; flex: none; }
+  .view :global(.mod:has(input[type=radio])::before) { border-radius: 50%; }
+  .view :global(.mod:has(input:checked)::before) { background: var(--brand); border-color: var(--brand); box-shadow: inset 0 0 0 3px #fff; }
+  .view :global(.mod:has(input:focus-visible)), .view :global(.opt-card:has(input:focus-visible)) { outline: 2px solid var(--brand); outline-offset: 2px; }
+  .view :global(.mod span) { flex: 1; }
+  .view :global(.mod small) { color: var(--mute); font-weight: 600; }
+  .view :global(.off) { opacity: .5; cursor: default; }
+  .view :global(.foot-bar) { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 10px; padding: 12px 16px max(16px, env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid var(--line); }
+  .view :global(.qty) { display: flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 16px; padding: 0 4px; }
+  .view :global(.qty button) { width: 40px; height: 46px; font-size: 20px; }
+  .view :global(.qty button:disabled) { opacity: .35; }
+  .view :global(.qty span) { min-width: 20px; text-align: center; font-weight: 700; }
+  .view :global(.qty.sm) { display: inline-flex; margin-top: 6px; border-radius: 10px; }
+  .view :global(.qty.sm button) { width: 32px; height: 32px; font-size: 17px; }
+  .cta, .view :global(.cta) { flex: 1; min-height: 54px; border-radius: 16px; background: var(--brand); color: #fff; font-weight: 700; font-size: 16px; padding: 0 16px; }
+  .view :global(.cta.off) { background: #e6e6e6; color: #6b7079; }
+  .view :global(.lines) { list-style: none; padding: 0; margin: 14px 0 0; }
+  .view :global(.lines li) { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .view :global(.lines img), .view :global(.lines .ph) { width: 56px; height: 56px; border-radius: 10px; object-fit: cover; flex: none; background: var(--soft); }
+  .view :global(.lines li > div) { flex: 1; display: grid; justify-items: start; }
+  .view :global(.lines small) { color: var(--mute); font-size: 13px; }
+  .view :global(.total) { display: flex; justify-content: space-between; font-size: 18px; padding-top: 6px; }
+  .view :global(.name) { display: grid; gap: 4px; font-weight: 600; margin-top: 18px !important; }
+  .view :global(.name small) { color: var(--mute); font-weight: 500; font-size: 13px; }
+  .view :global(.name input) { font: inherit; padding: 13px 14px; border: 1px solid #d4d6da; border-radius: 12px; }
+  .view :global(.name input:focus) { outline: 2px solid var(--brand); border-color: transparent; }
+  .view :global(.pay-note) { color: var(--mute); font-size: 13.5px; }
+  .scrim { position: fixed; inset: 0; background: rgb(0 0 0 / .35); z-index: 30; }
+  .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 31; background: #fff; border-radius: 24px 24px 0 0; padding: 10px 20px max(24px, env(safe-area-inset-bottom)); max-width: 560px; margin: 0 auto; max-height: 85vh; overflow-y: auto; }
+  .sheet h3 { margin: 0; font-size: 18px; }
+  .sheet p { font-size: 13.5px; margin: 4px 0 14px; }
+  .grab { width: 40px; height: 5px; border-radius: 3px; background: #ddd; margin: 0 auto 14px; }
+  .algrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .alt { padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; font-weight: 600; font-size: 14px; text-align: left; }
+  .alt[aria-pressed='true'] { border-color: #c4320a; background: #fff4f1; color: #8a1c12; }
+  .sheet-f { display: flex; gap: 10px; margin-top: 16px; }
+  .ghost { min-height: 54px; padding: 0 20px; border-radius: 16px; border: 1px solid var(--line); font-weight: 600; }
+</style>

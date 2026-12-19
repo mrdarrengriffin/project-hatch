@@ -1,0 +1,164 @@
+---
+import { Font } from 'astro:assets';
+import Base from '~/layouts/Base.astro';
+import { ctxFrom } from '~/server/context';
+import { formatPence } from '~/modules/catalogue/pricing/price-basket';
+import { getTicket, listStatuses } from '~/modules/orders/service';
+import { waitNow } from '~/modules/orders/waiting';
+import { waitPhrase } from '~/modules/orders/wait';
+import { getBrand } from '~/modules/tenancy/service';
+import { londonTime } from '~/server/time';
+
+/**
+ * A phone order's page (#29): the number to listen for, how it's getting on (the business's own order statuses, as the
+ * customer may see them), and what's due at the window. It updates itself when the kitchen moves an order. The order's
+ * id (random) is the only key, so only the phone that placed it, or someone it's shared with, can open it.
+ */
+const ctx = ctxFrom(Astro.locals);
+const ticket = /^[0-9a-f-]{36}$/.test(Astro.params.id ?? '') ? await getTicket(ctx, Astro.params.id!) : null;
+if (!ticket || ticket.order.channel !== 'qr') return new Response('Order not found', { status: 404 });
+const { order, lines } = ticket;
+const [brand, statuses] = await Promise.all([getBrand(ctx, order.brandId), listStatuses(ctx)]);
+
+const cancelled = order.paymentState === 'voided';
+const refunded = order.paymentState === 'refunded';
+const due = order.paymentState === 'awaiting_payment';
+// The steps the customer sees: the business's statuses they may see, in order; the last closed one ends it.
+const visible = statuses.filter((s) => s.customerVisible);
+const steps = [...visible.filter((s) => !s.closed), ...visible.filter((s) => s.closed).slice(0, 1)];
+const current = ticket.status;
+const at = current ? Math.max(0, steps.findIndex((s) => s.id === current.id)) : 0;
+const finished = !!current?.closed;
+// "Ready" is the last step before the closing one (e.g. Ready to collect).
+const ready = !finished && steps.length > 1 && at === steps.filter((s) => !s.closed).length - 1 && at > 0;
+const wait = !finished && !ready && !cancelled ? await waitNow(ctx, brand.id, order.locationId) : null;
+const headline = cancelled ? 'Order cancelled' : refunded ? 'Order refunded' : finished ? 'Enjoy your food!' : ready ? 'Ready! Come to the hatch' : (current?.name ?? 'Order received');
+const sub = cancelled
+  ? 'Ask at the hatch if this isn’t right.'
+  : finished || refunded
+    ? `Thanks for ordering from ${brand.name}.`
+    : ready
+      ? `Show this screen and say your name${order.customerName ? `, ${order.customerName}` : ''}.`
+      : wait
+        ? `Ready ${waitPhrase(wait.minutes)}. We’ll call your name.`
+        : 'We’ll call your name.';
+const live = !cancelled && !refunded && !finished;
+---
+
+<Base title={`Order ${order.number ?? ''} · ${brand.name}`}>
+  <Font cssVariable="--font-inter" preload slot="head" />
+  <main class="page" data-live data-done={live ? undefined : ''}>
+    <p class="brand">{brand.name}</p>
+    <div class:list={['ticket', { ready, cancelled }]}>
+      <span>Order</span>
+      <b>{order.number ?? '…'}</b>
+    </div>
+    <h1>{headline}</h1>
+    <p class="sub">{sub}</p>
+
+    {
+      !cancelled && !refunded && steps.length > 1 && (
+        <ol class="steps" aria-label="Progress">
+          {steps.map((s, n) => (
+            <li class:list={{ done: n < at || finished, now: n === at && !finished }} aria-current={n === at && !finished ? 'step' : undefined}>
+              <i aria-hidden="true"></i>
+              {s.name}
+            </li>
+          ))}
+        </ol>
+      )
+    }
+
+    {
+      due && !cancelled && (
+        <p class="pay">
+          <b>Pay {formatPence(order.totalPence)} at the window</b>
+          <span>Card or cash, when you collect.</span>
+        </p>
+      )
+    }
+    {live && <p class="keep">Keep this page open: it updates by itself.</p>}
+
+    <section class="summary">
+      <h2>Your order <small>{order.customerName} · {londonTime(order.createdAt.getTime())}</small></h2>
+      <ul>
+        {
+          lines.map((l) => (
+            <li>
+              <span class="q">{l.quantity}×</span>
+              <span>
+                {l.itemName}
+                {l.variationName && ` (${l.variationName})`}
+                {l.modifiers.length > 0 && <small>{l.modifiers.map((m) => m.name).join(', ')}</small>}
+              </span>
+              <span>{formatPence(l.linePence)}</span>
+            </li>
+          ))
+        }
+      </ul>
+      <p class="total"><span>Total</span><b>{formatPence(order.totalPence)}</b></p>
+    </section>
+    <p class="back"><a href="/order">Back to the menu</a></p>
+  </main>
+</Base>
+
+<script>
+  import { watchMenu } from '~/client/menu-live';
+
+  // Follows the kitchen: when any order moves (the public `queue.changed`), and every 30 seconds as a backstop, the page
+  // fetches itself and swaps in the new state. Stops once the order is finished or cancelled.
+  async function refresh() {
+    if (document.querySelector('[data-live][data-done]')) return;
+    try {
+      const res = await fetch(location.pathname, { cache: 'no-store' });
+      if (!res.ok) return;
+      const fresh = new DOMParser().parseFromString(await res.text(), 'text/html').querySelector('[data-live]');
+      const now = document.querySelector('[data-live]');
+      if (!fresh || !now) return;
+      const wasReady = now.querySelector('.ticket.ready');
+      now.replaceWith(fresh);
+      // Ready: a buzz on phones that can.
+      if (!wasReady && fresh.querySelector('.ticket.ready')) navigator.vibrate?.([200, 100, 200]);
+    } catch {
+      // Offline for a moment: the next event or tick tries again.
+    }
+  }
+  watchMenu(refresh, undefined, ['ordering.changed'], { 'queue.changed': refresh });
+  setInterval(refresh, 30_000);
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && refresh());
+</script>
+
+<style>
+  :global(html), :global(body) { background: #fff; }
+  :global(body) { margin: 0; color: #16181d; font-family: var(--font-inter), system-ui, sans-serif; font-size: 15px; line-height: 1.4; }
+  .page { --brand: #e8590c; --mute: #6b7079; --line: #ececec; --soft: #f5f5f4; max-width: 480px; margin: 0 auto; padding: 28px 20px 40px; text-align: center; }
+  .brand { margin: 0; font-weight: 600; color: var(--mute); }
+  .ticket { width: 150px; height: 150px; margin: 18px auto 0; border-radius: 50%; background: color-mix(in srgb, var(--brand) 10%, #fff); color: var(--brand); display: grid; place-content: center; }
+  .ticket span { font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+  .ticket b { font-size: 60px; line-height: 1; letter-spacing: -.03em; }
+  .ticket.ready { background: #16794a; color: #fff; }
+  .ticket.cancelled { background: var(--soft); color: var(--mute); }
+  h1 { font-size: 24px; letter-spacing: -.02em; margin: 18px 0 0; }
+  .sub { color: var(--mute); margin: 6px 0 0; }
+  .steps { list-style: none; display: flex; padding: 0; margin: 26px 0 0; }
+  .steps li { flex: 1; display: grid; justify-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--mute); position: relative; }
+  .steps li::before { content: ''; position: absolute; top: 7px; right: 50%; width: 100%; height: 3px; background: var(--line); z-index: -1; }
+  .steps li:first-child::before { display: none; }
+  .steps i { width: 16px; height: 16px; border-radius: 50%; background: var(--line); }
+  .steps li.done, .steps li.now { color: #16181d; }
+  .steps li.done i, .steps li.done::before, .steps li.now::before { background: var(--brand); }
+  .steps li.now i { background: var(--brand); box-shadow: 0 0 0 5px color-mix(in srgb, var(--brand) 22%, #fff); }
+  .pay { display: grid; gap: 2px; margin: 24px 0 0; padding: 14px; border-radius: 14px; background: #fff4df; color: #6b3f00; }
+  .keep { font-size: 13px; color: var(--mute); margin: 14px 0 0; }
+  .summary { text-align: left; margin-top: 26px; border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+  .summary h2 { font-size: 15px; margin: 0; display: flex; justify-content: space-between; gap: 8px; }
+  .summary h2 small { color: var(--mute); font-weight: 500; }
+  .summary ul { list-style: none; padding: 0; margin: 8px 0 0; }
+  .summary li { display: flex; gap: 8px; padding: 6px 0; font-size: 14px; }
+  .summary li > span:nth-child(2) { flex: 1; display: grid; }
+  .summary small { color: var(--mute); font-size: 12.5px; }
+  .q { color: var(--mute); }
+  .total { display: flex; justify-content: space-between; border-top: 1px solid var(--line); margin: 6px 0 0; padding-top: 10px; }
+  .back { margin-top: 20px; font-size: 14px; }
+  .back a { color: var(--mute); }
+</style>

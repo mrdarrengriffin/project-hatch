@@ -378,3 +378,18 @@ export async function listSessionOrders(ctx: Ctx, sessionId: string): Promise<Re
     return { ...r, refundPending: mine.some((p) => pendingPay.has(p.id)), tender: taken?.tender ?? null };
   });
 }
+
+/** Phone orders (#29) placed in this trading session that are still waiting to be paid at the window. */
+export async function unpaidPhoneOrders(ctx: Ctx, sessionId: string): Promise<number> {
+  const [row] = await ctx.db
+    .select({ n: sql<number>`count(*)` })
+    .from(orders)
+    .where(and(eq(orders.tenantId, ctx.tenantId), eq(orders.sessionId, sessionId), eq(orders.channel, 'qr'), eq(orders.paymentState, 'awaiting_payment')));
+  return Number(row?.n ?? 0);
+}
+
+/** Orders by id (this business's only), e.g. the ones a phone remembers placing. */
+export async function ordersByIds(ctx: Ctx, ids: string[]): Promise<Order[]> {
+  if (!ids.length) return [];
+  return ctx.db.query.orders.findMany({ where: and(eq(orders.tenantId, ctx.tenantId), inArray(orders.id, ids)) });
+}

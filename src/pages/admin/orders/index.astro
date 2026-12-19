@@ -1,4 +1,5 @@
 ---
+import { channelName } from '~/modules/orders/channels';
 import AdminShell from '~/components/AdminShell.astro';
 import { ctxFrom } from '~/server/context';
 import { businessDate } from '~/server/time';
@@ -55,7 +56,7 @@ const testCount = rows.filter((r) => r.order.test).length;
               <tr>
                 <td><a href={`/admin/orders/${order.id}`}><strong>{order.number ?? '–'}</strong></a>{order.test && <span class="badge text-bg-warning ms-1">Test</span>}</td>
                 <td>{time.format(order.placedAt ?? order.createdAt)}</td>
-                <td>{order.channel}</td>
+                <td>{channelName(order.channel)}</td>
                 <td>{status && <span class="pill" style={`background:${status.colour};color:#fff`}>{status.name}</span>}</td>
                 <td>{STATES[order.paymentState] ?? order.paymentState}{pendingRefund.has(order.id) && ' (refund pending)'}</td>
                 <td class="price">{formatPence(order.totalPence)}</td>

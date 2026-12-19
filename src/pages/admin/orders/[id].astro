@@ -1,4 +1,5 @@
 ---
+import { channelName } from '~/modules/orders/channels';
 import { actions } from 'astro:actions';
 import AdminShell from '~/components/AdminShell.astro';
 import { afterActions, noteFrom } from '~/server/admin/forms';
@@ -63,7 +64,7 @@ const byKind = (k: string) => reasons.filter((r) => r.kind === k);
       <strong>{({ voided: 'cancelled', comped: 'free' } as Record<string, string>)[order.paymentState] ?? order.paymentState.replace('_', ' ')}{refundPending && ' · refund pending'}</strong>{' '}
       {status && <span class="pill" style={`background:${status.colour};color:#fff`}>{status.name}</span>}
       {order.test && <span class="badge text-bg-warning">Test: not in reports</span>}
-      <span class="muted"> · {order.channel} · {order.businessDate}{order.customerName && ` · ${order.customerName}`}</span>
+      <span class="muted"> · {channelName(order.channel)} · {order.businessDate}{order.customerName && ` · ${order.customerName}`}</span>
     </p>
     <table>
       <thead><tr><th>Item</th><th>Qty</th><th>Total</th><th>VAT</th><th>Cost</th></tr></thead>

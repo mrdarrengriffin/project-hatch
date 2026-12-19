@@ -16,7 +16,8 @@ import { clearSoldOut } from '~/modules/catalogue/service';
 import { getBrand } from '~/modules/tenancy/service';
 import { DEVICE_COOKIE, deviceByToken, midOrder } from '~/modules/devices/service';
 import { compOrder, refundOrder, voidOrder } from './adjustments';
-import { advanceStatus, createOrder, getOrder, removeFromKitchen, setStatus, toggleLineDone } from './service';
+import { advanceStatus, createOrder, getOrder, ordersByIds, removeFromKitchen, setStatus, toggleLineDone, unpaidPhoneOrders } from './service';
+import { BUSINESS_UNPAID_LIMIT, PHONE_ORDERS_COOKIE, PHONE_UNPAID_LIMIT, phoneOrdering, readOrderIds, rememberOrder } from './phone';
 import { statusInput } from './inputs';
 import { deleteStatus, moveStatus, saveStatus } from './statuses';
 
@@ -88,6 +89,49 @@ export const orderActions = {
       // A standalone card machine: the order is already in the kitchen as card due, with its number.
       return { orderId: order.id, totalPence: order.totalPence, tender: 'card' as const, number: payment.number ?? null, payment };
     })(input, context),
+  }),
+
+  /**
+   * Phone checkout (#29, D64): a customer who scanned the QR poster. Priced on the server like the kiosk; the order goes
+   * to the kitchen as due, to be paid at the window (online paying comes with a provider, #24). Limits: unpaid phone
+   * orders per trading session, and per phone (its cookie).
+   */
+  phoneCheckout: defineAction({
+    input: z.object({
+      lines: z.array(basketLine).min(1).max(50),
+      customerName: z.string().trim().min(1, 'Add your name, so we can call you.').max(40),
+    }),
+    handler: (input, context) =>
+      guarded('public', async (_: typeof input, ctx) => {
+        const phone = await phoneOrdering(ctx);
+        if (phone.closed || !phone.state.session) throw new AppError(phone.message, 'conflict');
+        const { brand, state } = phone;
+        const session = state.session!;
+        const mine = readOrderIds(context.cookies.get(PHONE_ORDERS_COOKIE)?.value);
+        const [unpaidHere, unpaidAll] = await Promise.all([ordersByIds(ctx, mine), unpaidPhoneOrders(ctx, session.id)]);
+        if (unpaidHere.filter((o) => o.paymentState === 'awaiting_payment').length >= PHONE_UNPAID_LIMIT)
+          throw new AppError('Please pay for your last order at the window before ordering again.', 'conflict');
+        if (unpaidAll >= BUSINESS_UNPAID_LIMIT) throw new AppError('We’re very busy. Please order at the hatch.', 'conflict');
+        const ordering = await getSettings(ctx, orderingSettings, { brandId: brand.id, locationId: session.locationId ?? undefined });
+        const menu = await loadBrandMenu(ctx, brand.id, ordering.menuId, { saleGraceMs: SALE_GRACE_MS });
+        let basket;
+        try {
+          basket = priceBasket(input.lines, menu.catalog, { vatRegistered: !!brand.vatNumber, stock: menu.stock });
+        } catch (e) {
+          if (e instanceof PricingError) throw new AppError(e.message);
+          throw e;
+        }
+        const order = await createOrder(ctx, { brandId: brand.id, session, channel: 'qr', customerName: input.customerName, basket });
+        const placed = await payAtWindow(ctx, order);
+        context.cookies.set(PHONE_ORDERS_COOKIE, JSON.stringify(rememberOrder(context.cookies.get(PHONE_ORDERS_COOKIE)?.value, order.id)), {
+          path: '/',
+          httpOnly: true,
+          sameSite: 'lax',
+          secure: context.url.protocol === 'https:',
+          maxAge: 60 * 60 * 16,
+        });
+        return { orderId: order.id, number: placed.number };
+      })(input, context),
   }),
 };
 

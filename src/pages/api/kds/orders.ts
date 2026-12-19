@@ -19,8 +19,9 @@ import { paymentProvider } from '~/providers/payments';
 import { currentNotice } from '~/modules/platform/service';
 import { canTakeCard, cardSimulated, listTerminals } from '~/modules/payments/terminals';
 import { businessDate } from '~/server/time';
+import { KDS_CHANNEL_TABS } from '~/modules/orders/channels';
+const kdsTab = (c: string) => KDS_CHANNEL_TABS[c as keyof typeof KDS_CHANNEL_TABS] ?? c;
 
-const CHANNELS: Record<string, string> = { kiosk: 'Kiosk', qr: 'Click & Collect', web: 'Click & Collect', staff: 'Staff' };
 const clock = (d: Date) => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' });
 
 export interface KdsNotification {
@@ -85,7 +86,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
     id: order.id,
     number: order.number,
     customerName: order.customerName,
-    channel: CHANNELS[order.channel] ?? order.channel,
+    channel: kdsTab(order.channel),
     statusName: status?.name ?? 'New',
     statusColour: status?.colour ?? '#64748b',
     alerting: !!status?.alerting,
@@ -119,7 +120,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
       id: `failed-${f.id}`,
       kind: 'bad' as const,
       title: `Failed payment · ${clock(f.createdAt)}`,
-      text: `${CHANNELS[f.channel] ?? f.channel} card payment of £${(f.totalPence / 100).toFixed(2)} didn't go through (order not sent)`,
+      text: `${kdsTab(f.channel)} card payment of £${(f.totalPence / 100).toFixed(2)} didn't go through (order not sent)`,
     })),
     // Kiosks that can't take card right now (D40): the kiosk shows cash only, or no payments at all.
     ...((await cardSimulated(ctx))

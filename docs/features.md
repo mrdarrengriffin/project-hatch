@@ -51,7 +51,7 @@ current code.
 | Short daily order numbers | MVP | Core | Built. Legacy used long post ids |
 | VAT per item, optional per business | MVP | Core | The audited client doesn't charge VAT; others may |
 | Discounts / coupons | Later | Core | Off in the legacy site |
-| QR ordering from customers' phones | Later | Core | Apple Pay / Google Pay / card via Square Web Payments; live order page. Legacy online ordering was barely used |
+| QR ordering from customers' phones | Done (pay at the window) | Core (optional feature) | #29, D64: QR poster, phone menu, live order page; paid at the window. Paying online waits for a card provider (#24). Legacy online ordering was barely used |
 | Email receipts + printable receipt | Later | Core | |
 | Order time slots | Later | Optional | Legacy plugin existed but was inactive: slot length, orders per slot, days ahead |
 | Order tracker | Later | Optional | Customer status page updated live |

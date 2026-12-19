@@ -7,7 +7,7 @@ structure and wording; the visual design system builds on it.
 
 | Who | Where | What they need |
 |---|---|---|
-| Customer | Kiosk; phone (QR, later) | Order in under a minute, never stuck, allergens visible |
+| Customer | Kiosk; phone (QR poster, pays at the window) | Order in under a minute, never stuck, allergens visible |
 | Kitchen staff | Kitchen display (KDS tablet) | Readable at arm's length, one-tap actions, nothing to read twice |
 | Owner or manager | Admin (laptop or phone) | Change the menu, see takings, fix problems, without training |
 | Platform admin | Console (`console.<domain>`, issue #12, D46, D50) | Set up, support and bill businesses; see every truck's health. Built: Businesses, Health, Scheduled jobs, AI, Settings (sidebar; Scheduled jobs lists each job's last run with Run now; Settings holds the notice to businesses, invoice details and VAT, and what new businesses start with, features included), support access, the features it's given (D58) and billing (fee, minimum, invoices, D62) on a business's page. Later: plans, platform team |

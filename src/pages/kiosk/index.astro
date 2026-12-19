@@ -4,9 +4,9 @@ import Base from '~/layouts/Base.astro';
 import { ctxFrom } from '~/server/context';
 import { imageUrl } from '~/server/media/images';
 import { ALLERGEN_SHORT, ALLERGENS, DIETARY_TAGS } from '~/modules/catalogue/labels';
-import { saleWords } from '~/modules/catalogue/sale';
 import { ALLERGEN_ICONS, DIETARY_ICONS, iconSvg } from '~/modules/catalogue/icons';
 import { loadBrandMenu } from '~/modules/catalogue/menu';
+import { hasFrom, onSale, saleFor, toMenuData, wasFor } from '~/modules/catalogue/menu-data';
 import { DIETS, dishSuits, extraSuits } from '~/modules/catalogue/diet';
 import { LANGUAGES, type Lang } from '~/modules/kiosk/words';
 import { offeredLanguages } from '~/modules/kiosk/languages';
@@ -69,13 +69,7 @@ const dishCount = new Set(items.map((i) => i.id)).size;
 const initials = brand.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
 // Sales and labels (#19, D61): dishes on sale lead the menu as Deals; Sale and New are photo flags, dietary labels green
 // words under the description, and the saving ("Save £1.50 · ends 3pm") a red line below them.
-const onSale = (i: (typeof items)[number]) => i.fromWasPence !== null || i.variations.some((v) => v.wasPence != null);
 const deals = [...new Map(items.filter(onSale).map((i) => [i.id, i])).values()];
-const now = Date.now();
-const saleFor = (i: (typeof items)[number]) => saleWords(i.variations.map((v) => ({ pricePence: v.pricePence, wasPence: v.wasPence ?? null })), i.saleEndsAt, now, formatPence);
-const wasFor = (i: (typeof items)[number]) => formatPence(i.fromWasPence ?? Math.min(...i.variations.filter((v) => v.wasPence != null).map((v) => v.wasPence!)));
-// "from £8.50" (#20): "from" is drawn smaller and muted beside the price, so the price stands out.
-const hasFrom = (i: (typeof items)[number]) => i.variations.length > 1;
 const icon = {
   plus: 'M12 5v14M5 12h14',
   tag: 'M3 12V4a1 1 0 011-1h8l9 9-9 9zM8 8h.01',
@@ -91,44 +85,7 @@ const icon = {
 // Day or night now (kiosk.theme), set before first paint so the page never flashes the other one.
 const night = isNight(kiosk.theme, kiosk.nightFrom, kiosk.dayFrom, londonTime());
 // Display data only: the server re-prices everything at checkout.
-const menuData: MenuData = Object.fromEntries(
-  items.map((i) => [
-    i.id,
-    {
-      id: i.id,
-      name: i.name,
-      description: i.description,
-      allergens: i.allergens,
-      suits: dishSuits(i.tags, i.allergens),
-      tags: i.tags.map((t) => DIETARY_TAGS[t]),
-      // Only when there is nothing to choose (fries, drinks, sauces): optional extras would be skipped otherwise.
-      quickAdd: i.quickAdd && kiosk.quickAdd && i.variations.length === 1 && i.lists.length === 0,
-      soldOut: i.soldOut,
-      imageUrl: imageUrl(i.imageKey),
-      variations: i.variations.map((v) => ({ id: v.id, name: v.name, pricePence: v.pricePence, wasPence: v.wasPence ?? null, soldOut: v.soldOut })),
-      sale: saleFor(i),
-      saleEndsAt: onSale(i) ? i.saleEndsAt : null,
-      lists: i.lists.map((l) => ({
-        id: l.id,
-        name: l.name,
-        description: l.description ?? '',
-        minSelect: l.minSelect,
-        maxSelect: l.maxSelect,
-        display: l.display ?? 'chips',
-        modifiers: l.modifiers.map((m) => ({
-          id: m.id,
-          name: m.name,
-          pricePence: m.pricePence,
-          soldOut: m.soldOut,
-          isDefault: m.isDefault,
-          allergens: m.allergens,
-          suits: extraSuits(m.diet ?? 'vegan', m.allergens),
-          imageUrl: l.display === 'images' ? imageUrl(m.imageKey) : null,
-        })),
-      })),
-    },
-  ]),
-);
+const menuData: MenuData = toMenuData(items, { quickAdd: kiosk.quickAdd });
 // Languages a customer can switch to (#18): English first, then those the owner offers, if the business has the feature.
 const languages: Lang[] = offeredLanguages(kiosk, await hasFeature(ctx, 'languages'));
 const config = {

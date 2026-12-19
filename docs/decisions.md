@@ -788,3 +788,18 @@ the sidebar becomes tabs at the bottom (Today, Orders, Items, More). Icons are i
 `.pill`); the few Bootstrap utility names pages still use are restated at the end of the stylesheet and go as each
 screen is redesigned. The kiosk and KDS keep their own styles.
 
+
+### D64. Phone ordering pays at the window first; an optional feature; a phone never opens trading
+Agreed 2026-12-19 (issue #29). Customers scan the QR poster, order on `/order` (lab option 1, "The Pass", D45) and
+**pay at the window**: the order goes to the kitchen at once as Due (`awaiting_payment`, D53) on the `qr` channel,
+and staff tap Card or Cash as for any window payment. Paying online (Apple Pay, Google Pay, card) waits for a card
+provider (#24) and will come behind the provider interface (D49). Phone ordering is an **optional feature** the
+Console gives (D58), and the owner switches it on in Settings → Phone ordering, which also has the QR code (our own
+encoder, `src/server/qr.ts`: no dependency) and a printable poster. A phone can order only while the truck is
+**trading** (a session is open, not paused or closed): unlike the kiosk, it never opens a session itself, since the
+poster can be scanned from anywhere. Limits against pranks: at most 2 unpaid orders per phone (remembered in an
+http-only cookie, `phone-orders`) and 25 unpaid phone orders per trading session; staff void any that aren't
+collected. The order page (`/order/<id>`, its random id the only key) shows the number, the business's order statuses
+the customer may see, the wait and what's due, and refreshes itself when the queue moves. Staff see the channel as
+"Phone" (`src/modules/orders/channels.ts`); the KDS keeps it under its Click & Collect tab. English only for now; the
+kiosk's languages and "Dietary needs?" can follow.
