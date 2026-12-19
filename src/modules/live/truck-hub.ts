@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { AUDIENCE_HEADER, audiencesFor, isAudience, type TruckEvent } from '~/modules/live/events';
+import { AUDIENCE_HEADER, audiencesFor, isAudience, publicEcho, type TruckEvent } from '~/modules/live/events';
 
 /**
  * One per truck (addressed by tenant id). Holds the truck's WebSockets using the Hibernation API, so idle
@@ -26,6 +26,12 @@ export class TruckHub extends DurableObject {
 
   /** RPC from the Worker after an order or menu write succeeds. */
   async broadcast(event: TruckEvent): Promise<number> {
+    const echo = publicEcho(event);
+    const sent = this.send(event) + (echo ? this.send(echo) : 0);
+    return sent;
+  }
+
+  private send(event: TruckEvent): number {
     const message = JSON.stringify(event);
     // Each socket has exactly one audience tag, so no socket is sent the event twice.
     const sockets = audiencesFor(event).flatMap((a) => this.ctx.getWebSockets(a));

@@ -214,3 +214,22 @@ export const adjustments = sqliteTable(
   },
   (t) => [index('adjustments_order_idx').on(t.orderId), index('adjustments_tenant_idx').on(t.tenantId, t.at)],
 );
+
+/**
+ * What each brand's waiting time learned from its recent orders (issue #16, D59), refreshed daily by a scheduled job.
+ * Used when ordering's `waitTime` is `learned`; no row until there are enough finished orders.
+ */
+export const waitModels = sqliteTable(
+  'wait_models',
+  {
+    tenantId: tenantId().references(() => tenants.id),
+    brandId: text('brand_id').notNull().references(() => brands.id),
+    /** Tenths of a minute, so halves are exact. */
+    baseTenths: integer('base_tenths').notNull(),
+    perOrderTenths: integer('per_order_tenths').notNull(),
+    /** How many finished orders it was learned from. */
+    samples: integer('samples').notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.brandId] })],
+);

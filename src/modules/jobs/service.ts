@@ -1,4 +1,5 @@
 import { env } from 'cloudflare:workers';
+import { learnWaitTimes } from '~/modules/orders/waiting';
 import type { Db } from '~/server/db';
 import { purgeOldLoginFailures } from '~/server/auth/auth';
 import { discardStaleResults, fillAiCosts } from '~/modules/ai/photos/service';
@@ -22,7 +23,7 @@ export interface Job {
   id: string;
   name: string;
   description: string;
-  run: (db: Db) => Promise<number | void>;
+  run: (db: Db, manual: boolean) => Promise<number | void>;
   /** Words for what a run did, given how many things it handled. */
   summary: (n: number) => string;
 }
@@ -93,6 +94,13 @@ export const JOBS: readonly Job[] = [
     summary: counted('AI run', 'AI runs', 'priced'),
   },
   {
+    id: 'learn-wait-times',
+    name: 'Learn waiting times',
+    description: 'Each brand’s waiting time is learned from its last four weeks of orders, nightly at 3am (#16).',
+    run: (db, manual) => learnWaitTimes(db, manual),
+    summary: counted('brand', 'brands', 'updated'),
+  },
+  {
     id: 'discard-ai-photos',
     name: 'Discard unchosen AI photos',
     description: 'AI photos staff didn’t use or discard within a day are removed.',
@@ -104,7 +112,7 @@ export const JOBS: readonly Job[] = [
 async function runOne(db: Db, job: Job, manual: boolean): Promise<JobRun> {
   const at = Date.now();
   try {
-    const count = await job.run(db);
+    const count = await job.run(db, manual);
     const run = jobRun(at, Date.now() - at, manual, { count, summary: job.summary });
     if (run.text !== 'Nothing to do' && run.text !== 'Done') console.log(`${job.name}: ${run.text}`);
     return run;

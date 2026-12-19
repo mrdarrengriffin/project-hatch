@@ -13,6 +13,7 @@ import { kioskSettings, orderingSettings, paymentSettings } from '~/modules/sett
 import { getBrand, getLocation } from '~/modules/tenancy/service';
 import { DEVICE_COOKIE, deviceByToken, touchDevice } from '~/modules/devices/service';
 import { kioskPayment } from '~/modules/payments/terminals';
+import { kioskWait } from '~/modules/orders/waiting';
 import { inTestMode } from '~/modules/payments/connections';
 import TestModeBanner from '~/components/TestModeBanner.astro';
 import type { MenuData } from '~/client/basket';
@@ -51,6 +52,8 @@ const testMode = await inTestMode(ctx);
 const payNote = offer.note;
 // Paused or closed (D42): a full screen once nobody is ordering; a customer mid-order finishes first, untroubled.
 const stoppedMessage = ordering.state === 'paused' ? orderingCfg.pauseMessage : ordering.state === 'closed' ? orderingCfg.closedMessage : '';
+// Estimated waiting time (#16): counts the orders waiting now; follows the queue live.
+const wait = await kioskWait(ctx, brand.id, ordering.session?.locationId);
 const busy = orderingCfg.busyStatus === 'busy' ? orderingCfg.busyMessage || 'We are busy right now: orders may take a little longer.' : null;
 
 const items = menu.sections.flatMap((s) => s.items);
@@ -160,6 +163,7 @@ const howPay = offer.howPay;
     </nav>
 
     <div class="paused" data-banner>
+      {wait && <p class="wait" data-wait>Waiting time: <b data-wait-text>{wait}</b></p>}
       {busy && <p class="busy">{busy}</p>}
       {payNote && <p class="cash-only">{payNote}</p>}
     </div>
@@ -256,6 +260,7 @@ const howPay = offer.howPay;
       {kiosk.splashPreheading && <p class="pre">{kiosk.splashPreheading}</p>}
       <h2 class="heading">{splashHeading}</h2>
       {location && <span class="loc"><i></i>Open now at {location.name}</span>}
+      <p class="splash-wait" data-wait hidden={!wait}>Waiting time: <b data-wait-text>{wait}</b></p>
       <p class="splash-note" data-splash-busy hidden={!busy}>{busy}</p>
       <p class="splash-note" data-splash-note hidden={!payNote}>{payNote}</p>
       <ol class="how" data-how>
@@ -367,6 +372,7 @@ const howPay = offer.howPay;
         <div class="num-l">
           <small>Your order number</small>
           <div class="n" data-order-number></div>
+          <p class="ready-in" data-ready-in hidden></p>
           <p class="cash-due" data-cash-due hidden>Show this number at the window and pay <b data-cash-amount></b><span data-due-how> in cash</span>.</p>
           <p>{kiosk.thankYouMessage}</p>
         </div>
@@ -667,7 +673,11 @@ const howPay = offer.howPay;
       if (btn && fresh?.dataset.dueHow !== undefined) btn.dataset.dueHow = fresh.dataset.dueHow; // cash, card or either
     }
     swap('[data-how]'); // how to pay follows the card machine and cash
-    // The welcome screen's notes (busy, how to pay) follow in place.
+    // The welcome screen's notes (waiting time, busy, how to pay) follow in place.
+    const freshWait = doc.querySelector('.splash-wait');
+    const splashWait = $('.splash-wait');
+    splashWait.hidden = !freshWait || freshWait.hasAttribute('hidden');
+    splashWait.querySelector('[data-wait-text]')!.textContent = freshWait?.querySelector('[data-wait-text]')?.textContent ?? '';
     for (const sel of ['[data-splash-busy]', '[data-splash-note]']) {
       const note = doc.querySelector(sel);
       const el = $(sel);
@@ -705,7 +715,22 @@ const howPay = offer.howPay;
     refreshSheet();
   }
 
-  watchMenu(refreshMenu);
+  /** The queue moved: fetch the waiting time and show it wherever it appears. */
+  async function refreshWait() {
+    try {
+      const res = await fetch('/api/kiosk/wait', { cache: 'no-store' });
+      if (!res.ok) return;
+      const { wait } = (await res.json()) as { wait: string | null };
+      document.querySelectorAll<HTMLElement>('[data-wait]').forEach((el) => {
+        el.hidden = !wait;
+        el.querySelector('[data-wait-text]')!.textContent = wait ?? '';
+      });
+    } catch {
+      // Offline: the next reconnect fetches again.
+    }
+  }
+
+  watchMenu(refreshMenu, undefined, undefined, { 'queue.changed': refreshWait });
 
   productDialog.addEventListener('click', (e) => {
     const step = (e.target as HTMLElement).closest<HTMLElement>('[data-qty]');
@@ -736,6 +761,11 @@ const howPay = offer.howPay;
   /** `how`: the end of the sentence (" in cash", " by card", or nothing when either will do). */
   function showNumber(number: number | null, due: { pence: number; how: string } | null) {
     $('[data-order-number]', payDialog).textContent = String(number ?? '');
+    // The waiting time they saw when ordering: "Ready in about 10–15 minutes".
+    const wait = document.querySelector('[data-wait]:not([hidden]) [data-wait-text]')?.textContent ?? '';
+    const readyIn = $('[data-ready-in]', payDialog);
+    readyIn.textContent = wait ? `Ready in ${wait[0]!.toLowerCase()}${wait.slice(1)}` : '';
+    readyIn.hidden = !wait;
     $('[data-cash-due]', payDialog).hidden = due === null;
     if (due) {
       $('[data-cash-amount]', payDialog).textContent = fmt(due.pence);
@@ -1053,7 +1083,10 @@ const howPay = offer.howPay;
   .tabs :global(.tab.on) { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
   .tabs :global(.tab.on .tab-icon) { background: color-mix(in srgb, var(--on-ink) 14%, transparent); color: var(--on-ink); }
 
-  .paused { grid-area: paused; margin: 12px 24px 0; padding: 12px 16px; border-radius: 12px; background: var(--warn-bg); color: var(--warn-fg); font-weight: 600; }
+  .paused { grid-area: paused; margin: 12px 24px 0; display: flex; flex-direction: column; gap: 8px; font-weight: 600; }
+  .paused > p { padding: 12px 16px; border-radius: 12px; background: var(--warn-bg); color: var(--warn-fg); }
+  .paused > .wait { background: var(--soft); color: var(--ink); font-weight: 500; }
+  .paused > .wait[hidden] { display: none; }
   .menu { grid-area: menu; position: relative; overflow-y: auto; padding: 0 24px 24px; scrollbar-width: none; overscroll-behavior: contain; }
   .menu :global(.sec h2) { padding: 20px 0 12px; font-size: 20px; font-weight: 800; letter-spacing: -.01em; display: flex; align-items: center; gap: 8px; }
   .menu :global(.sec h2 small) { font-size: 14px; font-weight: 600; color: var(--muted); letter-spacing: 0; margin-left: 2px; }
@@ -1242,6 +1275,8 @@ const howPay = offer.howPay;
   .num-l small { font-size: 20px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .1em; }
   .num-l .n { font-size: 240px; line-height: .9; font-weight: 800; letter-spacing: -.06em; color: var(--accent); }
   .num-l p { max-width: 520px; font-size: 22px; line-height: 1.4; color: var(--muted); }
+  .num-l .ready-in { color: var(--ink); font-weight: 700; }
+  .num-l .ready-in[hidden] { display: none; }
   .num-l .cash-due { color: var(--ink); background: var(--warn-bg); padding: 14px 18px; border-radius: 14px; }
   .num-r { display: flex; flex-direction: column; gap: 22px; padding: 48px 44px; background: var(--bg); }
   .num-r h3 { font-size: 30px; font-weight: 800; letter-spacing: -.02em; }
@@ -1296,6 +1331,9 @@ const howPay = offer.howPay;
   .loc { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; color: var(--muted); }
   .loc i { width: 9px; height: 9px; border-radius: 50%; background: #1fa35b; box-shadow: 0 0 0 4px #1fa35b22; }
   /* Cash only (no card machine, D40): said before anyone starts, not at checkout. */
+  .splash-wait { align-self: flex-start; margin-top: 18px; padding: 10px 16px; border-radius: 12px; background: var(--soft); color: var(--ink); font-size: 16px; font-weight: 500; }
+  .splash-wait[hidden] { display: none; }
+  .splash-wait:not([hidden]) + .splash-note { margin-top: 8px; }
   .splash-note:not([hidden]) + .splash-note { margin-top: 8px; }
   .splash-note { align-self: flex-start; margin-top: 18px; padding: 10px 16px; border-radius: 12px; background: var(--warn-bg); color: var(--warn-fg); font-size: 16px; font-weight: 700; }
   .how { list-style: none; margin: auto 0 28px; padding: 0; display: grid; gap: 14px; }

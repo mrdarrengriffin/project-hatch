@@ -67,7 +67,7 @@ const id = (group: string, key: string) => `s-${group}-${key}`;
           return (
             <div class="field">
               <label class="form-label" for={id(p.group.id, f.key)}>{f.label}</label>
-              <input class="form-control" id={id(p.group.id, f.key)} name={name} type={f.input.kind === 'number' ? 'number' : 'text'} value={show(value)} />
+              <input class="form-control" id={id(p.group.id, f.key)} name={name} type={f.input.kind === 'number' ? 'number' : 'text'} step={f.input.kind === 'number' ? 'any' : undefined} value={show(value)} />
               {help}
             </div>
           );

@@ -31,6 +31,10 @@ export const orderingSettings = defineGroup({
     pauseMinutes: z.number().int().min(1).max(120).default(10),
     pauseMessage: text(160, 'Please wait whilst we catch up with orders'),
     closedMessage: text(160, 'Sorry, we are not taking orders right now'),
+    /** Estimated waiting time on the kiosk (#16, D59): off, the two numbers below, or learned from recent orders. */
+    waitTime: z.enum(['off', 'staff', 'learned']).default('off'),
+    waitBaseMinutes: z.number().int().min(1).max(60).default(5),
+    waitPerOrderMinutes: z.number().min(0).max(10).multipleOf(0.5).default(1),
     /** Menu shown here; null = the brand's default menu. */
     menuId: z.string().nullable().default(null),
   }),

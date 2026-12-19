@@ -13,6 +13,11 @@ export type TruckEvent =
   | { type: 'menu.changed' }
   /** A kiosk asked to join, was accepted, renamed, taken offline or removed (null brand: a join request). */
   | { type: 'device.changed'; brandId: string | null }
+  /**
+   * The public echo of `order.changed` for kiosks (#16): the queue moved, so the waiting time may have. Only the brand
+   * id, never order data. Sent by the hub, not by core.
+   */
+  | { type: 'queue.changed'; brandId: string }
   /** A sale took ingredients down to their warning level. Staff only. */
   | { type: 'stock.low'; brandId: string; items: { name: string; quantity: number; unit: StockUnit }[] };
 
@@ -32,7 +37,14 @@ export function audiencesFor(event: TruckEvent): readonly Audience[] {
     case 'ordering.changed':
     case 'device.changed':
       return ['kds', 'menu'];
+    case 'queue.changed':
+      return ['menu'];
   }
+}
+
+/** What public sockets hear about a staff-only event, if anything: an order change becomes `queue.changed`. */
+export function publicEcho(event: TruckEvent): TruckEvent | null {
+  return event.type === 'order.changed' ? { type: 'queue.changed', brandId: event.brandId } : null;
 }
 
 /** Header the Worker sets (overwriting anything the client sent) to tell the hub which audience a socket joins. */

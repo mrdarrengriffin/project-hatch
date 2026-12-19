@@ -48,3 +48,8 @@ export function toLondonInput(ms: number): string {
   const p = partsAt(ms);
   return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
 }
+
+/** The hour (0–23) on London's clock at a moment. */
+export function londonHour(ms: number): number {
+  return +partsAt(ms).hour!;
+}

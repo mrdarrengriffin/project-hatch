@@ -1,0 +1,108 @@
+import { and, eq, gte, inArray, lt, notInArray } from 'drizzle-orm';
+import { orderEvents, orders, orderStatuses, waitModels } from '~/db/schema';
+import type { Ctx } from '~/server/context';
+import type { Db } from '~/server/db';
+import { getSettings } from '~/modules/settings/service';
+import { orderingSettings } from '~/modules/settings/groups';
+import { inTestMode } from '~/modules/payments/connections';
+import { londonHour } from '~/server/time';
+import { estimateMinutes, fitWait, madeStatusIds, samplesFrom, waitText, type MadeOrder, type WaitModel } from './wait';
+
+/** Orders still being made count as waiting if they were placed within this long. */
+const WAITING_WINDOW_MS = 12 * 3600_000;
+/** How far back the learning looks. */
+const LEARN_DAYS = 28;
+/** A brand's learned numbers are refreshed once they're this old (the job runs every few minutes). */
+const RELEARN_AFTER_MS = 20 * 3600_000;
+const PLACED: string[] = ['awaiting_cash', 'awaiting_card', 'awaiting_payment', 'paid', 'part_refunded', 'comped'];
+
+/** Orders in the kitchen right now: placed, not yet at the ready status or later. */
+export async function ordersWaiting(ctx: Ctx, brandId: string): Promise<number> {
+  const [statuses, test] = await Promise.all([
+    ctx.db.select({ id: orderStatuses.id, sort: orderStatuses.sort, closed: orderStatuses.closed }).from(orderStatuses).where(eq(orderStatuses.tenantId, ctx.tenantId)),
+    inTestMode(ctx),
+  ]);
+  const made = [...madeStatusIds(statuses)];
+  const rows = await ctx.db
+    .select({ id: orders.id })
+    .from(orders)
+    .where(
+      and(
+        eq(orders.tenantId, ctx.tenantId),
+        eq(orders.brandId, brandId),
+        eq(orders.test, test),
+        inArray(orders.paymentState, PLACED as never[]),
+        gte(orders.placedAt, new Date(Date.now() - WAITING_WINDOW_MS)),
+        ...(made.length ? [notInArray(orders.statusId, made)] : []),
+      ),
+    );
+  return rows.length;
+}
+
+/**
+ * The waiting time the kiosk shows for a brand ("About 10–15 minutes"), or null when it's switched off. Counts the
+ * orders waiting now; uses the learned numbers when chosen and there are some, otherwise the staff's.
+ */
+export async function kioskWait(ctx: Ctx, brandId: string, locationId?: string | null): Promise<string | null> {
+  const cfg = await getSettings(ctx, orderingSettings, { brandId, locationId: locationId ?? undefined });
+  if (cfg.waitTime === 'off') return null;
+  let model: WaitModel = { baseMinutes: cfg.waitBaseMinutes, perOrderMinutes: cfg.waitPerOrderMinutes };
+  if (cfg.waitTime === 'learned') model = (await learnedWait(ctx.db, ctx.tenantId, brandId)) ?? model;
+  return waitText(estimateMinutes(model, await ordersWaiting(ctx, brandId)));
+}
+
+/** The numbers a brand learned, or null before it has enough orders. */
+export async function learnedWait(db: Db, tenantId: string, brandId: string): Promise<(WaitModel & { samples: number }) | null> {
+  const row = await db.query.waitModels.findFirst({ where: and(eq(waitModels.tenantId, tenantId), eq(waitModels.brandId, brandId)) });
+  return row ? { baseMinutes: row.baseTenths / 10, perOrderMinutes: row.perOrderTenths / 10, samples: row.samples } : null;
+}
+
+/**
+ * Scheduled job: for every brand with recent orders, learn the two numbers from the last four weeks of finished real
+ * (not test) orders, once a day. The schedule runs it in the small hours (London), when no truck is trading; Run now
+ * in the Console runs it whenever. Returns how many brands were updated.
+ */
+export async function learnWaitTimes(db: Db, manual: boolean, now = Date.now()): Promise<number | void> {
+  if (!manual && londonHour(now) !== 3) return;
+  const since = new Date(now - LEARN_DAYS * 86_400_000);
+  const recent = await db
+    .selectDistinct({ tenantId: orders.tenantId, brandId: orders.brandId })
+    .from(orders)
+    .where(and(gte(orders.placedAt, since), eq(orders.test, false)));
+  let updated = 0;
+  for (const { tenantId, brandId } of recent) {
+    const existing = await db.query.waitModels.findFirst({ where: and(eq(waitModels.tenantId, tenantId), eq(waitModels.brandId, brandId)) });
+    if (existing && now - existing.updatedAt.getTime() < RELEARN_AFTER_MS) continue;
+    const statuses = await db.select({ id: orderStatuses.id, sort: orderStatuses.sort, closed: orderStatuses.closed }).from(orderStatuses).where(eq(orderStatuses.tenantId, tenantId));
+    const made = madeStatusIds(statuses);
+    const placed = await db
+      .select({ id: orders.id, placedAt: orders.placedAt })
+      .from(orders)
+      .where(and(eq(orders.tenantId, tenantId), eq(orders.brandId, brandId), eq(orders.test, false), inArray(orders.paymentState, [...PLACED, 'refunded'] as never[]), gte(orders.placedAt, since), lt(orders.placedAt, new Date(now))));
+    if (!placed.length) continue;
+    const readyAt = new Map<string, number>();
+    const ids = placed.map((o) => o.id);
+    // D1 limits bound parameters, so read the status changes in chunks.
+    for (let i = 0; i < ids.length; i += 90) {
+      const events = await db
+        .select({ orderId: orderEvents.orderId, data: orderEvents.data, at: orderEvents.at })
+        .from(orderEvents)
+        .where(and(eq(orderEvents.tenantId, tenantId), eq(orderEvents.kind, 'status_changed'), inArray(orderEvents.orderId, ids.slice(i, i + 90))));
+      for (const e of events) {
+        const to = (e.data as { to?: string } | null)?.to;
+        if (!to || !made.has(to)) continue;
+        const at = e.at.getTime();
+        const seen = readyAt.get(e.orderId);
+        if (seen === undefined || at < seen) readyAt.set(e.orderId, at);
+      }
+    }
+    const finished: MadeOrder[] = placed.flatMap((o) => (o.placedAt && readyAt.has(o.id) ? [{ placedAt: o.placedAt.getTime(), readyAt: readyAt.get(o.id)! }] : []));
+    const samples = samplesFrom(finished);
+    const model = fitWait(samples);
+    if (!model) continue;
+    const values = { baseTenths: Math.round(model.baseMinutes * 10), perOrderTenths: Math.round(model.perOrderMinutes * 10), samples: samples.length, updatedAt: new Date(now) };
+    await db.insert(waitModels).values({ tenantId, brandId, ...values }).onConflictDoUpdate({ target: [waitModels.tenantId, waitModels.brandId], set: values });
+    updated++;
+  }
+  return updated;
+}

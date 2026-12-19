@@ -56,6 +56,7 @@ export const SECTIONS: Section[] = [
     parts: [
       { group: kioskSettings, heading: 'Welcome screen', keys: ['splash', 'splashLogo', 'splashPreheading', 'splashHeading', 'splashInstruction'] },
       { group: orderingSettings, heading: 'When you are busy, paused or closed', keys: ['busyStatus', 'busyMessage', 'pauseMinutes', 'pauseMessage', 'closedMessage'] },
+      { group: orderingSettings, heading: 'Waiting time', keys: ['waitTime', 'waitBaseMinutes', 'waitPerOrderMinutes'] },
       { group: kioskSettings, heading: 'Day or night', keys: ['theme', 'nightFrom', 'dayFrom'] },
       { group: kioskSettings, heading: 'Ordering', keys: ['askCustomerName', 'showLocation', 'quickAdd'] },
       { group: kioskSettings, heading: 'After ordering', keys: ['thankYouHeading', 'thankYouMessage', 'returnAfterOrderSeconds'] },
@@ -140,6 +141,9 @@ export const FIELD_TEXT: Record<string, { label: string; help?: string }> = {
   'ordering.pauseMinutes': { label: 'Pause for (minutes)', help: 'How long the kitchen display\'s Pause button stops new orders.' },
   'ordering.pauseMessage': { label: 'Message while paused', help: 'Shown on the kiosk while ordering is paused.' },
   'ordering.closedMessage': { label: 'Message while closed', help: 'Shown on the kiosk when ordering is closed.' },
+  'ordering.waitTime': { label: 'Show the waiting time', help: 'On the welcome screen, above the menu and with the order number, e.g. "About 10–15 minutes". It counts the orders waiting right now. Working it out from recent orders needs a few weeks of orders; until then the times below are used.' },
+  'ordering.waitBaseMinutes': { label: 'Minutes for an order when nothing is waiting' },
+  'ordering.waitPerOrderMinutes': { label: 'Extra minutes for each order waiting', help: 'Halves are fine, e.g. 1.5.' },
   'kiosk.theme': { label: 'Colours', help: 'Night is darker and easier on the eyes after dark. Customers can still switch with the sun and moon on the kiosk.' },
   'kiosk.nightFrom': { label: 'Night starts at', help: 'Automatic only. 24-hour time, e.g. 18:00.' },
   'kiosk.dayFrom': { label: 'Day starts at', help: 'Automatic only. 24-hour time, e.g. 06:00.' },
