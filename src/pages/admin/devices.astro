@@ -4,7 +4,8 @@ import { ctxFrom } from '~/server/context';
 import { isOnline, listDevices, listKiosks, listPairing, listPending, ordersByKiosk, PAIR_TTL_MS } from '~/modules/devices/service';
 import { kioskState, printerState, terminalState, type DeviceState } from '~/modules/devices/health';
 import { kioskDetails, printerDetails } from '~/modules/devices/describe';
-import { listTerminals } from '~/modules/payments/terminals';
+import { cardMachineMakes, listTerminals } from '~/modules/payments/terminals';
+import { PAYMENT_PROVIDERS } from '~/providers/payments';
 import { activeEnvironment, brandProvider } from '~/modules/payments/connections';
 import { printerMakes, printStats, waitingJobs } from '~/modules/printing/service';
 import { orderingState } from '~/modules/sessions/service';
@@ -34,20 +35,22 @@ const [pending, kiosks, printers, terminals, mode, pay, screens, pairing, provid
 ]);
 const clock = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit' });
 const printerIds = printers.map((p) => p.id);
-const [queued, printed, kioskOrders, ordering, makes] = await Promise.all([
+const [queued, printed, kioskOrders, ordering, makes, cardMakes] = await Promise.all([
   waitingJobs(ctx, printerIds),
   printStats(ctx, printerIds, new Date(Date.now() - 24 * 3600_000)),
   ordersByKiosk(ctx, businessDate()),
   orderingState(ctx, brand.id),
   printerMakes(ctx, Astro.url.origin),
+  cardMachineMakes(ctx, provider),
 ]);
 const trading = { trading: ordering.state !== 'closed' };
 const when = (d: Date) => d.toLocaleString('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const tone = (s: DeviceState) => ({ ok: 'text-success', warn: 'text-warning-emphasis fw-semibold', bad: 'text-danger fw-semibold', off: 'text-body-secondary' })[s.level];
 const terminalOf = (kioskId: string) => terminals.find((t) => t.kioskId === kioskId);
 const test = mode === 'sandbox';
-// What the brand's card provider can do (D49); before it's connected, pairing explains what's missing.
-const machines = provider?.capabilities.cardMachines;
+// Each card machine follows its own provider's capabilities (D49); machines from before providers are Square's.
+const providerOfMachine = (t: (typeof terminals)[number]) => PAYMENT_PROVIDERS[t.info?.provider ?? 'square'];
+const healthFrom = [...new Set(terminals.filter((t) => providerOfMachine(t)?.capabilities.cardMachines?.health).map((t) => providerOfMachine(t)!.name))];
 ---
 
 <AdminShell title="Devices">
@@ -141,7 +144,10 @@ const machines = provider?.capabilities.cardMachines;
 
   <section class="panel">
     <h2 class="h5">Card machines{test && <span class="badge text-bg-warning ms-2">Test mode</span>}</h2>
-    <p class="text-body-secondary small">Pair each Square card machine, then assign it to the kiosk it takes payments for. Keep a spare unassigned until you need it. Battery and connection come from Square, checked every few minutes.</p>
+    <p class="text-body-secondary small">
+      Add each card machine, then assign it to the kiosk it takes payments for. Keep a spare unassigned until you need it.
+      {healthFrom.length > 0 && ` Battery and connection come from ${healthFrom.join(' and ')}, checked every few minutes.`}
+    </p>
     {terminals.length === 0 && <p class="text-body-secondary">No card machines yet.{pay.cashAccepted && ' Kiosks take cash only.'}</p>}
     {
       terminals.map((t) => {
@@ -154,13 +160,14 @@ const machines = provider?.capabilities.cardMachines;
                 <div class="text-body-secondary small">Waiting for the card machine{t.info?.pairBy && ` · code works until ${new Date(t.info.pairBy).toLocaleTimeString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit' })}`}</div>
               </div>
               <div class="actions">
-                <button class="btn btn-sm btn-outline-secondary" data-do="pair">New code</button>
+                <button class="btn btn-sm btn-outline-secondary" data-do="pair" data-provider={t.info?.provider ?? 'square'}>New code</button>
                 <button class="btn btn-sm btn-outline-secondary" data-do="cancel-pairing">Cancel</button>
               </div>
             </div>
           );
         const h = t.info?.health;
         const state = terminalState(t);
+        const standalone = providerOfMachine(t)?.capabilities.cardMachines?.level === 'standalone';
         const facts = h
           ? [
               h.battery !== null && `Battery ${h.battery}%${h.charging ? ' (charging)' : ''}`,
@@ -177,6 +184,7 @@ const machines = provider?.capabilities.cardMachines;
             <div>
               <strong>{t.name}</strong> <span class={tone(state)}>· {state.text}</span>
               {facts.length > 0 && <div class="text-body-secondary small">{facts.join(' · ')}</div>}
+              {standalone && <div class="text-body-secondary small">Standalone: staff key in the amount, then tap Paid on the order</div>}
               <label class="assign small">
                 Assigned to
                 <select class="form-select form-select-sm" data-assign>
@@ -196,16 +204,20 @@ const machines = provider?.capabilities.cardMachines;
     }
     <div class="actions mt-2">
       {
-        test ? (
-          <select class="form-select form-select-sm w-auto" data-add-test aria-label="Add a test card machine">
-            <option value="">Add a test card machine…</option>
-            {(provider?.testDevices ?? []).map((d) => <option value={d.id}>{d.name}</option>)}
-          </select>
-        ) : (
-          (!machines || machines.pairing === 'code') && <button class="btn btn-sm btn-primary" data-do="pair">Pair a card machine</button>
+        cardMakes.map((m) =>
+          m.how === 'test' ? (
+            <select class="form-select form-select-sm w-auto" data-add-test data-provider={m.id} aria-label={`Add a ${m.name} test card machine`}>
+              <option value="">Add a {m.name} test card machine…</option>
+              {m.testDevices.map((d) => <option value={d.id}>{d.name}</option>)}
+            </select>
+          ) : m.how === 'code' ? (
+            <button class="btn btn-sm btn-primary" data-do="pair" data-provider={m.id}>Pair a {m.name} card machine</button>
+          ) : (
+            <button class="btn btn-sm btn-primary" data-do="add-card-machine" data-provider={m.id}>Add a {m.name.toLowerCase()}</button>
+          ),
         )
       }
-      {!test && machines?.health && terminals.some((t) => t.status === 'active') && <button class="btn btn-sm btn-outline-secondary" data-do="check">Check now</button>}
+      {!test && healthFrom.length > 0 && terminals.some((t) => t.status === 'active') && <button class="btn btn-sm btn-outline-secondary" data-do="check">Check now</button>}
     </div>
   </section>
 
@@ -299,7 +311,9 @@ const machines = provider?.capabilities.cardMachines;
       case 'pause-card':
         return run(() => actions.kds.pauseCard({ id, paused: btn.dataset.value === 'true' }));
       case 'pair':
-        return run(() => actions.kds.pairTerminal({}));
+        return run(() => actions.kds.pairTerminal({ provider: btn.dataset.provider }));
+      case 'add-card-machine':
+        return run(() => actions.kds.addCardMachine({ provider: btn.dataset.provider ?? '' }));
       case 'pair-device':
         return run(() => actions.kds.startPairing({ kind: btn.dataset.kind as 'kiosk' | 'kds' }));
       case 'cancel-pairing':
@@ -340,7 +354,7 @@ const machines = provider?.capabilities.cardMachines;
   document.addEventListener('change', (e) => {
     const el = e.target as HTMLSelectElement;
     if (el.matches('[data-assign]')) void actions.kds.assignTerminal({ id: (el.closest('[data-id]') as HTMLElement).dataset.id!, kioskId: el.value || null }).then(done);
-    if (el.matches('[data-add-test]') && el.value) void actions.kds.addTestTerminal({ testDeviceId: el.value }).then(done);
+    if (el.matches('[data-add-test]') && el.value) void actions.kds.addTestTerminal({ testDeviceId: el.value, provider: el.dataset.provider }).then(done);
   });
 
   // While a kiosk or KDS code is showing, look again every few seconds: the code goes once the device has used it.

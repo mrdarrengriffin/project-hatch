@@ -56,7 +56,8 @@ export function terminalState(t: Device): DeviceState {
   if (t.info?.paused) return { level: 'off', text: 'Card paused' };
   const problem = healthProblem(t.info?.health);
   if (problem) return { level: problem.kind, text: problem.text };
-  return { level: 'ok', text: t.info?.health ? 'Online' : 'Paired' };
+  // A standalone card machine has no link to Hatch (no provider id): it's simply ready.
+  return { level: 'ok', text: t.info?.health ? 'Online' : t.externalId ? 'Paired' : 'Ready' };
 }
 
 /** The worst of several: what a summary line shows. */

@@ -1,16 +1,16 @@
-import { and, eq, ne, sql } from 'drizzle-orm';
-import { need } from '~/providers/payments';
+import { and, eq, inArray, ne, or, sql } from 'drizzle-orm';
+import { need, PAYMENT_PROVIDERS, paymentProvider } from '~/providers/payments';
 import { devices, tenants } from '~/db/schema';
 import { ctxForTenant, type Ctx } from '~/server/context';
 import type { Db } from '~/server/db';
 import { AppError, notFound } from '~/server/errors';
 import { paymentsMode } from '~/server/config';
 import { healthProblem } from '~/providers/payments/health';
-import { ProviderError, type ProviderEnvironment } from '~/providers/payments/types';
+import { ProviderError, type PaymentProvider, type ProviderEnvironment, type ProviderId } from '~/providers/payments/types';
 import { notifyTruck } from '~/modules/live/notify';
 import type { Device } from '~/modules/devices/service';
 import { currentBrand } from '~/modules/tenancy/service';
-import { activeEnvironment, providerAccess } from './connections';
+import { activeEnvironment, listConnections, providerAccess } from './connections';
 
 /**
  * Card machines (D36, D40, D49): their own section in Devices, each from one of the brand's card providers (today
@@ -18,7 +18,8 @@ import { activeEnvironment, providerAccess } from './connections';
  * unassigned until it's swapped in. New ones come from the provider in use (Settings → Payments) and keep it. Live,
  * for a provider that pairs by code: Hatch asks it for a code, staff sign the machine in with it ("Sign in with device
  * code" on a Square Terminal), and the provider tells us when it's paired (webhook, or we check). Test mode: the
- * provider's simulated card machines.
+ * provider's simulated card machines. A standalone card machine (no link to Hatch) is just named, and is ready at once;
+ * it has no test mode, so it shows in both modes.
  *
  * A card machine is a `devices` row: kind `terminal`, `kioskId` the kiosk it's assigned to (null: spare),
  * `info.provider` whose it is, `info.environment` live or test, `info.paused` when staff paused card on it. While
@@ -28,7 +29,10 @@ import { activeEnvironment, providerAccess } from './connections';
  */
 
 const CODE_PREFIX = 'code:';
-const inMode = (environment: ProviderEnvironment) => sql`json_extract(${devices.info}, '$.environment') = ${environment}`;
+/** Providers with no test mode (standalone card machines): their machines work in either mode. */
+const EITHER_MODE = Object.values(PAYMENT_PROVIDERS).filter((p) => !p.capabilities.testMode).map((p) => p.id);
+const inMode = (environment: ProviderEnvironment) =>
+  or(sql`json_extract(${devices.info}, '$.environment') = ${environment}`, inArray(sql`json_extract(${devices.info}, '$.provider')`, EITHER_MODE))!;
 
 export type Terminal = Device;
 
@@ -57,14 +61,61 @@ async function nextName(ctx: Ctx, environment: ProviderEnvironment): Promise<str
   return `Card machine ${rows.length + 1}`;
 }
 
+/** A provider card machines can be added from now, and how (Devices → Card machines). */
+export interface CardMachineMake {
+  id: ProviderId;
+  name: string;
+  /** `code`: Hatch shows a code to type on the machine (live); `test`: choose a simulated one (test mode); `name`: just add it. */
+  how: 'code' | 'test' | 'name';
+  testDevices: readonly { id: string; name: string }[];
+}
+
+/**
+ * The providers new card machines can come from in the current mode (D49): each connected provider with card
+ * machines, and those with no account (a standalone card machine). The one in use for card payments comes first.
+ */
+export async function cardMachineMakes(ctx: Ctx, inUse: PaymentProvider | null): Promise<CardMachineMake[]> {
+  const environment = await activeEnvironment(ctx);
+  const connected = new Set((await listConnections(ctx)).filter((c) => c.environment === environment && c.status === 'connected').map((c) => c.provider));
+  const makes: CardMachineMake[] = [];
+  for (const p of Object.values(PAYMENT_PROVIDERS)) {
+    const m = p.capabilities.cardMachines;
+    if (!m) continue;
+    if (m.pairing === 'none') makes.push({ id: p.id, name: p.name, how: 'name', testDevices: [] });
+    else if (connected.has(p.id)) {
+      if (environment === 'sandbox') makes.push({ id: p.id, name: p.name, how: 'test', testDevices: p.testDevices });
+      else if (m.pairing === 'code') makes.push({ id: p.id, name: p.name, how: 'code', testDevices: [] });
+    }
+  }
+  return makes.sort((a, b) => Number(b.id === inUse?.id) - Number(a.id === inUse?.id));
+}
+
+/** A card machine with no link to Hatch (a standalone one): named, ready at once, a spare until it's assigned. */
+export async function addCardMachine(ctx: Ctx, providerId: string) {
+  const provider = paymentProvider(providerId);
+  if (provider?.capabilities.cardMachines?.pairing !== 'none') throw new AppError('Pair this card machine with its code instead.', 'conflict');
+  const brand = await currentBrand(ctx);
+  const environment = await activeEnvironment(ctx);
+  await ctx.db.insert(devices).values({
+    tenantId: ctx.tenantId,
+    brandId: brand.id,
+    kind: 'terminal',
+    name: await nextName(ctx, environment),
+    status: 'active',
+    pairedAt: new Date(),
+    info: { provider: provider.id, environment },
+  });
+  await announce(ctx, brand.id);
+}
+
 /**
  * Live: a pairing code for staff to type on a card machine. It becomes a new card machine (a spare until it's
- * assigned). An earlier code nobody used is dropped.
+ * assigned). An earlier code nobody used is dropped. `providerId`: which connected provider (default: the one in use).
  */
-export async function startPairing(ctx: Ctx): Promise<{ id: string; code: string; pairBy: string | null }> {
+export async function startPairing(ctx: Ctx, providerId?: string): Promise<{ id: string; code: string; pairBy: string | null }> {
   if ((await activeEnvironment(ctx)) === 'sandbox') throw new AppError('In test mode, add a test card machine instead.', 'conflict');
   const brand = await currentBrand(ctx);
-  const { provider, access } = await providerAccess(ctx, brand.id);
+  const { provider, access } = await providerAccess(ctx, brand.id, providerId);
   if (provider.capabilities.cardMachines?.pairing !== 'code') throw new AppError(`${provider.name} card machines don't pair with a code.`, 'conflict');
   await ctx.db.delete(devices).where(and(eq(devices.tenantId, ctx.tenantId), eq(devices.kind, 'terminal'), eq(devices.status, 'pending')));
   const name = await nextName(ctx, 'production');
@@ -123,9 +174,9 @@ export async function devicePaired(db: Db, deviceCodeId: string, deviceId: strin
 }
 
 /** Test mode: add one of the provider's simulated card machines (a spare until assigned). */
-export async function addTestTerminal(ctx: Ctx, testDeviceId: string) {
+export async function addTestTerminal(ctx: Ctx, testDeviceId: string, providerId?: string) {
   const brand = await currentBrand(ctx);
-  const { provider } = await providerAccess(ctx, brand.id).catch(() => {
+  const { provider } = await providerAccess(ctx, brand.id, providerId).catch(() => {
     throw new AppError('Connect card payments in test mode first (Settings, Payments).', 'conflict');
   });
   const test = provider.testDevices.find((d) => d.id === testDeviceId);

@@ -36,6 +36,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
   import { elapsed, onReadyStrip, ticketHtml, urgency, waited, type TicketData } from '~/client/kds/ticket';
   import { isNight, londonTime, type ThemeSetting } from '~/client/theme';
   import type { PrinterMake } from '~/modules/printing/service';
+  import type { CardMachineMake } from '~/modules/payments/terminals';
 
   interface Status { id: string; name: string; colour: string; closed: boolean; alerting: boolean }
   /** A device's one status (D41), worked out on the server. */
@@ -70,11 +71,13 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
         paused: boolean;
         code: string | null;
         pairBy: string | null;
+        provider: string;
+        reportsHealth: boolean;
         health: { status: string; battery: number | null; charging: boolean | null; connection: 'wifi' | 'ethernet' | null; network: string | null; signal: number | null; model: string | null; checkedAt: string } | null;
         state: DeviceState;
       }[];
       squareMode: 'live' | 'test';
-      testDevices: { id: string; name: string }[];
+      cardMakes: CardMachineMake[];
       printers: { id: string; name: string; status: 'active' | 'offline'; online: boolean; lastSeenAt: number | null; state: DeviceState; details: string[]; queued: number }[];
       printerMakes: PrinterMake[];
     };
@@ -435,7 +438,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
             <p>On the card machine choose <strong>Sign in with device code</strong> and enter:</p>
             <p class="kd-code" aria-label="Device code ${esc(t.code ?? '')}">${esc(t.code ?? '')}</p>
             <p class="kd-term">Waiting for the card machine${t.pairBy ? ` · code works until ${new Date(t.pairBy).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : ''}</p>
-            <div class="kd-actions"><button class="kb-text" data-pair-terminal>New code</button><button class="kb-text" data-remove-yes="${t.id}">Cancel</button></div>
+            <div class="kd-actions"><button class="kb-text" data-pair-terminal="${esc(t.provider)}">New code</button><button class="kb-text" data-remove-yes="${t.id}">Cancel</button></div>
           </div>`;
         const state = stateHtml(t.state);
         const name =
@@ -455,10 +458,15 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
       })
       .join('');
     const empty = d.devices.terminals.length ? '' : `<p class="kn-empty">No card machines yet.${d.devices.cashAccepted ? ' Kiosks take cash only.' : ''}</p>`;
-    const add =
-      d.devices.squareMode === 'test'
-        ? `<div class="kd kd-setup"><span class="kd-test">TEST MODE</span> <select class="kb-field" data-test-terminal aria-label="Add a test card machine"><option value="">Add a test card machine…</option>${d.devices.testDevices.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></div>`
-        : `<div class="kd kd-setup"><div class="kd-actions"><button class="kb-text go" data-pair-terminal>Pair a card machine</button>${d.devices.terminals.some((t) => t.paired) ? '<button class="kb-text" data-check-terminals>Check now</button>' : ''}</div></div>`;
+    // One way in per card provider (D49): Square pairs with a code (test mode: a simulated machine), a standalone one is just added.
+    const addOne = (m: CardMachineMake) =>
+      m.how === 'test'
+        ? `<select class="kb-field" data-test-terminal="${m.id}" aria-label="Add a ${esc(m.name)} test card machine"><option value="">Add a ${esc(m.name)} test card machine…</option>${m.testDevices.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>`
+        : m.how === 'code'
+          ? `<button class="kb-text go" data-pair-terminal="${m.id}">Pair a ${esc(m.name)} card machine</button>`
+          : `<button class="kb-text go" data-add-card-machine="${m.id}">Add a ${esc(m.name.toLowerCase())}</button>`;
+    const checkable = d.devices.squareMode === 'live' && d.devices.terminals.some((t) => t.paired && t.reportsHealth);
+    const add = `<div class="kd kd-setup">${d.devices.squareMode === 'test' ? '<span class="kd-test">TEST MODE</span> ' : ''}<div class="kd-actions">${d.devices.cardMakes.map(addOne).join('')}${checkable ? '<button class="kb-text" data-check-terminals>Check now</button>' : ''}</div></div>`;
     return `<p class="km-title">Card machines${d.devices.squareMode === 'test' ? ' · test mode' : ''}</p>${rows}${empty}${add}`;
   }
 
@@ -796,7 +804,8 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     if (d.remove) return (ui.confirmRemove = d.remove), draw();
     if (d.removeYes) return (ui.confirmRemove = null), run(() => actions.kds.removeDevice({ id: d.removeYes! }), 'Removed');
     if (d.pairKind) return run(() => actions.kds.startPairing({ kind: d.pairKind as 'kiosk' | 'kds' }), 'Enter the code on the new device');
-    if (d.pairTerminal !== undefined) return run(() => actions.kds.pairTerminal({}), 'Enter the code on the card machine');
+    if (d.pairTerminal !== undefined) return run(() => actions.kds.pairTerminal({ provider: d.pairTerminal || undefined }), 'Enter the code on the card machine');
+    if (d.addCardMachine) return run(() => actions.kds.addCardMachine({ provider: d.addCardMachine! }), 'Card machine added');
     if (d.checkTerminals !== undefined) return run(() => actions.kds.checkTerminals({}), 'Checked with Square');
     if (d.pauseCard) {
       const paused = d.value === 'true';
@@ -897,7 +906,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
 
   root.addEventListener('change', (e) => {
     const test = (e.target as HTMLElement).closest('[data-test-terminal]') as HTMLSelectElement | null;
-    if (test?.value) void run(() => actions.kds.addTestTerminal({ testDeviceId: test.value }), 'Test card machine added');
+    if (test?.value) void run(() => actions.kds.addTestTerminal({ testDeviceId: test.value, provider: test.dataset.testTerminal || undefined }), 'Test card machine added');
     const assign = (e.target as HTMLElement).closest('[data-assign]') as HTMLSelectElement | null;
     if (assign) void run(() => actions.kds.assignTerminal({ id: assign.dataset.assign!, kioskId: assign.value || null }), assign.value ? 'Card machine assigned' : 'Card machine unassigned');
   });

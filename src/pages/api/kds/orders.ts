@@ -14,6 +14,8 @@ import { kioskState, printerState, terminalState, type DeviceState } from '~/mod
 import { kioskDetails, printerDetails } from '~/modules/devices/describe';
 import { printerMakes, printStats, waitingJobs } from '~/modules/printing/service';
 import { activeEnvironment, brandProvider, inTestMode } from '~/modules/payments/connections';
+import { cardMachineMakes } from '~/modules/payments/terminals';
+import { paymentProvider } from '~/providers/payments';
 import { currentNotice } from '~/modules/platform/service';
 import { canTakeCard, cardSimulated, listTerminals } from '~/modules/payments/terminals';
 import { businessDate } from '~/server/time';
@@ -77,6 +79,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
     brandProvider(ctx, brand.id),
     currentNotice(ctx.db),
   ]);
+  const cardMakes = await cardMachineMakes(ctx, provider);
 
   const orders: TicketData[] = tickets.map(({ order, status, lines }) => ({
     id: order.id,
@@ -182,7 +185,8 @@ export const GET: APIRoute = async ({ locals, url }) => {
         screens: screens.map((d) => ({ id: d.id, name: d.name, online: isOnline(d), lastSeenAt: d.lastSeenAt?.getTime() ?? null, self: d.id === ctx.device?.id })),
         // Card machines follow the business's mode (D36): real ones live, the provider's simulated ones in test mode.
         squareMode: mode === 'sandbox' ? 'test' : 'live',
-        testDevices: mode === 'sandbox' ? (provider?.testDevices ?? []).map((t) => ({ id: t.id, name: t.name })) : [],
+        // Where new card machines can come from (D49): a code to pair, a test machine to choose, or just added.
+        cardMakes,
         kiosks: kiosks.map((d) => ({
           id: d.id,
           name: d.name,
@@ -202,6 +206,9 @@ export const GET: APIRoute = async ({ locals, url }) => {
           paused: !!t.info?.paused,
           code: t.pairingCode,
           pairBy: t.info?.pairBy ?? null,
+          provider: t.info?.provider ?? 'square',
+          // Its provider reports battery and connection (Check now asks it).
+          reportsHealth: !!paymentProvider(t.info?.provider ?? 'square')?.capabilities.cardMachines?.health,
           health: t.info?.health ?? null,
           state: terminalState(t),
         })),
