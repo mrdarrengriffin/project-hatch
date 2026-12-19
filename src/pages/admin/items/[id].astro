@@ -2,6 +2,7 @@
 import { toLondonInput } from '~/server/time';
 import { actions } from 'astro:actions';
 import AdminShell from '~/components/AdminShell.astro';
+import AdminIcon from '~/components/AdminIcon.astro';
 import PhotoInput from '~/components/PhotoInput.astro';
 import PhotoEnhance from '~/components/PhotoEnhance.astro';
 import RecipeEditor from '~/components/RecipeEditor.astro';
@@ -70,242 +71,354 @@ const saleEnded = hasSalePrice && item?.saleEndsAt != null && item.saleEndsAt <=
 const linked = links.map((l) => ({ link: l, list: lists.find((x) => x.id === l.listId)! })).filter((x) => x.list);
 const unlinked = lists.filter((l) => !links.some((x) => x.listId === l.id));
 const rule = (min: number, max: number) => (min === 0 ? `optional, up to ${max}` : min === max ? `choose ${min}` : `choose ${min}–${max}`);
+const category = cats.find((c) => c.id === v.categoryId);
 const margin = (price: number, cost: number | null) => (cost === null ? '' : `${Math.round(((price - cost) / price) * 100)}% margin`);
 ---
-
 <AdminShell title={item ? item.name : 'New item'} note={noteFrom(Astro.url)} problem={problem}>
-  <p><a href="/admin/items">← All items</a></p>
+  <nav slot="crumb" class="crumb" aria-label="Breadcrumb"><a href="/admin/items">Items</a><AdminIcon name="chevron" />{category?.name}</nav>
+  {
+    item && (
+      <details slot="actions" class="more">
+        <summary class="btn" aria-label="More" title="More"><AdminIcon name="more" /></summary>
+        <div class="menu">
+          <form method="post" action={actions.menu.archiveItem} data-confirm={`Archive ${item.name}? It leaves every menu; past orders keep it.`}>
+            <input type="hidden" name="id" value={item.id} />
+            <p class="muted small">Archiving removes the item from every menu. Past orders and reports keep it.</p>
+            <button class="btn btn-sm danger">Archive item</button>
+          </form>
+        </div>
+      </details>
+    )
+  }
 
-  <form method="post" action={actions.menu.saveItem} enctype="multipart/form-data" class="panel">
+  {/* The item's details: one form, its fields placed across both columns (form="item"). Sizes and extras save on their own. */}
+  <form id="item" method="post" action={actions.menu.saveItem} enctype="multipart/form-data" hidden>
     {item && <input type="hidden" name="id" value={item.id} />}
-    <div class="row">
-      <label>
-        Name
-        <input name="name" value={v.name} required maxlength="80" />
-        {err.name && <span class="field-error">{err.name}</span>}
-      </label>
+  </form>
+  <div class="savebar" data-savebar>
+    <span class="dot" aria-hidden="true"></span>
+    <strong>{item ? 'Unsaved changes' : 'New item'}</strong>
+    <span class="muted hint">{item ? 'Sizes and extras save on their own.' : 'Add sizes and extras once it’s created.'}</span>
+    <span class="bar-actions">
+      {item && <a class="btn" href={`/admin/items/${item.id}`} data-discard>Discard</a>}
+      <button class="btn btn-primary" form="item">{item ? 'Save' : 'Create item'}</button>
+    </span>
+  </div>
+
+  <div class="cols">
+    <div class="col">
+      <section class="panel">
+        <label>
+          Name
+          <input form="item" name="name" value={v.name} required maxlength="80" />
+          {err.name && <span class="field-error">{err.name}</span>}
+        </label>
+        {
+          !item && (
+            <label>
+              Price (£)
+              <input form="item" name="price" required inputmode="decimal" placeholder="4.50" />
+              {err.price && <span class="field-error">{err.price}</span>}
+            </label>
+          )
+        }
+        <label>
+          Description
+          <textarea form="item" name="description" maxlength="300" rows="3">{v.description}</textarea>
+        </label>
+      </section>
+
       {
-        !item && (
-          <label>
-            Price (£)
-            <input name="price" required inputmode="decimal" placeholder="4.50" />
-            {err.price && <span class="field-error">{err.price}</span>}
-          </label>
+        item && (
+          <section class="panel sizes">
+            <h2>Sizes and prices</h2>
+            <p class="muted small">
+              {stockOn ? 'Each size has its own price, cost and recipe. Leave cost blank to work it out from the recipe.' : 'Each size has its own price and cost.'} One size shows no
+              picker on the kiosk.
+            </p>
+            {[err.price, err.salePrice, err.cost].filter(Boolean).map((m) => <p class="field-error">That size wasn't saved: {m}</p>)}
+            <div class="size-head" aria-hidden="true"><span>Size</span><span>Price</span><span>Sale price</span><span>Cost</span><span>VAT</span><span /></div>
+            {item.variations.map((variation, i) => {
+              const recipe = recipes.get(variation.id) ?? [];
+              const fromRecipe = !stockOn ? null : recipeCost(recipe.map((r) => ({ ingredientId: r.ingredientId, qty: r.qty })), costs);
+              const cost = variation.costPence ?? fromRecipe;
+              const label = variation.name || 'size';
+              return (
+                <div class="size">
+                  <form method="post" action={actions.menu.saveVariation} class="size-row">
+                    <input type="hidden" name="id" value={variation.id} />
+                    <input type="hidden" name="itemId" value={item.id} />
+                    <input name="name" value={variation.name} maxlength="40" placeholder={item.variations.length > 1 ? 'e.g. Large' : '(only size)'} aria-label="Size name" />
+                    <span class="cell" data-l="Price"><span class="money"><input name="price" value={penceToInput(variation.pricePence)} required inputmode="decimal" aria-label={`${label} price (£)`} /></span></span>
+                    <span class="cell" data-l="Sale price"><span class="money"><input name="salePrice" value={variation.salePricePence === null ? '' : penceToInput(variation.salePricePence)} inputmode="decimal" placeholder="–" aria-label={`${label} sale price (£)`} /></span></span>
+                    <span class="cell" data-l="Cost"><span class="money"><input name="cost" value={variation.costPence === null ? '' : penceToInput(variation.costPence)} inputmode="decimal" placeholder={fromRecipe === null ? '–' : penceToInput(fromRecipe)} aria-label={`${label} cost (£)`} title={fromRecipe === null ? undefined : 'From the recipe'} /></span></span>
+                    <span class="cell" data-l="VAT"><select name="taxRateId" aria-label={`${label} VAT`}>
+                      <option value="">None</option>
+                      {rates.map((r) => <option value={r.id} selected={r.id === variation.taxRateId}>{r.name}</option>)}
+                    </select></span>
+                    <button class="btn btn-sm">Save</button>
+                  </form>
+                  <div class="size-meta">
+                    <span class="muted">
+                      {cost !== null ? `Cost ${formatPence(cost)} · ${margin(variation.pricePence, cost)}` : 'Cost unknown'}
+                      {variation.salePricePence !== null && ` · on sale at ${formatPence(variation.salePricePence)}${cost !== null ? ` (${margin(variation.salePricePence, cost)})` : ''}${saleEnded ? ', ended' : ''}`}
+                    </span>
+                    <span class="size-tools">
+                      {stockOn && (
+                        <details class="recipe">
+                          <summary>Recipe{recipe.length ? `: ${recipe.map((r) => `${r.qty} ${r.name}`).join(', ')}` : ': none (unlimited)'}</summary>
+                          <RecipeEditor target="variation" targetId={variation.id} rows={recipe} ingredients={ingredients} />
+                        </details>
+                      )}
+                      <form method="post" action={actions.menu.moveVariation} class="inline">
+                        <input type="hidden" name="id" value={variation.id} />
+                        <button class="btn btn-sm icon" name="direction" value="up" disabled={i === 0} aria-label={`Move ${label} up`} title="Move up">↑</button>
+                        <button class="btn btn-sm icon" name="direction" value="down" disabled={i === item.variations.length - 1} aria-label={`Move ${label} down`} title="Move down">↓</button>
+                      </form>
+                      {item.variations.length > 1 && (
+                        <form method="post" action={actions.menu.archiveVariation} class="inline" data-confirm={`Remove the ${variation.name} size?`}>
+                          <input type="hidden" name="id" value={variation.id} />
+                          <button class="btn btn-sm danger">Remove</button>
+                        </form>
+                      )}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+            <details class="add">
+              <summary><AdminIcon name="extras" />Add a size</summary>
+              <form method="post" action={actions.menu.saveVariation} class="row">
+                <input type="hidden" name="itemId" value={item.id} />
+                <label>Size name <input name="name" required maxlength="40" placeholder="e.g. Large" /></label>
+                <label>Price (£) <input name="price" required inputmode="decimal" /></label>
+                <input type="hidden" name="taxRateId" value={item.variations[0]?.taxRateId ?? ''} />
+                <button class="btn">Add size</button>
+              </form>
+            </details>
+          </section>
         )
       }
-      <label>
-        Category
-        <select name="categoryId">{cats.map((c) => <option value={c.id} selected={c.id === v.categoryId}>{c.name}</option>)}</select>
-      </label>
+
+      {
+        item && (
+          <section class="panel extras">
+            <div class="panel-head"><h2>Extras</h2><span class="muted small">Asked in this order</span></div>
+            {linked.length === 0 && <p class="muted">None: the item goes straight into the basket.</p>}
+            {linked.length > 0 && (
+              <ul class="lists">
+                {linked.map(({ link, list }, i) => (
+                  <li>
+                    <div class="list-row">
+                      <a href={`/admin/modifiers/${list.id}`} class="list-name">{list.name}</a>
+                      <span class="muted small">{rule(link.minSelect ?? list.minSelect, link.maxSelect ?? list.maxSelect)} · {list.modifiers.length} {list.modifiers.length === 1 ? 'choice' : 'choices'}</span>
+                      <span class="list-tools">
+                        <form method="post" action={actions.menu.moveLinkedList} class="inline">
+                          <input type="hidden" name="itemId" value={item.id} />
+                          <input type="hidden" name="listId" value={list.id} />
+                          <button class="btn btn-sm icon" name="direction" value="up" disabled={i === 0} aria-label={`Move ${list.name} up`} title="Move up">↑</button>
+                          <button class="btn btn-sm icon" name="direction" value="down" disabled={i === linked.length - 1} aria-label={`Move ${list.name} down`} title="Move down">↓</button>
+                        </form>
+                        <form method="post" action={actions.menu.unlinkList} class="inline">
+                          <input type="hidden" name="itemId" value={item.id} />
+                          <input type="hidden" name="listId" value={list.id} />
+                          <button class="btn btn-sm">Remove</button>
+                        </form>
+                      </span>
+                    </div>
+                    <details>
+                      <summary>Change for this item</summary>
+                      <form method="post" action={actions.menu.setListRules} class="row">
+                        <input type="hidden" name="itemId" value={item.id} />
+                        <input type="hidden" name="listId" value={list.id} />
+                        <label>At least <input name="minSelect" type="number" min="0" max="20" value={link.minSelect ?? ''} placeholder={String(list.minSelect)} /></label>
+                        <label>At most <input name="maxSelect" type="number" min="1" max="20" value={link.maxSelect ?? ''} placeholder={String(list.maxSelect)} /></label>
+                        <button class="btn btn-sm">Save rules</button>
+                      </form>
+                      <table>
+                        <thead><tr><th>Extra</th><th>Price here, pre-selected, hidden</th></tr></thead>
+                        <tbody>
+                          {list.modifiers.map((m) => {
+                            const o = overrides.find((x) => x.modifierId === m.id);
+                            const def = o?.isDefault === null || o?.isDefault === undefined ? 'inherit' : o.isDefault ? 'yes' : 'no';
+                            return (
+                              <tr>
+                                <td>{m.name} <span class="muted">({formatPence(m.pricePence)})</span></td>
+                                <td>
+                                  <form method="post" action={actions.menu.setOverride} class="override">
+                                    <input type="hidden" name="itemId" value={item.id} />
+                                    <input type="hidden" name="modifierId" value={m.id} />
+                                    <input name="price" inputmode="decimal" value={o?.pricePence == null ? '' : penceToInput(o.pricePence)} placeholder="same" aria-label={`${m.name} price on this item`} />
+                                    <select name="isDefault" aria-label={`${m.name} pre-selected`}>
+                                      <option value="inherit" selected={def === 'inherit'}>As list ({m.isDefault ? 'yes' : 'no'})</option>
+                                      <option value="yes" selected={def === 'yes'}>Yes</option>
+                                      <option value="no" selected={def === 'no'}>No</option>
+                                    </select>
+                                    <label class="check"><input type="checkbox" name="hidden" checked={o?.hidden ?? false} /> Hide</label>
+                                    <button class="btn btn-sm">Save</button>
+                                  </form>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </details>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {unlinked.length > 0 ? (
+              <form method="post" action={actions.menu.linkList} class="row add-list">
+                <input type="hidden" name="itemId" value={item.id} />
+                <label>
+                  Add a list
+                  <select name="listId">{unlinked.map((l) => <option value={l.id}>{l.name} ({rule(l.minSelect, l.maxSelect)})</option>)}</select>
+                </label>
+                <button class="btn">Add list</button>
+              </form>
+            ) : (
+              lists.length === 0 && <p class="muted">No extras exist yet. <a href="/admin/modifiers">Create one</a>.</p>
+            )}
+          </section>
+        )
+      }
     </div>
-    <label>
-      Description
-      <textarea name="description" maxlength="300">{v.description}</textarea>
-    </label>
-    <fieldset>
-      <legend>Allergens (the 14 UK allergens)</legend>
-      {
-        (Object.entries(ALLERGENS) as [Allergen, string][]).map(([key, label]) => (
-          <label class="check"><input type="checkbox" name="allergens" value={key} checked={v.allergens.has(key)} /> {label}</label>
-        ))
-      }
-    </fieldset>
-    <fieldset>
-      <legend>Dietary</legend>
-      {
-        (Object.entries(DIETARY_TAGS) as [DietaryTag, string][]).map(([key, label]) => (
-          <label class="check"><input type="checkbox" name="tags" value={key} checked={v.tags.has(key)} /> {label}</label>
-        ))
-      }
-    </fieldset>
-    <div class="row">
-      <label>
-        Badge
-        <select name="badge">
-          <option value="">None</option>
-          {Object.entries(BADGES).map(([key, label]) => <option value={key} selected={key === v.badge}>{label}</option>)}
-        </select>
-      </label>
-      {item && (
+
+    <div class="col side">
+      <section class="panel photo-card">
+        <PhotoInput imageKey={item?.imageKey} form="item" />
+        {err.image && <span class="field-error">{err.image}</span>}
+        {item?.imageKey && aiPhotos && <PhotoEnhance itemId={item.id} enhanced={!!item.originalImageKey} />}
+      </section>
+
+      <section class="panel">
         <label>
-          Sale ends
-          <input type="datetime-local" name="saleEnds" value={v.saleEnds} />
-          <small class="form-text d-block">{saleEnded ? 'This sale has ended: the usual prices are back. Clear the sale prices, or set a new end.' : hasSalePrice ? 'Blank: on sale until you remove the sale prices.' : 'Give a size a sale price below to put this dish on sale.'}</small>
-          {err.saleEnds && <span class="field-error">{err.saleEnds}</span>}
+          Category
+          <select form="item" name="categoryId">{cats.map((c) => <option value={c.id} selected={c.id === v.categoryId}>{c.name}</option>)}</select>
         </label>
-      )}
-      <label class="check"><input type="checkbox" name="quickAdd" checked={v.quickAdd} /> Quick add from the menu (only for items with one size and no extras, e.g. drinks and sauces)</label>
-    </div>
-    <PhotoInput imageKey={item?.imageKey} />
-    {err.image && <span class="field-error">{err.image}</span>}
-    <p><button class="btn btn-primary">{item ? 'Save item' : 'Create item'}</button></p>
-  </form>
-
-  {item?.imageKey && aiPhotos && <PhotoEnhance itemId={item.id} enhanced={!!item.originalImageKey} />}
-
-  {
-    item && (
-      <section class="panel">
-        <h2>Sizes</h2>
-        <p class="muted">
-          {stockOn ? 'Each size has its own price, cost and recipe. Leave cost blank to work it out from the recipe.' : 'Each size has its own price and cost.'} One size shows
-          no picker on the kiosk.
-        </p>
-        {/* A size that didn't save says why (the form doesn't say which size, so it shows once, above them). */}
-        {[err.price, err.salePrice, err.cost].filter(Boolean).map((m) => <p class="field-error">That size wasn't saved: {m}</p>)}
-        {item.variations.map((variation, i) => {
-          const recipe = recipes.get(variation.id) ?? [];
-          const fromRecipe = !stockOn ? null : recipeCost(recipe.map((r) => ({ ingredientId: r.ingredientId, qty: r.qty })), costs);
-          const cost = variation.costPence ?? fromRecipe;
-          return (
-            <div class="size">
-              <form method="post" action={actions.menu.saveVariation} class="row">
-                <input type="hidden" name="id" value={variation.id} />
-                <input type="hidden" name="itemId" value={item.id} />
-                <label>Size name <input name="name" value={variation.name} maxlength="40" placeholder={item.variations.length > 1 ? 'e.g. Large' : '(only size)'} /></label>
-                <label>Price (£) <input name="price" value={penceToInput(variation.pricePence)} required inputmode="decimal" /></label>
-                <label>Sale price (£) <input name="salePrice" value={variation.salePricePence === null ? '' : penceToInput(variation.salePricePence)} inputmode="decimal" placeholder="not on sale" /></label>
-                <label>
-                  Cost (£) <input name="cost" value={variation.costPence === null ? '' : penceToInput(variation.costPence)} inputmode="decimal" placeholder={fromRecipe === null ? 'unknown' : `${penceToInput(fromRecipe)} (recipe)`} />
-                </label>
-                <label>
-                  VAT
-                  <select name="taxRateId">
-                    <option value="">None</option>
-                    {rates.map((r) => <option value={r.id} selected={r.id === variation.taxRateId}>{r.name}</option>)}
-                  </select>
-                </label>
-                <button class="btn">Save size</button>
-              </form>
-              <p class="muted">
-                {formatPence(variation.pricePence)}
-                {cost !== null && ` · cost ${formatPence(cost)} · ${margin(variation.pricePence, cost)}`}
-                {variation.salePricePence !== null && ` · on sale at ${formatPence(variation.salePricePence)}${cost !== null ? ` (${margin(variation.salePricePence, cost)})` : ''}${saleEnded ? ', ended' : ''}`}
-              </p>
-              {stockOn && <details>
-                <summary>Recipe ({recipe.length ? recipe.map((r) => `${r.qty} ${r.name}`).join(', ') : 'none: unlimited'})</summary>
-                <RecipeEditor target="variation" targetId={variation.id} rows={recipe} ingredients={ingredients} />
-              </details>}
-              <div class="row">
-                <form method="post" action={actions.menu.moveVariation} class="inline">
-                  <input type="hidden" name="id" value={variation.id} />
-                  <button class="btn small" name="direction" value="up" disabled={i === 0} aria-label={`Move ${variation.name || 'size'} up`}>↑</button>
-                  <button class="btn small" name="direction" value="down" disabled={i === item.variations.length - 1} aria-label={`Move ${variation.name || 'size'} down`}>↓</button>
-                </form>
-                {item.variations.length > 1 && (
-                  <form method="post" action={actions.menu.archiveVariation} class="inline" data-confirm={`Remove the ${variation.name} size?`}>
-                    <input type="hidden" name="id" value={variation.id} />
-                    <button class="btn small danger">Remove size</button>
-                  </form>
-                )}
-              </div>
-            </div>
-          );
-        })}
-        <form method="post" action={actions.menu.saveVariation} class="row">
-          <input type="hidden" name="itemId" value={item.id} />
-          <label>New size <input name="name" required maxlength="40" placeholder="e.g. Large" /></label>
-          <label>Price (£) <input name="price" required inputmode="decimal" /></label>
-          <input type="hidden" name="taxRateId" value={item.variations[0]?.taxRateId ?? ''} />
-          <button class="btn">Add size</button>
-        </form>
-      </section>
-    )
-  }
-
-  {
-    item && (
-      <section class="panel">
-        <h2>Extras on this item</h2>
-        <p class="muted">Shown to the customer in this order. Rules and extras can be changed for this item only.</p>
-        {linked.length === 0 && <p class="muted">None: the item goes straight into the basket.</p>}
-        {linked.map(({ link, list }, i) => (
-          <div class="size">
-            <div class="row">
-              <span style="flex: 1">
-                <a href={`/admin/modifiers/${list.id}`}><strong>{list.name}</strong></a>
-                <span class="muted"> · {rule(link.minSelect ?? list.minSelect, link.maxSelect ?? list.maxSelect)}</span>
-              </span>
-              <form method="post" action={actions.menu.moveLinkedList} class="inline">
-                <input type="hidden" name="itemId" value={item.id} />
-                <input type="hidden" name="listId" value={list.id} />
-                <button class="btn small" name="direction" value="up" disabled={i === 0} aria-label={`Move ${list.name} up`}>↑</button>
-                <button class="btn small" name="direction" value="down" disabled={i === linked.length - 1} aria-label={`Move ${list.name} down`}>↓</button>
-              </form>
-              <form method="post" action={actions.menu.unlinkList} class="inline">
-                <input type="hidden" name="itemId" value={item.id} />
-                <input type="hidden" name="listId" value={list.id} />
-                <button class="btn small">Remove</button>
-              </form>
-            </div>
-            <details>
-              <summary>Change for this item</summary>
-              <form method="post" action={actions.menu.setListRules} class="row">
-                <input type="hidden" name="itemId" value={item.id} />
-                <input type="hidden" name="listId" value={list.id} />
-                <label>At least <input name="minSelect" type="number" min="0" max="20" value={link.minSelect ?? ''} placeholder={String(list.minSelect)} /></label>
-                <label>At most <input name="maxSelect" type="number" min="1" max="20" value={link.maxSelect ?? ''} placeholder={String(list.maxSelect)} /></label>
-                <button class="btn small">Save rules</button>
-              </form>
-              <table>
-                <thead><tr><th>Extra</th><th>Price here</th><th>Pre-selected</th><th>Hide</th><th /></tr></thead>
-                <tbody>
-                  {list.modifiers.map((m) => {
-                    const o = overrides.find((x) => x.modifierId === m.id);
-                    const def = o?.isDefault === null || o?.isDefault === undefined ? 'inherit' : o.isDefault ? 'yes' : 'no';
-                    return (
-                      <tr>
-                        <td>{m.name} <span class="muted">({formatPence(m.pricePence)})</span></td>
-                        <td colspan="4">
-                          <form method="post" action={actions.menu.setOverride} class="row">
-                            <input type="hidden" name="itemId" value={item.id} />
-                            <input type="hidden" name="modifierId" value={m.id} />
-                            <input name="price" inputmode="decimal" value={o?.pricePence == null ? '' : penceToInput(o.pricePence)} placeholder="same" aria-label={`${m.name} price on this item`} />
-                            <select name="isDefault" aria-label={`${m.name} pre-selected`}>
-                              <option value="inherit" selected={def === 'inherit'}>As list ({m.isDefault ? 'yes' : 'no'})</option>
-                              <option value="yes" selected={def === 'yes'}>Yes</option>
-                              <option value="no" selected={def === 'no'}>No</option>
-                            </select>
-                            <label class="check"><input type="checkbox" name="hidden" checked={o?.hidden ?? false} /> Hide</label>
-                            <button class="btn small">Save</button>
-                          </form>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </details>
+        <div class="field">
+          <span class="field-label">Label</span>
+          <div class="chips">
+            <label class="chip"><input form="item" type="radio" name="badge" value="" checked={!v.badge} />None</label>
+            {Object.entries(BADGES).map(([key, label]) => <label class="chip"><input form="item" type="radio" name="badge" value={key} checked={key === v.badge} />{label.replace('!', '')}</label>)}
           </div>
-        ))}
-        {unlinked.length > 0 ? (
-          <form method="post" action={actions.menu.linkList} class="row">
-            <input type="hidden" name="itemId" value={item.id} />
-            <label>
-              Add a list
-              <select name="listId">{unlinked.map((l) => <option value={l.id}>{l.name} ({rule(l.minSelect, l.maxSelect)})</option>)}</select>
-            </label>
-            <button class="btn">Add list</button>
-          </form>
-        ) : (
-          lists.length === 0 && <p class="muted">No extras exist yet. <a href="/admin/modifiers">Create one</a>.</p>
+        </div>
+        {item && (
+          <label>
+            Sale ends
+            <input form="item" type="datetime-local" name="saleEnds" value={v.saleEnds} />
+            <span class="form-text">{saleEnded ? 'This sale has ended: the usual prices are back. Clear the sale prices, or set a new end.' : hasSalePrice ? 'Blank: on sale until you remove the sale prices.' : 'Give a size a sale price to put this dish on sale.'}</span>
+            {err.saleEnds && <span class="field-error">{err.saleEnds}</span>}
+          </label>
         )}
+        <label class="check quick"><input form="item" type="checkbox" name="quickAdd" checked={v.quickAdd} /> <span>Quick add <span class="form-text">One tap adds it from the menu, for items with one size and no extras (drinks, sauces).</span></span></label>
       </section>
-    )
-  }
 
-  {
-    item && (
-      <form method="post" action={actions.menu.archiveItem} class="panel" data-confirm={`Archive ${item.name}? It leaves every menu; past orders keep it.`}>
-        <input type="hidden" name="id" value={item.id} />
-        <p class="muted">Archiving removes the item from every menu. Past orders and reports keep it.</p>
-        <p><button class="btn danger">Archive item</button></p>
-      </form>
-    )
-  }
+      <section class="panel">
+        <div class="field">
+          <span class="field-label">Allergens <span class="muted small">the 14 UK allergens</span></span>
+          <div class="chips">
+            {(Object.entries(ALLERGENS) as [Allergen, string][]).map(([key, label]) => <label class="chip"><input form="item" type="checkbox" name="allergens" value={key} checked={v.allergens.has(key)} />{label}</label>)}
+          </div>
+        </div>
+        <div class="field">
+          <span class="field-label">Dietary</span>
+          <div class="chips">
+            {(Object.entries(DIETARY_TAGS) as [DietaryTag, string][]).map(([key, label]) => <label class="chip"><input form="item" type="checkbox" name="tags" value={key} checked={v.tags.has(key)} />{label}</label>)}
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
 </AdminShell>
 
+<script>
+  // The save bar (#28): for an item that exists it shows once a detail changes, with Discard and Save, and asks before
+  // leaving with changes unsaved. Without JavaScript it simply stays, so the details can always be saved.
+  const bar = document.querySelector<HTMLElement>('[data-savebar]');
+  const form = document.querySelector<HTMLFormElement>('form#item');
+  if (bar && form && form.querySelector('input[name=id]')) {
+    let dirty = false;
+    bar.classList.add('waiting');
+    const changed = (e: Event) => {
+      const el = e.target as HTMLInputElement;
+      if (el.form !== form || dirty) return;
+      dirty = true;
+      bar.classList.remove('waiting');
+    };
+    document.addEventListener('input', changed);
+    document.addEventListener('change', changed);
+    form.addEventListener('submit', () => (dirty = false));
+    bar.querySelector('[data-discard]')?.addEventListener('click', () => (dirty = false));
+    addEventListener('beforeunload', (e) => {
+      if (dirty) e.preventDefault();
+    });
+  }
+</script>
+
 <style>
-  .size { border-top: 1px solid var(--line); padding-top: .75rem; display: grid; gap: .5rem; }
-  .size input, .size select { margin: 0; }
+  .savebar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 16px; margin: 0 0 -2px; border-radius: var(--radius); background: #18181b; color: #fff; box-shadow: 0 6px 20px rgb(0 0 0 / .15); }
+  :root[data-theme='night'] .savebar { background: #ededef; color: #0b0b0c; }
+  .savebar.waiting { display: none; }
+  .savebar .dot { width: 8px; height: 8px; border-radius: 50%; background: #f59e0b; flex: none; }
+  .savebar .hint { color: inherit; opacity: .6; font-size: 13px; }
+  .bar-actions { margin-left: auto; display: flex; gap: 8px; }
+  .savebar .btn:not(.btn-primary) { background: transparent; color: inherit; border-color: rgb(127 127 127 / .5); }
+  .cols { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+  .col { display: grid; gap: 14px; min-width: 0; }
+  .panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+  .size-head, .size-row { display: grid; grid-template-columns: minmax(80px, 1.1fr) repeat(3, minmax(68px, .9fr)) minmax(132px, 1.3fr) auto; gap: 8px; align-items: center; }
+  .size-head { font-size: 12px; color: var(--muted); font-weight: 500; margin-bottom: -6px; }
+  .size { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .size-head + .size { border-top: 0; padding-top: 0; }
+  .cell { display: block; min-width: 0; }
+  .money { position: relative; display: block; }
+  .money::before { content: '£'; position: absolute; left: 9px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 13px; pointer-events: none; }
+  .money input { padding-left: 20px !important; }
+  .size-meta { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; justify-content: space-between; font-size: 12.5px; }
+  .size-tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .recipe summary { font-size: 12.5px; }
+  .btn.icon { padding: 3px 8px; min-width: 28px; }
+  details.add summary { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+  details.add summary :global(svg) { width: 14px; height: 14px; }
+  .lists { list-style: none; padding: 0; margin: 0; }
+  .lists > li { padding: 10px 0; border-top: 1px solid var(--line); display: grid; gap: 6px; }
+  .lists > li:first-child { border-top: 0; padding-top: 0; }
+  .list-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .list-name { font-weight: 600; color: var(--ink); }
+  .list-tools { margin-left: auto; display: flex; gap: 6px; }
+  .lists details summary { font-size: 12.5px; }
+  .override { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .override input[name='price'] { width: 80px; }
+  .override select { width: auto; }
+  .photo-card :global(photo-input) { display: grid; gap: 10px; }
+  .photo-card :global(photo-input img) { width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius-sm); }
+  .photo-card :global(photo-input > .muted) { aspect-ratio: 4 / 3; display: grid; place-items: center; border: 1px dashed var(--line-strong); border-radius: var(--radius-sm); }
+  .field { display: grid; gap: 6px; }
+  .field-label { font-weight: 600; font-size: 13px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { display: inline-flex; align-items: center; gap: 0; font-weight: 500; font-size: 12.5px; padding: 3px 10px; border-radius: var(--radius-sm); border: 1px solid var(--line-strong); background: var(--surface); color: var(--muted); cursor: pointer; user-select: none; }
+  .chip:hover { color: var(--ink); }
+  .chip input { position: absolute; opacity: 0; pointer-events: none; width: 1px; height: 1px; }
+  .chip:has(input:checked) { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+  .chip:has(input:focus-visible) { box-shadow: var(--focus); }
+  .quick { align-items: flex-start; }
+  .quick > span { display: grid; gap: 1px; font-weight: 600; font-size: 13px; }
+  .more { position: relative; }
+  .more summary { list-style: none; }
+  .more summary::-webkit-details-marker { display: none; }
+  .more .menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; width: 260px; display: grid; gap: 8px; padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 24px rgb(0 0 0 / .12); }
+  .more .menu form { display: grid; gap: 8px; }
+  @media (max-width: 960px) {
+    .cols { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 640px) {
+    .size-head { display: none; }
+    .size-row { grid-template-columns: 1fr 1fr; }
+    .size-row > input[name='name'] { grid-column: 1 / -1; }
+    .cell::before { content: attr(data-l); display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 3px; }
+    .size-row > .btn { grid-column: 1 / -1; }
+    .savebar .hint { display: none; }
+  }
 </style>

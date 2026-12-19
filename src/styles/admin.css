@@ -133,6 +133,10 @@ body:has(> .admin), body:has(.admin) { background: #f7f7f5; }
 .admin .theme svg { width: 13px; height: 13px; }
 .admin .content { width: 100%; max-width: 72rem; padding: 26px 32px 56px; display: grid; gap: 14px; align-content: start; }
 .admin .page-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.admin .page-title { display: grid; gap: 2px; min-width: 0; }
+.admin .crumb { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--muted); }
+.admin .crumb a { color: var(--muted); }
+.admin .crumb a:hover { color: var(--ink); }
 .admin .page-head h1 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -.02em; line-height: 1.2; }
 .admin .tabbar { display: none; }
 

@@ -123,7 +123,7 @@ const theme = themeCookie === 'day' || themeCookie === 'night' ? themeCookie : u
     </aside>
     <main class="content">
       <header class="page-head">
-        <h1>{heading ?? title}</h1>
+        <div class="page-title"><slot name="crumb" /><h1>{heading ?? title}</h1></div>
         <slot name="actions" />
       </header>
       {note && <div class="alert alert-success" role="status">{note}</div>}

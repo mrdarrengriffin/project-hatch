@@ -5,8 +5,10 @@ import { imageUrl } from '~/server/media/images';
 interface Props {
   imageKey: string | null | undefined;
   label?: string;
+  /** The form's id, when the field sits outside it. */
+  form?: string;
 }
-const { imageKey, label = 'Photo' } = Astro.props;
+const { imageKey, label = 'Photo', form } = Astro.props;
 const url = imageUrl(imageKey);
 ---
 
@@ -14,9 +16,9 @@ const url = imageUrl(imageKey);
   {url ? <img src={url} alt="" /> : <span class="muted">No photo</span>}
   <label>
     {label}
-    <input type="file" name="image" accept="image/jpeg,image/png,image/webp" />
+    <input type="file" name="image" accept="image/jpeg,image/png,image/webp" form={form} />
   </label>
-  {url && <label class="check"><input type="checkbox" name="removeImage" /> Remove photo</label>}
+  {url && <label class="check"><input type="checkbox" name="removeImage" form={form} /> Remove photo</label>}
 </photo-input>
 
 <script>
