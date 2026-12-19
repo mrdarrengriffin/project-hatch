@@ -350,7 +350,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
 
   function paidLabel(o: RecentOrder): string {
     if (o.refundPending) return 'Refund pending';
-    const labels: Record<string, string> = { voided: 'Cancelled', refunded: 'Refunded', part_refunded: 'Part refunded', comped: 'Free', awaiting_cash: 'Cash due' };
+    const labels: Record<string, string> = { voided: 'Cancelled', refunded: 'Refunded', part_refunded: 'Part refunded', comped: 'Free', awaiting_cash: 'Cash due', awaiting_card: 'Card due' };
     return labels[o.paymentState] ?? (o.tender === 'cash' ? 'Paid cash' : 'Paid card');
   }
 
@@ -751,9 +751,11 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
   }
 
   /** Run an action, show any error, and reload (the broadcast reloads every other screen too). */
-  async function run(call: () => Promise<{ error?: { message: string } }>, done?: string) {
-    const { error } = await call();
+  async function run(call: () => Promise<{ error?: { message: string }; data?: unknown }>, done?: string) {
+    const { error, data } = await call();
     if (error) toast(error.message);
+    // Money that goes back on a standalone card machine (D49): Hatch recorded it, staff still refund it there.
+    else if ((data as { onMachine?: boolean } | undefined)?.onMachine) toast(`${done ?? 'Done'}. Now refund the card on the card machine`);
     else if (done) toast(done);
     await reload();
   }
@@ -849,7 +851,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     if (d.more) return ui.selected === d.more ? closePop() : openPop(d.more);
     if (d.line) return run(() => actions.kds.toggleLine({ lineId: d.line! }));
     if (d.advance) return run(() => actions.kds.advance({ orderId: d.advance! }));
-    if (d.collect) return run(() => actions.kds.collectCash({ orderId: d.collect! }), 'Cash collected');
+    if (d.collect) return run(() => actions.kds.collectPayment({ orderId: d.collect! }), d.collectCard !== undefined ? 'Card paid' : 'Cash collected');
     if (d.set) return closePop(), run(() => actions.kds.setStatus({ orderId, statusId: d.set! }));
     if (d.reprint !== undefined) return closePop(), run(() => actions.kds.reprint({ orderId }), 'Sent to the printer');
     if (d.removeOrder !== undefined) return closePop(), run(() => actions.kds.removeFromKitchen({ orderId }), 'Removed from the kitchen');

@@ -18,6 +18,7 @@ const day = summarise({
     order('cash', 'paid', 600, 200, 100),
     order('part', 'part_refunded', 1000, 300, 167),
     order('due', 'awaiting_cash', 450, 150),
+    order('card-due', 'awaiting_card', 700, 200),
     order('void', 'voided', 850, 280),
     order('comp', 'comped', 900, 320, 150),
   ],
@@ -44,7 +45,7 @@ const day = summarise({
 
 describe('summarise', () => {
   it('counts sales as orders that took money', () => {
-    expect(day.orders).toBe(6);
+    expect(day.orders).toBe(7);
     expect(day.salesOrders).toBe(3);
     expect(day.grossPence).toBe(2800);
     expect(day.refundsPence).toBe(250);
@@ -62,6 +63,7 @@ describe('summarise', () => {
     expect(day.compsPence).toBe(900);
     expect(day.compCostPence).toBe(320);
     expect(day.cashOutstandingPence).toBe(450);
+    expect(day.cardOutstandingPence).toBe(700);
   });
 
   it('totals each tender with its refunds and tips', () => {

@@ -104,6 +104,9 @@ describe('order receipt', () => {
   };
   const opts = { headerTitle: 'ORDER', showPrices: true, printNotes: true, copies: 1, buzzerStart: 0, buzzerEnd: 0 };
 
+  it('says card due for a standalone card machine order (D49)', () => {
+    expect(text(renderStarPrnt(orderReceipt({ ...order, paymentState: 'awaiting_card' }, opts), 32))).toContain('CARD DUE');
+  });
   it('shows the number, items, extras, total and cash due', () => {
     const out = text(renderStarPrnt(orderReceipt(order, opts), 32));
     for (const s of ['ORDER 42', 'Sam', '2 x Classic Burger', '+ Bacon', 'TOTAL', 'CASH DUE £12.50']) expect(out).toContain(s);

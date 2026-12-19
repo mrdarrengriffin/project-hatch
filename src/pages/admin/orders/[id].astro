@@ -8,13 +8,14 @@ import { formatPence } from '~/modules/catalogue/pricing/price-basket';
 import { listReasons } from '~/modules/orders/adjustments';
 import { getOrderDetail, listStatuses, PLACED_STATES } from '~/modules/orders/service';
 import { refundableAmount } from '~/modules/payments/service';
+import { paymentProvider } from '~/providers/payments';
 
 const ctx = ctxFrom(Astro.locals);
 const { redirect, problem } = afterActions(Astro, [
   [actions.orders.refund, 'done'],
   [actions.orders.void, 'done'],
   [actions.orders.comp, 'done'],
-  [actions.orders.collectCash, 'done'],
+  [actions.orders.collectPayment, 'done'],
   [actions.orders.setStatus, 'saved'],
 ]);
 if (redirect) return Astro.redirect(redirect);
@@ -23,17 +24,29 @@ const detail = await getOrderDetail(ctx, Astro.params.id!);
 if (!detail) return new Response('Order not found', { status: 404 });
 const { order, status, lines, payments, refunds, adjustments, events } = detail;
 const refundPending = refunds.some((r) => r.state === 'pending');
-/** A card refund with no provider record and not the simulator's: recorded in Hatch only (before D38). */
-const hatchOnly = (r: (typeof refunds)[number]) => {
+/** The card provider a payment went through (D49; card payments from before providers are Square's). */
+const providerOfPayment = (p: (typeof payments)[number]) => (p.provider === 'simulator' ? null : paymentProvider(p.provider ?? 'square'));
+const cardProviderOf = (r: (typeof refunds)[number]) => {
   const p = payments.find((x) => x.id === r.paymentId);
-  return !!p && p.tender !== 'cash' && !r.providerRefundId && p.provider !== 'simulator';
+  return p && p.tender !== 'cash' ? providerOfPayment(p) : null;
 };
-const refundLabel = (r: (typeof refunds)[number]) =>
-  r.state === 'pending' ? 'pending at Square' : r.state === 'failed' ? 'failed at Square: money not returned' : hatchOnly(r) ? 'recorded in Hatch only, not sent to Square: refund it in Square' : 'completed';
+/** A card refund Hatch recorded but didn't send to a provider: staff still give the money back there (shown red). */
+const hatchOnly = (r: (typeof refunds)[number]) => !!cardProviderOf(r) && !r.providerRefundId;
+const refundLabel = (r: (typeof refunds)[number]) => {
+  const provider = cardProviderOf(r);
+  const name = provider?.name ?? 'the card provider';
+  if (r.state === 'pending') return `pending at ${name}`;
+  if (r.state === 'failed') return `failed at ${name}: money not returned`;
+  // Refunds by hand (a standalone card machine), or a card refund recorded before D38: Hatch only has the record.
+  if (provider && !r.providerRefundId) return provider.capabilities.refunds === 'manual' ? 'recorded in Hatch: refund it on the card machine' : `recorded in Hatch only, not sent to ${name}: refund it there`;
+  return 'completed';
+};
 const [reasons, refundable, statuses] = await Promise.all([listReasons(ctx), refundableAmount(ctx, order.id), listStatuses(ctx)]);
 const open = PLACED_STATES.includes(order.paymentState);
 const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 const tender: Record<string, string> = { card_terminal: 'Card machine', card_online: 'Card (online)', cash: 'Cash' };
+const tenderLabel = (p: (typeof payments)[number]) =>
+  p.tender === 'card_terminal' && providerOfPayment(p)?.capabilities.cardMachines?.level === 'standalone' ? 'Card machine (standalone)' : tender[p.tender];
 const byKind = (k: string) => reasons.filter((r) => r.kind === k);
 ---
 
@@ -75,10 +88,10 @@ const byKind = (k: string) => reasons.filter((r) => r.kind === k);
   <section class="panel">
     <h2>Payments</h2>
     {payments.length === 0 && <p class="muted">None{order.paymentState === 'comped' ? ' (free)' : ''}.</p>}
-    {payments.map((p) => <p>{tender[p.tender]} · {formatPence(p.amountPence)}{p.tipPence ? ` + ${formatPence(p.tipPence)} tip` : ''} · {p.state}</p>)}
+    {payments.map((p) => <p>{tenderLabel(p)} · {formatPence(p.amountPence)}{p.tipPence ? ` + ${formatPence(p.tipPence)} tip` : ''} · {p.state}</p>)}
     {
       adjustments.map((a) => {
-        // The money that went back for this adjustment, and where it stands with Square.
+        // The money that went back for this adjustment, and where it stands with the card provider.
         const back = refunds.filter((r) => r.adjustmentId === a.id);
         const kind = { void: 'Cancelled', refund: 'Refund', comp: 'Free' }[a.kind] ?? a.kind;
         return (
@@ -103,10 +116,10 @@ const byKind = (k: string) => reasons.filter((r) => r.kind === k);
           </label>
           <button class="btn">Set order status</button>
         </form>
-        {order.paymentState === 'awaiting_cash' && (
-          <form method="post" action={actions.orders.collectCash}>
+        {(order.paymentState === 'awaiting_cash' || order.paymentState === 'awaiting_card') && (
+          <form method="post" action={actions.orders.collectPayment}>
             <input type="hidden" name="orderId" value={order.id} />
-            <button class="btn btn-primary">Cash collected ({formatPence(order.totalPence)})</button>
+            <button class="btn btn-primary">{order.paymentState === 'awaiting_card' ? 'Card paid' : 'Cash collected'} ({formatPence(order.totalPence)})</button>
           </form>
         )}
         <form method="post" action={actions.orders.void} class="row" data-confirm="Cancel this order?">

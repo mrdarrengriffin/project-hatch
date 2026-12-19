@@ -61,6 +61,8 @@ export interface Summary {
   costOfSalesPence: number;
   marginPence: number;
   cashOutstandingPence: number;
+  /** Still to be paid on a standalone card machine (staff haven't tapped Paid). */
+  cardOutstandingPence: number;
   compsPence: number;
   compCostPence: number;
   voidsPence: number;
@@ -139,6 +141,7 @@ export function summarise(input: {
     costOfSalesPence,
     marginPence: netPence - vatPence - costOfSalesPence,
     cashOutstandingPence: sum(input.orders.filter((o) => o.paymentState === 'awaiting_cash'), (o) => o.totalPence),
+    cardOutstandingPence: sum(input.orders.filter((o) => o.paymentState === 'awaiting_card'), (o) => o.totalPence),
     compsPence: sum(comped, (o) => o.totalPence),
     compCostPence: sum(comped, (o) => o.costPence),
     voidsPence: sum(input.orders.filter((o) => o.paymentState === 'voided'), (o) => o.totalPence),

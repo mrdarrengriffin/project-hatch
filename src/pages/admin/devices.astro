@@ -375,8 +375,9 @@ const healthFrom = [...new Set(terminals.filter((t) => providerOfMachine(t)?.cap
     }, 4000);
 
   // Add a printer: each make sets up its own way (D33); show the chosen one.
-  document.querySelector<HTMLSelectElement>('[data-make-picker]')?.addEventListener('change', (e) => {
-    const chosen = (e.target as HTMLSelectElement).value;
+  const makePicker = document.querySelector('[data-make-picker]') as HTMLSelectElement | null;
+  makePicker?.addEventListener('change', () => {
+    const chosen = makePicker.value;
     for (const el of document.querySelectorAll<HTMLElement>('[data-make]')) el.hidden = el.dataset.make !== chosen;
   });
 </script>

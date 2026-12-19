@@ -1,5 +1,5 @@
 import { and, eq, inArray, lt } from 'drizzle-orm';
-import { need } from '~/providers/payments';
+import { need, paymentProvider } from '~/providers/payments';
 import { orderEvents, orders, payments, refunds, tenants } from '~/db/schema';
 import { ctxForTenant, type Ctx } from '~/server/context';
 import { AppError, notFound } from '~/server/errors';
@@ -15,14 +15,21 @@ import { reportProblem } from '~/modules/problems/service';
 export type Payment = typeof payments.$inferSelect;
 
 export interface TerminalCheckout {
-  mode: 'simulated' | 'provider';
+  /** `standalone`: no checkout to wait for; the order is in the kitchen as card due, and `number` is its number. */
+  mode: 'simulated' | 'provider' | 'standalone';
   paymentId: string;
   checkoutId: string;
+  number?: number | null;
 }
 
 const simulated = (p: Pick<Payment, 'provider'>) => p.provider === 'simulator';
 /** The provider a card payment went through (card payments from before D49 were all Square's). */
 const providerOf = (p: Pick<Payment, 'provider'>) => p.provider ?? 'square';
+/** A card payment on a standalone card machine: no link to Hatch, staff tap Paid (D49). */
+const standaloneCard = (p: Pick<Payment, 'tender' | 'provider'>) =>
+  p.tender === 'card_terminal' && paymentProvider(providerOf(p))?.capabilities.cardMachines?.level === 'standalone';
+/** Money still to take at the window: cash, or a standalone card machine. */
+const dueAtWindow = (p: Pick<Payment, 'tender' | 'provider' | 'state'>) => p.state === 'pending' && (p.tender === 'cash' || standaloneCard(p));
 
 /**
  * Start card payment on the kiosk's card machine (D37, D49). With a paired card machine, Hatch asks the provider to
@@ -31,6 +38,17 @@ const providerOf = (p: Pick<Payment, 'provider'>) => p.provider ?? 'square';
  */
 export async function startTerminalPayment(ctx: Ctx, order: Order): Promise<TerminalCheckout> {
   const terminal = order.deviceId ? await activeTerminal(ctx, order.deviceId) : null;
+  // A standalone card machine (D49): like cash, the order goes to the kitchen now as card due, and staff tap Paid
+  // once the card has gone through on their own machine.
+  const own = paymentProvider(terminal?.info?.provider ?? '');
+  if (terminal && own?.capabilities.cardMachines?.level === 'standalone') {
+    const [payment] = await ctx.db
+      .insert(payments)
+      .values({ tenantId: ctx.tenantId, brandId: order.brandId, orderId: order.id, tender: 'card_terminal', amountPence: order.totalPence, deviceId: order.deviceId, provider: own.id })
+      .returning();
+    const placed = await placeOrder(ctx, order.id, 'awaiting_card');
+    return { mode: 'standalone', paymentId: payment!.id, checkoutId: '', number: placed.number };
+  }
   if (terminal?.externalId) {
     // The card machine's own provider (D49), which may not be the one in use for new card machines.
     const { provider, access } = await providerAccess(ctx, order.brandId, terminal.info?.provider ?? 'square');
@@ -158,20 +176,24 @@ export async function payByCash(ctx: Ctx, order: Order, opts: { print?: boolean 
   return placeOrder(ctx, order.id, 'awaiting_cash', opts);
 }
 
-/** KDS "Collected": the cash is in the till; the order joins the normal queue. */
-export async function collectCash(ctx: Ctx, orderId: string) {
+/**
+ * KDS "Cash taken" or "Card paid": the money due at the window was taken (cash in the till, or the card went through
+ * on a standalone card machine). The order joins the normal queue.
+ */
+export async function collectPayment(ctx: Ctx, orderId: string) {
   const order = await getOrder(ctx, orderId);
   if (!order) throw notFound('Order');
-  if (order.paymentState !== 'awaiting_cash') throw new AppError('There is no cash to collect on that order.', 'conflict');
+  const card = order.paymentState === 'awaiting_card';
+  if (!card && order.paymentState !== 'awaiting_cash') throw new AppError('Nothing is due on that order.', 'conflict');
   const [payment] = await ctx.db
     .update(payments)
     .set({ state: 'completed', collectedBy: ctx.user?.id ?? null, completedAt: new Date() })
-    .where(and(eq(payments.tenantId, ctx.tenantId), eq(payments.orderId, orderId), eq(payments.tender, 'cash'), eq(payments.state, 'pending')))
+    .where(and(eq(payments.tenantId, ctx.tenantId), eq(payments.orderId, orderId), eq(payments.tender, card ? 'card_terminal' : 'cash'), eq(payments.state, 'pending')))
     .returning();
-  if (!payment) throw new AppError('There is no cash to collect on that order.', 'conflict');
+  if (!payment) throw new AppError('Nothing is due on that order.', 'conflict');
   await ctx.db.batch([
-    ctx.db.update(orders).set({ paymentState: 'paid' }).where(and(eq(orders.id, orderId), eq(orders.paymentState, 'awaiting_cash'))),
-    ctx.db.insert(orderEvents).values(eventValues(ctx, orderId, 'cash_collected', { amountPence: payment.amountPence })),
+    ctx.db.update(orders).set({ paymentState: 'paid' }).where(and(eq(orders.id, orderId), eq(orders.paymentState, order.paymentState))),
+    ctx.db.insert(orderEvents).values(eventValues(ctx, orderId, card ? 'card_paid' : 'cash_collected', { amountPence: payment.amountPence })),
   ]);
   await notifyTruck(ctx.tenantId, { type: 'order.changed', brandId: order.brandId, orderId });
 }
@@ -182,19 +204,23 @@ export async function listPayments(ctx: Ctx, orderId: string): Promise<Payment[]
 
 /** Refunds worked out and, for card payments, already accepted by the provider: saved once the adjustment exists. */
 export interface PreparedRefunds {
-  cancelCash: string[];
+  /** Payments still due at the window (cash, or a standalone card machine): cancelled, nothing to hand back. */
+  cancelDue: string[];
+  /** Some of it goes back by hand on a card machine (refunds: 'manual'): staff are told to do it there. */
+  onMachine: boolean;
   rows: { id: string; paymentId: string; amountPence: number; state: 'pending' | 'completed'; providerRefundId: string | null }[];
 }
 
 /**
- * Give `amountPence` back across the order's completed payments (card first, then cash); cash still pending is
- * cancelled instead. Card refunds go to the provider **first**, so if it refuses nothing is recorded and staff see its
- * reason (D38). Pending refunds complete by the provider's webhook (or Hatch asking). Only the simulator's own
- * payments are refunded without a provider: Hatch never records a card refund that didn't happen.
+ * Give `amountPence` back across the order's completed payments (card first, then cash); money still due at the
+ * window is cancelled instead. Card refunds go to the provider **first**, so if it refuses nothing is recorded and
+ * staff see its reason (D38). Pending refunds complete by the provider's webhook (or Hatch asking). A provider whose
+ * refunds are by hand (a standalone card machine) is recorded as refunded: staff refund it on the machine, and the
+ * screens say so. Otherwise only the simulator's own payments are refunded without a provider.
  */
 export async function prepareRefunds(ctx: Ctx, orderId: string, amountPence: number, reason: string): Promise<PreparedRefunds> {
   const pays = await listPayments(ctx, orderId);
-  const prepared: PreparedRefunds = { cancelCash: pays.filter((p) => p.state === 'pending' && p.tender === 'cash').map((p) => p.id), rows: [] };
+  const prepared: PreparedRefunds = { cancelDue: pays.filter(dueAtWindow).map((p) => p.id), onMachine: false, rows: [] };
   const refunded = await refundsFor(ctx, pays.map((p) => p.id));
   let left = amountPence;
   const done = pays.filter((p) => p.state === 'completed').sort((a, b) => (a.tender === 'cash' ? 1 : 0) - (b.tender === 'cash' ? 1 : 0));
@@ -204,11 +230,12 @@ export async function prepareRefunds(ctx: Ctx, orderId: string, amountPence: num
     const take = Math.min(left, p.amountPence - already);
     if (take <= 0) continue;
     const id = crypto.randomUUID();
-    if (p.tender === 'cash' || simulated(p)) {
+    const byHand = p.tender !== 'cash' && !simulated(p) && paymentProvider(providerOf(p))?.capabilities.refunds === 'manual';
+    if (p.tender === 'cash' || simulated(p) || byHand) {
       prepared.rows.push({ id, paymentId: p.id, amountPence: take, state: 'completed', providerRefundId: null });
+      if (byHand) prepared.onMachine = true;
     } else if (p.providerPaymentId) {
       const { provider, access } = await providerAccess(ctx, p.brandId, providerOf(p));
-      if (provider.capabilities.refunds !== 'api') throw new AppError(`Refund this card payment on your ${provider.name} card machine or app.`, 'conflict');
       let r: RefundResult;
       try {
         // The refund row's id as the idempotency key: retrying never refunds twice.
@@ -228,7 +255,7 @@ export async function prepareRefunds(ctx: Ctx, orderId: string, amountPence: num
 
 /** Save prepared refunds against their adjustment. */
 export async function saveRefunds(ctx: Ctx, prepared: PreparedRefunds, adjustmentId: string) {
-  for (const id of prepared.cancelCash) await ctx.db.update(payments).set({ state: 'cancelled' }).where(eq(payments.id, id));
+  for (const id of prepared.cancelDue) await ctx.db.update(payments).set({ state: 'cancelled' }).where(eq(payments.id, id));
   if (prepared.rows.length) await ctx.db.insert(refunds).values(prepared.rows.map((r) => ({ ...r, tenantId: ctx.tenantId, adjustmentId })));
 }
 

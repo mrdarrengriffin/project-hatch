@@ -369,7 +369,7 @@ const howPay = cardReady && acceptCash ? 'Pay by card here, or cash at the windo
         <div class="num-l">
           <small>Your order number</small>
           <div class="n" data-order-number></div>
-          <p class="cash-due" data-cash-due hidden>Show this number at the window and pay <b data-cash-amount></b> in cash.</p>
+          <p class="cash-due" data-cash-due hidden>Show this number at the window and pay <b data-cash-amount></b> <span data-due-how>in cash</span>.</p>
           <p>{kiosk.thankYouMessage}</p>
         </div>
         <div class="num-r">
@@ -729,10 +729,14 @@ const howPay = cardReady && acceptCash ? 'Pay by card here, or cash at the windo
 
   const setPayState = (state: 'waiting' | 'paid' | 'failed') => (paySheet.dataset.payState = state);
 
-  function showNumber(number: number | null, cashDuePence: number | null) {
+  /** The order number, and what's still to pay at the window: cash, or by card on a standalone card machine (D49). */
+  function showNumber(number: number | null, due: { pence: number; by: 'cash' | 'card' } | null) {
     $('[data-order-number]', payDialog).textContent = String(number ?? '');
-    $('[data-cash-due]', payDialog).hidden = cashDuePence === null;
-    if (cashDuePence !== null) $('[data-cash-amount]', payDialog).textContent = fmt(cashDuePence);
+    $('[data-cash-due]', payDialog).hidden = due === null;
+    if (due) {
+      $('[data-cash-amount]', payDialog).textContent = fmt(due.pence);
+      $('[data-due-how]', payDialog).textContent = due.by === 'card' ? 'by card' : 'in cash';
+    }
     // What they ordered, beside the number, from the basket before it's emptied.
     $('[data-mini]', payDialog).innerHTML =
       basket.lines
@@ -763,7 +767,9 @@ const howPay = cardReady && acceptCash ? 'Pay by card here, or cash at the windo
       });
       btn.disabled = false;
       if (error) return notify(error.message);
-      if (data.tender !== 'card') return showNumber(data.number, data.tender === 'cash' ? data.totalPence : null);
+      if (data.tender !== 'card') return showNumber(data.number, data.tender === 'cash' ? { pence: data.totalPence, by: 'cash' } : null);
+      // A standalone card machine: no waiting at the card machine here; staff take the card at the window.
+      if (data.payment?.mode === 'standalone') return showNumber(data.number, { pence: data.totalPence, by: 'card' });
       orderId = data.orderId;
       payDialog.querySelectorAll('[data-pay-total]').forEach((el) => (el.textContent = fmt(data.totalPence)));
       setPayState('waiting');

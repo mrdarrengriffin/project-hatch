@@ -4,7 +4,7 @@ import { can, guarded, kitchen } from '~/server/actions';
 import { AppError } from '~/server/errors';
 import { loadBrandMenu } from '~/modules/catalogue/menu';
 import { MAX_LINE_QUANTITY, priceBasket, PricingError } from '~/modules/catalogue/pricing/price-basket';
-import { cancelTerminalPayment, collectCash, payByCash, startTerminalPayment } from '~/modules/payments/service';
+import { cancelTerminalPayment, collectPayment, payByCash, startTerminalPayment } from '~/modules/payments/service';
 import { closeSession, openSession, pauseOrdering, resumeOrdering, sessionForOrder } from '~/modules/sessions/service';
 import { getSettings } from '~/modules/settings/service';
 import { accessSettings, kioskSettings, orderingSettings, paymentSettings, stockSettings } from '~/modules/settings/groups';
@@ -81,7 +81,8 @@ export const orderActions = {
         return { orderId: order.id, totalPence: order.totalPence, tender: 'cash' as const, number: placed.number, payment: null };
       }
       const payment = await startTerminalPayment(ctx, order);
-      return { orderId: order.id, totalPence: order.totalPence, tender: 'card' as const, number: null, payment };
+      // A standalone card machine: the order is already in the kitchen as card due, with its number.
+      return { orderId: order.id, totalPence: order.totalPence, tender: 'card' as const, number: payment.number ?? null, payment };
     })(input, context),
   }),
 };
@@ -139,9 +140,10 @@ export const kdsActions = {
     input: z.object({ lineId: id }),
     handler: guarded(kitchen('orders'), ({ lineId }, ctx) => toggleLineDone(ctx, lineId)),
   }),
-  collectCash: defineAction({
+  /** Cash taken, or the card went through on a standalone card machine. */
+  collectPayment: defineAction({
     input: z.object({ orderId: id }),
-    handler: guarded(kitchen('orders'), ({ orderId }, ctx) => collectCash(ctx, orderId)),
+    handler: guarded(kitchen('orders'), ({ orderId }, ctx) => collectPayment(ctx, orderId)),
   }),
   void: defineAction({
     input: adjustment,
@@ -218,10 +220,10 @@ export const adminOrderActions = {
     input: z.object({ orderId: id, reasonId: id, note: z.string().trim().max(200).optional() }),
     handler: guarded(can('refunds'), (input, ctx) => compOrder(ctx, input)),
   }),
-  collectCash: defineAction({
+  collectPayment: defineAction({
     accept: 'form',
     input: z.object({ orderId: id }),
-    handler: guarded(can('orders'), ({ orderId }, ctx) => collectCash(ctx, orderId)),
+    handler: guarded(can('orders'), ({ orderId }, ctx) => collectPayment(ctx, orderId)),
   }),
 };
 

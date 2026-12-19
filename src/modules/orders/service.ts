@@ -36,7 +36,9 @@ export type OrderStatus = typeof orderStatuses.$inferSelect;
 type Batch = [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]];
 
 /** States in which an order is in (or has been through) the kitchen. */
-export const PLACED_STATES: readonly PaymentState[] = ['awaiting_cash', 'paid', 'part_refunded', 'comped'];
+export const PLACED_STATES: readonly PaymentState[] = ['awaiting_cash', 'awaiting_card', 'paid', 'part_refunded', 'comped'];
+/** In the kitchen with the money still to take at the window: cash, or a standalone card machine (D49). */
+export const DUE_STATES: readonly PaymentState[] = ['awaiting_cash', 'awaiting_card'];
 
 export function eventValues(ctx: Ctx, orderId: string, kind: OrderEventKind, data?: Record<string, unknown>, deviceId?: string | null) {
   return { tenantId: ctx.tenantId, orderId, kind, data: data ?? null, userId: ctx.user?.id ?? null, deviceId: deviceId ?? null, at: new Date() };
@@ -107,11 +109,11 @@ export async function listStatuses(ctx: Ctx): Promise<OrderStatus[]> {
 }
 
 /**
- * Send an `open` order to the kitchen as paid (card), awaiting cash, or comped: number it, give it the first
+ * Send an `open` order to the kitchen as paid (card), awaiting cash or card at the window, or comped: number it, give it the first
  * status, take its stock, tell the KDS. Idempotent: only the first call for an open order does anything, so a
  * repeated webhook is harmless. Returns the order either way.
  */
-export async function placeOrder(ctx: Ctx, orderId: string, state: 'paid' | 'awaiting_cash' | 'comped', opts: { print?: boolean } = {}): Promise<Order> {
+export async function placeOrder(ctx: Ctx, orderId: string, state: 'paid' | 'awaiting_cash' | 'awaiting_card' | 'comped', opts: { print?: boolean } = {}): Promise<Order> {
   const claimed = await ctx.db
     .update(orders)
     .set({ paymentState: state, placedAt: new Date() })
@@ -193,7 +195,7 @@ export async function listKitchenOrders(ctx: Ctx, brandId: string, keepClosedSec
     .orderBy(asc(orders.placedAt));
   const cutoff = Date.now() - keepClosedSeconds * 1000;
   const visible = rows.filter((r) => !r.status?.closed || (r.order.statusChangedAt?.getTime() ?? 0) >= cutoff);
-  const rank = (r: (typeof rows)[number]) => (r.order.paymentState === 'awaiting_cash' ? 0 : r.status?.alerting ? 1 : r.status?.closed ? 3 : 2);
+  const rank = (r: (typeof rows)[number]) => (DUE_STATES.includes(r.order.paymentState) ? 0 : r.status?.alerting ? 1 : r.status?.closed ? 3 : 2);
   visible.sort((a, b) => rank(a) - rank(b) || (a.order.placedAt?.getTime() ?? 0) - (b.order.placedAt?.getTime() ?? 0));
   const lines = await linesFor(ctx, visible.map((r) => r.order.id));
   return visible.map((r) => ({ order: r.order, status: r.status, lines: lines.get(r.order.id) ?? [] }));

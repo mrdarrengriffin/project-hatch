@@ -73,36 +73,40 @@ async function placedOrder(ctx: Ctx, orderId: string): Promise<Order> {
 }
 
 /**
- * Void: cancelled before it's made (accidental order, cash never paid). Any money taken goes back, pending cash
- * is cancelled, stock is put back by default, and the order leaves the KDS.
+ * Void: cancelled before it's made (accidental order, cash never paid). Any money taken goes back, money still due
+ * at the window is cancelled, stock is put back by default, and the order leaves the KDS.
  */
 export async function voidOrder(ctx: Ctx, input: AdjustmentInput) {
   const order = await placedOrder(ctx, input.orderId);
   const reason = await reasonFor(ctx, 'void', input.reasonId);
   const restock = input.restock ?? true;
-  // Money back first (Square refuses: nothing is recorded), then the record.
+  // Money back first (if the provider refuses, nothing is recorded), then the record.
   const prepared = await prepareRefunds(ctx, order.id, await refundableAmount(ctx, order.id), reason.label);
   await saveRefunds(ctx, prepared, await record(ctx, order, 'void', reason, order.totalPence, input, restock));
   await finish(ctx, order, 'voided', restock, 'void_restock', true);
+  return { onMachine: prepared.onMachine };
 }
 
 /**
  * Refund: money back after it was made. Whole order unless an amount is given; stock not put back by default.
- * On a cash order not yet collected (a staff meal), the cash due is cancelled instead: nothing to hand back.
+ * On an order whose money is still due at the window (cash, or a standalone card machine), what's due is cancelled
+ * instead: nothing to hand back.
  */
 export async function refundOrder(ctx: Ctx, input: AdjustmentInput & { amountPence?: number }) {
   const order = await placedOrder(ctx, input.orderId);
   if (order.paymentState === 'comped') throw new AppError('That order was given free, so there is nothing to refund.', 'conflict');
   const reason = await reasonFor(ctx, 'refund', input.reasonId);
-  const cashDue = order.paymentState === 'awaiting_cash';
-  const refundable = cashDue ? order.totalPence : await refundableAmount(ctx, order.id);
+  const due = order.paymentState === 'awaiting_cash' || order.paymentState === 'awaiting_card';
+  const refundable = due ? order.totalPence : await refundableAmount(ctx, order.id);
   const amount = input.amountPence ?? refundable;
   if (amount <= 0 || amount > refundable) throw new AppError(`You can refund up to £${(refundable / 100).toFixed(2)}.`);
   const restock = input.restock ?? false;
-  // Pending cash is just cancelled; only money actually taken goes back, card refunds through Square first.
-  const prepared = await prepareRefunds(ctx, order.id, cashDue ? 0 : amount, reason.label);
+  // Money still due is just cancelled; only money actually taken goes back, card refunds through the provider first.
+  const prepared = await prepareRefunds(ctx, order.id, due ? 0 : amount, reason.label);
   await saveRefunds(ctx, prepared, await record(ctx, order, 'refund', reason, amount, input, restock));
   await finish(ctx, order, amount === refundable ? 'refunded' : 'part_refunded', restock, 'refund_restock', false);
+  // A standalone card machine's payment: recorded here, but the money goes back on the machine.
+  return { onMachine: prepared.onMachine };
 }
 
 /** Comp after payment (e.g. complimentary): money back, reported as comp value, stock stays used. */
@@ -112,5 +116,6 @@ export async function compOrder(ctx: Ctx, input: AdjustmentInput) {
   const prepared = await prepareRefunds(ctx, order.id, await refundableAmount(ctx, order.id), reason.label);
   await saveRefunds(ctx, prepared, await record(ctx, order, 'comp', reason, order.totalPence, input, false));
   await finish(ctx, order, 'comped', false, 'refund_restock', false);
+  return { onMachine: prepared.onMachine };
 }
 

@@ -5,7 +5,7 @@ import type { Ctx } from '~/server/context';
 import { loadBrandMenu } from '~/modules/catalogue/menu';
 import { priceBasket, PricingError } from '~/modules/catalogue/pricing/price-basket';
 import type { BasketLineInput, Catalog, CatalogItem } from '~/modules/catalogue/pricing/types';
-import { collectCash, payByCash } from '~/modules/payments/service';
+import { collectPayment, payByCash } from '~/modules/payments/service';
 import { sessionForOrder } from '~/modules/sessions/service';
 import { getSettings } from '~/modules/settings/service';
 import { kioskSettings, orderingSettings } from '~/modules/settings/groups';
@@ -88,7 +88,7 @@ export async function clearKitchen(ctx: Ctx): Promise<number> {
   let n = 0;
   for (const { order, status } of await listKitchenOrders(ctx, brand.id, 0)) {
     if (status?.closed) continue;
-    if (order.paymentState === 'awaiting_cash') await collectCash(ctx, order.id);
+    if (order.paymentState === 'awaiting_cash') await collectPayment(ctx, order.id);
     await setStatus(ctx, order.id, closed.id);
     n++;
   }

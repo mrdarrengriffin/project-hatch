@@ -129,7 +129,9 @@ export function refundText(refund: TicketData['refund']): string {
 
 export function ticketHtml(t: TicketData, o: TicketOptions): string {
   const compact = o.density === 'compact';
+  // Money still to take at the window: cash, or a standalone card machine (D49). The ticket stays pinned until it's taken.
   const cash = t.paymentState === 'awaiting_cash';
+  const card = t.paymentState === 'awaiting_card';
   const u = urgency(t.placedAt, o.now, o.warnAfter, o.lateAfter);
   // The header is the status colour; a late order says "Late" beside its number (D47).
   const late = u === 'late' && !t.closed;
@@ -161,7 +163,11 @@ export function ticketHtml(t: TicketData, o: TicketOptions): string {
       <span class="kt-meta">${details.join('<span class="kt-sep" aria-hidden="true">·</span>')}</span>
     </button>`;
 
-  const collect = cash ? `<div class="kt-cash"><span>Cash due <b>${money(t.totalPence)}</b></span><button data-collect="${t.id}">Cash taken</button></div>` : '';
+  const collect = cash
+    ? `<div class="kt-cash"><span>Cash due <b>${money(t.totalPence)}</b></span><button data-collect="${t.id}">Cash taken</button></div>`
+    : card
+      ? `<div class="kt-cash"><span>Card due <b>${money(t.totalPence)}</b></span><button data-collect="${t.id}" data-collect-card>Card paid</button></div>`
+      : '';
 
   // Footer (lab footer round 2, no. 12): item count and payment, a check before bagging, then the next step with
   // the colour the ticket turns next.
@@ -179,6 +185,6 @@ export function ticketHtml(t: TicketData, o: TicketOptions): string {
  * has been ready for at least `afterMinutes`. Staff can tap its number to open it again.
  */
 export function onReadyStrip(t: TicketData, readyStatus: string | null, now: number, afterMinutes: number): boolean {
-  if (!readyStatus || t.closed || t.statusName !== readyStatus || t.paymentState === 'awaiting_cash') return false;
+  if (!readyStatus || t.closed || t.statusName !== readyStatus || t.paymentState === 'awaiting_cash' || t.paymentState === 'awaiting_card') return false;
   return now - (t.statusAt ?? 0) >= afterMinutes * 60_000;
 }
