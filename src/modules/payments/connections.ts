@@ -4,7 +4,7 @@ import type { Ctx } from '~/server/context';
 import type { Db } from '~/server/db';
 import { AppError } from '~/server/errors';
 import { decryptSecret, encryptSecret, signValue, verifyValue } from '~/server/crypto';
-import { paymentProvider } from '~/providers/payments';
+import { need, paymentProvider } from '~/providers/payments';
 import { tokenKey } from '~/providers/payments/square/config';
 import { ProviderError, type Access, type PaymentProvider, type ProviderEnvironment, type ProviderId, type ProviderLocation, type Tokens } from '~/providers/payments/types';
 import { getBrand } from '~/modules/tenancy/service';
@@ -149,7 +149,7 @@ export async function connectUrl(ctx: Ctx, brandId: string, providerId: Provider
   await getBrand(ctx, brandId);
   const provider = providerFor(providerId, environment);
   const state = await signValue({ t: ctx.tenantId, o: returnOrigin, b: brandId, p: provider.id, e: environment, u: ctx.user?.id ?? null, x: Date.now() + STATE_TTL_MS } satisfies State, key());
-  return provider.authorizeUrl(environment, state);
+  return need(provider, 'authorizeUrl')(environment, state);
 }
 
 async function save(db: Db, tenantId: string, brandId: string, provider: PaymentProvider, environment: ProviderEnvironment, tokens: Tokens, locations: ProviderLocation[], userId: string | null) {
@@ -197,8 +197,8 @@ export async function finishConnect(db: Db, providerId: string, params: URLSearc
   if (params.get('error')) return back(`error=${encodeURIComponent(params.get('error_description') ?? `${provider.name} connection was cancelled.`)}`);
   const code = params.get('code');
   if (!code) return back(`error=${encodeURIComponent(`No authorisation code from ${provider.name}.`)}`);
-  const tokens = await provider.exchangeCode(state.e, code);
-  const locations = await provider.locations(state.e, tokens.accessToken);
+  const tokens = await need(provider, 'exchangeCode')(state.e, code);
+  const locations = await need(provider, 'locations')(state.e, tokens.accessToken);
   await save(db, state.t, state.b, provider, state.e, tokens, locations, state.u);
   return back('connected=1');
 }
@@ -212,7 +212,7 @@ export async function connectSandboxToken(ctx: Ctx, brandId: string, providerId:
   const provider = providerFor(providerId, 'sandbox');
   let locations: ProviderLocation[];
   try {
-    locations = await provider.locations('sandbox', accessToken.trim());
+    locations = await need(provider, 'locations')('sandbox', accessToken.trim());
   } catch (e) {
     throw new AppError(e instanceof ProviderError ? `${provider.name} didn't accept that test access token: ${e.message}` : `Could not reach ${provider.name}.`);
   }
@@ -250,7 +250,7 @@ export async function providerAccess(ctx: Ctx, brandId: string, providerId?: str
 async function refresh(db: Db, c: Connection): Promise<string> {
   const provider = providerFor(c.provider, c.environment);
   try {
-    const t = await provider.refresh(c.environment, await decryptSecret(c.refreshToken!, key()));
+    const t = await need(provider, 'refresh')(c.environment, await decryptSecret(c.refreshToken!, key()));
     await db
       .update(paymentConnections)
       .set({ accessToken: await encryptSecret(t.accessToken, key()), expiresAt: t.expiresAt, refreshedAt: new Date(), status: 'connected', lastError: null })
@@ -259,7 +259,7 @@ async function refresh(db: Db, c: Connection): Promise<string> {
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     // A revoked or invalid grant won't fix itself: the owner must reconnect.
-    const revoked = provider.isRevoked(e);
+    const revoked = (provider.isRevoked?.(e) ?? false);
     await db.update(paymentConnections).set({ status: revoked ? 'revoked' : 'error', lastError: message }).where(eq(paymentConnections.id, c.id));
     throw new AppError(revoked ? `${provider.name} access was withdrawn. Reconnect it in the admin.` : `Could not refresh ${provider.name} access: ${message}`, 'conflict');
   }
@@ -287,7 +287,7 @@ export async function connectionLocations(ctx: Ctx, brandId: string, providerId:
   const c = await connectionRow(ctx, brandId, providerId, environment);
   if (!c || c.status !== 'connected') return [];
   const token = await decryptSecret(c.accessToken, key());
-  return providerFor(c.provider, c.environment).locations(c.environment, token);
+  return need(providerFor(c.provider, c.environment), 'locations')(c.environment, token);
 }
 
 export async function chooseLocation(ctx: Ctx, brandId: string, providerId: ProviderId, environment: ProviderEnvironment, locationId: string) {
@@ -312,7 +312,7 @@ export async function disconnect(ctx: Ctx, brandId: string, providerId: Provider
   if (!c) return;
   if (c.refreshToken) {
     try {
-      await providerFor(c.provider, c.environment).revoke(c.environment, await decryptSecret(c.accessToken, key()));
+      await need(providerFor(c.provider, c.environment), 'revoke')(c.environment, await decryptSecret(c.accessToken, key()));
     } catch (err) {
       await reportProblem(ctx.db, ctx.tenantId, 'payments', 'Telling the payment provider to drop access failed (removed here anyway)', err);
     }

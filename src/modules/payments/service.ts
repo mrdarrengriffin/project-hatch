@@ -1,4 +1,5 @@
 import { and, eq, inArray, lt } from 'drizzle-orm';
+import { need } from '~/providers/payments';
 import { orderEvents, orders, payments, refunds, tenants } from '~/db/schema';
 import { ctxForTenant, type Ctx } from '~/server/context';
 import { AppError, notFound } from '~/server/errors';
@@ -40,7 +41,7 @@ export async function startTerminalPayment(ctx: Ctx, order: Order): Promise<Term
       .returning();
     let checkout;
     try {
-      checkout = await provider.startCheckout(access, {
+      checkout = await need(provider, 'startCheckout')(access, {
         // The payment row's id: a retried request can never charge twice.
         idempotencyKey: payment!.id,
         amountPence: order.totalPence,
@@ -97,7 +98,7 @@ export async function settleCheckout(ctx: Ctx, payment: Payment, checkout: Check
     let tipPence = 0;
     try {
       const { provider, access } = await providerAccess(ctx, payment.brandId, providerOf(payment));
-      if (provider.capabilities.cardMachines?.tipping) tipPence = await provider.tipOn(access, checkout.paymentId);
+      if (provider.capabilities.cardMachines?.tipping) tipPence = await need(provider, 'tipOn')(access, checkout.paymentId);
     } catch (err) {
       await reportProblem(ctx.db, ctx.tenantId, 'payments', 'Reading the tip from the card payment failed (payment recorded without it)', err);
     }
@@ -125,7 +126,7 @@ export async function syncTerminalPayment(ctx: Ctx, orderId: string) {
   if (now - payment.createdAt.getTime() < CHECK_EVERY_MS || (payment.checkedAt && now - payment.checkedAt.getTime() < CHECK_EVERY_MS)) return;
   await ctx.db.update(payments).set({ checkedAt: new Date(now) }).where(eq(payments.id, payment.id));
   const { provider, access } = await providerAccess(ctx, payment.brandId, providerOf(payment));
-  await settleCheckout(ctx, payment, await provider.getCheckout(access, payment.providerCheckoutId));
+  await settleCheckout(ctx, payment, await need(provider, 'getCheckout')(access, payment.providerCheckoutId));
 }
 
 /** The customer tapped Cancel on the kiosk: cancel on the card machine. The provider's answer settles the order. */
@@ -139,7 +140,7 @@ export async function cancelTerminalPayment(ctx: Ctx, orderId: string) {
   const { provider, access } = await providerAccess(ctx, payment.brandId, providerOf(payment));
   if (!provider.capabilities.cardMachines?.cancel) return;
   try {
-    await settleCheckout(ctx, payment, await provider.cancelCheckout(access, payment.providerCheckoutId));
+    await settleCheckout(ctx, payment, await need(provider, 'cancelCheckout')(access, payment.providerCheckoutId));
   } catch (e) {
     // Too late to cancel (the customer is paying): the payment will settle as it lands.
     if (!(e instanceof ProviderError)) throw e;
@@ -211,7 +212,7 @@ export async function prepareRefunds(ctx: Ctx, orderId: string, amountPence: num
       let r: RefundResult;
       try {
         // The refund row's id as the idempotency key: retrying never refunds twice.
-        r = await provider.refund(access, { idempotencyKey: id, paymentId: p.providerPaymentId, amountPence: take, reason });
+        r = await need(provider, 'refund')(access, { idempotencyKey: id, paymentId: p.providerPaymentId, amountPence: take, reason });
       } catch (e) {
         throw new AppError(e instanceof ProviderError ? `${provider.name} didn't refund it: ${e.message}` : `Couldn't reach ${provider.name}, so nothing was refunded. Please try again.`, 'conflict');
       }
@@ -267,7 +268,7 @@ export async function syncPendingRefunds(ctx: Ctx, orderIds?: string[]): Promise
     if (!refund.providerRefundId || (orderIds && !orderIds.includes(payment.orderId))) continue;
     try {
       const { provider, access } = await providerAccess(ctx, payment.brandId, providerOf(payment));
-      const r = await provider.getRefund(access, refund.providerRefundId);
+      const r = await need(provider, 'getRefund')(access, refund.providerRefundId);
       if (await refundUpdated(ctx.db, r)) changed++;
       else console.log(`${provider.id}: refund still`, r.status, refund.id);
     } catch (err) {

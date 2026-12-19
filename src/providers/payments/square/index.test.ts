@@ -10,7 +10,7 @@ const url = new URL('https://auth.example.test/api/payments/square/webhook');
 async function deliver(event: object, signature?: string) {
   const body = JSON.stringify(event);
   const sig = signature ?? (await hmacBase64('sig-key', url.toString() + body));
-  return square.webhook({ url, body, headers: new Headers({ 'x-square-hmacsha256-signature': sig }) });
+  return square.webhook!({ url, body, headers: new Headers({ 'x-square-hmacsha256-signature': sig }) });
 }
 
 describe('Square as a payment provider (D49)', () => {

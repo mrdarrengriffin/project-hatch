@@ -151,33 +151,36 @@ export interface PaymentProvider {
   /** Names of the server settings still missing, for the admin. Never values. */
   missingConfig(environment: ProviderEnvironment): string[];
 
+  // Each ability below is optional: a provider has the ones its capabilities say (a standalone card machine has
+  // none). Core reaches them through `need()` (`./index.ts`), which explains when one is missing.
+
   // Connecting (OAuth providers).
-  authorizeUrl(environment: ProviderEnvironment, state: string): string;
-  exchangeCode(environment: ProviderEnvironment, code: string): Promise<Tokens>;
-  refresh(environment: ProviderEnvironment, refreshToken: string): Promise<Tokens>;
-  revoke(environment: ProviderEnvironment, accessToken: string): Promise<void>;
+  authorizeUrl?(environment: ProviderEnvironment, state: string): string;
+  exchangeCode?(environment: ProviderEnvironment, code: string): Promise<Tokens>;
+  refresh?(environment: ProviderEnvironment, refreshToken: string): Promise<Tokens>;
+  revoke?(environment: ProviderEnvironment, accessToken: string): Promise<void>;
   /** The provider's error means the business withdrew access: reconnecting is the only fix. */
-  isRevoked(e: unknown): boolean;
-  locations(environment: ProviderEnvironment, accessToken: string): Promise<ProviderLocation[]>;
+  isRevoked?(e: unknown): boolean;
+  locations?(environment: ProviderEnvironment, accessToken: string): Promise<ProviderLocation[]>;
 
-  // Card machine payments.
-  startCheckout(a: Access, c: NewCheckout): Promise<CheckoutResult>;
-  getCheckout(a: Access, id: string): Promise<CheckoutResult>;
-  cancelCheckout(a: Access, id: string): Promise<CheckoutResult>;
+  // Card machine payments (levels full and partial).
+  startCheckout?(a: Access, c: NewCheckout): Promise<CheckoutResult>;
+  getCheckout?(a: Access, id: string): Promise<CheckoutResult>;
+  cancelCheckout?(a: Access, id: string): Promise<CheckoutResult>;
   /** The tip on a completed payment, in pence. */
-  tipOn(a: Access, paymentId: string): Promise<number>;
+  tipOn?(a: Access, paymentId: string): Promise<number>;
 
-  // Refunds.
-  refund(a: Access, r: { idempotencyKey: string; paymentId: string; amountPence: number; reason: string }): Promise<RefundResult>;
-  getRefund(a: Access, id: string): Promise<RefundResult>;
+  // Refunds (refunds: 'api').
+  refund?(a: Access, r: { idempotencyKey: string; paymentId: string; amountPence: number; reason: string }): Promise<RefundResult>;
+  getRefund?(a: Access, id: string): Promise<RefundResult>;
 
-  // Card machines.
-  createPairingCode(a: Access, name: string, idempotencyKey: string): Promise<PairingCode>;
-  checkPairingCode(a: Access, id: string): Promise<{ status: 'waiting' | 'paired' | 'expired'; deviceId?: string }>;
-  health(a: Access, deviceId: string): Promise<CardMachineHealth>;
+  // Card machines (pairing: 'code', health).
+  createPairingCode?(a: Access, name: string, idempotencyKey: string): Promise<PairingCode>;
+  checkPairingCode?(a: Access, id: string): Promise<{ status: 'waiting' | 'paired' | 'expired'; deviceId?: string }>;
+  health?(a: Access, deviceId: string): Promise<CardMachineHealth>;
   /** Test mode's simulated card machines. */
   testDevices: readonly { id: string; name: string }[];
 
-  /** Check a webhook's signature (null: not genuine) and say what it was about. */
-  webhook(request: { url: URL; body: string; headers: Headers }): Promise<ProviderEvent | null>;
+  /** Check a webhook's signature (null: not genuine) and say what it was about. Providers without webhooks have none. */
+  webhook?(request: { url: URL; body: string; headers: Headers }): Promise<ProviderEvent | null>;
 }

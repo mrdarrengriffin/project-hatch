@@ -1,4 +1,5 @@
 import { and, eq, ne, sql } from 'drizzle-orm';
+import { need } from '~/providers/payments';
 import { devices, tenants } from '~/db/schema';
 import { ctxForTenant, type Ctx } from '~/server/context';
 import type { Db } from '~/server/db';
@@ -69,7 +70,7 @@ export async function startPairing(ctx: Ctx): Promise<{ id: string; code: string
   const name = await nextName(ctx, 'production');
   let dc;
   try {
-    dc = await provider.createPairingCode(access, `Hatch · ${name}`, crypto.randomUUID());
+    dc = await need(provider, 'createPairingCode')(access, `Hatch · ${name}`, crypto.randomUUID());
   } catch (e) {
     throw new AppError(e instanceof ProviderError ? `${provider.name}: ${e.message}` : `Could not reach ${provider.name}.`, 'conflict');
   }
@@ -104,7 +105,7 @@ export async function checkPairing(ctx: Ctx, id: string): Promise<'paired' | 'wa
   const codeId = t.info?.deviceCodeId;
   if (!codeId) return 'none';
   const { provider, access } = await providerAccess(ctx, t.brandId!, providerOf(t));
-  const dc = await provider.checkPairingCode(access, codeId);
+  const dc = await need(provider, 'checkPairingCode')(access, codeId);
   if (dc.status === 'paired' && dc.deviceId) {
     await paired(ctx.db, t, dc.deviceId);
     await announce(ctx, t.brandId);
@@ -182,7 +183,7 @@ export async function syncTerminalHealth(ctx: Ctx): Promise<number> {
     try {
       const { provider, access } = await providerAccess(ctx, t.brandId!, providerOf(t));
       if (!provider.capabilities.cardMachines?.health) continue;
-      const health = await provider.health(access, t.externalId!);
+      const health = await need(provider, 'health')(access, t.externalId!);
       const before = t.info?.health;
       await ctx.db.update(devices).set({ info: { ...t.info, health } }).where(eq(devices.id, t.id));
       if (before?.status !== health.status || healthProblem(before)?.text !== healthProblem(health)?.text) {

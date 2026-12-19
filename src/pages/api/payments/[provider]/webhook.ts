@@ -15,7 +15,8 @@ import { reportProblem } from '~/modules/problems/service';
  */
 export const POST: APIRoute = async ({ request, url, params }) => {
   const provider = paymentProvider(params.provider ?? '');
-  if (!provider) return new Response('Not found', { status: 404 });
+  // Providers without webhooks (standalone card machines) have no address here.
+  if (!provider?.webhook) return new Response('Not found', { status: 404 });
   const body = await request.text();
   let event;
   try {
