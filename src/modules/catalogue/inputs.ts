@@ -1,3 +1,4 @@
+import { fromLondonInput } from '~/server/time';
 import { z } from 'astro/zod';
 import { ALLERGENS, BADGES, DIETARY_TAGS, type Allergen, type Badge, type DietaryTag } from '~/modules/catalogue/labels';
 
@@ -79,6 +80,19 @@ export const itemInput = z.object({
   tags: z.array(dietaryTag).max(10).default([]),
   badge: badge.nullable(),
   quickAdd: z.boolean(),
+  /** When the sale prices stop, from a `datetime-local` field in London time; blank = no end. */
+  saleEnds: z
+    .string()
+    .nullish()
+    .transform((s, ctx) => {
+      if (!s || !s.trim()) return null;
+      const ms = fromLondonInput(s);
+      if (ms === null) {
+        ctx.addIssue({ code: 'custom', message: 'Enter a date and time, or leave it blank.' });
+        return z.NEVER;
+      }
+      return ms;
+    }),
   /** Price of the first size, when creating an item. */
   price: optionalPrice,
   image: upload,
@@ -86,15 +100,19 @@ export const itemInput = z.object({
 });
 export type ItemInput = z.output<typeof itemInput>;
 
-export const variationInput = z.object({
-  id: id.nullish(),
-  itemId: id,
-  name: optionalText(40),
-  price,
-  cost: optionalPrice,
-  taxRateId: id.nullish(),
-  sku: optionalText(40),
-});
+export const variationInput = z
+  .object({
+    id: id.nullish(),
+    itemId: id,
+    name: optionalText(40),
+    price,
+    /** On sale for (#19); blank = not on sale. */
+    salePrice: optionalPrice,
+    cost: optionalPrice,
+    taxRateId: id.nullish(),
+    sku: optionalText(40),
+  })
+  .refine((v) => v.salePrice === null || v.salePrice < v.price, { message: 'The sale price must be less than the usual price.', path: ['salePrice'] });
 export type VariationInput = z.output<typeof variationInput>;
 
 export const modifierListInput = z

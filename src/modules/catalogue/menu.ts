@@ -1,3 +1,4 @@
+import { priceNow } from './sale';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { hasFeature } from '~/modules/features/service';
 import {
@@ -34,6 +35,10 @@ export interface MenuItem extends CatalogItem {
   soldOut: boolean;
   /** Cheapest variation, for "from £x". */
   fromPence: number;
+  /** Its usual price while that variation is on sale, else null. */
+  fromWasPence: number | null;
+  /** When the sale ends (UTC ms), if it's on and has an end. */
+  saleEndsAt: number | null;
 }
 
 export interface MenuSection {
@@ -65,6 +70,7 @@ function recipesBy<K extends 'variationId' | 'modifierId'>(rows: ({ ingredientId
  */
 export async function loadBrandMenu(ctx: Ctx, brandId: string, menuId?: string | null): Promise<BrandMenu> {
   const t = ctx.tenantId;
+  const now = Date.now();
   const menu = await ctx.db.query.menus.findFirst({
     where: menuId ? and(eq(menus.tenantId, t), eq(menus.brandId, brandId), eq(menus.id, menuId)) : and(eq(menus.tenantId, t), eq(menus.brandId, brandId), eq(menus.isDefault, true)),
   });
@@ -118,7 +124,8 @@ export async function loadBrandMenu(ctx: Ctx, brandId: string, menuId?: string |
         return {
           id: v.id,
           name: v.name,
-          pricePence: v.pricePence,
+          // Priced here once, so the kiosk shows and the checkout charges the same (#19).
+          ...priceNow(v, item.saleEndsAt, now),
           costPence: v.costPence ?? recipeCost(recipe, costs),
           taxRateBp: v.taxRateId ? (rateById.get(v.taxRateId) ?? 0) : 0,
           soldOut: itemOff || off('variation', v.id) || !variationInStock(recipe, stock),
@@ -178,6 +185,8 @@ export async function loadBrandMenu(ctx: Ctx, brandId: string, menuId?: string |
       lists: itemLists,
       soldOut: itemVars.every((v) => v.soldOut),
       fromPence: Math.min(...itemVars.map((v) => v.pricePence)),
+      fromWasPence: [...itemVars].sort((a, b) => a.pricePence - b.pricePence)[0]!.wasPence,
+      saleEndsAt: itemVars.some((v) => v.wasPence !== null) ? item.saleEndsAt : null,
     };
     built.set(itemId, out);
     return out;

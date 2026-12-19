@@ -3,7 +3,8 @@ import { Font } from 'astro:assets';
 import Base from '~/layouts/Base.astro';
 import { ctxFrom } from '~/server/context';
 import { imageUrl } from '~/server/media/images';
-import { ALLERGEN_SHORT, ALLERGENS, BADGES, DIETARY_TAGS } from '~/modules/catalogue/labels';
+import { ALLERGEN_SHORT, ALLERGENS, DIETARY_TAGS } from '~/modules/catalogue/labels';
+import { saleWords } from '~/modules/catalogue/sale';
 import { ALLERGEN_ICONS, DIETARY_ICONS, iconSvg } from '~/modules/catalogue/icons';
 import { loadBrandMenu } from '~/modules/catalogue/menu';
 import { DIETS, dishSuits, extraSuits } from '~/modules/catalogue/diet';
@@ -66,12 +67,17 @@ const sections = menu.sections.filter((s) => s.items.length);
 const popular = [...new Map(items.filter((i) => i.badge === 'popular').map((i) => [i.id, i])).values()];
 const dishCount = new Set(items.map((i) => i.id)).size;
 const initials = brand.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
-// The corner label on a photo: New or Sale, else the first dietary tag (Popular has its own section).
-const flagFor = (i: (typeof items)[number]) =>
-  i.badge && i.badge !== 'popular' ? { text: BADGES[i.badge].replace('!', ''), kind: i.badge } : i.tags[0] ? { text: DIETARY_TAGS[i.tags[0]], kind: i.tags[0], icon: DIETARY_ICONS[i.tags[0]] } : null;
+// Sales and labels (#19, D61): dishes on sale lead the menu as Deals; Sale and New are photo flags, dietary labels green
+// words under the description, and the saving ("Save £1.50 · ends 3pm") a red line below them.
+const onSale = (i: (typeof items)[number]) => i.fromWasPence !== null || i.variations.some((v) => v.wasPence != null);
+const deals = [...new Map(items.filter(onSale).map((i) => [i.id, i])).values()];
+const now = Date.now();
+const saleFor = (i: (typeof items)[number]) => saleWords(i.variations.map((v) => ({ pricePence: v.pricePence, wasPence: v.wasPence ?? null })), i.saleEndsAt, now, formatPence);
+const wasFor = (i: (typeof items)[number]) => formatPence(i.fromWasPence ?? Math.min(...i.variations.filter((v) => v.wasPence != null).map((v) => v.wasPence!)));
 const priceFor = (i: (typeof items)[number]) => `${i.variations.length > 1 ? 'from ' : ''}${formatPence(i.fromPence)}`;
 const icon = {
   plus: 'M12 5v14M5 12h14',
+  tag: 'M3 12V4a1 1 0 011-1h8l9 9-9 9zM8 8h.01',
   star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',
   shield: 'M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z',
   bag: 'M5 8h14l-1 12H6zM9 8V6a3 3 0 016 0v2',
@@ -98,7 +104,8 @@ const menuData: MenuData = Object.fromEntries(
       quickAdd: i.quickAdd && kiosk.quickAdd && i.variations.length === 1 && i.lists.length === 0,
       soldOut: i.soldOut,
       imageUrl: imageUrl(i.imageKey),
-      variations: i.variations.map((v) => ({ id: v.id, name: v.name, pricePence: v.pricePence, soldOut: v.soldOut })),
+      variations: i.variations.map((v) => ({ id: v.id, name: v.name, pricePence: v.pricePence, wasPence: v.wasPence ?? null, soldOut: v.soldOut })),
+      sale: saleFor(i),
       lists: i.lists.map((l) => ({
         id: l.id,
         name: l.name,
@@ -171,6 +178,11 @@ const howPay = offer.howPay;
     </header>
     {/* Jumps to a section; the one in view is marked as the menu scrolls. */}
     <nav class="tabs" data-tabs>
+      {deals.length > 0 && (
+        <button class="tab" data-jump="deals" data-tr>
+          <span class="tab-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icon.tag} /></svg></span>Deals
+        </button>
+      )}
       {popular.length > 0 && (
         <button class="tab" data-jump="popular" data-tr>
           <span class="tab-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d={icon.star} /></svg></span>Popular
@@ -193,43 +205,53 @@ const howPay = offer.howPay;
     </div>
 
     <main class="menu">
-      {popular.length > 0 && (
-        <section class="sec" id="sec-popular">
+      {[
+        { id: 'deals', title: 'Deals', path: icon.tag, list: deals },
+        { id: 'popular', title: 'Popular', path: icon.star, list: popular },
+      ].filter((g) => g.list.length).map((g) => (
+        <section class="sec" id={`sec-${g.id}`}>
           <h2>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d={icon.star} /></svg>
-            <span data-tr>Popular</span> <small data-tr>{popular.length} {popular.length === 1 ? 'dish' : 'dishes'}</small>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={g.path} /></svg>
+            <span data-tr>{g.title}</span> <small data-tr>{g.list.length} {g.list.length === 1 ? 'dish' : 'dishes'}</small>
           </h2>
           <div class="pop">
-            {popular.map((i) => (
+            {g.list.map((i) => (
               <button class="pc" data-item-id={i.id} disabled={i.soldOut}>
                 {imageUrl(i.imageKey) && <img class="pim" src={imageUrl(i.imageKey)} alt="" loading="lazy" decoding="async" />}
-                <span class="price pp" data-tr>{priceFor(i)}</span>
+                <span class:list={['price pp', onSale(i) && 'sale']}>{onSale(i) && <s>{wasFor(i)}</s>}<span data-tr>{priceFor(i)}</span></span>
                 <span class="pb">
                   {i.soldOut ? <span class="pw" data-tr>Sold out today</span> : <span class="pw" data-warn hidden></span>}
+                  {!i.soldOut && (onSale(i) ? <span class="pw sale" data-tr>Sale</span> : i.badge === 'new' && <span class="pw new" data-tr>New</span>)}
                   <span class="pn" data-tr>{i.name}</span>
                 </span>
               </button>
             ))}
           </div>
         </section>
-      )}
+      ))}
       {sections.map((s) => (
         <section class="sec" id={`sec-${s.id}`}>
           <h2 data-tr>{s.name} <small data-tr>{s.items.length} {s.items.length === 1 ? 'dish' : 'dishes'}</small></h2>
           <div class="rows">
             {s.items.map((i) => {
               const photo = imageUrl(i.imageKey);
-              const flag = flagFor(i);
+              const sale = saleFor(i);
               return (
                 <div class="tile">
                   <button class="mr" data-item-id={i.id} disabled={i.soldOut}>
                     <span class="phw">
                       {photo ? <img class="ph" src={photo} alt="" loading="lazy" decoding="async" /> : <span class="ph none">{i.name[0]}</span>}
-                      {i.soldOut ? <span class="so" data-tr>Sold out today</span> : flag && <span class:list={['flag', flag.kind]} data-tr>{'icon' in flag && <Fragment set:html={iconSvg(flag.icon, 12, 2)} />}{flag.text}</span>}
+                      {i.soldOut ? <span class="so" data-tr>Sold out today</span> : (sale || i.badge === 'new') && (
+                        <span class="flags">{sale && <span class="flag sale" data-tr>Sale</span>}{i.badge === 'new' && <span class="flag new" data-tr>New</span>}</span>
+                      )}
                     </span>
                     <span class="bd">
-                      <span class="head"><span class="nm" data-tr>{i.name}</span><span class="price" data-tr>{priceFor(i)}</span></span>
+                      <span class="head"><span class="nm" data-tr>{i.name}</span>{sale ? <span class="price"><s class="was">{wasFor(i)}</s> <span class="now">{formatPence(i.fromPence)}</span></span> : <span class="price" data-tr>{priceFor(i)}</span>}</span>
                       {i.description && <span class="ds" data-tr>{i.description}</span>}
+                      {i.tags.length > 0 && (
+                        <span class="dl">{i.tags.map((t) => <span class:list={[t === 'spicy' && 'hot']} data-tr><Fragment set:html={iconSvg(DIETARY_ICONS[t], 12, 2)} />{DIETARY_TAGS[t]}</span>)}</span>
+                      )}
+                      {sale && <span class="saveline"><span data-tr>{sale.save}</span>{sale.ends && <> · <span data-tr>{sale.ends}</span></>}</span>}
                       <span class="warn" data-warn hidden></span>
                       <span class="algw">
                         {i.allergens.length ? i.allergens.map((a) => <span data-a={a} data-tr><Fragment set:html={iconSvg(ALLERGEN_ICONS[a], 12)} />{ALLERGEN_SHORT[a]}</span>) : <span class="ok" data-tr>No declared allergens</span>}
@@ -381,6 +403,7 @@ const howPay = offer.howPay;
         <div class="tx">
           <h2 data-p-name></h2>
           <p class="desc" data-p-desc></p>
+          <p class="saleline" data-p-sale hidden></p>
           <p class="tags" data-p-tags></p>
           <div class="sh-alg">
             <h3 data-tr>Allergens</h3>
@@ -626,7 +649,7 @@ const howPay = offer.howPay;
         (v) => `<label class="choice${v.soldOut ? ' is-out' : ''}">
           <input type="radio" name="size" value="${v.id}" ${v.id === first?.id ? 'checked' : ''} ${v.soldOut ? 'disabled' : ''}>
           <span class="choice-name">${escapeHtml(tr(v.name))}</span>
-          <span class="choice-price">${v.soldOut ? tr('Sold out') : fmt(v.pricePence)}</span>
+          <span class="choice-price">${v.soldOut ? tr('Sold out') : v.wasPence ? `<span class="now">${fmt(v.pricePence)}</span> <s class="was">${fmt(v.wasPence)}</s>` : fmt(v.pricePence)}</span>
         </label>`,
       )
       .join('');
@@ -732,6 +755,10 @@ const howPay = offer.howPay;
     if (item.imageUrl) photo.src = item.imageUrl;
     photo.hidden = !item.imageUrl;
     // Coloured like the photo labels: spicy red, the rest (vegetarian, vegan, gluten free) green.
+    // On sale (#19): "Sale: save £1.50 · ends 3pm", each part translated.
+    const saleEl = $('[data-p-sale]', productDialog);
+    saleEl.textContent = item.sale ? [tr(item.sale.save.replace(/^Save/, 'Sale: save')), item.sale.ends && tr(item.sale.ends)].filter(Boolean).join(' · ') : '';
+    saleEl.hidden = !item.sale;
     const tagsEl = $('[data-p-tags]', productDialog);
     tagsEl.innerHTML = item.tags.map((t) => `<span class="tag${t === 'Spicy' ? ' hot' : ''}">${cfg.tagIcons[t] ? svg(cfg.tagIcons[t]!, 14) : ''}${escapeHtml(tr(t))}</span>`).join('');
     tagsEl.hidden = !item.tags.length;
@@ -1361,8 +1388,20 @@ const howPay = offer.howPay;
   .menu :global(.mr .ph.none) { display: grid; place-items: center; font-size: 40px; font-weight: 800; color: color-mix(in srgb, var(--muted) 45%, transparent); }
   .menu :global(.flag) { display: inline-flex; align-items: center; gap: 3px; position: absolute; top: 6px; left: 6px; background: var(--surface); color: var(--ink); border-radius: 999px; padding: 3px 8px; font-size: 11px; font-weight: 700; }
   .menu :global(.flag.new) { color: var(--accent); }
-  .menu :global(.flag.sale), .menu :global(.flag.spicy) { color: var(--hit); }
-  .menu :global(.flag.vegetarian), .menu :global(.flag.vegan), .menu :global(.flag.gluten-free) { color: var(--ok-fg); }
+  .menu :global(.flag.sale) { color: var(--hit); }
+  .menu :global(.flags) { position: absolute; top: 6px; left: 6px; z-index: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+  .menu :global(.flags .flag) { position: static; }
+  .menu :global(.mr .price .was), .menu :global(.pc .pp s) { font-weight: 600; text-decoration-thickness: 1.5px; }
+  .menu :global(.mr .price .was) { color: var(--muted); }
+  .menu :global(.mr .price .now) { color: var(--hit); }
+  .menu :global(.dl) { display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: 12px; font-weight: 600; color: var(--ok-fg); }
+  .menu :global(.dl span) { display: inline-flex; align-items: center; gap: 3px; }
+  .menu :global(.dl .hot) { color: var(--hit); }
+  .menu :global(.saveline) { font-size: 12px; font-weight: 700; color: var(--hit); }
+  .menu :global(.pc .pp.sale) { background: var(--hit); color: #fff; }
+  .menu :global(.pc .pp s) { color: rgb(255 255 255 / .75); font-size: 12px; margin-right: 4px; }
+  .menu :global(.pc .pw.sale) { background: var(--hit); color: #fff; }
+  .menu :global(.pc .pw.new) { background: var(--accent); color: #fff; }
   .menu :global(.mr .bd) { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding-top: 2px; }
   .menu :global(.mr .head) { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
   .menu :global(.mr .nm) { font-size: 17px; font-weight: 600; line-height: 1.25; text-wrap: balance; }
@@ -1436,6 +1475,7 @@ const howPay = offer.howPay;
   .sh-l .tx { padding: 22px 26px; display: grid; gap: 8px; align-content: start; }
   .sh-l h2 { font-size: 30px; font-weight: 800; letter-spacing: -.025em; line-height: 1.1; }
   .sh-l .desc { color: var(--muted); font-size: 16px; line-height: 1.5; }
+  .sh-l .saleline { font-size: 14px; font-weight: 700; color: var(--hit); }
   .sh-alg { margin-top: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
   .sh-alg h3 { margin-bottom: 10px; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
   .sh-alg :global(ul) { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; font-size: 15px; font-weight: 600; }
@@ -1479,6 +1519,8 @@ const howPay = offer.howPay;
   .groups :global(.sizes .choice-price) { color: var(--ink); font-weight: 800; font-size: 16px; }
   .groups :global(.sizes .choice:has(input:checked)) { background: var(--surface); color: var(--ink); border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
   .groups :global(.sizes .choice:has(input:checked) .choice-price) { color: var(--ink); }
+  .groups :global(.choice-price .now) { color: var(--hit); }
+  .groups :global(.choice-price .was) { color: var(--muted); font-weight: 600; text-decoration-thickness: 1.5px; }
   /* Options with photos (e.g. drinks): tiles with the photo on top. */
   .groups :global(.tiles .choice) { flex-direction: column; align-items: flex-start; min-width: 140px; padding: 8px 12px 10px; border-radius: 14px; gap: 2px; }
   .groups :global(.choice-photo) { width: 120px; aspect-ratio: 1; object-fit: cover; border-radius: 8px; margin-bottom: 4px; }

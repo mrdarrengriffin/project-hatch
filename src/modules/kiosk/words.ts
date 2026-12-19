@@ -45,6 +45,13 @@ export const WORDS: Record<string, Entry> = {
   },
   'Add {name}': { pl: 'Dodaj: {name}', es: 'Añadir {name}', fr: 'Ajouter {name}' },
   'from {price}': { pl: 'od {price}', es: 'desde {price}', fr: 'à partir de {price}' },
+  // Sales (#19). "up to" first: the shorter template would swallow it.
+  Deals: { pl: 'Promocje', es: 'Ofertas', fr: 'Promos' },
+  'Save up to {price}': { pl: 'Oszczędzasz do {price}', es: 'Ahorra hasta {price}', fr: 'Économisez jusqu’à {price}' },
+  'Save {price}': { pl: 'Oszczędzasz {price}', es: 'Ahorra {price}', fr: 'Économisez {price}' },
+  'Sale: save up to {price}': { pl: 'Promocja: oszczędzasz do {price}', es: 'Oferta: ahorra hasta {price}', fr: 'Promo : économisez jusqu’à {price}' },
+  'Sale: save {price}': { pl: 'Promocja: oszczędzasz {price}', es: 'Oferta: ahorra {price}', fr: 'Promo : économisez {price}' },
+  'ends {time}': { pl: 'do {time}', es: 'hasta las {time}', fr: 'jusqu’à {time}' },
   Language: { pl: 'Język', es: 'Idioma', fr: 'Langue' },
   'Day or night': { pl: 'Dzień lub noc', es: 'Día o noche', fr: 'Jour ou nuit' },
   // Dietary tags

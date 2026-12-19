@@ -40,7 +40,7 @@ INSERT INTO items (id, tenant_id, category_id, name, description, badge, allerge
   ('i_chicken',  't_demo', 'c_burgers', 'Crispy Chicken', 'Buttermilk chicken, slaw, pickles', NULL, '["gluten","milk","eggs","celery"]', '["spicy"]', 1, 2),
   ('i_halloumi', 't_demo', 'c_burgers', 'Halloumi Stack', 'Grilled halloumi, peppers, chilli jam', 'new', '["gluten","milk","sesame"]', '["vegetarian"]', 1, 3),
   ('i_margh',    't_demo', 'c_pizza',   'Margherita', 'Tomato, fior di latte, basil', 'popular', '["gluten","milk"]', '["vegetarian"]', 1, 1),
-  ('i_pepperoni','t_demo', 'c_pizza',   'Pepperoni', 'Tomato, mozzarella, pepperoni, hot honey', 'sale', '["gluten","milk","sulphites"]', '["spicy"]', 1, 2),
+  ('i_pepperoni','t_demo', 'c_pizza',   'Pepperoni', 'Tomato, mozzarella, pepperoni, hot honey', NULL, '["gluten","milk","sulphites"]', '["spicy"]', 1, 2),
   ('i_fries',    't_demo', 'c_sides',   'Fries', 'Skin-on, sea salt', 'popular', '[]', '["vegan","gluten-free"]', 1, 1),
   ('i_loaded',   't_demo', 'c_sides',   'Loaded Fries', 'Cheese sauce, jalapeños, crispy onions', NULL, '["milk","gluten"]', '["vegetarian","spicy"]', 1, 2),
   ('i_rings',    't_demo', 'c_sides',   'Onion Rings', 'Beer battered', NULL, '["gluten","sulphites"]', '["vegan"]', 1, 3),
@@ -98,6 +98,9 @@ INSERT INTO modifiers (id, tenant_id, list_id, name, price_pence, cost_pence, al
   ('m_truffle',    't_demo', 'ml_seasoning','Truffle & parmesan', 150,   40, '["milk"]', 0, 2);
 -- Who an extra suits defaults to everyone; bacon suits neither vegans nor vegetarians.
 UPDATE modifiers SET diet = 'meat' WHERE tenant_id = 't_demo' AND id = 'm_bacon';
+-- On sale (#19): Pepperoni, with no end.
+UPDATE variations SET sale_price_pence = 800 WHERE tenant_id = 't_demo' AND id = 'v_pep_10';
+UPDATE variations SET sale_price_pence = 1000 WHERE tenant_id = 't_demo' AND id = 'v_pep_12';
 
 INSERT INTO item_modifier_lists (tenant_id, item_id, list_id, sort) VALUES
   ('t_demo', 'i_classic',   'ml_add',       1),

@@ -32,6 +32,8 @@ export interface MenuDataVariation {
   id: string;
   name: string;
   pricePence: number;
+  /** The usual price while this size is on sale (#19), else null. */
+  wasPence?: number | null;
   soldOut: boolean;
 }
 
@@ -41,6 +43,8 @@ export interface MenuDataItem {
   description: string;
   allergens: Allergen[];
   tags: string[];
+  /** On sale: "Save £1.50" and "ends 3pm" (or null), in English; null when not on sale. */
+  sale?: { save: string; ends: string | null } | null;
   /** The diets it suits, for "Dietary needs?". */
   suits: Diet[];
   quickAdd: boolean;

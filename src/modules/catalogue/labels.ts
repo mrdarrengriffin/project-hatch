@@ -44,7 +44,7 @@ export const DIETARY_TAGS = {
 export type DietaryTag = keyof typeof DIETARY_TAGS;
 
 /** Short promo label on a product tile. */
-export const BADGES = { new: 'New!', sale: 'Sale!', popular: 'Popular' } as const;
+export const BADGES = { new: 'New!', popular: 'Popular' } as const;
 export type Badge = keyof typeof BADGES;
 
 /** Allergens in their legal-list order, for showing combined lists consistently. */

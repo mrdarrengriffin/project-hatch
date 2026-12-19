@@ -40,7 +40,10 @@ export interface CatalogVariation {
   id: string;
   /** Empty for an item's only variation. */
   name: string;
+  /** What it sells for now: the sale price while a sale is on (#19). */
   pricePence: number;
+  /** The usual price while it's on sale, else null. */
+  wasPence?: number | null;
   costPence: number | null;
   taxRateBp: number;
   soldOut: boolean;

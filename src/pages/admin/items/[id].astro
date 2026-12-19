@@ -1,4 +1,5 @@
 ---
+import { toLondonInput } from '~/server/time';
 import { actions } from 'astro:actions';
 import AdminShell from '~/components/AdminShell.astro';
 import PhotoInput from '~/components/PhotoInput.astro';
@@ -57,11 +58,15 @@ const v = {
   description: item?.description ?? '',
   categoryId: item?.categoryId ?? Astro.url.searchParams.get('category') ?? cats[0]!.id,
   badge: item?.badge ?? '',
+  saleEnds: item?.saleEndsAt ? toLondonInput(item.saleEndsAt) : '',
   quickAdd: item?.quickAdd ?? true,
   allergens: new Set<string>(item?.allergens ?? []),
   tags: new Set<string>(item?.tags ?? []),
 };
 const err = problem?.fields ?? {};
+// Sales (#19): a sale price on any size puts the dish on sale, until the end below if there is one.
+const hasSalePrice = !!item?.variations.some((x) => x.salePricePence !== null);
+const saleEnded = hasSalePrice && item?.saleEndsAt != null && item.saleEndsAt <= Date.now();
 const linked = links.map((l) => ({ link: l, list: lists.find((x) => x.id === l.listId)! })).filter((x) => x.list);
 const unlinked = lists.filter((l) => !links.some((x) => x.listId === l.id));
 const rule = (min: number, max: number) => (min === 0 ? `optional, up to ${max}` : min === max ? `choose ${min}` : `choose ${min}–${max}`);
@@ -121,6 +126,14 @@ const margin = (price: number, cost: number | null) => (cost === null ? '' : `${
           {Object.entries(BADGES).map(([key, label]) => <option value={key} selected={key === v.badge}>{label}</option>)}
         </select>
       </label>
+      {item && (
+        <label>
+          Sale ends
+          <input type="datetime-local" name="saleEnds" value={v.saleEnds} />
+          <small class="form-text d-block">{saleEnded ? 'This sale has ended: the usual prices are back. Clear the sale prices, or set a new end.' : hasSalePrice ? 'Blank: on sale until you remove the sale prices.' : 'Give a size a sale price below to put this dish on sale.'}</small>
+          {err.saleEnds && <span class="field-error">{err.saleEnds}</span>}
+        </label>
+      )}
       <label class="check"><input type="checkbox" name="quickAdd" checked={v.quickAdd} /> Quick add from the menu (only for items with one size and no extras, e.g. drinks and sauces)</label>
     </div>
     <PhotoInput imageKey={item?.imageKey} />
@@ -138,6 +151,8 @@ const margin = (price: number, cost: number | null) => (cost === null ? '' : `${
           {stockOn ? 'Each size has its own price, cost and recipe. Leave cost blank to work it out from the recipe.' : 'Each size has its own price and cost.'} One size shows
           no picker on the kiosk.
         </p>
+        {/* A size that didn't save says why (the form doesn't say which size, so it shows once, above them). */}
+        {[err.price, err.salePrice, err.cost].filter(Boolean).map((m) => <p class="field-error">That size wasn't saved: {m}</p>)}
         {item.variations.map((variation, i) => {
           const recipe = recipes.get(variation.id) ?? [];
           const fromRecipe = !stockOn ? null : recipeCost(recipe.map((r) => ({ ingredientId: r.ingredientId, qty: r.qty })), costs);
@@ -149,6 +164,7 @@ const margin = (price: number, cost: number | null) => (cost === null ? '' : `${
                 <input type="hidden" name="itemId" value={item.id} />
                 <label>Size name <input name="name" value={variation.name} maxlength="40" placeholder={item.variations.length > 1 ? 'e.g. Large' : '(only size)'} /></label>
                 <label>Price (£) <input name="price" value={penceToInput(variation.pricePence)} required inputmode="decimal" /></label>
+                <label>Sale price (£) <input name="salePrice" value={variation.salePricePence === null ? '' : penceToInput(variation.salePricePence)} inputmode="decimal" placeholder="not on sale" /></label>
                 <label>
                   Cost (£) <input name="cost" value={variation.costPence === null ? '' : penceToInput(variation.costPence)} inputmode="decimal" placeholder={fromRecipe === null ? 'unknown' : `${penceToInput(fromRecipe)} (recipe)`} />
                 </label>
@@ -164,6 +180,7 @@ const margin = (price: number, cost: number | null) => (cost === null ? '' : `${
               <p class="muted">
                 {formatPence(variation.pricePence)}
                 {cost !== null && ` · cost ${formatPence(cost)} · ${margin(variation.pricePence, cost)}`}
+                {variation.salePricePence !== null && ` · on sale at ${formatPence(variation.salePricePence)}${cost !== null ? ` (${margin(variation.salePricePence, cost)})` : ''}${saleEnded ? ', ended' : ''}`}
               </p>
               {stockOn && <details>
                 <summary>Recipe ({recipe.length ? recipe.map((r) => `${r.qty} ${r.name}`).join(', ') : 'none: unlimited'})</summary>

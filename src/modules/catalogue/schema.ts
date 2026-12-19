@@ -44,6 +44,8 @@ export const items = sqliteTable(
     allergens: text('allergens', { mode: 'json' }).$type<Allergen[]>().notNull().default([]),
     tags: text('tags', { mode: 'json' }).$type<DietaryTag[]>().notNull().default([]),
     badge: text('badge').$type<Badge>(),
+    /** When the sizes' sale prices stop (UTC ms); null = until they're removed. */
+    saleEndsAt: integer('sale_ends_at'),
     /** Offer "Add" straight from the menu as well as "Customise", when no choice is required. */
     quickAdd: bool('quick_add', true),
     sort: sort(),
@@ -62,6 +64,8 @@ export const variations = sqliteTable(
     /** Empty for an item's only variation. */
     name: text('name').notNull().default(''),
     pricePence: integer('price_pence').notNull(),
+    /** On sale for this, until the item's sale ends (#19, D61); null when not on sale. */
+    salePricePence: integer('sale_price_pence'),
     /** Manual cost; when null, the recipe's cost is used if every ingredient has one. */
     costPence: integer('cost_pence'),
     taxRateId: text('tax_rate_id').references(() => taxRates.id),
