@@ -35,6 +35,7 @@ One feature at a time, in this order (agreed 2026-12-18). New ideas join the end
 5. **Public demo** (#21): try Hatch before signing up, reset nightly.
 6. **Self-service sign-up** (#22): free; fees start when a card provider is connected.
 7. **Billing in the admin** (#26): invoices, the extras a business has, usage and limits.
+8. **Automatic busy** (#27): Busy switches on and off from the queue.
 
 Open question: how Hatch charges businesses (#23), helped by research comparing UK card providers (#24, a brief for another researcher).
 
