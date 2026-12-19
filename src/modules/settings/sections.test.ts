@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fieldsOf } from './form';
 import { kdsSettings, kioskSettings, paymentSettings } from './groups';
-import { canOpen, formParts, SECTIONS, sectionsFor } from './sections';
+import { canOpen, formParts, SECTIONS, sectionsFor, sectionsWith } from './sections';
 import { DEFAULT_PERMISSIONS, permissionsFor } from '../staff/permissions';
 
 describe('settings sections (docs/structure.md)', () => {
@@ -9,9 +9,14 @@ describe('settings sections (docs/structure.md)', () => {
 
   it('owners see every section; managers the day-to-day ones; staff none (by default)', () => {
     expect(sectionsFor(person('owner')).map((s) => s.id)).toEqual(SECTIONS.map((s) => s.id));
-    expect(sectionsFor(person('manager')).map((s) => s.id)).toEqual(['kiosk', 'kitchen-display', 'printing', 'statuses', 'reasons']);
+    expect(sectionsFor(person('manager')).map((s) => s.id)).toEqual(['kiosk', 'phone', 'kitchen-display', 'printing', 'statuses', 'reasons']);
     expect(sectionsFor(person('staff'))).toEqual([]);
     expect(canOpen(person('manager'), SECTIONS.find((s) => s.id === 'payments')!)).toBe(false);
+  });
+
+  it('leaves out the sections of optional features a business hasn’t got (D58)', () => {
+    expect(sectionsWith(SECTIONS, new Set()).map((s) => s.id)).not.toContain('phone');
+    expect(sectionsWith(SECTIONS, new Set(['phone'])).map((s) => s.id)).toContain('phone');
   });
 
   it('saving the Stock and Menus pages’ settings needs stock and menu; sections need settings or the owner', () => {

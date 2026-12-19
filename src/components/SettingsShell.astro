@@ -1,7 +1,9 @@
 ---
 import AdminShell from '~/components/AdminShell.astro';
 import type { FormProblem } from '~/server/admin/forms';
-import { SECTIONS, canOpen, type Section } from '~/modules/settings/sections';
+import { SECTIONS, canOpen, sectionsWith, type Section } from '~/modules/settings/sections';
+import { features } from '~/modules/features/service';
+import { ctxFrom } from '~/server/context';
 
 /**
  * The Settings page frame (docs/structure.md): the sections menu down the side, the section's title and one line
@@ -14,7 +16,7 @@ interface Props {
 }
 const { section, note, problem } = Astro.props;
 const { user } = Astro.locals;
-const visible = SECTIONS.filter((s) => canOpen(user, s));
+const visible = sectionsWith(SECTIONS, await features(ctxFrom(Astro.locals))).filter((s) => canOpen(user, s));
 ---
 
 <AdminShell title="Settings" note={note} problem={problem}>

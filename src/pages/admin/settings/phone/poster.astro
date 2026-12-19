@@ -1,0 +1,58 @@
+---
+import { Font } from 'astro:assets';
+import Base from '~/layouts/Base.astro';
+import { ctxFrom } from '~/server/context';
+import { qrSvg } from '~/server/qr';
+import { canOpen, sectionById } from '~/modules/settings/sections';
+import { hasFeature } from '~/modules/features/service';
+import { getSettings } from '~/modules/settings/service';
+import { phoneSettings } from '~/modules/settings/groups';
+import { currentBrand } from '~/modules/tenancy/service';
+
+/** The phone ordering poster (#29): an A4 page to print, with the business's name, the QR code and its address. */
+const section = sectionById('phone')!;
+if (!canOpen(Astro.locals.user, section)) return new Response('You do not have access to these settings.', { status: 403 });
+const ctx = ctxFrom(Astro.locals);
+if (!(await hasFeature(ctx, 'phone'))) return new Response('Not found', { status: 404 });
+const [brand, phone] = await Promise.all([currentBrand(ctx), getSettings(ctx, phoneSettings)]);
+const orderUrl = `${Astro.url.origin}/order`;
+---
+
+<Base title={`Poster · ${brand.name}`}>
+  <Font slot="head" cssVariable="--font-inter" preload />
+  <div class="bar">
+    <a href="/admin/settings/phone">← Phone ordering</a>
+    <button type="button" data-print>Print</button>
+  </div>
+  <main class="poster">
+    <p class="brand">{brand.name}</p>
+    <h1>{phone.posterHeading}</h1>
+    <div class="qr" set:html={qrSvg(orderUrl, { title: `QR code for ${orderUrl}` })} />
+    <p class="note">{phone.posterNote}</p>
+    <p class="url">{orderUrl.replace(/^https?:\/\//, '')}</p>
+  </main>
+</Base>
+
+<script>
+  document.querySelector('[data-print]')?.addEventListener('click', () => print());
+</script>
+
+<style>
+  :global(body) { margin: 0; background: #f3f3f1; font-family: var(--font-inter), system-ui, sans-serif; color: #18181b; }
+  .bar { display: flex; justify-content: space-between; align-items: center; max-width: 210mm; margin: 16px auto; font-size: 14px; }
+  .bar a { color: #52525b; }
+  .bar button { font: inherit; font-weight: 600; padding: 8px 16px; border-radius: 6px; border: 0; background: #e8590c; color: #fff; cursor: pointer; }
+  .poster { box-sizing: border-box; width: 210mm; min-height: 297mm; margin: 0 auto 24px; padding: 28mm 20mm; background: #fff; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8mm; }
+  .brand { margin: 0; font-size: 20pt; font-weight: 600; color: #52525b; }
+  h1 { margin: 0; font-size: 44pt; line-height: 1.05; letter-spacing: -0.02em; }
+  .qr { width: 120mm; color: #000; }
+  .qr :global(svg) { display: block; width: 100%; height: auto; }
+  .note { margin: 0; font-size: 18pt; max-width: 150mm; }
+  .url { margin: auto 0 0; font-size: 13pt; color: #71717a; }
+  @page { size: A4; margin: 0; }
+  @media print {
+    :global(body) { background: #fff; }
+    .bar { display: none; }
+    .poster { margin: 0; height: 297mm; }
+  }
+</style>

@@ -180,6 +180,19 @@ export const accessSettings = defineGroup({
   }),
 });
 
+/** Phone ordering (#29): customers scan the QR poster and order on their own phone, then pay at the window. */
+export const phoneSettings = defineGroup({
+  id: 'phone',
+  label: 'Phone ordering',
+  scopes: ['account'],
+  schema: z.object({
+    /** Off until the owner switches it on: the QR poster's address says "not taking phone orders" until then. */
+    enabled: z.boolean().default(false),
+    posterHeading: text(60, 'Order on your phone'),
+    posterNote: text(120, 'Scan, order, then pay at the window. We’ll call your name.'),
+  }),
+});
+
 export const SETTINGS_GROUPS = [
   businessSettings,
   orderingSettings,
@@ -189,4 +202,5 @@ export const SETTINGS_GROUPS = [
   printingSettings,
   stockSettings,
   accessSettings,
+  phoneSettings,
 ] as const;

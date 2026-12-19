@@ -1,7 +1,7 @@
 import type { FeatureId } from '~/modules/features/catalogue';
 import { allows, type Need } from '../staff/permissions';
 import type { SettingsGroup } from './resolve';
-import { businessSettings, kdsSettings, kioskSettings, orderingSettings, paymentSettings, printingSettings, stockSettings } from './groups';
+import { businessSettings, kdsSettings, kioskSettings, orderingSettings, paymentSettings, phoneSettings, printingSettings, stockSettings } from './groups';
 
 /**
  * The Settings page's sections (docs/structure.md): what each shows, in what order, and who may change it. Settings
@@ -30,6 +30,8 @@ export interface Section {
   parts: SectionPart[];
   /** Rendered by its own page in `src/pages/admin/settings/` rather than the generic form. */
   custom?: boolean;
+  /** Shown only when the business has this optional feature (D58). */
+  feature?: FeatureId;
 }
 
 export const SECTIONS: Section[] = [
@@ -70,6 +72,14 @@ export const SECTIONS: Section[] = [
       { group: kioskSettings, heading: 'After ordering', keys: ['thankYouHeading', 'thankYouMessage', 'returnAfterOrderSeconds'] },
       { group: kioskSettings, heading: 'If nobody touches the screen', keys: ['inactivityMinutes', 'inactivityWarningSeconds'] },
     ],
+  },
+  {
+    id: 'phone',
+    label: 'Phone ordering',
+    description: 'Customers scan a QR code to order on their own phone, then pay at the window.',
+    access: 'manager',
+    feature: 'phone',
+    parts: [{ group: phoneSettings, heading: 'Phone ordering', keys: ['enabled', 'posterHeading', 'posterNote'], feature: 'phone' }],
   },
   {
     id: 'kitchen-display',
@@ -129,6 +139,9 @@ export function sectionsFor(user: Person): Section[] {
   return SECTIONS.filter((s) => canOpen(user, s));
 }
 
+/** The sections a business has: those of optional features it hasn't got are left out (D58). */
+export const sectionsWith = (sections: Section[], has: Set<FeatureId>) => sections.filter((s) => !s.feature || has.has(s.feature));
+
 /** Label and one line of help for every setting, in plain words (docs/structure.md). Keyed `group.key`. */
 export const FIELD_TEXT: Record<string, { label: string; help?: string }> = {
   'business.dayStartsAt': { label: 'Business day starts at', help: 'Orders before this time count towards the previous day, for late-night trading. 24-hour time, e.g. 04:00.' },
@@ -165,6 +178,9 @@ export const FIELD_TEXT: Record<string, { label: string; help?: string }> = {
   'kds.theme': { label: 'Colours', help: 'Night is dark, day is light. Automatic switches at the kiosk night times (Settings → Kiosk).' },
   'kds.lateAfterMinutes': { label: 'An order is late after (minutes)', help: 'Late tickets turn red.' },
   'kds.readyStripAfterMinutes': { label: 'Move ready orders to the Ready strip after (minutes)', help: 'Ready orders shrink to their number along the top, so the board shows what still needs making. 0 for straight away.' },
+  'phone.enabled': { label: 'Take orders on phones', help: 'Customers who scan your QR code can order. Off: the page says you’re not taking phone orders. Pausing or closing on the kitchen display stops phone orders too.' },
+  'phone.posterHeading': { label: 'Poster heading', help: 'The big words above the QR code.' },
+  'phone.posterNote': { label: 'Poster note', help: 'One line under the QR code.' },
   'kiosk.askCustomerName': { label: 'Ask for the customer\'s name', help: 'Shown on the kitchen display and receipt so you can call it out.' },
   'kiosk.showLocation': { label: 'Show where you are trading', help: 'e.g. "Today at Market Square" on the kiosk.' },
   'kiosk.quickAdd': { label: 'One tap to add simple items', help: 'Items with one size and no extras to choose (drinks, sauces) get a + that adds them straight to the basket.' },

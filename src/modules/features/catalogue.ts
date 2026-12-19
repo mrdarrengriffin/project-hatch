@@ -11,6 +11,10 @@ export const FEATURES = {
     name: 'AI',
     description: 'AI menu photos. A paid extra; which models it uses is set under AI.',
   },
+  phone: {
+    name: 'Phone ordering',
+    description: 'Customers scan a QR code to order on their own phone, then pay at the window. The owner switches it on and prints the QR poster.',
+  },
   languages: {
     name: 'Kiosk languages',
     description: 'Customers can switch the kiosk to Polish, Spanish or French; the owner picks which, and types translations of the menu.',
