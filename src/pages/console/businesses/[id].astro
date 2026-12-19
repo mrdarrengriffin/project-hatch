@@ -21,6 +21,13 @@ import { inviteLink } from '~/modules/staff/invites';
 import { noteFrom, zodProblem, type FormProblem } from '~/server/admin/forms';
 import { getDb } from '~/server/db';
 import { AppError } from '~/server/errors';
+import { billingAccountFromForm, billingAccountInput, invoiceStatusInput } from '~/modules/billing/inputs';
+import { billingAccount, invoicesFor, saveBillingAccount, setInvoiceStatus } from '~/modules/billing/service';
+import { isOverdue } from '~/modules/billing/rules';
+import { bpToPercent } from '~/modules/catalogue/vat';
+import { formatPence } from '~/modules/catalogue/pricing/price-basket';
+import { penceToInput } from '~/modules/catalogue/inputs';
+import { businessDate } from '~/server/time';
 
 const db = getDb();
 const id = Astro.params.id!;
@@ -62,6 +69,21 @@ if (Astro.request.method === 'POST') {
       await saveBusinessAi(db, id, parsed.data);
       return Astro.redirect(`/businesses/${id}?note=saved#ai`);
     }
+  } else if (intent === 'billing') {
+    const parsed = billingAccountInput.safeParse(billingAccountFromForm(form));
+    if (!parsed.success) problem = zodProblem(parsed.error);
+    else {
+      await saveBillingAccount(db, id, parsed.data);
+      return Astro.redirect(`/businesses/${id}?note=saved#billing`);
+    }
+  } else if (intent === 'invoice') {
+    // Paid by hand (until paying online lands, #23), cancelled, or back to due.
+    const parsed = invoiceStatusInput.safeParse({ id: form.get('id'), status: form.get('status'), note: String(form.get('note') ?? '') });
+    if (!parsed.success) problem = zodProblem(parsed.error);
+    else {
+      await setInvoiceStatus(db, id, parsed.data.id, parsed.data.status, parsed.data.note);
+      return Astro.redirect(`/businesses/${id}?note=saved#billing`);
+    }
   } else if (intent === 'support') {
     // Support access: a one-time link into the business's admin.
     const token = await issueSupportTicket(id, Astro.locals.user!.id);
@@ -85,6 +107,7 @@ const business = (await load())!;
 const { tenant, owners, invites } = business;
 const origin = businessOrigin(Astro.url, tenant.slug);
 const thisMonth = londonMonth(new Date());
+const [account, invoiceRows] = await Promise.all([billingAccount(db, id), invoicesFor(db, id)]);
 const [problems, ai, defaults, usageGroups, grants] = await Promise.all([
   recentProblems(db, { tenantId: id }),
   businessAiState(db, id),
@@ -205,6 +228,62 @@ const statusLabel = (s: string) => s[0]!.toUpperCase() + s.slice(1);
       </table>
       <div><button class="btn btn-primary">Save features</button></div>
     </form>
+  </section>
+
+  <section class="panel" id="billing">
+    <h2>Billing</h2>
+    <p class="muted mb-0">
+      Hatch’s fee: a share of everything this business takes through Hatch (card and cash, after refunds; test orders and
+      tips left out). An invoice is issued on the 1st for the month before, due in 14 days. A monthly minimum tops a full
+      month up; the month billing starts is never topped up. VAT and the details on invoices are in Settings.
+    </p>
+    <form method="post" class="d-grid gap-3">
+      <input type="hidden" name="intent" value="billing" />
+      <label class="check"><input type="checkbox" name="on" checked={account?.on ?? false} /> Bill this business</label>
+      <div class="row">
+        <label>Fee (%) <input name="fee" inputmode="decimal" value={account ? bpToPercent(account.feeBp) : ''} placeholder="e.g. 2.5" style="max-width: 8rem" required />
+          {problem?.fields.feeBp && <span class="field-error">{problem.fields.feeBp}</span>}</label>
+        <label>Monthly minimum (£) <input name="minimum" inputmode="decimal" value={account?.minimumPence == null ? '' : penceToInput(account.minimumPence)} placeholder="none" style="max-width: 8rem" />
+          {problem?.fields.minimumPence && <span class="field-error">{problem.fields.minimumPence}</span>}</label>
+        <label>Billing from <input type="date" name="billFrom" value={account?.billFrom ?? businessDate()} required />
+          {problem?.fields.billFrom && <span class="field-error">{problem.fields.billFrom}</span>}</label>
+      </div>
+      <div><button class="btn btn-primary">Save billing</button></div>
+    </form>
+    {invoiceRows.length > 0 && (
+      <table>
+        <thead><tr><th>Invoice</th><th>Month</th><th>Takings</th><th>Total</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+          {invoiceRows.map((i) => (
+            <tr>
+              <td>{i.number}</td>
+              <td>{i.period}</td>
+              <td>{formatPence(i.takingsPence)}</td>
+              <td>{formatPence(i.totalPence)}</td>
+              <td>
+                {i.status === 'paid' ? `Paid ${date(i.paidAt!)}` : i.status === 'void' ? 'Cancelled' : isOverdue(i.status, i.dueAt.getTime(), Date.now()) ? `Overdue (due ${date(i.dueAt)})` : `Due ${date(i.dueAt)}`}
+                {i.note && <div class="muted small">{i.note}</div>}
+              </td>
+              <td>
+                <form method="post" class="d-flex gap-2 align-items-center">
+                  <input type="hidden" name="intent" value="invoice" />
+                  <input type="hidden" name="id" value={i.id} />
+                  {i.status === 'due' ? (
+                    <>
+                      <input name="note" maxlength="200" placeholder="How it was paid, or why cancelled" aria-label={`${i.number}: note`} />
+                      <button class="btn small" name="status" value="paid">Mark paid</button>
+                      <button class="btn small" name="status" value="void">Cancel</button>
+                    </>
+                  ) : (
+                    <button class="btn small" name="status" value="due">Back to due</button>
+                  )}
+                </form>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    )}
   </section>
 
   <section class="panel" id="ai">

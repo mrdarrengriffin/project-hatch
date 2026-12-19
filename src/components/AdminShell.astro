@@ -9,6 +9,7 @@ import { ctxFrom } from '~/server/context';
 import { inTestMode } from '~/modules/payments/connections';
 import { currentNotice } from '~/modules/platform/service';
 import { features } from '~/modules/features/service';
+import { isBilled } from '~/modules/billing/service';
 import type { FeatureId } from '~/modules/features/catalogue';
 import NoticeBanner from './NoticeBanner.astro';
 import SupportBanner from './SupportBanner.astro';
@@ -32,6 +33,7 @@ type Link = { href: string; label: string; need?: Need; feature?: FeatureId; mat
 const ctx = ctxFrom(Astro.locals);
 // The optional features this business has been given (D58).
 const have = await features(ctx);
+const billed = allows(user, 'owner') && (await isBilled(ctx.db, ctx.tenantId));
 const allSections: { label?: string; links: Link[] }[] = [
   {
     links: [
@@ -55,6 +57,8 @@ const allSections: { label?: string; links: Link[] }[] = [
       { href: '/admin/reports', label: 'Reports', need: 'reports' },
       { href: '/admin/devices', label: 'Devices', need: 'devices' },
       ...(sectionsFor(user).length ? [{ href: '/admin/settings', label: 'Settings', match: (p: string) => p.startsWith('/admin/settings') }] : []),
+      // Billing (#26): owners, once Hatch bills this business (or has invoiced it before).
+      ...(billed ? [{ href: '/admin/billing', label: 'Billing', need: 'owner' as const }] : []),
     ],
   },
 ];

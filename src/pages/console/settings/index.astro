@@ -9,25 +9,37 @@ import { getNotice, newBusinessDefaults, saveNotice } from '~/modules/platform/s
 import { noteFrom, zodProblem, type FormProblem } from '~/server/admin/forms';
 import { getDb } from '~/server/db';
 import { toLondonInput } from '~/server/time';
+import { platformBillingFromForm, platformBillingInput } from '~/modules/billing/inputs';
+import { platformBilling, savePlatformBilling } from '~/modules/billing/service';
 
-/** Platform settings (issue #12): the notice to every business, and what new businesses start with. */
+/** Platform settings (issue #12): the notice to every business, invoice details (#26), and what new businesses start with. */
 const db = getDb();
 let problem: FormProblem | null = null;
 let posted: Record<string, string> | null = null;
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
-  const parsed = noticeInput.safeParse(noticeFromForm(form));
-  if (parsed.success) {
+  // Invoices (#26): Hatch's VAT rate and the details printed on every invoice.
+  if (form.get('intent') === 'billing') {
+    const parsedBilling = platformBillingInput.safeParse(platformBillingFromForm(form));
+    if (parsedBilling.success) {
+      await savePlatformBilling(db, parsedBilling.data);
+      return Astro.redirect('/settings?note=saved#billing');
+    }
+    problem = zodProblem(parsedBilling.error);
+    Astro.response.status = 400;
+  }
+  const parsed = form.get('intent') === 'billing' ? null : noticeInput.safeParse(noticeFromForm(form));
+  if (parsed?.success) {
     await saveNotice(db, parsed.data);
     return Astro.redirect('/settings?note=saved');
   }
-  problem = zodProblem(parsed.error);
-  posted = Object.fromEntries(['on', 'message', 'from', 'until'].map((k) => [k, String(form.get(k) ?? '')]));
+  if (parsed) problem = zodProblem(parsed.error);
+  if (parsed) posted = Object.fromEntries(['on', 'message', 'from', 'until'].map((k) => [k, String(form.get(k) ?? '')]));
   Astro.response.status = 400;
 }
 
-const [notice, defaults] = await Promise.all([getNotice(db), newBusinessDefaults(db)]);
+const [notice, defaults, billing] = await Promise.all([getNotice(db), newBusinessDefaults(db), platformBilling(db)]);
 const values = posted
   ? { on: posted.on === 'on', message: posted.message!, from: posted.from!, until: posted.until! }
   : {
@@ -73,6 +85,22 @@ const own = (yes: boolean) => (yes ? 'Changed here' : 'Hatch’s defaults');
         </label>
       </div>
       <div><button class="btn btn-primary">Save notice</button></div>
+    </form>
+  </section>
+
+  <section class="panel" id="billing">
+    <h2>Invoices</h2>
+    <p class="muted mb-0">Hatch’s VAT rate (0 until Hatch is VAT registered) and who invoices are from. Each invoice keeps the details it was issued with; changes here apply from the next one. Businesses’ fees are set on each business.</p>
+    <form method="post" class="d-grid gap-3">
+      <input type="hidden" name="intent" value="billing" />
+      <div class="row">
+        <label>VAT rate (%) <input name="vat" inputmode="decimal" value={bpToPercent(billing.vatBp)} style="max-width: 8rem" required />
+          {problem?.fields.vatBp && <span class="field-error">{problem.fields.vatBp}</span>}</label>
+        <label>VAT number <input name="vatNumber" maxlength="20" value={billing.vatNumber} placeholder="none" style="max-width: 14rem" /></label>
+      </div>
+      <label>Name on invoices <input name="name" maxlength="100" value={billing.name} placeholder="e.g. your company’s registered name" /></label>
+      <label>Address on invoices <textarea name="address" maxlength="300" rows="3">{billing.address}</textarea></label>
+      <div><button class="btn btn-primary">Save invoice details</button></div>
     </form>
   </section>
 

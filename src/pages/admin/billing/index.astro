@@ -1,0 +1,99 @@
+---
+import AdminShell from '~/components/AdminShell.astro';
+import { FEATURES, type FeatureId } from '~/modules/features/catalogue';
+import { activeFeatures } from '~/modules/features/rules';
+import { grantsFor } from '~/modules/features/service';
+import { aiUsage } from '~/modules/ai/service';
+import { londonMonth, monthRange, summariseUsage } from '~/modules/ai/usage';
+import { bpToPercent } from '~/modules/catalogue/vat';
+import { formatPence } from '~/modules/catalogue/pricing/price-basket';
+import { feeSoFar, invoicesFor } from '~/modules/billing/service';
+import { isOverdue } from '~/modules/billing/rules';
+import { ctxFrom } from '~/server/context';
+
+/**
+ * Billing (#26, D57, D62), owners only: the fee so far this month, the invoices, the extras the business has and its
+ * usage. Paying online waits for #23 (which payment service collects invoices).
+ */
+const ctx = ctxFrom(Astro.locals);
+const now = Date.now();
+const [soFar, invoiceRows, grants, usage] = await Promise.all([
+  feeSoFar(ctx, now),
+  invoicesFor(ctx.db, ctx.tenantId),
+  grantsFor(ctx.db, ctx.tenantId),
+  aiUsage(ctx.db, { ...monthRange(londonMonth(new Date(now))), tenantId: ctx.tenantId }),
+]);
+const active = activeFeatures(grants, new Date(now));
+const extras = grants.filter((g) => active.has(g.feature as FeatureId));
+const aiPhotos = summariseUsage(usage).totals.used;
+const day = (d: string | Date) =>
+  (typeof d === 'string' ? new Date(`${d}T12:00:00Z`) : d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/London' });
+const monthName = (period: string) => new Date(`${period}-15T12:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+const statusOf = (i: (typeof invoiceRows)[number]) =>
+  i.status === 'paid' ? 'Paid' : i.status === 'void' ? 'Cancelled' : isOverdue(i.status, i.dueAt.getTime(), now) ? 'Overdue' : 'Due';
+---
+
+<AdminShell title="Billing">
+  <section class="panel">
+    <h2>This month so far</h2>
+    {
+      soFar ? (
+        <>
+          <p class="mb-0 fs-4 fw-semibold">{formatPence(soFar.figures.feePence + soFar.figures.vatPence)}</p>
+          <p class="muted mb-0">
+            {bpToPercent(soFar.account.feeBp)}% of {formatPence(soFar.figures.takingsPence)} taken through Hatch since {day(soFar.from)}
+            {soFar.vatBp > 0 && `, plus VAT at ${bpToPercent(soFar.vatBp)}%`}. Card and cash count alike, after refunds; test orders and tips don’t.
+            {soFar.account.minimumPence !== null && ` The monthly minimum is ${formatPence(soFar.account.minimumPence)}${soFar.vatBp > 0 ? ' plus VAT' : ''}: a month that comes to less is topped up to it.`}
+          </p>
+        </>
+      ) : (
+        <p class="muted mb-0">Hatch isn’t charging this business at the moment.</p>
+      )
+    }
+  </section>
+
+  <section class="panel">
+    <h2>Invoices</h2>
+    <p class="muted mb-0">Each month’s invoice is issued on the 1st and due 14 days later. Paying online here is coming soon.</p>
+    {
+      invoiceRows.length ? (
+        <table>
+          <thead><tr><th>Month</th><th>Invoice</th><th>Total</th><th>Due</th><th>Status</th></tr></thead>
+          <tbody>
+            {invoiceRows.map((i) => (
+              <tr>
+                <td><a href={`/admin/billing/${i.id}`}>{monthName(i.period)}</a></td>
+                <td>{i.number}</td>
+                <td>{formatPence(i.totalPence)}</td>
+                <td>{day(i.dueAt)}</td>
+                <td><span class:list={['pill', { out: statusOf(i) === 'Overdue' }]}>{statusOf(i)}</span></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p class="muted mb-0">No invoices yet.</p>
+      )
+    }
+  </section>
+
+  <section class="panel">
+    <h2>Extras</h2>
+    {
+      extras.length ? (
+        <ul class="mb-0">
+          {extras.map((g) => (
+            <li>
+              <b>{FEATURES[g.feature as FeatureId]?.name ?? g.feature}</b>
+              {g.until && <span class="muted"> · until {day(g.until)}</span>}
+              <div class="muted small">{FEATURES[g.feature as FeatureId]?.description}</div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p class="muted mb-0">No extras at the moment.</p>
+      )
+    }
+    {active.has('ai') && <p class="mb-0">AI photos this month: <b>{aiPhotos}</b></p>}
+  </section>
+</AdminShell>

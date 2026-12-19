@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { learnWaitTimes } from '~/modules/orders/waiting';
+import { issueInvoices } from '~/modules/billing/service';
 import type { Db } from '~/server/db';
 import { purgeOldLoginFailures } from '~/server/auth/auth';
 import { discardStaleResults, fillAiCosts } from '~/modules/ai/photos/service';
@@ -99,6 +100,13 @@ export const JOBS: readonly Job[] = [
     description: 'Each brand’s waiting time is learned from its last four weeks of orders, nightly at 3am (#16).',
     run: (db, manual) => learnWaitTimes(db, manual),
     summary: counted('brand', 'brands', 'updated'),
+  },
+  {
+    id: 'issue-invoices',
+    name: 'Issue invoices',
+    description: 'Last month’s invoice for every business with billing on, once each, early on the 1st (#26).',
+    run: (db) => issueInvoices(db),
+    summary: counted('invoice', 'invoices', 'issued'),
   },
   {
     id: 'discard-ai-photos',

@@ -1,0 +1,73 @@
+---
+import AdminShell from '~/components/AdminShell.astro';
+import { bpToPercent } from '~/modules/catalogue/vat';
+import { formatPence } from '~/modules/catalogue/pricing/price-basket';
+import { invoiceFor } from '~/modules/billing/service';
+import { isOverdue } from '~/modules/billing/rules';
+import { ctxFrom } from '~/server/context';
+import { AppError } from '~/server/errors';
+
+/** One invoice (#26), as issued: every figure and both names were copied in then. Printable. */
+const ctx = ctxFrom(Astro.locals);
+let invoice;
+try {
+  invoice = await invoiceFor(ctx.db, ctx.tenantId, Astro.params.id!);
+} catch (e) {
+  if (e instanceof AppError && e.code === 'not_found') return new Response('Invoice not found', { status: 404 });
+  throw e;
+}
+const i = invoice;
+const day = (d: string | Date) =>
+  (typeof d === 'string' ? new Date(`${d}T12:00:00Z`) : d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/London' });
+const status = i.status === 'paid' ? `Paid ${i.paidAt ? day(i.paidAt) : ''}` : i.status === 'void' ? 'Cancelled' : isOverdue(i.status, i.dueAt.getTime(), Date.now()) ? 'Overdue' : 'Due';
+const seller = i.seller.name || 'Hatch';
+---
+
+<AdminShell title={`Invoice ${i.number}`}>
+  <p class="no-print"><a href="/admin/billing">← Billing</a> · <button type="button" class="btn small" data-print>Print</button></p>
+  <section class="panel invoice">
+    <div class="parties">
+      <div>
+        <div class="muted small">From</div>
+        <b>{seller}</b>
+        {i.seller.address && <div class="addr">{i.seller.address}</div>}
+        {i.seller.vatNumber && <div class="small">VAT number {i.seller.vatNumber}</div>}
+      </div>
+      <div>
+        <div class="muted small">To</div>
+        <b>{i.buyerName}</b>
+      </div>
+      <div class="meta">
+        <div><span class="muted">Invoice</span> {i.number}</div>
+        <div><span class="muted">Issued</span> {day(i.issuedAt)}</div>
+        <div><span class="muted">Due</span> {day(i.dueAt)}</div>
+        <div><span class:list={['pill', { out: status === 'Overdue' }]}>{status}</span></div>
+      </div>
+    </div>
+    <table class="lines">
+      <tbody>
+        <tr><td>Taken through Hatch, {day(i.fromDate)} to {day(i.toDate)}</td><td>{formatPence(i.takingsPence)}</td></tr>
+        <tr><td>Hatch’s fee, {bpToPercent(i.feeBp)}% of that</td><td>{formatPence(i.feePence)}</td></tr>
+        {i.topUpPence > 0 && <tr><td>Top-up to the monthly minimum of {formatPence(i.minimumPence ?? 0)}</td><td>{formatPence(i.topUpPence)}</td></tr>}
+        {i.vatBp > 0 && <tr><td>VAT at {bpToPercent(i.vatBp)}%</td><td>{formatPence(i.vatPence)}</td></tr>}
+        <tr class="total"><td>Total</td><td>{formatPence(i.totalPence)}</td></tr>
+      </tbody>
+    </table>
+    <p class="muted small mb-0">Takings are everything paid through Hatch, card and cash alike, after refunds. Test orders and tips aren’t counted.</p>
+    {i.note && i.status !== 'due' && <p class="small mb-0">{i.note}</p>}
+  </section>
+</AdminShell>
+
+<style is:global>
+  .admin .invoice .parties { display: grid; grid-template-columns: 1fr 1fr auto; gap: 1rem; }
+  .admin .invoice .addr { white-space: pre-line; }
+  .admin .invoice .meta { text-align: right; display: grid; gap: .15rem; }
+  .admin .invoice .lines td:last-child { text-align: right; white-space: nowrap; }
+  .admin .invoice .lines .total td { font-weight: 700; border-top: 2px solid var(--bs-border-color); }
+  @media print {
+    .admin { display: block; }
+    .admin .sidebar, .admin .no-print { display: none !important; }
+    .admin .content { padding: 0; max-width: none; }
+    .admin .panel { box-shadow: none; border: 0; padding: 0; }
+  }
+</style>
