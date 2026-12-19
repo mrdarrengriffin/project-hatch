@@ -44,7 +44,7 @@ export const SECTIONS: Section[] = [
     custom: true,
     parts: [
       { group: paymentSettings, heading: 'Mode', keys: ['mode'] },
-      { group: paymentSettings, heading: 'Cash', keys: ['cashAccepted'] },
+      { group: paymentSettings, heading: 'Paying at the window', keys: ['cashAccepted', 'windowCard'] },
       { group: paymentSettings, heading: 'Card machine', keys: ['terminalTipping', 'terminalReceiptPrompt'] },
     ],
   },
@@ -125,7 +125,8 @@ export const FIELD_TEXT: Record<string, { label: string; help?: string }> = {
   'business.dayStartsAt': { label: 'Business day starts at', help: 'Orders before this time count towards the previous day, for late-night trading. 24-hour time, e.g. 04:00.' },
 
   'payments.mode': { label: 'Live or test mode', help: 'Test mode uses your card provider’s test account: nobody is charged. Use it for training and demos.' },
-  'payments.cashAccepted': { label: 'Take cash', help: 'Kiosks offer "Pay cash at the window". The order goes to the kitchen straight away, marked cash due.' },
+  'payments.cashAccepted': { label: 'Take cash', help: 'Kiosks offer "Pay at the window". The order goes to the kitchen straight away, marked due, and staff tap Cash once paid.' },
+  'payments.windowCard': { label: 'Take cards at the window when a card machine is down', help: 'When a kiosk’s card machine can’t take card (none assigned, paused or offline), the kiosk offers "Pay at the window" and staff take the card on a phone or another machine, then tap Card on the order.' },
   'payments.terminalTipping': { label: 'Ask for a tip on the card machine', help: 'The card machine offers tip amounts before the customer pays.' },
   'payments.terminalReceiptPrompt': { label: 'Offer a receipt on the card machine', help: 'The card machine asks if the customer wants an email or text receipt from your card provider.' },
 

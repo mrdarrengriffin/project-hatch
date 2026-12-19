@@ -11,6 +11,7 @@ import { notifyTruck } from '~/modules/live/notify';
 import type { Device } from '~/modules/devices/service';
 import { currentBrand } from '~/modules/tenancy/service';
 import { activeEnvironment, listConnections, providerAccess } from './connections';
+import { windowOffer, type WindowOffer } from './window';
 
 /**
  * Card machines (D36, D40, D49): their own section in Devices, each from one of the brand's card providers (today
@@ -266,6 +267,17 @@ export async function syncAllTerminalHealth(db: Db): Promise<number> {
 export async function cardSimulated(ctx: Ctx): Promise<boolean> {
   if (paymentsMode() !== 'simulated') return false;
   return !(await ctx.db.query.devices.findFirst({ where: and(eq(devices.tenantId, ctx.tenantId), eq(devices.kind, 'terminal')) }));
+}
+
+/**
+ * What a kiosk offers right now (#1): its card machine, the simulator standing in for one in development, and
+ * paying at the window. The kiosk page shows it and checkout enforces it, so both agree.
+ */
+export async function kioskPayment(ctx: Ctx, kioskId: string, pay: { cashAccepted: boolean; windowCard: boolean }): Promise<WindowOffer & { terminal: Terminal | null; simulator: boolean }> {
+  const terminal = await activeTerminal(ctx, kioskId);
+  // The simulator's Approve/Decline only stand in when there is no real card machine.
+  const simulator = !terminal && (await cardSimulated(ctx));
+  return { ...windowOffer({ cardReady: simulator || !!terminal, cashAccepted: pay.cashAccepted, windowCard: pay.windowCard }), terminal, simulator };
 }
 
 /** Each kiosk's assigned card machine in the current mode. */

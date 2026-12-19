@@ -11,7 +11,7 @@ import { getSettings } from '~/modules/settings/service';
 import { kioskSettings, orderingSettings, paymentSettings } from '~/modules/settings/groups';
 import { getBrand, getLocation } from '~/modules/tenancy/service';
 import { DEVICE_COOKIE, deviceByToken, touchDevice } from '~/modules/devices/service';
-import { activeTerminal, cardSimulated } from '~/modules/payments/terminals';
+import { kioskPayment } from '~/modules/payments/terminals';
 import { inTestMode } from '~/modules/payments/connections';
 import TestModeBanner from '~/components/TestModeBanner.astro';
 import type { MenuData } from '~/client/basket';
@@ -40,19 +40,14 @@ const [menu, location] = await Promise.all([
   loadBrandMenu(ctx, brand.id, orderingCfg.menuId),
   ordering.session?.locationId && kiosk.showLocation ? getLocation(ctx, ordering.session.locationId) : null,
 ]);
-const acceptCash = pay.cashAccepted;
-// Card needs this kiosk's card machine (D36), or the simulator in development. Without one, say so instead of offering it.
-const terminal = await activeTerminal(ctx, device.id);
-// The simulator's Approve/Decline only stand in when there is no real card machine.
-const useSimulator = !terminal && (await cardSimulated(ctx));
-const cardReady = useSimulator || !!terminal;
+// Card needs this kiosk's card machine (D36), or the simulator in development. Without one, customers pay at the
+// window (#1): cash if taken, and cards on a phone or another machine if staff take them there.
+const offer = await kioskPayment(ctx, device.id, pay);
+const useSimulator = offer.simulator;
+const cardReady = offer.card;
 // Test mode (D44): a strip across the top on every screen, the splash included.
 const testMode = await inTestMode(ctx);
-const payNote = !cardReady
-  ? acceptCash
-    ? 'Cash only right now: please pay at the window.'
-    : "This kiosk can't take payments right now. Please order at the window."
-  : null;
+const payNote = offer.note;
 // Paused or closed (D42): a full screen once nobody is ordering; a customer mid-order finishes first, untroubled.
 const stoppedMessage = ordering.state === 'paused' ? orderingCfg.pauseMessage : ordering.state === 'closed' ? orderingCfg.closedMessage : '';
 const busy = orderingCfg.busyStatus === 'busy' ? orderingCfg.busyMessage || 'We are busy right now: orders may take a little longer.' : null;
@@ -130,7 +125,7 @@ const splashHeading = kiosk.splashHeading || brand.name;
 const customLogo = kiosk.splashLogo === 'custom' ? imageUrl(kiosk.splashLogoKey) : null;
 const withPhotos = [...popular, ...items].filter((i, n, all) => imageUrl(i.imageKey) && !i.soldOut && all.indexOf(i) === n);
 const [hero, feature] = withPhotos.slice(0, 2).map((i) => ({ photo: imageUrl(i.imageKey)!, name: i.name, price: priceFor(i) }));
-const howPay = cardReady && acceptCash ? 'Pay by card here, or cash at the window' : cardReady ? 'Pay by card here' : 'Pay cash at the window';
+const howPay = offer.howPay;
 ---
 
 <Base title={`${brand.name} · Order here`} device theme={night ? 'night' : 'day'}>
@@ -240,7 +235,7 @@ const howPay = cardReady && acceptCash ? 'Pay by card here, or cash at the windo
         {kiosk.askCustomerName && <input class="name-input" data-customer-name maxlength="40" placeholder="Your name (optional)" aria-label="Your name" />}
         {/* Both always there, hidden when not taken: a card machine assigned on the KDS shows up without a reload. */}
         <button class="go" data-checkout="card" disabled hidden={!cardReady}>Pay by card</button>
-        <button class="go alt" data-checkout="cash" disabled hidden={!acceptCash}>Pay cash at the window</button>
+        <button class="go alt" data-checkout="window" data-due-how={offer.dueHow} disabled hidden={!offer.window}>Pay at the window</button>
         <button class="clear" data-clear hidden>Start again</button>
       </div>
     </aside>
@@ -370,7 +365,7 @@ const howPay = cardReady && acceptCash ? 'Pay by card here, or cash at the windo
         <div class="num-l">
           <small>Your order number</small>
           <div class="n" data-order-number></div>
-          <p class="cash-due" data-cash-due hidden>Show this number at the window and pay <b data-cash-amount></b> <span data-due-how>in cash</span>.</p>
+          <p class="cash-due" data-cash-due hidden>Show this number at the window and pay <b data-cash-amount></b><span data-due-how> in cash</span>.</p>
           <p>{kiosk.thankYouMessage}</p>
         </div>
         <div class="num-r">
@@ -663,9 +658,11 @@ const howPay = cardReady && acceptCash ? 'Pay by card here, or cash at the windo
     // A card machine assigned or unassigned, or cash switched: the pay buttons and the cash-only note follow in place.
     kiosk.dataset.cardReady = next?.dataset.cardReady ?? 'no';
     kiosk.toggleAttribute('data-simulated', !!next?.hasAttribute('data-simulated'));
-    for (const tender of ['card', 'cash']) {
+    for (const tender of ['card', 'window']) {
       const btn = document.querySelector<HTMLElement>(`[data-checkout="${tender}"]`);
-      if (btn) btn.hidden = doc.querySelector(`[data-checkout="${tender}"]`)?.hasAttribute('hidden') ?? true;
+      const fresh = doc.querySelector<HTMLElement>(`[data-checkout="${tender}"]`);
+      if (btn) btn.hidden = fresh?.hasAttribute('hidden') ?? true;
+      if (btn && fresh?.dataset.dueHow !== undefined) btn.dataset.dueHow = fresh.dataset.dueHow; // cash, card or either
     }
     swap('[data-how]'); // how to pay follows the card machine and cash
     // The welcome screen's notes (busy, how to pay) follow in place.
@@ -725,7 +722,7 @@ const howPay = cardReady && acceptCash ? 'Pay by card here, or cash at the windo
     current = null;
   });
 
-  // ---- Checkout: card (terminal) or cash (pay at the window)
+  // ---- Checkout: card (the kiosk's card machine) or pay at the window (#1)
   const payDialog = $<HTMLDialogElement>('#pay-dialog');
   const paySheet = $('.pay', payDialog);
   let polling: number | undefined;
@@ -734,12 +731,13 @@ const howPay = cardReady && acceptCash ? 'Pay by card here, or cash at the windo
   const setPayState = (state: 'waiting' | 'paid' | 'failed') => (paySheet.dataset.payState = state);
 
   /** The order number, and what's still to pay at the window: cash, or by card on a standalone card machine (D49). */
-  function showNumber(number: number | null, due: { pence: number; by: 'cash' | 'card' } | null) {
+  /** `how`: the end of the sentence (" in cash", " by card", or nothing when either will do). */
+  function showNumber(number: number | null, due: { pence: number; how: string } | null) {
     $('[data-order-number]', payDialog).textContent = String(number ?? '');
     $('[data-cash-due]', payDialog).hidden = due === null;
     if (due) {
       $('[data-cash-amount]', payDialog).textContent = fmt(due.pence);
-      $('[data-due-how]', payDialog).textContent = due.by === 'card' ? 'by card' : 'in cash';
+      $('[data-due-how]', payDialog).textContent = due.how;
     }
     // What they ordered, beside the number, from the basket before it's emptied.
     $('[data-mini]', payDialog).innerHTML =
@@ -760,7 +758,7 @@ const howPay = cardReady && acceptCash ? 'Pay by card here, or cash at the windo
   document.querySelectorAll<HTMLButtonElement>('[data-checkout]').forEach((btn) =>
     btn.addEventListener('click', async () => {
       if (!navigator.onLine) return notify('No connection right now. Please ask at the window.');
-      const tender = btn.dataset.checkout as 'card' | 'cash';
+      const tender = btn.dataset.checkout as 'card' | 'window';
       btn.disabled = true;
       const { data, error } = await actions.checkout({
         lines: basket.lines,
@@ -771,9 +769,9 @@ const howPay = cardReady && acceptCash ? 'Pay by card here, or cash at the windo
       });
       btn.disabled = false;
       if (error) return notify(error.message);
-      if (data.tender !== 'card') return showNumber(data.number, data.tender === 'cash' ? { pence: data.totalPence, by: 'cash' } : null);
+      if (data.tender === 'window') return showNumber(data.number, { pence: data.totalPence, how: btn.dataset.dueHow ?? '' });
       // A standalone card machine: no waiting at the card machine here; staff take the card at the window.
-      if (data.payment?.mode === 'standalone') return showNumber(data.number, { pence: data.totalPence, by: 'card' });
+      if (data.payment?.mode === 'standalone') return showNumber(data.number, { pence: data.totalPence, how: ' by card' });
       orderId = data.orderId;
       payDialog.querySelectorAll('[data-pay-total]').forEach((el) => (el.textContent = fmt(data.totalPence)));
       setPayState('waiting');

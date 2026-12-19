@@ -8,7 +8,7 @@ interface Props {
   vatRegistered: boolean;
 }
 const { summary: s, vatRegistered } = Astro.props;
-const tenderName: Record<string, string> = { card_terminal: 'Card machine', card_online: 'Card (online)', cash: 'Cash' };
+const tenderName: Record<string, string> = { card_terminal: 'Card machine', card_online: 'Card (online)', card_elsewhere: 'Card (other device)', cash: 'Cash' };
 const kindName: Record<string, string> = { void: 'Cancel', refund: 'Refund', comp: 'Free' };
 const pct = (part: number, whole: number) => (whole > 0 ? `${Math.round((part / whole) * 100)}%` : '–');
 ---
@@ -28,6 +28,7 @@ const pct = (part: number, whole: number) => (whole > 0 ? `${Math.round((part / 
       <tr><th>Margin{vatRegistered ? ' (after VAT and cost)' : ' (after cost)'}</th><td class="price">{formatPence(s.marginPence)} <span class="muted">{pct(s.marginPence, s.netPence)}</span></td></tr>
       {s.cashOutstandingPence > 0 && <tr><th>Cash not yet collected</th><td class="price"><strong>{formatPence(s.cashOutstandingPence)}</strong></td></tr>}
       {s.cardOutstandingPence > 0 && <tr><th>Card not yet taken (standalone card machine)</th><td class="price"><strong>{formatPence(s.cardOutstandingPence)}</strong></td></tr>}
+      {s.windowOutstandingPence > 0 && <tr><th>Not yet paid at the window</th><td class="price"><strong>{formatPence(s.windowOutstandingPence)}</strong></td></tr>}
     </tbody>
   </table>
 </section>

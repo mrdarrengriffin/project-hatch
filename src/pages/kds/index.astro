@@ -350,7 +350,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
 
   function paidLabel(o: RecentOrder): string {
     if (o.refundPending) return 'Refund pending';
-    const labels: Record<string, string> = { voided: 'Cancelled', refunded: 'Refunded', part_refunded: 'Part refunded', comped: 'Free', awaiting_cash: 'Cash due', awaiting_card: 'Card due' };
+    const labels: Record<string, string> = { voided: 'Cancelled', refunded: 'Refunded', part_refunded: 'Part refunded', comped: 'Free', awaiting_cash: 'Cash due', awaiting_card: 'Card due', awaiting_payment: 'Due at the window' };
     return labels[o.paymentState] ?? (o.tender === 'cash' ? 'Paid cash' : 'Paid card');
   }
 
@@ -755,7 +755,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     const { error, data } = await call();
     if (error) toast(error.message);
     // Money that goes back on a standalone card machine (D49): Hatch recorded it, staff still refund it there.
-    else if ((data as { onMachine?: boolean } | undefined)?.onMachine) toast(`${done ?? 'Done'}. Now refund the card on the card machine`);
+    else if ((data as { onMachine?: boolean } | undefined)?.onMachine) toast(`${done ?? 'Done'}. Now refund the card where it was taken (card machine or app)`);
     else if (done) toast(done);
     await reload();
   }
@@ -851,7 +851,12 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     if (d.more) return ui.selected === d.more ? closePop() : openPop(d.more);
     if (d.line) return run(() => actions.kds.toggleLine({ lineId: d.line! }));
     if (d.advance) return run(() => actions.kds.advance({ orderId: d.advance! }));
-    if (d.collect) return run(() => actions.kds.collectPayment({ orderId: d.collect! }), d.collectCard !== undefined ? 'Card paid' : 'Cash collected');
+    if (d.collect) {
+      // Paid at the window (#1): staff tapped Card or Cash.
+      const tender = d.collectTender as 'cash' | 'card_elsewhere' | undefined;
+      const done = tender ? (tender === 'cash' ? 'Paid in cash' : 'Paid by card') : d.collectCard !== undefined ? 'Card paid' : 'Cash collected';
+      return run(() => actions.kds.collectPayment({ orderId: d.collect!, tender }), done);
+    }
     if (d.set) return closePop(), run(() => actions.kds.setStatus({ orderId, statusId: d.set! }));
     if (d.reprint !== undefined) return closePop(), run(() => actions.kds.reprint({ orderId }), 'Sent to the printer');
     if (d.removeOrder !== undefined) return closePop(), run(() => actions.kds.removeFromKitchen({ orderId }), 'Removed from the kitchen');

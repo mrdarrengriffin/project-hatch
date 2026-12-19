@@ -4,7 +4,8 @@ import { adjustments, orders } from '../orders/schema';
 import { brands, tenants } from '../tenancy/schema';
 import type { ProviderId } from '../../providers/payments/types';
 
-export type Tender = 'card_terminal' | 'card_online' | 'cash';
+/** `card_elsewhere`: a card taken at the window on a phone or another machine, recorded by staff (#1). */
+export type Tender = 'card_terminal' | 'card_online' | 'card_elsewhere' | 'cash';
 export type PaymentRowState = 'pending' | 'completed' | 'failed' | 'cancelled';
 
 /**
@@ -29,6 +30,8 @@ export const payments = sqliteTable(
     providerPaymentId: text('provider_payment_id'),
     deviceId: text('device_id'),
     collectedBy: text('collected_by'),
+    /** What staff noted when recording a card taken elsewhere, e.g. the last digits or the app's receipt number. */
+    reference: text('reference'),
     /** Last time Hatch asked the provider about a pending checkout (backup for a slow webhook). */
     checkedAt: timestamp('checked_at'),
     createdAt: createdAt(),

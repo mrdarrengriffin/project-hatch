@@ -26,13 +26,16 @@ const { order, status, lines, payments, refunds, adjustments, events } = detail;
 const refundPending = refunds.some((r) => r.state === 'pending');
 /** The card provider a payment went through (D49; card payments from before providers are Square's). */
 const providerOfPayment = (p: (typeof payments)[number]) => (p.provider === 'simulator' ? null : paymentProvider(p.provider ?? 'square'));
+const paymentOf = (r: (typeof refunds)[number]) => payments.find((x) => x.id === r.paymentId);
 const cardProviderOf = (r: (typeof refunds)[number]) => {
-  const p = payments.find((x) => x.id === r.paymentId);
-  return p && p.tender !== 'cash' ? providerOfPayment(p) : null;
+  const p = paymentOf(r);
+  return p && p.tender !== 'cash' && p.tender !== 'card_elsewhere' ? providerOfPayment(p) : null;
 };
 /** A card refund Hatch recorded but didn't send to a provider: staff still give the money back there (shown red). */
-const hatchOnly = (r: (typeof refunds)[number]) => !!cardProviderOf(r) && !r.providerRefundId;
+const hatchOnly = (r: (typeof refunds)[number]) => (!!cardProviderOf(r) || paymentOf(r)?.tender === 'card_elsewhere') && !r.providerRefundId;
 const refundLabel = (r: (typeof refunds)[number]) => {
+  // A card taken at the window on a phone or another machine (#1): refunded there too.
+  if (paymentOf(r)?.tender === 'card_elsewhere') return 'recorded in Hatch: refund it on the phone or machine the card was taken on';
   const provider = cardProviderOf(r);
   const name = provider?.name ?? 'the card provider';
   if (r.state === 'pending') return `pending at ${name}`;
@@ -44,7 +47,7 @@ const refundLabel = (r: (typeof refunds)[number]) => {
 const [reasons, refundable, statuses] = await Promise.all([listReasons(ctx), refundableAmount(ctx, order.id), listStatuses(ctx)]);
 const open = PLACED_STATES.includes(order.paymentState);
 const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
-const tender: Record<string, string> = { card_terminal: 'Card machine', card_online: 'Card (online)', cash: 'Cash' };
+const tender: Record<string, string> = { card_terminal: 'Card machine', card_online: 'Card (online)', card_elsewhere: 'Card (other device)', cash: 'Cash' };
 const tenderLabel = (p: (typeof payments)[number]) =>
   p.tender === 'card_terminal' && providerOfPayment(p)?.capabilities.cardMachines?.level === 'standalone' ? 'Card machine (standalone)' : tender[p.tender];
 const byKind = (k: string) => reasons.filter((r) => r.kind === k);
@@ -88,7 +91,7 @@ const byKind = (k: string) => reasons.filter((r) => r.kind === k);
   <section class="panel">
     <h2>Payments</h2>
     {payments.length === 0 && <p class="muted">None{order.paymentState === 'comped' ? ' (free)' : ''}.</p>}
-    {payments.map((p) => <p>{tenderLabel(p)} · {formatPence(p.amountPence)}{p.tipPence ? ` + ${formatPence(p.tipPence)} tip` : ''} · {p.state}</p>)}
+    {payments.map((p) => <p>{tenderLabel(p)} · {formatPence(p.amountPence)}{p.tipPence ? ` + ${formatPence(p.tipPence)} tip` : ''} · {p.state}{p.reference && ` · ref ${p.reference}`}</p>)}
     {
       adjustments.map((a) => {
         // The money that went back for this adjustment, and where it stands with the card provider.
@@ -116,6 +119,14 @@ const byKind = (k: string) => reasons.filter((r) => r.kind === k);
           </label>
           <button class="btn">Set order status</button>
         </form>
+        {order.paymentState === 'awaiting_payment' && (
+          <form method="post" action={actions.orders.collectPayment} class="row">
+            <input type="hidden" name="orderId" value={order.id} />
+            <label>Card reference (optional) <input class="form-control" name="reference" maxlength="40" placeholder="e.g. last 4 digits" /></label>
+            <button class="btn btn-primary" name="tender" value="card_elsewhere">Paid by card ({formatPence(order.totalPence)})</button>
+            <button class="btn btn-primary" name="tender" value="cash">Paid in cash ({formatPence(order.totalPence)})</button>
+          </form>
+        )}
         {(order.paymentState === 'awaiting_cash' || order.paymentState === 'awaiting_card') && (
           <form method="post" action={actions.orders.collectPayment}>
             <input type="hidden" name="orderId" value={order.id} />

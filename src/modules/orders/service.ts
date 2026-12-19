@@ -36,9 +36,9 @@ export type OrderStatus = typeof orderStatuses.$inferSelect;
 type Batch = [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]];
 
 /** States in which an order is in (or has been through) the kitchen. */
-export const PLACED_STATES: readonly PaymentState[] = ['awaiting_cash', 'awaiting_card', 'paid', 'part_refunded', 'comped'];
-/** In the kitchen with the money still to take at the window: cash, or a standalone card machine (D49). */
-export const DUE_STATES: readonly PaymentState[] = ['awaiting_cash', 'awaiting_card'];
+export const PLACED_STATES: readonly PaymentState[] = ['awaiting_cash', 'awaiting_card', 'awaiting_payment', 'paid', 'part_refunded', 'comped'];
+/** In the kitchen with the money still to take at the window: pay at the window (#1), cash, or a standalone card machine (D49). */
+export const DUE_STATES: readonly PaymentState[] = ['awaiting_cash', 'awaiting_card', 'awaiting_payment'];
 
 export function eventValues(ctx: Ctx, orderId: string, kind: OrderEventKind, data?: Record<string, unknown>, deviceId?: string | null) {
   return { tenantId: ctx.tenantId, orderId, kind, data: data ?? null, userId: ctx.user?.id ?? null, deviceId: deviceId ?? null, at: new Date() };
@@ -113,7 +113,7 @@ export async function listStatuses(ctx: Ctx): Promise<OrderStatus[]> {
  * status, take its stock, tell the KDS. Idempotent: only the first call for an open order does anything, so a
  * repeated webhook is harmless. Returns the order either way.
  */
-export async function placeOrder(ctx: Ctx, orderId: string, state: 'paid' | 'awaiting_cash' | 'awaiting_card' | 'comped', opts: { print?: boolean } = {}): Promise<Order> {
+export async function placeOrder(ctx: Ctx, orderId: string, state: 'paid' | 'awaiting_cash' | 'awaiting_card' | 'awaiting_payment' | 'comped', opts: { print?: boolean } = {}): Promise<Order> {
   const claimed = await ctx.db
     .update(orders)
     .set({ paymentState: state, placedAt: new Date() })

@@ -4,7 +4,8 @@ import { can, guarded, kitchen } from '~/server/actions';
 import { AppError } from '~/server/errors';
 import { loadBrandMenu } from '~/modules/catalogue/menu';
 import { MAX_LINE_QUANTITY, priceBasket, PricingError } from '~/modules/catalogue/pricing/price-basket';
-import { cancelTerminalPayment, collectPayment, payByCash, startTerminalPayment } from '~/modules/payments/service';
+import { cancelTerminalPayment, collectPayment, payAtWindow, startTerminalPayment } from '~/modules/payments/service';
+import { kioskPayment } from '~/modules/payments/terminals';
 import { closeSession, openSession, pauseOrdering, resumeOrdering, sessionForOrder } from '~/modules/sessions/service';
 import { getSettings } from '~/modules/settings/service';
 import { accessSettings, kioskSettings, orderingSettings, paymentSettings, stockSettings } from '~/modules/settings/groups';
@@ -35,12 +36,13 @@ const adjustment = z.object({
 export const orderActions = {
   /**
    * Kiosk checkout: price on the server against the brand's menu, save the order, then take payment: card on
-   * the terminal (result by webhook) or cash (straight to the kitchen, pinned until collected).
+   * the card machine (result by webhook) or at the window (#1: straight to the kitchen, pinned until staff record
+   * how it was paid).
    */
   checkout: defineAction({
     input: z.object({
       lines: z.array(basketLine).min(1).max(50),
-      tender: z.enum(['card', 'cash']).default('card'),
+      tender: z.enum(['card', 'window']).default('card'),
       customerName: z.string().trim().max(40).optional(),
       /** The kiosk is finishing a customer who started before staff paused or closed (D42). */
       finishing: z.boolean().default(false),
@@ -55,9 +57,9 @@ export const orderActions = {
       // (it may not have heard about the pause yet).
       const session = await sessionForOrder(ctx, brand.id, { finishing: input.finishing || midOrder(device.info?.report) });
       const chain = { brandId: brand.id, locationId: session.locationId };
-      if (input.tender === 'cash') {
-        const pay = await getSettings(ctx, paymentSettings, chain);
-        if (!pay.cashAccepted) throw new AppError('Cash isn’t taken here.', 'forbidden');
+      if (input.tender === 'window') {
+        const offer = await kioskPayment(ctx, device.id, await getSettings(ctx, paymentSettings, chain));
+        if (!offer.window) throw new AppError('Please pay by card here.', 'forbidden');
       }
       const ordering = await getSettings(ctx, orderingSettings, chain);
       const menu = await loadBrandMenu(ctx, brand.id, ordering.menuId);
@@ -76,9 +78,9 @@ export const orderActions = {
         customerName: input.customerName,
         basket,
       });
-      if (input.tender === 'cash') {
-        const placed = await payByCash(ctx, order);
-        return { orderId: order.id, totalPence: order.totalPence, tender: 'cash' as const, number: placed.number, payment: null };
+      if (input.tender === 'window') {
+        const placed = await payAtWindow(ctx, order);
+        return { orderId: order.id, totalPence: order.totalPence, tender: 'window' as const, number: placed.number, payment: null };
       }
       const payment = await startTerminalPayment(ctx, order);
       // A standalone card machine: the order is already in the kitchen as card due, with its number.
@@ -140,10 +142,10 @@ export const kdsActions = {
     input: z.object({ lineId: id }),
     handler: guarded(kitchen('orders'), ({ lineId }, ctx) => toggleLineDone(ctx, lineId)),
   }),
-  /** Cash taken, or the card went through on a standalone card machine. */
+  /** Paid at the window (cash, or a card on another device), cash taken, or a standalone card machine's card paid. */
   collectPayment: defineAction({
-    input: z.object({ orderId: id }),
-    handler: guarded(kitchen('orders'), ({ orderId }, ctx) => collectPayment(ctx, orderId)),
+    input: z.object({ orderId: id, tender: z.enum(['cash', 'card_elsewhere']).optional(), reference: z.string().trim().max(40).optional() }),
+    handler: guarded(kitchen('orders'), ({ orderId, tender, reference }, ctx) => collectPayment(ctx, orderId, tender && { tender, reference })),
   }),
   void: defineAction({
     input: adjustment,
@@ -222,8 +224,8 @@ export const adminOrderActions = {
   }),
   collectPayment: defineAction({
     accept: 'form',
-    input: z.object({ orderId: id }),
-    handler: guarded(can('orders'), ({ orderId }, ctx) => collectPayment(ctx, orderId)),
+    input: z.object({ orderId: id, tender: z.enum(['cash', 'card_elsewhere']).optional(), reference: z.string().trim().max(40).optional() }),
+    handler: guarded(can('orders'), ({ orderId, tender, reference }, ctx) => collectPayment(ctx, orderId, tender && { tender, reference })),
   }),
 };
 

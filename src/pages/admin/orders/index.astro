@@ -13,6 +13,7 @@ const date = Astro.url.searchParams.get('date') || businessDate();
 const STATES: Record<string, string> = {
   awaiting_cash: 'Cash due',
   awaiting_card: 'Card due',
+  awaiting_payment: 'Due at the window',
   paid: 'Paid',
   part_refunded: 'Part refunded',
   refunded: 'Refunded',

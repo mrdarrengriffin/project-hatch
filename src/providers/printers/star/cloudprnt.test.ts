@@ -104,6 +104,9 @@ describe('order receipt', () => {
   };
   const opts = { headerTitle: 'ORDER', showPrices: true, printNotes: true, copies: 1, buzzerStart: 0, buzzerEnd: 0 };
 
+  it('says pay at the window for a pay-at-the-window order (#1)', () => {
+    expect(text(renderStarPrnt(orderReceipt({ ...order, paymentState: 'awaiting_payment' }, opts), 32))).toContain('PAY AT WINDOW');
+  });
   it('says card due for a standalone card machine order (D49)', () => {
     expect(text(renderStarPrnt(orderReceipt({ ...order, paymentState: 'awaiting_card' }, opts), 32))).toContain('CARD DUE');
   });

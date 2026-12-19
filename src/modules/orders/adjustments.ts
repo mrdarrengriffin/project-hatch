@@ -96,7 +96,7 @@ export async function refundOrder(ctx: Ctx, input: AdjustmentInput & { amountPen
   const order = await placedOrder(ctx, input.orderId);
   if (order.paymentState === 'comped') throw new AppError('That order was given free, so there is nothing to refund.', 'conflict');
   const reason = await reasonFor(ctx, 'refund', input.reasonId);
-  const due = order.paymentState === 'awaiting_cash' || order.paymentState === 'awaiting_card';
+  const due = order.paymentState === 'awaiting_cash' || order.paymentState === 'awaiting_card' || order.paymentState === 'awaiting_payment';
   const refundable = due ? order.totalPence : await refundableAmount(ctx, order.id);
   const amount = input.amountPence ?? refundable;
   if (amount <= 0 || amount > refundable) throw new AppError(`You can refund up to £${(refundable / 100).toFixed(2)}.`);

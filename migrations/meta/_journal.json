@@ -141,6 +141,13 @@
       "when": 1797639371755,
       "tag": "0019_payments-mode-setting",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1797640712846,
+      "tag": "0020_payment-reference",
+      "breakpoints": true
     }
   ]
 }

@@ -177,12 +177,56 @@ export async function payByCash(ctx: Ctx, order: Order, opts: { print?: boolean 
 }
 
 /**
- * KDS "Cash taken" or "Card paid": the money due at the window was taken (cash in the till, or the card went through
- * on a standalone card machine). The order joins the normal queue.
+ * Pay at the window (#1): straight to the kitchen, pinned as due. No payment is recorded yet: the customer may pay by
+ * card or cash, and staff record which when they take it (`collectPayment`).
  */
-export async function collectPayment(ctx: Ctx, orderId: string) {
+export async function payAtWindow(ctx: Ctx, order: Order): Promise<Order> {
+  return placeOrder(ctx, order.id, 'awaiting_payment');
+}
+
+/** How a customer paid at the window, as staff record it. */
+export interface WindowPayment {
+  tender: 'cash' | 'card_elsewhere';
+  /** For a card: the last digits or the app's receipt number, if staff note one. */
+  reference?: string;
+}
+
+/**
+ * KDS "Cash", "Card", "Cash taken" or "Card paid": the money due at the window was taken (cash in the till, a card on
+ * a phone or another machine, or a card on a standalone card machine). The order joins the normal queue.
+ */
+export async function collectPayment(ctx: Ctx, orderId: string, how?: WindowPayment) {
   const order = await getOrder(ctx, orderId);
   if (!order) throw notFound('Order');
+  if (order.paymentState === 'awaiting_payment') {
+    if (!how) throw new AppError('Choose how it was paid: card or cash.');
+    const card = how.tender === 'card_elsewhere';
+    const now = new Date();
+    // The state check makes a second tap (two staff at once) do nothing rather than record the money twice.
+    const [placed] = await ctx.db
+      .update(orders)
+      .set({ paymentState: 'paid' })
+      .where(and(eq(orders.tenantId, ctx.tenantId), eq(orders.id, orderId), eq(orders.paymentState, 'awaiting_payment')))
+      .returning({ id: orders.id });
+    if (!placed) throw new AppError('Nothing is due on that order.', 'conflict');
+    await ctx.db.batch([
+      ctx.db.insert(payments).values({
+        tenantId: ctx.tenantId,
+        brandId: order.brandId,
+        orderId,
+        tender: how.tender,
+        amountPence: order.totalPence,
+        state: 'completed',
+        deviceId: order.deviceId,
+        collectedBy: ctx.user?.id ?? null,
+        reference: how.reference?.trim() || null,
+        completedAt: now,
+      }),
+      ctx.db.insert(orderEvents).values(eventValues(ctx, orderId, card ? 'card_paid' : 'cash_collected', { amountPence: order.totalPence, atWindow: true })),
+    ]);
+    await notifyTruck(ctx.tenantId, { type: 'order.changed', brandId: order.brandId, orderId });
+    return;
+  }
   const card = order.paymentState === 'awaiting_card';
   if (!card && order.paymentState !== 'awaiting_cash') throw new AppError('Nothing is due on that order.', 'conflict');
   const [payment] = await ctx.db
@@ -206,7 +250,7 @@ export async function listPayments(ctx: Ctx, orderId: string): Promise<Payment[]
 export interface PreparedRefunds {
   /** Payments still due at the window (cash, or a standalone card machine): cancelled, nothing to hand back. */
   cancelDue: string[];
-  /** Some of it goes back by hand on a card machine (refunds: 'manual'): staff are told to do it there. */
+  /** Some card money goes back by hand (a standalone card machine, or a card taken elsewhere): staff are told to. */
   onMachine: boolean;
   rows: { id: string; paymentId: string; amountPence: number; state: 'pending' | 'completed'; providerRefundId: string | null }[];
 }
@@ -230,7 +274,8 @@ export async function prepareRefunds(ctx: Ctx, orderId: string, amountPence: num
     const take = Math.min(left, p.amountPence - already);
     if (take <= 0) continue;
     const id = crypto.randomUUID();
-    const byHand = p.tender !== 'cash' && !simulated(p) && paymentProvider(providerOf(p))?.capabilities.refunds === 'manual';
+    // By hand: a card taken at the window on a phone or another machine, or a provider whose refunds are by hand.
+    const byHand = p.tender === 'card_elsewhere' || (p.tender !== 'cash' && !simulated(p) && paymentProvider(providerOf(p))?.capabilities.refunds === 'manual');
     if (p.tender === 'cash' || simulated(p) || byHand) {
       prepared.rows.push({ id, paymentId: p.id, amountPence: take, state: 'completed', providerRefundId: null });
       if (byHand) prepared.onMachine = true;

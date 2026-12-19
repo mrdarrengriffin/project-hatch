@@ -44,6 +44,7 @@
 /* Cash to collect at the window. */
 .kt-cash { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 10px 8px var(--kt-pad); background: var(--k-warn-bg); color: var(--k-warn-fg); font-size: 14px; font-weight: 700; }
 .kt-cash b { font-weight: 800; }
+.kt-cash > span { margin-right: auto; } /* Due at the window: its two buttons (Card, Cash) sit together on the right */
 /* .kt in front: the page's general .screen-body button rule (color: inherit) loads later and would win a tie. */
 .kt .kt-cash button { padding: 9px 12px; line-height: normal; border-radius: 10px; background: var(--k-ink); color: var(--k-on-ink); font-weight: 700; font-size: 14px; }
 

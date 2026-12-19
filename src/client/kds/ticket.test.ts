@@ -62,6 +62,12 @@ describe('ticket states', () => {
     expect(html).toContain('Card due <b>£16.00</b>');
     expect(html).toContain('data-collect-card>Card paid</button>');
   });
+  it('pins a pay-at-the-window order as due, with Card and Cash (#1)', () => {
+    const html = ticketHtml({ ...base, paymentState: 'awaiting_payment', totalPence: 1600 }, opts);
+    expect(html).toContain('Due <b>£16.00</b>');
+    expect(html).toContain('data-collect-tender="card_elsewhere">Card</button>');
+    expect(html).toContain('data-collect-tender="cash">Cash</button>');
+  });
   it('puts the item count and payment in the footer, not the header', () => {
     const t = { ...base, paymentState: 'paid', totalPence: 2220, lines: [{ id: 'l1', name: 'Cola', quantity: 2, done: false, modifiers: [] }, { id: 'l2', name: 'Fries', quantity: 1, done: false, modifiers: [] }] };
     const html = ticketHtml(t, opts);
@@ -126,6 +132,7 @@ describe('Ready strip', () => {
   it('keeps cash still owed, other statuses and closed orders on the board', () => {
     expect(onReadyStrip({ ...ready, paymentState: 'awaiting_cash' }, 'Ready to collect', now, 2)).toBe(false);
     expect(onReadyStrip({ ...ready, paymentState: 'awaiting_card' }, 'Ready to collect', now, 2)).toBe(false);
+    expect(onReadyStrip({ ...ready, paymentState: 'awaiting_payment' }, 'Ready to collect', now, 2)).toBe(false);
     expect(onReadyStrip({ ...ready, statusName: 'Preparing' }, 'Ready to collect', now, 2)).toBe(false);
     expect(onReadyStrip({ ...ready, closed: true }, 'Ready to collect', now, 2)).toBe(false);
     expect(onReadyStrip(ready, null, now, 2)).toBe(false);

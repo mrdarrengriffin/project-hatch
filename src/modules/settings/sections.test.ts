@@ -35,6 +35,6 @@ describe('settings sections (docs/structure.md)', () => {
   it('labels settings in plain words with help', () => {
     const [cash] = fieldsOf(paymentSettings, ['cashAccepted']);
     expect(cash).toMatchObject({ label: 'Take cash', input: { kind: 'boolean' } });
-    expect(cash!.help).toContain('Pay cash at the window');
+    expect(cash!.help).toContain('Pay at the window');
   });
 });

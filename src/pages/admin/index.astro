@@ -28,6 +28,7 @@ const cards = await Promise.all(
       takings: sum((o) => o.paymentState === 'paid' || o.paymentState === 'part_refunded'),
       cashDue: sum((o) => o.paymentState === 'awaiting_cash'),
       cardDue: sum((o) => o.paymentState === 'awaiting_card'),
+      windowDue: sum((o) => o.paymentState === 'awaiting_payment'),
       testOrders,
     };
   }),
@@ -54,6 +55,7 @@ const tone = { ok: 'text-success', warn: 'text-warning-emphasis', bad: 'text-dan
           {c.count} orders{seesTakings && <> · {formatPence(c.takings)} taken</>}
           {seesTakings && c.cashDue > 0 && <strong> · {formatPence(c.cashDue)} cash to collect</strong>}
           {seesTakings && c.cardDue > 0 && <strong> · {formatPence(c.cardDue)} card to take</strong>}
+          {seesTakings && c.windowDue > 0 && <strong> · {formatPence(c.windowDue)} due at the window</strong>}
           {c.testOrders > 0 && <span class="muted"> · {c.testOrders} test {c.testOrders === 1 ? 'order' : 'orders'} not counted</span>}
         </p>
       </section>

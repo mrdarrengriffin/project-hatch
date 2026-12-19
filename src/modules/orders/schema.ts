@@ -28,12 +28,14 @@ export type Channel = 'kiosk' | 'qr' | 'web' | 'staff';
 /**
  * Money, separate from fulfilment. `open`: created, awaiting payment. `awaiting_cash`: in the kitchen, cash
  * not yet collected. `awaiting_card`: in the kitchen, to be paid on a standalone card machine (staff tap Paid, D49).
+ * `awaiting_payment`: in the kitchen, to be paid at the window by card or cash; staff record which (#1).
  * `comped`: rung through free by staff. `failed`/`expired`: never paid.
  */
 export type PaymentState =
   | 'open'
   | 'awaiting_cash'
   | 'awaiting_card'
+  | 'awaiting_payment'
   | 'paid'
   | 'part_refunded'
   | 'refunded'

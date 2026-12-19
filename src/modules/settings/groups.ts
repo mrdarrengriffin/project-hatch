@@ -94,6 +94,8 @@ export const paymentSettings = defineGroup({
   schema: z.object({
     /** Live or test (D34, D44): test mode uses the card provider's test account, nobody is charged. Business-wide. */
     mode: z.enum(['live', 'test']).default('live'),
+    /** Pay at the window (#1): when a kiosk's card machine can't take card, customers pay by card at the window. */
+    windowCard: z.boolean().default(true),
     /** The connected card provider card payments use (D49), chosen under Card providers; blank: the first connected. */
     cardProvider: z.string().max(40).default(''),
     terminalTipping: z.boolean().default(false),
