@@ -67,7 +67,7 @@ const tone = { ok: 'text-success', warn: 'text-warning-emphasis', bad: 'text-dan
     <form method="post" action={actions.orders.setBusy} class="busy-row">
       <input type="hidden" name="brandId" value={cards[0].brand.id} />
       <input type="hidden" name="busy" value={cards[0].busy ? 'off' : 'on'} />
-      <button class:list={['btn btn-sm', cards[0].busy ? 'btn-warning' : 'btn-outline-secondary']} aria-pressed={cards[0].busy ? 'true' : 'false'}>{cards[0].busy ? 'Busy: on' : 'Busy'}</button>
+      <button class:list={['btn btn-sm', cards[0].busy ? 'btn-warning' : 'btn-outline-secondary']} aria-pressed={cards[0].busy ? 'true' : 'false'}>Busy</button>
       <span class="muted">{cards[0].busy ? 'Kiosks say orders may take a little longer. Tap to turn off.' : 'Tap when you’re busy: kiosks say orders may take a little longer.'}</span>
     </form>
   )}

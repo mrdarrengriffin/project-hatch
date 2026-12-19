@@ -201,7 +201,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
   // ---------- Bar ----------
   /** The busy switch (#8): lit while the kiosk shows the busy message. */
   const busyButton = (o: Data['ordering']) =>
-    `<button class="kb-text${o.busy ? ' solid' : ''}" data-do="busy" aria-pressed="${o.busy}">${o.busy ? 'Busy: on' : 'Busy'}</button>`;
+    `<button class="kb-text${o.busy ? ' solid' : ''}" data-do="busy" aria-pressed="${o.busy}">Busy</button>`;
   function orderingButtons(d: Data) {
     const o = d.ordering;
     // Pausing waits for a customer mid-order (D42): staff can still change their mind.
