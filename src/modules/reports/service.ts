@@ -2,7 +2,9 @@ import { and, desc, eq, gte, inArray, isNotNull, lte, type SQL } from 'drizzle-o
 import { adjustments, orderLines, orders, payments, refunds, tradingSessions } from '~/db/schema';
 import type { Ctx } from '~/server/context';
 import { notFound } from '~/server/errors';
+import { listOrders } from '~/modules/orders/service';
 import { expectedCash, splitTestOrders, summarise, type Summary } from './summarise';
+import { dayFigures, weekBefore, type DayFigures } from './today';
 
 export interface ReportScope {
   brandId?: string | null;
@@ -81,4 +83,26 @@ export async function sessionReport(ctx: Ctx, sessionId: string) {
       differencePence: session.countedCashPence === null ? null : session.countedCashPence - expected,
     },
   };
+}
+
+/** Today at a glance (the Today page, #28): today's figures and last week's, for comparing. */
+export interface TodayGlance {
+  today: DayFigures;
+  /** Last week, same weekday, up to this time of day. */
+  lastWeekSoFar: DayFigures;
+  /** Last week, the whole day (for the chart). */
+  lastWeek: DayFigures;
+  /** Test-mode orders today, left out of every figure (D44). */
+  testOrders: number;
+}
+
+export async function todayGlance(ctx: Ctx, brandId: string, date: string, now = new Date()): Promise<TodayGlance> {
+  const [todayRows, lastRows] = await Promise.all([listOrders(ctx, { brandId, date }, 2000), listOrders(ctx, { brandId, date: weekBefore(date) }, 2000)]);
+  const toDay = (rows: typeof todayRows) => {
+    const { real, testOrders } = splitTestOrders(rows.map((r) => ({ ...r, test: r.order.test })));
+    return { orders: real.map((r) => ({ paymentState: r.order.paymentState, totalPence: r.order.totalPence, at: r.order.placedAt ?? r.order.createdAt })), testOrders };
+  };
+  const t = toDay(todayRows);
+  const l = toDay(lastRows);
+  return { today: dayFigures(t.orders), lastWeekSoFar: dayFigures(l.orders, now), lastWeek: dayFigures(l.orders), testOrders: t.testOrders };
 }

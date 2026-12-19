@@ -99,6 +99,11 @@
 }
 
 /* ---------- Frame ---------- */
+/* The page behind the frame (past its foot, or when scrolling past the end) matches it. */
+body:has(> .admin), body:has(.admin) { background: #f7f7f5; }
+:root[data-theme='night'] body:has(.admin) { background: #0b0b0c; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme]) body:has(.admin) { background: #0b0b0c; } }
+@media print { body:has(.admin) { background: #fff !important; } }
 .admin {
   display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100vh;
   background: var(--bg); color: var(--ink); font: 14px/1.5 var(--font-inter), system-ui, sans-serif; -webkit-font-smoothing: antialiased;

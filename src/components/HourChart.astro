@@ -1,0 +1,93 @@
+---
+/**
+ * Orders in each hour of the day: today as bars, the same weekday last week as a dashed line (Today page, #28).
+ * Drawn on the server as SVG; hovering a bar shows its numbers, and a table says the same for screen readers.
+ */
+interface Props {
+  today: number[];
+  lastWeek: number[];
+  /** "last Friday" */
+  lastLabel: string;
+}
+const { today, lastWeek, lastLabel } = Astro.props;
+
+// Hours in trading-day order from 4am (an order at half past midnight is late, not early). Show the hours either day
+// traded, at least noon to 9pm, so a quiet start doesn't squash the chart.
+const order = Array.from({ length: 24 }, (_, i) => (i + 4) % 24);
+const used = order.map((h, i) => (today[h]! > 0 || lastWeek[h]! > 0 ? i : -1)).filter((i) => i >= 0);
+const first = Math.min(8, ...used);
+const last = Math.max(17, ...used);
+const hours = order.slice(first, last + 1);
+const max = Math.max(1, ...hours.map((h) => Math.max(today[h]!, lastWeek[h]!)));
+// A rounded top for the scale: 1, 2, 5, 10, 20…
+const step = [1, 2, 5, 10, 20, 50, 100, 200].find((s) => max / s <= 4) ?? 500;
+const top = Math.ceil(max / step) * step;
+
+const W = 560;
+const H = 180;
+const left = 26;
+const bottom = 22;
+const plotW = W - left - 4;
+const plotH = H - bottom - 8;
+const slot = plotW / hours.length;
+const barW = Math.min(18, slot * 0.6);
+const x = (i: number) => left + slot * i + slot / 2;
+const y = (v: number) => 8 + plotH - (v / top) * plotH;
+const label = (h: number) => (h === 0 ? '12am' : h < 12 ? `${h}am` : h === 12 ? '12pm' : `${h - 12}pm`);
+const ticks = Array.from({ length: top / step + 1 }, (_, i) => i * step);
+const linePath = hours.map((h, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(lastWeek[h]!).toFixed(1)}`).join(' ');
+// A bar's top is rounded (4px) and its foot sits square on the baseline.
+const bar = (i: number, v: number) => {
+  const x0 = x(i) - barW / 2;
+  const y0 = y(v);
+  const h = 8 + plotH - y0;
+  const r = Math.min(4, h, barW / 2);
+  return `M${x0},${8 + plotH} V${y0 + r} Q${x0},${y0} ${x0 + r},${y0} H${x0 + barW - r} Q${x0 + barW},${y0} ${x0 + barW},${y0 + r} V${8 + plotH} Z`;
+};
+---
+
+<figure class="hour-chart">
+  <div class="legend" aria-hidden="true"><span><i class="sw-today"></i>Today</span><span><i class="sw-last"></i>{lastLabel[0]!.toUpperCase() + lastLabel.slice(1)}</span></div>
+  <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Orders by hour, today and ${lastLabel}`}>
+    {
+      ticks.map((t) => (
+        <>
+          <line class="grid" x1={left} x2={W - 4} y1={y(t)} y2={y(t)} />
+          <text class="axis" x={left - 6} y={y(t) + 3.5} text-anchor="end">{t}</text>
+        </>
+      ))
+    }
+    {
+      hours.map((h, i) => (
+        <g class="hour">
+          <title>{`${label(h)}: ${today[h]} today, ${lastWeek[h]} ${lastLabel}`}</title>
+          <rect class="hit" x={left + slot * i} y="0" width={slot} height={H} />
+          {today[h]! > 0 && <path class="bar" d={bar(i, today[h]!)} />}
+          {i % 2 === 0 && <text class="axis" x={x(i)} y={H - 6} text-anchor="middle">{label(h)}</text>}
+        </g>
+      ))
+    }
+    <path class="line" d={linePath} />
+  </svg>
+  <div class="sr-only"><table>
+    <caption>Orders by hour</caption>
+    <thead><tr><th>Hour</th><th>Today</th><th>{lastLabel}</th></tr></thead>
+    <tbody>{hours.map((h) => <tr><td>{label(h)}</td><td>{today[h]}</td><td>{lastWeek[h]}</td></tr>)}</tbody>
+  </table></div>
+</figure>
+
+<style>
+  .hour-chart { margin: 0; display: grid; gap: 6px; }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .sw-today { width: 10px; height: 10px; border-radius: 3px; background: var(--accent); }
+  .sw-last { width: 14px; border-top: 2px dashed var(--muted); }
+  svg { width: 100%; height: auto; display: block; overflow: visible; }
+  .grid { stroke: var(--line); stroke-width: 1; }
+  .axis { fill: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+  .bar { fill: var(--accent); }
+  .line { fill: none; stroke: var(--muted); stroke-width: 2; stroke-dasharray: 4 3; stroke-linejoin: round; }
+  .hit { fill: transparent; }
+  .hour:hover .hit { fill: var(--soft); }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+</style>

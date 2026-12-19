@@ -53,3 +53,17 @@ export function toLondonInput(ms: number): string {
 export function londonHour(ms: number): number {
   return +partsAt(ms).hour!;
 }
+
+const londonClock12 = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: 'numeric', minute: '2-digit', hour12: true });
+
+/** A London clock time as people say it: "5pm", "5:02pm". */
+export function londonTime(ms: number): string {
+  const p = Object.fromEntries(londonClock12.formatToParts(ms).map((x) => [x.type, x.value]));
+  return `${p.hour}${p.minute === '00' ? '' : `:${p.minute}`}${String(p.dayPeriod).toLowerCase().replace(/\W/g, '')}`;
+}
+
+/** "Good morning" before noon, "Good afternoon" until 5pm, then "Good evening" (London clock). */
+export function greeting(ms: number): string {
+  const h = londonHour(ms);
+  return h >= 4 && h < 12 ? 'Good morning' : h >= 12 && h < 17 ? 'Good afternoon' : 'Good evening';
+}

@@ -1,23 +1,31 @@
 ---
 import { actions } from 'astro:actions';
 import AdminShell from '~/components/AdminShell.astro';
+import AdminIcon from '~/components/AdminIcon.astro';
+import HourChart from '~/components/HourChart.astro';
 import { afterActions, noteFrom } from '~/server/admin/forms';
 import { ctxFrom } from '~/server/context';
-import { businessDate } from '~/server/time';
+import { businessDate, greeting, londonTime } from '~/server/time';
 import { formatPence } from '~/modules/catalogue/pricing/price-basket';
-import { listOrders } from '~/modules/orders/service';
-import { splitTestOrders } from '~/modules/reports/summarise';
+import { todayGlance } from '~/modules/reports/service';
+import { percentChange, type DayFigures } from '~/modules/reports/today';
 import { isBusy, orderingState } from '~/modules/sessions/service';
 import { kiosksMidOrder } from '~/modules/devices/service';
+import { waitNow } from '~/modules/orders/waiting';
+import { waitPhrase } from '~/modules/orders/wait';
+import { listStock } from '~/modules/inventory/service';
+import { formatQuantity } from '~/modules/inventory/stock';
 import { getSettings } from '~/modules/settings/service';
 import { orderingSettings } from '~/modules/settings/groups';
-import { currentBrand, listBrands, listLocations } from '~/modules/tenancy/service';
+import { listBrands, listLocations } from '~/modules/tenancy/service';
 import { devicesAtAGlance } from '~/modules/devices/glance';
 import { allows } from '~/modules/staff/permissions';
 
-/** Today at a glance: trading, takings, and whether every device is working (D41). */
+/**
+ * Today (#28): are we open and how busy, today's figures against the same day last week, orders by hour, and what
+ * needs someone now (devices, money still to collect, stock running low). Pause, close and busy as on the KDS (#8).
+ */
 const ctx = ctxFrom(Astro.locals);
-// Pause, resume, close and busy (#8), the same as on the kitchen display.
 const { redirect, problem } = afterActions(Astro, [
   [actions.orders.pauseOrdering, 'done'],
   [actions.orders.resumeOrdering, 'done'],
@@ -25,131 +33,263 @@ const { redirect, problem } = afterActions(Astro, [
   [actions.orders.setBusy, 'done'],
 ]);
 if (redirect) return Astro.redirect(redirect);
-const runsTheTruck = allows(Astro.locals.user, 'settings');
-const today = businessDate();
-const [brands, locations, brand] = await Promise.all([listBrands(ctx), listLocations(ctx), currentBrand(ctx)]);
-const cards = await Promise.all(
+const user = Astro.locals.user;
+const runsTheTruck = allows(user, 'settings');
+// Takings are for people who may see takings and reports (D43).
+const seesTakings = allows(user, 'reports');
+const now = new Date();
+const today = businessDate(now);
+const [brands, locations] = await Promise.all([listBrands(ctx), listLocations(ctx)]);
+
+const trucks = await Promise.all(
   brands.map(async (b) => {
-    const [state, all, busy, finishing] = await Promise.all([orderingState(ctx, b.id), listOrders(ctx, { brandId: b.id, date: today }), isBusy(ctx, b.id), kiosksMidOrder(ctx, b.id)]);
-    const { pauseMinutes } = await getSettings(ctx, orderingSettings, { brandId: b.id, locationId: state.session?.locationId });
-    // Test-mode orders (D44) aren't takings: left out, and counted separately.
-    const { real: orders, testOrders } = splitTestOrders(all.map((r) => ({ ...r, test: r.order.test })));
-    const sum = (f: (o: (typeof orders)[number]['order']) => boolean) => orders.filter((r) => f(r.order)).reduce((s, r) => s + r.order.totalPence, 0);
+    const state = await orderingState(ctx, b.id);
+    const locationId = state.session?.locationId;
+    const [glance, busy, finishing, wait, devices, stock, cfg] = await Promise.all([
+      todayGlance(ctx, b.id, today, now),
+      isBusy(ctx, b.id),
+      kiosksMidOrder(ctx, b.id),
+      waitNow(ctx, b.id, locationId),
+      devicesAtAGlance(ctx, b.id, state.state !== 'closed'),
+      listStock(ctx, b.id),
+      getSettings(ctx, orderingSettings, { brandId: b.id, locationId }),
+    ]);
     return {
       brand: b,
       state,
       busy,
-      pauseMinutes,
+      glance,
+      wait,
+      devices,
+      pauseMinutes: cfg.pauseMinutes,
       // Paused or closed, but a customer is still ordering: it takes effect when they finish (D42).
       finishing: state.state === 'open' ? [] : finishing,
-      location: locations.find((l) => l.id === state.session?.locationId)?.name ?? null,
-      count: orders.filter((r) => r.order.paymentState !== 'voided').length,
-      takings: sum((o) => o.paymentState === 'paid' || o.paymentState === 'part_refunded'),
-      cashDue: sum((o) => o.paymentState === 'awaiting_cash'),
-      cardDue: sum((o) => o.paymentState === 'awaiting_card'),
-      windowDue: sum((o) => o.paymentState === 'awaiting_payment'),
-      testOrders,
+      location: locations.find((l) => l.id === locationId)?.name ?? null,
+      low: stock.filter((s) => s.quantity !== null && s.lowStockAt !== null && s.quantity <= s.lowStockAt),
     };
   }),
 );
-const label = { open: 'Open', paused: 'Paused', closed: 'Closed' } as const;
-// Takings are for people who may see takings and reports (D43).
-const seesTakings = allows(Astro.locals.user, 'reports');
+const several = trucks.length > 1;
 
-const ordering = await orderingState(ctx, brand.id);
-const { devices, needing, overall, summary } = await devicesAtAGlance(ctx, brand.id, ordering.state !== 'closed');
-const tone = { ok: 'text-success', warn: 'text-warning-emphasis', bad: 'text-danger', off: 'text-body-secondary' } as const;
+// Figures across every brand: what the business took today.
+const add = (pick: (g: (typeof trucks)[number]['glance']) => DayFigures) =>
+  trucks.reduce<DayFigures>(
+    (s, t) => {
+      const f = pick(t.glance);
+      return {
+        count: s.count + f.count,
+        takingsPence: s.takingsPence + f.takingsPence,
+        cashDuePence: s.cashDuePence + f.cashDuePence,
+        cardDuePence: s.cardDuePence + f.cardDuePence,
+        windowDuePence: s.windowDuePence + f.windowDuePence,
+        byHour: s.byHour.map((n, h) => n + f.byHour[h]!),
+      };
+    },
+    { count: 0, takingsPence: 0, cashDuePence: 0, cardDuePence: 0, windowDuePence: 0, byHour: Array.from({ length: 24 }, () => 0) },
+  );
+const day = add((g) => g.today);
+const before = add((g) => g.lastWeekSoFar);
+const lastWeekDay = add((g) => g.lastWeek);
+const testOrders = trucks.reduce((s, t) => s + t.glance.testOrders, 0);
+const weekday = now.toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'Europe/London' });
+const lastLabel = `last ${weekday}`;
+const average = (f: DayFigures) => (f.count ? Math.round(f.takingsPence / f.count) : 0);
+const vs = (a: number, b: number) => {
+  const p = percentChange(a, b);
+  return p ? { text: `${p} on ${lastLabel}`, up: !p.startsWith('−') } : null;
+};
+const figures = [
+  ...(seesTakings ? [{ label: 'Taken today', value: formatPence(day.takingsPence), change: vs(day.takingsPence, before.takingsPence) }] : []),
+  { label: 'Orders', value: String(day.count), change: vs(day.count, before.count) },
+  ...(seesTakings ? [{ label: 'Average order', value: day.count ? formatPence(average(day)) : '–', change: day.count ? vs(average(day), average(before)) : null }] : []),
+];
+
+// What needs someone: "now" for things stopping orders or money, "soon" for the rest.
+type Need = { level: 'now' | 'soon'; text: string; detail: string; href?: string };
+const needs: Need[] = [];
+for (const t of trucks) {
+  const where = several ? `${t.brand.name} · ` : '';
+  for (const d of t.devices.devices.filter((d) => d.state.level === 'bad' || d.state.level === 'warn'))
+    needs.push({ level: d.state.level === 'bad' ? 'now' : 'soon', text: `${d.kind} ${d.name}: ${d.state.text.toLowerCase()}`, detail: `${where}Devices`, href: allows(user, 'devices') ? '/admin/devices' : undefined });
+  for (const s of t.low) needs.push({ level: 'soon', text: `${s.name} running low`, detail: `${where}${formatQuantity(s.quantity!, s.unit)} left`, href: '/admin/stock' });
+}
+if (seesTakings) {
+  if (day.cashDuePence) needs.push({ level: 'soon', text: 'Cash to collect', detail: formatPence(day.cashDuePence), href: '/admin/orders?state=awaiting_cash' });
+  if (day.cardDuePence) needs.push({ level: 'soon', text: 'Card payments to take', detail: formatPence(day.cardDuePence), href: '/admin/orders?state=awaiting_card' });
+  if (day.windowDuePence) needs.push({ level: 'soon', text: 'Due at the window', detail: formatPence(day.windowDuePence), href: '/admin/orders?state=awaiting_payment' });
+}
+needs.sort((a, b) => (a.level === b.level ? 0 : a.level === 'now' ? -1 : 1));
+const deviceCount = trucks.reduce((s, t) => s + t.devices.devices.length, 0);
+const anyBusy = trucks.some((t) => t.busy);
+
+const firstName = user?.name.split(/\s+/)[0] ?? '';
+const dateLine = [now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/London' }), !several && trucks[0]?.location].filter(Boolean).join(' · ');
+const minutesLeft = (until: Date) => Math.max(1, Math.ceil((until.getTime() - Date.now()) / 60_000));
 ---
 
-<AdminShell title="Today" note={noteFrom(Astro.url)} problem={problem}>
-  {/* Busy is one setting for the whole business (every kiosk), so one switch. */}
-  {runsTheTruck && cards[0] && (
-    <form method="post" action={actions.orders.setBusy} class="busy-row">
-      <input type="hidden" name="brandId" value={cards[0].brand.id} />
-      <input type="hidden" name="busy" value={cards[0].busy ? 'off' : 'on'} />
-      <button class:list={['btn btn-sm', cards[0].busy ? 'btn-warning' : 'btn-outline-secondary']} aria-pressed={cards[0].busy ? 'true' : 'false'}>Busy</button>
-      <span class="muted">{cards[0].busy ? 'Kiosks say you’re busier than usual, without a waiting time. Tap to turn off.' : 'Tap when you’re swamped: kiosks say you’re busier than usual, without a waiting time.'}</span>
-    </form>
-  )}
+<AdminShell title="Today" heading={firstName ? `${greeting(now.getTime())}, ${firstName}` : 'Today'} note={noteFrom(Astro.url)} problem={problem}>
+  {/* Busy is one setting for the whole business (every kiosk): one switch, beside the title with several brands. */}
   {
-    cards.map((c) => (
-      <section class="panel">
-        {cards.length > 1 && <h2 class="h5">{c.brand.name}</h2>}
-        <p>
-          <strong>{c.finishing.length ? (c.state.state === 'paused' ? 'Pausing' : 'Closing') : label[c.state.state]}</strong>
-          {c.state.state === 'paused' && c.state.pausedUntil && !c.finishing.length && <span class="muted"> · back in {Math.max(1, Math.ceil((c.state.pausedUntil.getTime() - Date.now()) / 60_000))} min</span>}
-          {c.finishing.length > 0 && <span class="muted"> once the customer at {c.finishing.join(', ')} finishes</span>}
-          {c.location && <span class="muted"> at {c.location}</span>}
-          {!c.state.session && c.state.state === 'open' && <span class="muted"> (opens with the first order)</span>}
-          {c.busy && c.state.state === 'open' && <span class="badge text-bg-warning ms-1">Busy</span>}
-        </p>
-        {runsTheTruck && (
-          <div class="controls">
-            {c.state.state === 'open' && (
-              <>
-                <form method="post" action={actions.orders.pauseOrdering} class="d-flex gap-2 align-items-center">
-                  <input type="hidden" name="brandId" value={c.brand.id} />
-                  <select class="form-select form-select-sm w-auto" name="minutes" aria-label="Pause for">
-                    <option value={c.pauseMinutes}>for {c.pauseMinutes} minutes</option>
-                    {[5, 10, 15, 30].filter((m) => m !== c.pauseMinutes).map((m) => <option value={m}>for {m} minutes</option>)}
-                    <option value="0">until I resume</option>
-                  </select>
-                  <button class="btn btn-sm btn-outline-secondary">Pause</button>
-                </form>
-              </>
-            )}
-            {c.state.state === 'paused' && (
-              <form method="post" action={actions.orders.resumeOrdering}>
-                <input type="hidden" name="brandId" value={c.brand.id} />
-                <button class="btn btn-sm btn-primary">{c.finishing.length ? 'Cancel pausing' : 'Unpause'}</button>
-              </form>
-            )}
-            {c.state.state !== 'closed' && (
-              <form method="post" action={actions.orders.closeOrdering} data-confirm="Close ordering? Kiosks stop taking orders until you open again on the kitchen display.">
-                <input type="hidden" name="brandId" value={c.brand.id} />
-                <button class="btn btn-sm btn-outline-danger">Close</button>
-              </form>
-            )}
-            {c.state.state === 'closed' && <span class="muted">Open again on the kitchen display.</span>}
+    runsTheTruck && several && trucks[0] && (
+      <form slot="actions" method="post" action={actions.orders.setBusy}>
+        <input type="hidden" name="brandId" value={trucks[0].brand.id} />
+        <input type="hidden" name="busy" value={anyBusy ? 'off' : 'on'} />
+        <button class="btn" aria-pressed={anyBusy ? 'true' : 'false'} title="Kiosks say you’re busier than usual, without a waiting time">
+          <AdminIcon name="busy" />Busy
+        </button>
+      </form>
+    )
+  }
+  <p class="muted date-line">{dateLine}</p>
+
+  {
+    trucks.map((t) => {
+      const s = t.state.state;
+      const tone = t.finishing.length ? 'paused' : s;
+      const title = t.finishing.length
+        ? s === 'paused' ? 'Pausing' : 'Closing'
+        : s === 'open' ? (t.state.session ? 'Open and taking orders' : 'Open') : s === 'paused' ? 'Paused' : 'Closed';
+      const detail = t.finishing.length
+        ? `Once the customer at ${t.finishing.join(', ')} finishes`
+        : s === 'open'
+          ? [
+              t.state.session ? `Since ${londonTime(t.state.session.openedAt.getTime())}` : 'Opens with the first order',
+              several && t.location,
+              t.busy ? 'Busy: kiosks say you’re busier than usual' : `${t.wait.waiting} waiting · new orders ready ${waitPhrase(t.wait.minutes)}`,
+            ].filter(Boolean).join(' · ')
+          : s === 'paused'
+            ? t.state.pausedUntil ? `Back in ${minutesLeft(t.state.pausedUntil)} min` : 'Until you unpause'
+            : 'Open again on the kitchen display';
+      return (
+        <section class:list={['panel status', tone]}>
+          <span class="status-icon" aria-hidden="true"><AdminIcon name={tone === 'open' ? 'check' : tone === 'paused' ? 'pause' : 'closed'} /></span>
+          <div class="status-text">
+            <h2>{several && <span class="brand-name">{t.brand.name} · </span>}{title}</h2>
+            <p class="muted">{detail}</p>
           </div>
-        )}
-        <p>
-          {c.count} orders{seesTakings && <> · {formatPence(c.takings)} taken</>}
-          {seesTakings && c.cashDue > 0 && <strong> · {formatPence(c.cashDue)} cash to collect</strong>}
-          {seesTakings && c.cardDue > 0 && <strong> · {formatPence(c.cardDue)} card to take</strong>}
-          {seesTakings && c.windowDue > 0 && <strong> · {formatPence(c.windowDue)} due at the window</strong>}
-          {c.testOrders > 0 && <span class="muted"> · {c.testOrders} test {c.testOrders === 1 ? 'order' : 'orders'} not counted</span>}
-        </p>
-      </section>
-    ))
+          {
+            runsTheTruck && (
+              <div class="status-actions">
+                {!several && s !== 'closed' && (
+                  <form method="post" action={actions.orders.setBusy}>
+                    <input type="hidden" name="brandId" value={t.brand.id} />
+                    <input type="hidden" name="busy" value={t.busy ? 'off' : 'on'} />
+                    <button class="btn" aria-pressed={t.busy ? 'true' : 'false'} title="Kiosks say you’re busier than usual, without a waiting time">Busy</button>
+                  </form>
+                )}
+                {s === 'open' && (
+                  <form method="post" action={actions.orders.pauseOrdering} class="pause">
+                    <input type="hidden" name="brandId" value={t.brand.id} />
+                    <select name="minutes" aria-label="Pause for">
+                      <option value={t.pauseMinutes}>{t.pauseMinutes} min</option>
+                      {[5, 10, 15, 30].filter((m) => m !== t.pauseMinutes).map((m) => <option value={m}>{m} min</option>)}
+                      <option value="0">Until I unpause</option>
+                    </select>
+                    <button class="btn">Pause</button>
+                  </form>
+                )}
+                {s === 'paused' && (
+                  <form method="post" action={actions.orders.resumeOrdering}>
+                    <input type="hidden" name="brandId" value={t.brand.id} />
+                    <button class="btn btn-primary">{t.finishing.length ? 'Cancel pausing' : 'Unpause'}</button>
+                  </form>
+                )}
+                {s !== 'closed' && (
+                  <form method="post" action={actions.orders.closeOrdering} data-confirm="Close ordering? Kiosks stop taking orders until you open again on the kitchen display.">
+                    <input type="hidden" name="brandId" value={t.brand.id} />
+                    <button class="btn">Close</button>
+                  </form>
+                )}
+              </div>
+            )
+          }
+        </section>
+      );
+    })
   }
 
-  <section class="panel">
-    <h2 class="h5 mb-0">Devices · <span class:list={[tone[needing ? (overall === 'bad' ? 'bad' : 'warn') : overall]]}>{summary}</span></h2>
+  <div class="figures">
     {
-      devices.length > 0 && (
-        <ul class="devices">
-          {devices.map((d) => (
-            <li>
-              <span class:list={['dot', d.state.level]} aria-hidden="true" />
-              <span><span class="text-body-secondary">{d.kind}</span> {d.name}</span>
-              <span class:list={['ms-auto', tone[d.state.level]]}>{d.state.text}</span>
-            </li>
-          ))}
-        </ul>
-      )
+      figures.map((f) => (
+        <section class="panel figure">
+          <span class="muted">{f.label}</span>
+          <strong>{f.value}</strong>
+          {f.change ? <span class:list={['change', { down: !f.change.up }]}>{f.change.text}</span> : <span class="change none">Nothing to compare yet</span>}
+        </section>
+      ))
     }
-    {allows(Astro.locals.user, 'devices') && <p class="mb-0"><a href="/admin/devices">Manage devices</a></p>}
-  </section>
+  </div>
+  {testOrders > 0 && <p class="muted small">{testOrders} test {testOrders === 1 ? 'order' : 'orders'} today, not counted.</p>}
+
+  <div class="two">
+    <section class="panel needs">
+      <h2>Needs you {needs.length > 0 && <span class="pill">{needs.length}</span>}</h2>
+      {
+        needs.length ? (
+          <ul>
+            {needs.map((n) => (
+              <li>
+                <span class:list={['pill', n.level === 'now' ? 'now' : 'soon']}>{n.level === 'now' ? 'Now' : 'Soon'}</span>
+                {n.href ? <a href={n.href}>{n.text}</a> : <span class="need-text">{n.text}</span>}
+                <span class="muted need-detail">{n.detail}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p class="all-good"><AdminIcon name="check" />Nothing needs you right now.</p>
+        )
+      }
+      {deviceCount > 0 && !needs.some((n) => n.detail.endsWith('Devices')) && (
+        <p class="muted small">All {deviceCount} devices working{allows(user, 'devices') && <> · <a href="/admin/devices">Devices</a></>}</p>
+      )}
+    </section>
+    <section class="panel">
+      <h2>Orders by hour</h2>
+      <HourChart today={day.byHour} lastWeek={lastWeekDay.byHour} lastLabel={lastLabel} />
+    </section>
+  </div>
 </AdminShell>
 
 <style>
-  .busy-row { display: flex; gap: .75rem; align-items: center; margin-bottom: 1rem; }
-  .controls { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-bottom: .75rem; }
-  .devices { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
-  .devices li { display: flex; align-items: center; gap: .6rem; }
-  .dot { width: .6rem; height: .6rem; border-radius: 50%; background: var(--muted); flex: none; }
-  .dot.ok { background: var(--ok); }
-  .dot.warn { background: var(--warn); }
-  .dot.bad { background: var(--bad); }
+  .date-line { margin-top: -12px; }
+  .status { display: grid; grid-template-columns: auto 1fr auto; gap: 14px 16px; align-items: center; }
+  .status.open { background: var(--ok-bg); border-color: var(--ok-line); }
+  .status.paused { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 30%, transparent); }
+  .status-icon { width: 44px; height: 44px; border-radius: var(--radius); display: grid; place-items: center; background: var(--faint); color: #fff; }
+  .status.open .status-icon { background: var(--ok); color: var(--bg); }
+  .status.paused .status-icon { background: var(--warn); color: var(--bg); }
+  .status-icon :global(svg) { width: 22px; height: 22px; stroke-width: 2.6; }
+  .status h2 { font-size: 17px; }
+  .brand-name { color: var(--muted); font-weight: 500; }
+  .status-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
+  .pause { display: flex; gap: 6px; }
+  .pause select { width: auto; padding-top: 6px; padding-bottom: 6px; font-size: 13px; }
+  .figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  .figure { gap: 2px; }
+  .figure > span:first-child { font-size: 12.5px; font-weight: 500; }
+  .figure strong { font-size: 24px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1.25; }
+  .change { font-size: 12px; font-weight: 600; color: var(--ok); }
+  .change.down { color: var(--muted); }
+  .change.none { color: var(--faint); font-weight: 500; }
+  .two { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+  .needs h2 { display: flex; align-items: center; gap: 8px; }
+  .needs ul { list-style: none; padding: 0; margin: 0; }
+  .needs li { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); }
+  .needs li:first-child { border-top: 0; padding-top: 0; }
+  .needs li a, .need-text { font-weight: 600; color: var(--ink); }
+  .need-detail { margin-left: auto; font-size: 13px; text-align: right; }
+  .pill.now { background: var(--bad-soft); color: var(--bad); }
+  .pill.soon { background: var(--warn-soft); color: var(--warn); }
+  .all-good { display: flex; align-items: center; gap: 8px; color: var(--ok); font-weight: 600; }
+  @media (max-width: 900px) {
+    .two { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 640px) {
+    .status { grid-template-columns: auto 1fr; }
+    .status-actions { grid-column: 1 / -1; justify-content: stretch; }
+    .status-actions > form { flex: 1; }
+    .status-actions .btn { width: 100%; }
+    .status-icon { width: 36px; height: 36px; }
+    .needs li { flex-wrap: wrap; }
+  }
 </style>

@@ -48,10 +48,17 @@ export async function kioskBadge(ctx: Ctx, brandId: string, locationId?: string 
   const cfg = await getSettings(ctx, orderingSettings, { brandId, locationId: locationId ?? undefined });
   const switchedOn = cfg.busyStatus === 'busy';
   if (!switchedOn && cfg.showBusy === 'never') return null;
+  const minutes = switchedOn ? 0 : (await waitNow(ctx, brandId, locationId)).minutes;
+  return busyBadge(minutes, switchedOn, cfg);
+}
+
+/** Orders waiting now and the wait for a new order, as the kiosk works it out (D59); the Today page shows it too. */
+export async function waitNow(ctx: Ctx, brandId: string, locationId?: string | null): Promise<{ waiting: number; minutes: number }> {
+  const cfg = await getSettings(ctx, orderingSettings, { brandId, locationId: locationId ?? undefined });
   let model: WaitModel = { baseMinutes: cfg.waitBaseMinutes, perOrderMinutes: cfg.waitPerOrderMinutes };
   if (cfg.waitFrom === 'learned') model = (await learnedWait(ctx.db, ctx.tenantId, brandId)) ?? model;
-  const minutes = switchedOn ? 0 : estimateMinutes(model, await ordersWaiting(ctx, brandId));
-  return busyBadge(minutes, switchedOn, cfg);
+  const waiting = await ordersWaiting(ctx, brandId);
+  return { waiting, minutes: estimateMinutes(model, waiting) };
 }
 
 /** The numbers a brand learned, or null before it has enough orders. */
