@@ -32,6 +32,8 @@ One feature at a time, in this order (agreed 2026-12-18). New ideas join the end
 2. **Legacy importer** (#9).
 3. **Plans, add-ons and the plugin API** (#5), then billing.
 4. **Estimated waiting time** on the kiosk (#16): set by staff, or worked out from recent orders.
+5. **"Any allergies?" filter** on the kiosk (#17), from the chosen design.
+6. **Language picker** on the kiosk (#18), from the chosen design.
 
 Later: several printers (#6, once there's a second printer to test with), AI photos for options and charging (#15), design system (#4), loyalty (#3), Square sandbox e2e (#7), email (owner invites, problem alerts, receipts; open question 4 in architecture.md).
 
