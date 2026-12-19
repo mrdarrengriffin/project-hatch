@@ -1,5 +1,6 @@
 import { and, eq, inArray } from 'drizzle-orm';
-import { adjustments, orderEvents, orderLineModifiers, orderLines, orders, payments, printJobs, refunds, stockMovements } from '~/db/schema';
+import { adjustments, orderEvents, orderLineModifiers, orderLines, orders, payments, printJobs, refunds, stockMovements, waitModels } from '~/db/schema';
+import { businessDate, fromLondonInput } from '~/server/time';
 import { restockOrder } from '~/modules/inventory/service';
 import type { Ctx } from '~/server/context';
 import { loadBrandMenu } from '~/modules/catalogue/menu';
@@ -121,4 +122,93 @@ export async function deleteOrders(ctx: Ctx, businessDate: string, numbers: numb
     ]);
   }
   return rows.length;
+}
+
+/** Marks sample-history orders, so they can be found and deleted again. */
+export const SAMPLE_HISTORY = 'sample-history';
+
+/**
+ * Dev only (#16): weeks of finished lunchtime orders for the current brand, so the waiting time has something to learn
+ * from. Made up: orders arrive around a lunchtime peak (busier on Saturdays), and the kitchen makes them one after
+ * another, so waits grow with the queue. Paid by card, one dish each, already collected; nothing printed or counted.
+ * Tagged `sample-history` and removed by `deleteSampleHistory`.
+ */
+export async function createSampleHistory(ctx: Ctx, days: number, now = Date.now()): Promise<number> {
+  const brand = await currentBrand(ctx);
+  const ordering = await getSettings(ctx, orderingSettings, { brandId: brand.id });
+  const menu = await loadBrandMenu(ctx, brand.id, ordering.menuId);
+  const dishes = [...menu.catalog.values()];
+  const statuses = await listStatuses(ctx);
+  const first = statuses.find((s) => !s.closed);
+  const ready = statuses.filter((s) => !s.closed).at(-1);
+  const collected = statuses.find((s) => s.closed);
+  if (!dishes.length || !first || !ready || !collected) return 0;
+  const rand = Math.random;
+  let made = 0;
+  for (let d = days; d >= 1; d--) {
+    const day = new Date(now - d * 86_400_000);
+    const date = businessDate(day);
+    if (day.getUTCDay() === 0) continue; // closed on Sundays
+    const busy = day.getUTCDay() === 6 ? 2 : 1;
+    // Arrivals from 11:00 to 14:00 London, thickest around 12:00.
+    const open = fromLondonInput(`${date}T11:00`)!;
+    const placedTimes: number[] = [];
+    for (let m = 0; m < 180; m++) {
+      const perMinute = busy * 0.6 * Math.exp(-(((m - 60) / 45) ** 2));
+      if (rand() < perMinute) placedTimes.push(open + m * 60_000 + Math.floor(rand() * 60_000));
+      if (rand() < perMinute / 3) placedTimes.push(open + m * 60_000 + Math.floor(rand() * 60_000));
+    }
+    placedTimes.sort((a, b) => a - b);
+    let kitchenFree = 0;
+    const rows: { order: typeof orders.$inferInsert; line: typeof orderLines.$inferInsert; payment: typeof payments.$inferInsert; events: (typeof orderEvents.$inferInsert)[] }[] = [];
+    placedTimes.forEach((placedAt, i) => {
+      // Cooking takes a few minutes; the kitchen finishes one order about every minute.
+      const cooked = placedAt + (3 + rand() * 2) * 60_000;
+      const readyAt = Math.max(cooked, kitchenFree + (0.6 + rand() * 0.8) * 60_000);
+      kitchenFree = readyAt;
+      const { item, variation } = dishes[Math.floor(rand() * dishes.length)]!;
+      const id = crypto.randomUUID();
+      const pence = variation.pricePence;
+      rows.push({
+        order: { id, tenantId: ctx.tenantId, brandId: brand.id, channel: 'kiosk', deviceId: SAMPLE_HISTORY, number: 500 + i, businessDate: date, statusId: collected.id, paymentState: 'paid', subtotalPence: pence, totalPence: pence, placedAt: new Date(placedAt), statusChangedAt: new Date(readyAt + 120_000) },
+        line: { tenantId: ctx.tenantId, orderId: id, itemId: item.id, variationId: variation.id, itemName: item.name, variationName: variation.name, quantity: 1, unitPence: pence, linePence: pence },
+        payment: { tenantId: ctx.tenantId, brandId: brand.id, orderId: id, tender: 'card_terminal', amountPence: pence, state: 'completed', provider: 'simulator' },
+        events: [
+          { tenantId: ctx.tenantId, orderId: id, kind: 'placed', at: new Date(placedAt) },
+          { tenantId: ctx.tenantId, orderId: id, kind: 'status_changed', data: { from: first.id, to: ready.id }, at: new Date(readyAt) },
+          { tenantId: ctx.tenantId, orderId: id, kind: 'status_changed', data: { from: ready.id, to: collected.id }, at: new Date(readyAt + 120_000) },
+        ],
+      });
+    });
+    // D1 allows 100 values per statement: an order row has about 25.
+    for (let i = 0; i < rows.length; i += 3) {
+      const chunk = rows.slice(i, i + 3);
+      await ctx.db.batch([
+        ctx.db.insert(orders).values(chunk.map((r) => r.order)),
+        ctx.db.insert(orderLines).values(chunk.map((r) => r.line)),
+        ctx.db.insert(payments).values(chunk.map((r) => r.payment)),
+        ctx.db.insert(orderEvents).values(chunk.flatMap((r) => r.events)),
+      ]);
+    }
+    made += rows.length;
+  }
+  return made;
+}
+
+/** Dev only: delete every sample-history order and what hangs off it. */
+export async function deleteSampleHistory(ctx: Ctx): Promise<number> {
+  const ids = (await ctx.db.select({ id: orders.id }).from(orders).where(and(eq(orders.tenantId, ctx.tenantId), eq(orders.deviceId, SAMPLE_HISTORY)))).map((o) => o.id);
+  for (let i = 0; i < ids.length; i += 50) {
+    const chunk = ids.slice(i, i + 50);
+    const lineIds = (await ctx.db.select({ id: orderLines.id }).from(orderLines).where(inArray(orderLines.orderId, chunk))).map((l) => l.id);
+    await ctx.db.batch([
+      ctx.db.delete(orderLineModifiers).where(inArray(orderLineModifiers.lineId, lineIds.length ? lineIds : [''])),
+      ctx.db.delete(orderLines).where(inArray(orderLines.orderId, chunk)),
+      ctx.db.delete(payments).where(inArray(payments.orderId, chunk)),
+      ctx.db.delete(orderEvents).where(inArray(orderEvents.orderId, chunk)),
+      ctx.db.delete(orders).where(inArray(orders.id, chunk)),
+    ]);
+  }
+  await ctx.db.delete(waitModels).where(eq(waitModels.tenantId, ctx.tenantId));
+  return ids.length;
 }
