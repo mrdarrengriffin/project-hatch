@@ -1,4 +1,5 @@
 ---
+import { EXTRA_DIETS } from '~/modules/catalogue/diet';
 import { actions } from 'astro:actions';
 import AdminShell from '~/components/AdminShell.astro';
 import PhotoInput from '~/components/PhotoInput.astro';
@@ -74,7 +75,7 @@ const allergenOptions = Object.entries(ALLERGENS) as [Allergen, string][];
                 <label class="check"><input type="checkbox" name="isDefault" checked={m.isDefault} /> Pre-selected</label>
               </div>
               <details>
-                <summary>More: description, allergens, photo</summary>
+                <summary>More: description, allergens, who it suits, photo</summary>
                 <label>Short description <input name="shortDescription" value={m.shortDescription} maxlength="120" /></label>
                 <fieldset>
                   <legend>Allergens this extra adds</legend>
@@ -82,6 +83,12 @@ const allergenOptions = Object.entries(ALLERGENS) as [Allergen, string][];
                     <label class="check"><input type="checkbox" name="allergens" value={key} checked={mine.has(key)} /> {label}</label>
                   ))}
                 </fieldset>
+                <label>Suitable for
+                  <select name="diet">
+                    {Object.entries(EXTRA_DIETS).map(([key, label]) => <option value={key} selected={m.diet === key}>{label}</option>)}
+                  </select>
+                  <small class="form-text d-block">For customers who choose Vegetarian or Vegan on the kiosk. Milk or eggs already make it not vegan; fish or shellfish, neither.</small>
+                </label>
                 <PhotoInput imageKey={m.imageKey} />
               </details>
               <p><button class="btn small">Save extra</button></p>

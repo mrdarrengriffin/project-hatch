@@ -162,6 +162,13 @@
       "when": 1797694475241,
       "tag": "0022_wait-models",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1797696703161,
+      "tag": "0023_extra-diet",
+      "breakpoints": true
     }
   ]
 }

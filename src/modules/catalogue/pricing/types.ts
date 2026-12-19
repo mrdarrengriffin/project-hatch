@@ -1,3 +1,4 @@
+import type { ExtraDiet } from '../diet';
 import type { Allergen } from '~/modules/catalogue/labels';
 import type { Recipe, StockUse } from '~/modules/inventory/stock';
 
@@ -17,6 +18,8 @@ export interface CatalogModifier {
   /** Manual cost, else recipe cost; null if unknown. */
   costPence: number | null;
   allergens: Allergen[];
+  /** Who it suits, before allergens; absent means everyone. */
+  diet?: ExtraDiet;
   isDefault: boolean;
   soldOut: boolean;
   imageKey?: string | null;

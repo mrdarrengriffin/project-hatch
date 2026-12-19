@@ -1,0 +1,1 @@
+ALTER TABLE `modifiers` ADD `diet` text DEFAULT 'vegan' NOT NULL;

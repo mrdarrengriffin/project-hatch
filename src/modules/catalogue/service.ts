@@ -288,6 +288,7 @@ export async function saveModifier(ctx: Ctx, input: Omit<ModifierInput, 'image' 
     pricePence: input.price,
     costPence: input.cost,
     allergens: input.allergens,
+    diet: input.diet,
     isDefault: input.isDefault,
     ...(imageKey !== undefined && { imageKey }),
   };

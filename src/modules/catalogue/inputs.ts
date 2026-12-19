@@ -117,6 +117,7 @@ export const modifierInput = z.object({
   price,
   cost: optionalPrice,
   allergens: z.array(allergen).max(14).default([]),
+  diet: z.enum(['vegan', 'vegetarian', 'meat']).default('vegan'),
   isDefault: z.boolean(),
   image: upload,
   removeImage: z.boolean(),

@@ -1,3 +1,4 @@
+import type { Diet } from '~/modules/catalogue/diet';
 import { combinedAllergens, priceModifiers } from '~/modules/catalogue/pricing/price-basket';
 import type { Allergen } from '~/modules/catalogue/labels';
 import type { BasketLineInput } from '~/modules/catalogue/pricing/types';
@@ -11,6 +12,8 @@ export interface MenuDataModifier {
   soldOut: boolean;
   isDefault: boolean;
   allergens: Allergen[];
+  /** The diets it suits, for "Dietary needs?". */
+  suits: Diet[];
   /** Photo URL, shown when the list uses photo tiles. */
   imageUrl: string | null;
 }
@@ -38,6 +41,8 @@ export interface MenuDataItem {
   description: string;
   allergens: Allergen[];
   tags: string[];
+  /** The diets it suits, for "Dietary needs?". */
+  suits: Diet[];
   quickAdd: boolean;
   soldOut: boolean;
   /** For the basket line's thumbnail. */

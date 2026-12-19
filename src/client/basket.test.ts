@@ -8,6 +8,7 @@ const mod = (id: string, extra: Partial<{ soldOut: boolean; pricePence: number }
   soldOut: false,
   isDefault: false,
   allergens: id === 'garlic' ? (['milk'] as const).slice() : [],
+  suits: [],
   imageUrl: null,
   ...extra,
 });
@@ -20,6 +21,7 @@ function menu(o: { soldOut?: boolean; sauceOut?: string[]; drop?: boolean; price
       name: 'Falafel Wrap',
       description: '',
       allergens: ['gluten', 'sesame'],
+      suits: [],
       tags: [],
       quickAdd: false,
       soldOut: o.soldOut ?? false,

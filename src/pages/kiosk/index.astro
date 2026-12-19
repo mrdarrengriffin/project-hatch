@@ -6,6 +6,7 @@ import { imageUrl } from '~/server/media/images';
 import { ALLERGEN_SHORT, ALLERGENS, BADGES, DIETARY_TAGS } from '~/modules/catalogue/labels';
 import { ALLERGEN_ICONS, DIETARY_ICONS, iconSvg } from '~/modules/catalogue/icons';
 import { loadBrandMenu } from '~/modules/catalogue/menu';
+import { DIETS, dishSuits, extraSuits } from '~/modules/catalogue/diet';
 import { formatPence } from '~/modules/catalogue/pricing/price-basket';
 import { orderingState } from '~/modules/sessions/service';
 import { getSettings } from '~/modules/settings/service';
@@ -86,6 +87,7 @@ const menuData: MenuData = Object.fromEntries(
       name: i.name,
       description: i.description,
       allergens: i.allergens,
+      suits: dishSuits(i.tags, i.allergens),
       tags: i.tags.map((t) => DIETARY_TAGS[t]),
       // Only when there is nothing to choose (fries, drinks, sauces): optional extras would be skipped otherwise.
       quickAdd: i.quickAdd && kiosk.quickAdd && i.variations.length === 1 && i.lists.length === 0,
@@ -106,6 +108,7 @@ const menuData: MenuData = Object.fromEntries(
           soldOut: m.soldOut,
           isDefault: m.isDefault,
           allergens: m.allergens,
+          suits: extraSuits(m.diet ?? 'vegan', m.allergens),
           imageUrl: l.display === 'images' ? imageUrl(m.imageKey) : null,
         })),
       })),
@@ -141,10 +144,10 @@ const howPay = offer.howPay;
     <header class="top">
       <div class="mark" aria-hidden="true">{initials}</div>
       <h1>{brand.name} <small>{location && `${location.name} · `}Full menu · {dishCount} {dishCount === 1 ? 'dish' : 'dishes'}</small></h1>
-      {/* Any allergies? (#17): dims and marks the dishes and extras that contain what the customer avoids. */}
+      {/* Dietary needs? (#17): dims and marks the dishes and extras that don't suit what the customer eats or avoids. */}
       <button class="alg-btn" data-allergy-open>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d={icon.shield} /></svg>
-        <span data-alg-label>Any allergies?</span>
+        <span data-alg-label>Dietary needs?</span>
       </button>
       <div class="dn" role="group" aria-label="Day or night">
         <button data-theme-pick="day" aria-label="Day"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d={icon.sun} /></svg></button>
@@ -303,11 +306,22 @@ const howPay = offer.howPay;
   <dialog id="allergy-dialog" aria-label="Allergies">
     <div class="alg-h">
       <div>
-        <h2>Any allergies?</h2>
-        <p>Choose what you avoid. Dishes that contain it are dimmed and marked.</p>
+        <h2>Dietary needs?</h2>
+        <p>Choose what you eat and what you avoid. Dishes that don’t suit you are dimmed and marked.</p>
       </div>
       <button class="alg-x" data-alg-close aria-label="Close"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d={icon.close} /></svg></button>
     </div>
+    <h3 class="alg-sec">I eat</h3>
+    <div class="alg-grid">
+      {(Object.entries(DIETS) as [keyof typeof DIETS, string][]).map(([d, name]) => (
+        <button class="alg-opt" data-eat={d} aria-pressed="false">
+          <Fragment set:html={iconSvg(DIETARY_ICONS[d], 28)} />
+          <span>{name}</span>
+          <i><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icon.check} /></svg></i>
+        </button>
+      ))}
+    </div>
+    <h3 class="alg-sec">I avoid</h3>
     <div class="alg-grid">
       {Object.entries(ALLERGEN_SHORT).map(([a, name]) => (
         <button class="alg-opt" data-alg={a} aria-pressed="false">
@@ -526,33 +540,51 @@ const howPay = offer.howPay;
     return `<fieldset class="sizes"><legend><span>Size</span><small>Choose 1</small></legend><div class="choices">${choices}</div></fieldset>`;
   }
 
-  // ---- Any allergies? (#17): what this customer avoids; cleared when they finish.
+  // ---- Dietary needs? (#17): what this customer eats (vegetarian or vegan) and the allergens they avoid; cleared
+  // when they finish. A dish that doesn't suit is dimmed and says why, never hidden.
   const avoid = new Set<string>();
+  let eats: 'vegetarian' | 'vegan' | null = null;
   const allergyDialog = $<HTMLDialogElement>('#allergy-dialog');
   const avoided = (allergens: readonly string[]) => allergens.filter((a) => avoid.has(a));
-  const avoidedNames = (allergens: readonly string[]) => avoided(allergens).map((a) => (cfg.allergenShort[a] ?? a).toLowerCase());
+  type Suitable = { allergens: readonly string[]; suits: readonly string[] };
+  /** Why a dish or extra doesn't suit: whether it's off the diet, and the avoided allergens it has. */
+  const why = (x: Suitable) => ({
+    diet: eats && !x.suits.includes(eats) ? `Not ${eats}` : '',
+    names: avoided(x.allergens).map((a) => (cfg.allergenShort[a] ?? a).toLowerCase()),
+  });
+  /** In full: "Not vegan · Contains gluten, milk"; empty when it suits. */
+  const problems = (x: Suitable) => {
+    const w = why(x);
+    return [w.diet, w.names.length ? `Contains ${w.names.join(', ')}` : ''].filter(Boolean);
+  };
+  /** Short, for a Popular card: the first reason and how many more ("Not vegan +1", "Contains milk +1"). */
+  const problemShort = (x: Suitable) => {
+    const w = why(x);
+    const all = [w.diet, ...w.names.map((n) => `Contains ${n}`)].filter(Boolean);
+    return all.length ? `${all[0]}${all.length > 1 ? ` +${all.length - 1}` : ''}` : '';
+  };
 
-  /** Dim and mark the dishes that contain something avoided, and keep the button and dialog in step. */
+  /** Dim and mark the dishes that don't suit, and keep the button and dialog in step. */
   function applyAllergies() {
     const n = avoid.size;
-    const btn = $('[data-allergy-open]');
-    btn.classList.toggle('on', n > 0);
-    $('[data-alg-label]').textContent = n ? `Avoiding ${n}` : 'Any allergies?';
-    $('[data-alg-count]', allergyDialog).textContent = n ? ` (${n})` : '';
-    allergyDialog.querySelectorAll<HTMLElement>('[data-alg]').forEach((o) => {
-      const on = avoid.has(o.dataset.alg!);
+    const label = eats ? `${eats === 'vegan' ? 'Vegan' : 'Vegetarian'}${n ? ` +${n}` : ''}` : n ? `Avoiding ${n}` : 'Dietary needs?';
+    $('[data-allergy-open]').classList.toggle('on', !!eats || n > 0);
+    $('[data-alg-label]').textContent = label;
+    const count = n + (eats ? 1 : 0);
+    $('[data-alg-count]', allergyDialog).textContent = count ? ` (${count})` : '';
+    allergyDialog.querySelectorAll<HTMLElement>('[data-alg], [data-eat]').forEach((o) => {
+      const on = o.dataset.eat ? eats === o.dataset.eat : avoid.has(o.dataset.alg!);
       o.classList.toggle('on', on);
       o.setAttribute('aria-pressed', String(on));
     });
     document.querySelectorAll<HTMLElement>('.menu [data-item-id]').forEach((el) => {
       const item = menu[el.dataset.itemId!];
-      const names = item ? avoidedNames(item.allergens) : [];
-      el.classList.toggle('blk', names.length > 0);
+      const full = item ? problems(item) : [];
+      el.classList.toggle('blk', full.length > 0);
       const warn = el.querySelector<HTMLElement>('[data-warn]');
-      if (warn) {
-        // Popular cards have room for one: "Contains milk +1".
-        warn.textContent = !names.length ? '' : el.classList.contains('pc') ? `Contains ${names[0]}${names.length > 1 ? ` +${names.length - 1}` : ''}` : `Contains ${names.join(', ')}`;
-        warn.hidden = !names.length;
+      if (warn && item) {
+        warn.textContent = el.classList.contains('pc') ? problemShort(item) : full.join(' · ');
+        warn.hidden = !full.length;
       }
       el.querySelectorAll<HTMLElement>('.algw [data-a]').forEach((s) => s.classList.toggle('hit', avoid.has(s.dataset.a!)));
     });
@@ -562,12 +594,19 @@ const howPay = offer.howPay;
   allergyDialog.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     const opt = t.closest<HTMLElement>('[data-alg]');
+    const eat = t.closest<HTMLElement>('[data-eat]');
     if (opt) {
       const a = opt.dataset.alg!;
       avoid.has(a) ? avoid.delete(a) : avoid.add(a);
       applyAllergies();
+    } else if (eat) {
+      // One or the other: vegan already means vegetarian.
+      const d = eat.dataset.eat as 'vegetarian' | 'vegan';
+      eats = eats === d ? null : d;
+      applyAllergies();
     } else if (t.closest('[data-alg-clear]')) {
       avoid.clear();
+      eats = null;
       applyAllergies();
     } else if (t.closest('[data-alg-close]') || t === allergyDialog) {
       allergyDialog.close();
@@ -578,10 +617,10 @@ const howPay = offer.howPay;
     const single = l.maxSelect === 1;
     const choices = l.modifiers
       .map(
-        (m) => `<label class="choice${m.soldOut ? ' is-out' : ''}${avoided(m.allergens).length ? ' is-avoid' : ''}">
+        (m) => `<label class="choice${m.soldOut ? ' is-out' : ''}${problems(m).length ? ' is-avoid' : ''}">
           <input type="${single ? 'radio' : 'checkbox'}" name="l_${l.id}" value="${m.id}" ${m.isDefault && !m.soldOut ? 'checked' : ''} ${m.soldOut ? 'disabled' : ''}>
           ${m.imageUrl ? `<img class="choice-photo" src="${escapeHtml(m.imageUrl)}" alt="">` : `<span class="choice-ic">${single ? '' : svg(ICON.plus)}${svg(ICON.check)}</span>`}
-          <span class="choice-name">${escapeHtml(m.name)}${avoided(m.allergens).length ? `<small class="choice-warn">Contains ${escapeHtml(avoidedNames(m.allergens).join(', '))}</small>` : ''}</span>
+          <span class="choice-name">${escapeHtml(m.name)}${problems(m).length ? `<small class="choice-warn">${escapeHtml(problems(m).join(' · '))}</small>` : ''}</span>
           <span class="choice-price">${m.soldOut ? 'Sold out' : m.pricePence ? `+${fmt(m.pricePence)}` : ''}</span>
         </label>`,
       )
@@ -923,6 +962,7 @@ const howPay = offer.howPay;
     window.clearTimeout(polling);
     // The next customer starts with no allergies chosen.
     avoid.clear();
+    eats = null;
     applyAllergies();
     if (allergyDialog.open) allergyDialog.close();
     if (payDialog.open) payDialog.close();
@@ -1158,7 +1198,7 @@ const howPay = offer.howPay;
   }
   .top h1 { font-size: 28px; font-weight: 800; letter-spacing: -.025em; display: flex; align-items: baseline; gap: 12px; }
   .top h1 small { font-size: 16px; font-weight: 600; color: var(--muted); letter-spacing: 0; }
-  /* Any allergies? (#17), sized as in the working design. */
+  /* Dietary needs? (#17), sized as in the working design. */
   .alg-btn { margin-left: auto; display: inline-flex; align-items: center; gap: 10px; height: 52px; padding: 0 20px; border-radius: 999px; background: var(--surface); border: 1.5px solid var(--line); font-size: 16px; font-weight: 600; flex: none; }
   .alg-btn.on { border-color: var(--ink); background: var(--ink); color: var(--on-ink); }
   .alg-btn + .dn { margin-left: 0; }
@@ -1353,10 +1393,13 @@ const howPay = offer.howPay;
 
   /* Paying, the order number and a failed payment: full screen */
   #allergy-dialog { width: min(760px, calc(100% - 64px)); max-width: none; padding: 32px; border-radius: 20px; box-shadow: 0 24px 60px rgb(0 0 0 / .3); }
-  .alg-h { display: flex; justify-content: space-between; gap: 24px; align-items: flex-start; margin-bottom: 22px; }
+  .alg-h { display: flex; justify-content: space-between; gap: 24px; align-items: flex-start; margin-bottom: 18px; }
   .alg-h h2 { margin: 0 0 6px; font-size: 32px; line-height: 1.1; font-weight: 800; }
   .alg-h p { margin: 0; font-size: 18px; line-height: 1.45; opacity: .75; }
   .alg-x { flex: none; width: 52px; height: 52px; border-radius: 999px; display: grid; place-items: center; background: var(--soft); }
+  #allergy-dialog { max-height: 94dvh; }
+  .alg-sec { margin: 18px 0 10px; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; opacity: .7; }
+  .alg-h + .alg-sec { margin-top: 0; }
   .alg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
   .alg-opt { position: relative; display: flex; align-items: center; gap: 10px; min-height: 64px; padding: 0 14px; border-radius: 12px; background: var(--soft); font-size: 17px; font-weight: 600; text-align: left; }
   .alg-opt.on { background: var(--ink); color: var(--on-ink); }

@@ -1,3 +1,4 @@
+import type { ExtraDiet } from './diet';
 import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { bool, id, sort, tenantId, timestamp } from '../../db/columns';
 import { brands, tenants } from '../tenancy/schema';
@@ -102,6 +103,8 @@ export const modifiers = sqliteTable(
     costPence: integer('cost_pence'),
     /** Allergens this choice adds (cheese → milk). */
     allergens: text('allergens', { mode: 'json' }).$type<Allergen[]>().notNull().default([]),
+    /** Who it suits (bacon: neither); allergens rule more out (cheese → not vegan). */
+    diet: text('diet').$type<ExtraDiet>().notNull().default('vegan'),
     isDefault: bool('is_default', false),
     sort: sort(),
     archived: bool('archived', false),

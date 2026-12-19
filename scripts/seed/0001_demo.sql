@@ -93,6 +93,8 @@ INSERT INTO modifiers (id, tenant_id, list_id, name, price_pence, cost_pence, al
   ('m_chillies',   't_demo', 'ml_toppings', 'Fresh chillies',      50,   10, '[]', 0, 3),
   ('m_cajun',      't_demo', 'ml_seasoning','Cajun salt',           0,    0, '["celery"]', 0, 1),
   ('m_truffle',    't_demo', 'ml_seasoning','Truffle & parmesan', 150,   40, '["milk"]', 0, 2);
+-- Who an extra suits defaults to everyone; bacon suits neither vegans nor vegetarians.
+UPDATE modifiers SET diet = 'meat' WHERE tenant_id = 't_demo' AND id = 'm_bacon';
 
 INSERT INTO item_modifier_lists (tenant_id, item_id, list_id, sort) VALUES
   ('t_demo', 'i_classic',   'ml_add',       1),

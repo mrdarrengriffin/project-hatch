@@ -144,6 +144,7 @@ export async function loadBrandMenu(ctx: Ctx, brandId: string, menuId?: string |
                 pricePence: o?.pricePence ?? m.pricePence,
                 costPence: m.costPence ?? recipeCost(recipe, costs),
                 allergens: m.allergens,
+                diet: m.diet,
                 isDefault: o?.isDefault ?? m.isDefault,
                 soldOut: off('modifier', m.id) || !itemVars.some((v) => modifierInStock(v.recipe, recipe, stock)),
                 imageKey: m.imageKey,
