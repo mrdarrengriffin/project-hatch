@@ -26,7 +26,8 @@ The one document-shaped need, an order as paid, is a JSON snapshot column.
 The existing trucks use Square card machines. Google Pay / Apple Pay are wallets, not processors: they hand over
 a token something must charge. Square's Web Payments SDK shows Apple Pay, Google Pay and card on our own checkout
 page, and every channel (kiosk, card machine, QR) lands in the tenant's one Square account, with platform fees
-via `app_fee_money`, refunds and reports working the same way.
+via `app_fee_money`, refunds and reports working the same way. (Since D49, Square is one provider behind an interface; platform fees
+work through any provider, or by invoice, D10.)
 
 ### D6. WebSockets on Durable Objects for the KDS
 One Durable Object per truck holds the KDS connections (Hibernation API, so idle screens cost almost nothing)
@@ -46,9 +47,11 @@ are verified with Web Crypto. Keeps the bundle small and Workers-compatible. Exc
 SDK, which is a browser script from Square's CDN (required for Apple Pay / Google Pay), not an npm dependency.
 
 ### D10. Platform fees per payment, with a monthly minimum
-To be built in core (D55), off unless switched on in the Console, so self-hosted installs charge nothing. The platform charges a configurable percentage per channel, collected automatically by Square `app_fee_money`,
-plus a configurable monthly minimum topped up by invoice. No invoicing for normal months; revenue scales with
-usage.
+To be built in core (D55), off unless switched on in the Console, so self-hosted installs charge nothing. The platform charges a configurable percentage per channel,
+plus a configurable monthly minimum topped up by invoice. Square is one card provider of several (D49): where the
+provider can take the fee from each payment (Square: `app_fee_money`) it does, and nothing is invoiced in a normal
+month; where it can't, or the provider charges a fee on the fee, the business is invoiced instead. The price shape
+is still open (#23).
 
 ### D11. AGPL-3.0, with a paid hosted service
 Open source so trucks and developers can trust and self-host it; AGPL so anyone running a modified copy as a
@@ -671,4 +674,11 @@ not every business gets every feature. Why: plugins mean an extension API, hooks
 building things, for features that so far fit fine in core. Building them as a plugin later would mean adding hooks
 then; that cost is accepted. Cloud-only code (outside the open-source repo) isn't needed for now; if it is, it gets
 its own decision. The old design is kept in `docs/archive/plugins.md`.
+
+### D56. A public demo instead of a trial; free sign-up; fees start when going live
+Agreed 2026-12-19 (issues #21, #22). Fees scale with what a truck takes, so a trial of the core service would mean
+little. Instead: a public demo with a made-up truck and simulated payments, reset nightly, to show what Hatch does;
+then anyone can sign up free and set everything up on simulated payments. Fees start when a business connects a
+card provider and takes real money. Idle sign-ups cost little (a few rows) and are tidied away later. No general
+setup fee; hardware and hands-on onboarding are charged for. How charging works beyond that is open (#23).
 

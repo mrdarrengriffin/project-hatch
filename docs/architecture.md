@@ -78,8 +78,10 @@ One handler in `src/worker.ts`; each job runs on its own, and a failure goes to 
 ## Platform fees (planned)
 To be built in core, off unless switched on in the Console (self-hosted installs charge nothing; D55). Not built yet.
 - Configurable per-channel rates per tenant (e.g. one rate for kiosk/card machine payments, another for QR),
-  stored as basis points, applied as `app_fee_money` on each Square payment.
+  stored as basis points, taken from each payment by the card provider where it can (Square: `app_fee_money`),
+  otherwise invoiced (D10).
 - Configurable monthly minimum per tenant, topped up by the monthly invoice cron.
+- How charging works is still open: #23.
 
 ## Optional features (#5)
 - No plugins (D55): every feature is in core. The Console decides which features each business may use; the owner
@@ -106,7 +108,7 @@ To be built in core, off unless switched on in the Console (self-hosted installs
 | Customer email receipts | Cloudflare email sending if available, else Resend via `fetch` (open question) |
 | PDFs | None: printable HTML pages (receipts, reports); the browser saves to PDF |
 | Optional features | In core; the Console decides per business (D55, #5) |
-| Platform fees | Planned: billing in core (off unless switched on), Square `app_fee_money` per payment + monthly minimum invoice |
+| Platform fees | Planned: billing in core (off unless switched on); taken by the provider where it can, otherwise invoiced; open (#23) |
 | Tests | Vitest beside the code; Playwright end-to-end flows (paused, D23) |
 
 ## Repo layout
