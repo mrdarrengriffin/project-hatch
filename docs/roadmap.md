@@ -28,13 +28,12 @@ Feature-by-feature status is in `docs/features.md`; the reasons behind each part
 
 ## Next
 One feature at a time, in this order (agreed 2026-12-18). New ideas join the end of the list. Each issue holds the plan and where it stands.
-1. **Billing in the admin** (#26): built without online paying, which waits for #23; to be seen.
-2. **Admin redesign** (#28): Hatch's own look on the design system (#4), replacing the Bootstrap placeholder.
-3. **QR ordering** (#29): order and pay on your phone, with a live order page.
-4. **KDS "Ready to collect"** (#31): rethink the ready step and the Ready strip.
-5. **AI translation suggestions** (#32): AI fills the blank menu translations for the owner to check.
-6. **Compact item sheet** (#33): one narrow card for dishes with nothing to choose (lab option 1).
-7. **Icons for sizes and extras** (#34): Hatch's own drawn icons (pizza sizes, double burgers, drinks) owners can pick instead of photos.
+1. **Admin redesign** (#28): Hatch's own look on the design system (#4), replacing the Bootstrap placeholder.
+2. **QR ordering** (#29): order and pay on your phone, with a live order page.
+3. **KDS "Ready to collect"** (#31): rethink the ready step and the Ready strip.
+4. **AI translation suggestions** (#32): AI fills the blank menu translations for the owner to check.
+5. **Compact item sheet** (#33): one narrow card for dishes with nothing to choose (lab option 1).
+6. **Icons for sizes and extras** (#34): Hatch's own drawn icons (pizza sizes, double burgers, drinks) owners can pick instead of photos.
 
 Open question: how Hatch charges businesses (#23), helped by research comparing UK card providers (#24, a brief for another researcher).
 
