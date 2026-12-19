@@ -16,14 +16,6 @@ export function estimateMinutes(model: WaitModel, waiting: number): number {
   return model.baseMinutes + model.perOrderMinutes * Math.max(0, waiting);
 }
 
-/** The estimate as customers see it: a 5-minute band, so it doesn't jump with every order. */
-export function waitText(minutes: number): string {
-  if (minutes < 5) return 'Under 5 minutes';
-  if (minutes >= 60) return 'Over an hour';
-  const low = Math.floor(minutes / 5) * 5;
-  return `About ${low}–${low + 5} minutes`;
-}
-
 export interface MadeOrder {
   placedAt: number;
   readyAt: number;
@@ -79,4 +71,63 @@ export function madeStatusIds(statuses: { id: string; sort: number; closed: bool
   const sorted = [...statuses].sort((a, b) => a.sort - b.sort);
   const ready = sorted.filter((s) => !s.closed).at(-1);
   return new Set(sorted.filter((s) => s.closed || (ready && s.sort >= ready.sort)).map((s) => s.id));
+}
+
+export type BusyLevel = 'quiet' | 'normal' | 'busy';
+export type ShowBusy = 'always' | 'steady' | 'busyOnly' | 'never';
+
+/** "in about 10–15 minutes", for the badge's sentence and the order number screen. */
+export function waitPhrase(minutes: number): string {
+  if (minutes < 5) return 'in under 5 minutes';
+  if (minutes >= 60) return 'in over an hour';
+  const low = Math.floor(minutes / 5) * 5;
+  return `in about ${low}–${low + 5} minutes`;
+}
+
+export interface BadgeSettings {
+  showBusy: ShowBusy;
+  showWait: boolean;
+  quietBelowMinutes: number;
+  busyFromMinutes: number;
+  quietHeadline: string;
+  normalHeadline: string;
+  busyHeadline: string;
+  /** The Busy switch's headline. */
+  busyMessage: string;
+}
+
+export interface Badge {
+  level: BusyLevel;
+  headline: string;
+  /** "You should have your order in about 10–15 minutes."; null when the time isn't shown. */
+  sentence: string | null;
+  /** For the order number screen: "Ready in about 10–15 minutes"; null when the time isn't shown. */
+  readyIn: string | null;
+}
+
+/** How busy a wait of so many minutes is. */
+export function levelFor(minutes: number, s: Pick<BadgeSettings, 'quietBelowMinutes' | 'busyFromMinutes'>): BusyLevel {
+  if (minutes >= s.busyFromMinutes) return 'busy';
+  return minutes < s.quietBelowMinutes ? 'quiet' : 'normal';
+}
+
+/**
+ * The kiosk's busy badge (#16, D59), or null when there's nothing to show. The Busy switch overrides everything: red,
+ * its own message, no time (staff say it's hectic, so a number could be wrong). Otherwise the level comes from the
+ * estimate, shown always, when steady or busy, only when busy, or never.
+ */
+export function busyBadge(minutes: number, switchedOn: boolean, s: BadgeSettings): Badge | null {
+  if (switchedOn) return { level: 'busy', headline: s.busyMessage || 'We’re busier than usual.', sentence: 'Thanks for your patience.', readyIn: null };
+  if (s.showBusy === 'never') return null;
+  const level = levelFor(minutes, s);
+  if (s.showBusy === 'busyOnly' && level !== 'busy') return null;
+  if (s.showBusy === 'steady' && level === 'quiet') return null;
+  const headline = { quiet: s.quietHeadline, normal: s.normalHeadline, busy: s.busyHeadline }[level];
+  const phrase = waitPhrase(minutes);
+  return {
+    level,
+    headline,
+    sentence: s.showWait ? `You should have your order ${phrase}.` : null,
+    readyIn: s.showWait ? `Ready ${phrase}` : null,
+  };
 }

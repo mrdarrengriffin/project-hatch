@@ -6,7 +6,7 @@ import { getSettings } from '~/modules/settings/service';
 import { orderingSettings } from '~/modules/settings/groups';
 import { inTestMode } from '~/modules/payments/connections';
 import { londonHour } from '~/server/time';
-import { estimateMinutes, fitWait, madeStatusIds, samplesFrom, waitText, type MadeOrder, type WaitModel } from './wait';
+import { busyBadge, estimateMinutes, fitWait, madeStatusIds, samplesFrom, type Badge, type MadeOrder, type WaitModel } from './wait';
 
 /** Orders still being made count as waiting if they were placed within this long. */
 const WAITING_WINDOW_MS = 12 * 3600_000;
@@ -40,15 +40,18 @@ export async function ordersWaiting(ctx: Ctx, brandId: string): Promise<number> 
 }
 
 /**
- * The waiting time the kiosk shows for a brand ("About 10–15 minutes"), or null when it's switched off. Counts the
- * orders waiting now; uses the learned numbers when chosen and there are some, otherwise the staff's.
+ * The kiosk's busy badge for a brand (#16, D59), or null when there's nothing to show. The Busy switch overrides it;
+ * otherwise the estimate counts the orders waiting now, with the learned numbers when chosen and there are some, else
+ * the staff's.
  */
-export async function kioskWait(ctx: Ctx, brandId: string, locationId?: string | null): Promise<string | null> {
+export async function kioskBadge(ctx: Ctx, brandId: string, locationId?: string | null): Promise<Badge | null> {
   const cfg = await getSettings(ctx, orderingSettings, { brandId, locationId: locationId ?? undefined });
-  if (cfg.waitTime === 'off') return null;
+  const switchedOn = cfg.busyStatus === 'busy';
+  if (!switchedOn && cfg.showBusy === 'never') return null;
   let model: WaitModel = { baseMinutes: cfg.waitBaseMinutes, perOrderMinutes: cfg.waitPerOrderMinutes };
-  if (cfg.waitTime === 'learned') model = (await learnedWait(ctx.db, ctx.tenantId, brandId)) ?? model;
-  return waitText(estimateMinutes(model, await ordersWaiting(ctx, brandId)));
+  if (cfg.waitFrom === 'learned') model = (await learnedWait(ctx.db, ctx.tenantId, brandId)) ?? model;
+  const minutes = switchedOn ? 0 : estimateMinutes(model, await ordersWaiting(ctx, brandId));
+  return busyBadge(minutes, switchedOn, cfg);
 }
 
 /** The numbers a brand learned, or null before it has enough orders. */

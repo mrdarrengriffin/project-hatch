@@ -13,7 +13,7 @@ import { kioskSettings, orderingSettings, paymentSettings } from '~/modules/sett
 import { getBrand, getLocation } from '~/modules/tenancy/service';
 import { DEVICE_COOKIE, deviceByToken, touchDevice } from '~/modules/devices/service';
 import { kioskPayment } from '~/modules/payments/terminals';
-import { kioskWait } from '~/modules/orders/waiting';
+import { kioskBadge } from '~/modules/orders/waiting';
 import { inTestMode } from '~/modules/payments/connections';
 import TestModeBanner from '~/components/TestModeBanner.astro';
 import type { MenuData } from '~/client/basket';
@@ -52,9 +52,8 @@ const testMode = await inTestMode(ctx);
 const payNote = offer.note;
 // Paused or closed (D42): a full screen once nobody is ordering; a customer mid-order finishes first, untroubled.
 const stoppedMessage = ordering.state === 'paused' ? orderingCfg.pauseMessage : ordering.state === 'closed' ? orderingCfg.closedMessage : '';
-// Estimated waiting time (#16): counts the orders waiting now; follows the queue live.
-const wait = await kioskWait(ctx, brand.id, ordering.session?.locationId);
-const busy = orderingCfg.busyStatus === 'busy' ? orderingCfg.busyMessage || 'We are busy right now: orders may take a little longer.' : null;
+// How busy we are, with the waiting time (#16, D59): from the orders waiting now, or the Busy switch; follows live.
+const badge = await kioskBadge(ctx, brand.id, ordering.session?.locationId);
 
 const items = menu.sections.flatMap((s) => s.items);
 const sections = menu.sections.filter((s) => s.items.length);
@@ -163,8 +162,7 @@ const howPay = offer.howPay;
     </nav>
 
     <div class="paused" data-banner>
-      {wait && <p class="wait" data-wait>Waiting time: <b data-wait-text>{wait}</b></p>}
-      {busy && <p class="busy">{busy}</p>}
+      <p class:list={['level', badge && `lvl-${badge.level}`]} data-badge data-ready-in={badge?.readyIn ?? ''} hidden={!badge}><b data-badge-head>{badge?.headline}</b> <span data-badge-text>{badge?.sentence}</span></p>
       {payNote && <p class="cash-only">{payNote}</p>}
     </div>
 
@@ -260,8 +258,7 @@ const howPay = offer.howPay;
       {kiosk.splashPreheading && <p class="pre">{kiosk.splashPreheading}</p>}
       <h2 class="heading">{splashHeading}</h2>
       {location && <span class="loc"><i></i>Open now at {location.name}</span>}
-      <p class="splash-wait" data-wait hidden={!wait}>Waiting time: <b data-wait-text>{wait}</b></p>
-      <p class="splash-note" data-splash-busy hidden={!busy}>{busy}</p>
+      <p class:list={['level splash-level', badge && `lvl-${badge.level}`]} data-badge data-ready-in={badge?.readyIn ?? ''} hidden={!badge}><b data-badge-head>{badge?.headline}</b> <span data-badge-text>{badge?.sentence}</span></p>
       <p class="splash-note" data-splash-note hidden={!payNote}>{payNote}</p>
       <ol class="how" data-how>
         <li><b>1</b>Choose your food</li>
@@ -372,7 +369,7 @@ const howPay = offer.howPay;
         <div class="num-l">
           <small>Your order number</small>
           <div class="n" data-order-number></div>
-          <p class="ready-in" data-ready-in hidden></p>
+          <p class="ready-in" hidden></p>
           <p class="cash-due" data-cash-due hidden>Show this number at the window and pay <b data-cash-amount></b><span data-due-how> in cash</span>.</p>
           <p>{kiosk.thankYouMessage}</p>
         </div>
@@ -673,12 +670,14 @@ const howPay = offer.howPay;
       if (btn && fresh?.dataset.dueHow !== undefined) btn.dataset.dueHow = fresh.dataset.dueHow; // cash, card or either
     }
     swap('[data-how]'); // how to pay follows the card machine and cash
-    // The welcome screen's notes (waiting time, busy, how to pay) follow in place.
-    const freshWait = doc.querySelector('.splash-wait');
-    const splashWait = $('.splash-wait');
-    splashWait.hidden = !freshWait || freshWait.hasAttribute('hidden');
-    splashWait.querySelector('[data-wait-text]')!.textContent = freshWait?.querySelector('[data-wait-text]')?.textContent ?? '';
-    for (const sel of ['[data-splash-busy]', '[data-splash-note]']) {
+    // The welcome screen's busy badge and how-to-pay note follow in place.
+    const freshBadge = doc.querySelector<HTMLElement>('.splash-level');
+    const splashBadge = $('.splash-level');
+    splashBadge.className = freshBadge?.className ?? 'level splash-level';
+    splashBadge.innerHTML = freshBadge?.innerHTML ?? '';
+    splashBadge.dataset.readyIn = freshBadge?.dataset.readyIn ?? '';
+    splashBadge.hidden = !freshBadge || freshBadge.hasAttribute('hidden');
+    for (const sel of ['[data-splash-note]']) {
       const note = doc.querySelector(sel);
       const el = $(sel);
       el.textContent = note?.textContent ?? '';
@@ -715,15 +714,18 @@ const howPay = offer.howPay;
     refreshSheet();
   }
 
-  /** The queue moved: fetch the waiting time and show it wherever it appears. */
+  /** The queue moved: fetch the busy badge and show it wherever it appears. */
   async function refreshWait() {
     try {
       const res = await fetch('/api/kiosk/wait', { cache: 'no-store' });
       if (!res.ok) return;
-      const { wait } = (await res.json()) as { wait: string | null };
-      document.querySelectorAll<HTMLElement>('[data-wait]').forEach((el) => {
-        el.hidden = !wait;
-        el.querySelector('[data-wait-text]')!.textContent = wait ?? '';
+      const { badge } = (await res.json()) as { badge: { level: string; headline: string; sentence: string | null; readyIn: string | null } | null };
+      document.querySelectorAll<HTMLElement>('[data-badge]').forEach((el) => {
+        el.hidden = !badge;
+        for (const l of ['quiet', 'normal', 'busy']) el.classList.toggle(`lvl-${l}`, badge?.level === l);
+        el.querySelector('[data-badge-head]')!.textContent = badge?.headline ?? '';
+        el.querySelector('[data-badge-text]')!.textContent = badge?.sentence ?? '';
+        el.dataset.readyIn = badge?.readyIn ?? '';
       });
     } catch {
       // Offline: the next reconnect fetches again.
@@ -762,9 +764,9 @@ const howPay = offer.howPay;
   function showNumber(number: number | null, due: { pence: number; how: string } | null) {
     $('[data-order-number]', payDialog).textContent = String(number ?? '');
     // The waiting time they saw when ordering: "Ready in about 10–15 minutes".
-    const wait = document.querySelector('[data-wait]:not([hidden]) [data-wait-text]')?.textContent ?? '';
-    const readyIn = $('[data-ready-in]', payDialog);
-    readyIn.textContent = wait ? `Ready in ${wait[0]!.toLowerCase()}${wait.slice(1)}` : '';
+    const wait = document.querySelector<HTMLElement>('[data-badge]:not([hidden])')?.dataset.readyIn ?? '';
+    const readyIn = $('.ready-in', payDialog);
+    readyIn.textContent = wait;
     readyIn.hidden = !wait;
     $('[data-cash-due]', payDialog).hidden = due === null;
     if (due) {
@@ -1039,11 +1041,13 @@ const howPay = offer.howPay;
   :global(:root) {
     --bg: #f4f4f2; --surface: #fff; --surface2: #f7f7f5; --ink: #16181b; --on-ink: #fff; --muted: #686c73; --line: #e4e4e0; --soft: #f0f0ed;
     --hit: #c8231a; --ok-fg: #17663b; --warn-bg: #fff4d6; --warn-fg: #6a4b00;
+    --quiet-bg: #e3f4e8; --quiet-fg: #17532f; --busy-bg: #fde6e4; --busy-fg: #8a1c14;
   }
   /* Night (setting kiosk.theme): warm dark surfaces, light ink. */
   :global(:root[data-theme='night']) {
     --bg: #14110f; --surface: #1e1a17; --surface2: #191512; --ink: #f6ebdd; --on-ink: #14110f; --muted: #b5a898; --line: #3a322c; --soft: #2a2420;
     --hit: #f0575c; --ok-fg: #8fd9a8; --warn-bg: #3a2a10; --warn-fg: #ffd596;
+    --quiet-bg: #15301f; --quiet-fg: #9fe0b5; --busy-bg: #3d1614; --busy-fg: #ffb4ad;
     color-scheme: dark;
   }
   :global(:root[data-theme='night'] dialog) { background: var(--surface); }
@@ -1085,8 +1089,13 @@ const howPay = offer.howPay;
 
   .paused { grid-area: paused; margin: 12px 24px 0; display: flex; flex-direction: column; gap: 8px; font-weight: 600; }
   .paused > p { padding: 12px 16px; border-radius: 12px; background: var(--warn-bg); color: var(--warn-fg); }
-  .paused > .wait { background: var(--soft); color: var(--ink); font-weight: 500; }
-  .paused > .wait[hidden] { display: none; }
+  .paused:not(:has(> p:not([hidden]))) { display: none; }
+  .level[hidden] { display: none; }
+  .level { font-weight: 500; }
+  .level b { font-weight: 800; }
+  .paused > .lvl-quiet, .splash-level.lvl-quiet { background: var(--quiet-bg); color: var(--quiet-fg); }
+  .paused > .lvl-normal, .splash-level.lvl-normal { background: var(--warn-bg); color: var(--warn-fg); }
+  .paused > .lvl-busy, .splash-level.lvl-busy { background: var(--busy-bg); color: var(--busy-fg); }
   .menu { grid-area: menu; position: relative; overflow-y: auto; padding: 0 24px 24px; scrollbar-width: none; overscroll-behavior: contain; }
   .menu :global(.sec h2) { padding: 20px 0 12px; font-size: 20px; font-weight: 800; letter-spacing: -.01em; display: flex; align-items: center; gap: 8px; }
   .menu :global(.sec h2 small) { font-size: 14px; font-weight: 600; color: var(--muted); letter-spacing: 0; margin-left: 2px; }
@@ -1331,9 +1340,8 @@ const howPay = offer.howPay;
   .loc { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; color: var(--muted); }
   .loc i { width: 9px; height: 9px; border-radius: 50%; background: #1fa35b; box-shadow: 0 0 0 4px #1fa35b22; }
   /* Cash only (no card machine, D40): said before anyone starts, not at checkout. */
-  .splash-wait { align-self: flex-start; margin-top: 18px; padding: 10px 16px; border-radius: 12px; background: var(--soft); color: var(--ink); font-size: 16px; font-weight: 500; }
-  .splash-wait[hidden] { display: none; }
-  .splash-wait:not([hidden]) + .splash-note { margin-top: 8px; }
+  .splash-level { align-self: flex-start; margin-top: 18px; padding: 10px 16px; border-radius: 12px; font-size: 16px; line-height: 1.4; }
+  .splash-level:not([hidden]) + .splash-note { margin-top: 8px; }
   .splash-note:not([hidden]) + .splash-note { margin-top: 8px; }
   .splash-note { align-self: flex-start; margin-top: 18px; padding: 10px 16px; border-radius: 12px; background: var(--warn-bg); color: var(--warn-fg); font-size: 16px; font-weight: 700; }
   .how { list-style: none; margin: auto 0 28px; padding: 0; display: grid; gap: 14px; }

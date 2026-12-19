@@ -217,7 +217,7 @@ export const adjustments = sqliteTable(
 
 /**
  * What each brand's waiting time learned from its recent orders (issue #16, D59), refreshed daily by a scheduled job.
- * Used when ordering's `waitTime` is `learned`; no row until there are enough finished orders.
+ * Used when ordering's `waitFrom` is `learned`; no row until there are enough finished orders.
  */
 export const waitModels = sqliteTable(
   'wait_models',

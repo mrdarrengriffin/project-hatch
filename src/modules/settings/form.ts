@@ -102,7 +102,10 @@ export const OPTION_LABELS: Record<string, string> = {
   day: 'Day: light',
   night: 'Night: dark',
   auto: 'Automatic: night between the night times',
-  off: 'Don’t show it',
-  staff: 'Use the times below',
-  learned: 'Work it out from recent orders',
+  always: 'Always',
+  steady: 'When steady or busy',
+  busyOnly: 'Only when busy',
+  never: 'Never',
+  staff: 'The times below',
+  learned: 'Worked out from recent orders',
 };

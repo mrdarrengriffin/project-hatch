@@ -26,15 +26,26 @@ export const orderingSettings = defineGroup({
   label: 'Ordering',
   scopes: ['account', 'location'],
   schema: z.object({
+    /** The Busy switch on the KDS and Today (D54): `busy` overrides the badge. Other values mean off. */
     busyStatus: z.enum(['quiet', 'normal', 'busy']).default('normal'),
+    /** The Busy switch's headline; blank for "We’re busier than usual." */
     busyMessage: text(120, ''),
     pauseMinutes: z.number().int().min(1).max(120).default(10),
     pauseMessage: text(160, 'Please wait whilst we catch up with orders'),
     closedMessage: text(160, 'Sorry, we are not taking orders right now'),
-    /** Estimated waiting time on the kiosk (#16, D59): off, the two numbers below, or learned from recent orders. */
-    waitTime: z.enum(['off', 'staff', 'learned']).default('off'),
+    /** The kiosk's busy badge (#16, D59): when it shows, and whether with the waiting time. */
+    showBusy: z.enum(['always', 'steady', 'busyOnly', 'never']).default('never'),
+    showWait: z.boolean().default(true),
+    /** Where the estimate's two numbers come from: the staff's, below, or learned from recent orders. */
+    waitFrom: z.enum(['staff', 'learned']).default('staff'),
     waitBaseMinutes: z.number().int().min(1).max(60).default(5),
     waitPerOrderMinutes: z.number().min(0).max(10).multipleOf(0.5).default(1),
+    /** Quiet below this estimate, busy from that one, normal between. */
+    quietBelowMinutes: z.number().int().min(1).max(120).default(10),
+    busyFromMinutes: z.number().int().min(1).max(120).default(20),
+    quietHeadline: text(60, 'We’re quiet!'),
+    normalHeadline: text(60, 'Steady at the moment.'),
+    busyHeadline: text(60, 'We’re busy!'),
     /** Menu shown here; null = the brand's default menu. */
     menuId: z.string().nullable().default(null),
   }),

@@ -46,7 +46,9 @@ export async function getOverrides(ctx: Ctx, group: SettingsGroup, scope: Settin
         eq(settings.group, group.id),
       ),
     );
-  return row?.values ?? {};
+  // A field Hatch has since renamed or removed is dropped, so saving the rest still works.
+  const shape = group.schema.shape as Record<string, unknown>;
+  return Object.fromEntries(Object.entries(row?.values ?? {}).filter(([key]) => key in shape));
 }
 
 /**
