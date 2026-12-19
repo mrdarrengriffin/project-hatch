@@ -199,7 +199,7 @@ use the `~/` alias for `src/` (tsconfig paths; `vitest.config.ts` repeats it), e
 drizzle-kit loads without the alias. Unit tests moved from `tests/` to sit beside their modules; `tests/e2e/`
 stays for Playwright.
 
-### D25. Bootstrap CSS for the back office until the design pass
+### D25. Bootstrap CSS for the back office until the design pass (replaced by D63)
 `bootstrap` (its CSS only; no Bootstrap JavaScript, no UI framework, so D1 stands) styles the admin. It is
 imported by `AdminShell.astro` alone, so it ships only on admin pages; the kiosk and KDS keep their own CSS.
 The page markup uses a few short class names (`.panel`, `.btn small`, `.row`...) that the shell maps onto
@@ -774,3 +774,17 @@ optional monthly minimum, billing from), so self-hosted installs charge nothing.
 - **Owners see Billing** in their admin: the fee so far this month, their invoices (printable), their extras and AI
   photos this month. **Paying online waits for #23** (which payment service collects invoices); until then the Console
   marks an invoice paid (with a note) or cancels it. Overdue warnings and suspension come with #23.
+
+### D63. The back office's own look; Bootstrap removed
+Agreed 2026-12-19 (#28), replacing D25. The admin and the Console share one stylesheet, `src/styles/admin.css`,
+with no CSS framework; the `bootstrap` dependency is gone. The look was chosen over three lab rounds (eight
+directions, then three takes, then details): **calm and neutral**. A sidebar that fades back (grey text, grouped
+headings, the current page a white chip in brand orange), an off-white page with white bordered cards, Inter, tighter
+corners (8px cards, 6px controls), colour only where it means something (green open, amber soon, red now), and the
+brand orange for the main action and the current page. **Day, Night or Auto** (follow the device), switched at the
+foot of the sidebar and kept in a cookie (`admin-theme`), so pages load in it without a flash. On a **phone**
+the sidebar becomes tabs at the bottom (Today, Orders, Items, More). Icons are inline line drawings
+(`AdminIcon.astro`), no icon library. Pages keep their short class names (`.panel`, `.row`, `.btn small`, `.muted`,
+`.pill`); the few Bootstrap utility names pages still use are restated at the end of the stylesheet and go as each
+screen is redesigned. The kiosk and KDS keep their own styles.
+

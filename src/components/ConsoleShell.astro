@@ -1,11 +1,12 @@
 ---
-import 'bootstrap/dist/css/bootstrap.min.css';
 import '~/styles/admin.css';
+import { Font } from 'astro:assets';
 import Base from '~/layouts/Base.astro';
+import AdminIcon from '~/components/AdminIcon.astro';
 import type { FormProblem } from '~/server/admin/forms';
 
 /**
- * Frame for the Console (issue #12): the same back-office look as the admin, with its own navigation. Links are the
+ * Frame for the Console (issue #12): the same back-office look as the admin (D63), with its own navigation. Links are the
  * addresses on `console.<domain>` (no `/console` prefix: the middleware adds it).
  */
 interface Props {
@@ -20,44 +21,90 @@ const path = Astro.originPathname;
 
 /** Areas from issue #12; each appears here once its pages exist. */
 const links = [
-  { href: '/businesses', label: 'Businesses', match: (p: string) => p === '/' || p.startsWith('/businesses') },
-  { href: '/health', label: 'Health', match: (p: string) => p.startsWith('/health') },
-  { href: '/jobs', label: 'Scheduled jobs', match: (p: string) => p.startsWith('/jobs') },
-  { href: '/ai', label: 'AI', match: (p: string) => p.startsWith('/ai') },
-  { href: '/settings', label: 'Settings', match: (p: string) => p.startsWith('/settings') },
+  { href: '/businesses', label: 'Businesses', icon: 'businesses', match: (p: string) => p === '/' || p.startsWith('/businesses') },
+  { href: '/health', label: 'Health', icon: 'health', match: (p: string) => p.startsWith('/health') },
+  { href: '/jobs', label: 'Scheduled jobs', icon: 'jobs', match: (p: string) => p.startsWith('/jobs') },
+  { href: '/ai', label: 'AI', icon: 'ai', match: (p: string) => p.startsWith('/ai') },
+  { href: '/settings', label: 'Settings', icon: 'settings', match: (p: string) => p.startsWith('/settings') },
 ];
+// Day or night, chosen with the switch in the sidebar (D63); no cookie means Auto, which follows the device.
+const themeCookie = Astro.cookies.get('admin-theme')?.value;
+const theme = themeCookie === 'day' || themeCookie === 'night' ? themeCookie : undefined;
 ---
 
-<Base title={`${title} · Console`}>
-  <div class="admin">
-    <aside class="sidebar bg-body-tertiary border-end">
-      <div class="fw-semibold fs-5 mb-2">Console</div>
-      <nav aria-label="Console" class="flex-grow-1">
-        <ul class="nav nav-pills flex-column">
-          {
-            links.map((l) => (
-              <li class="nav-item">
-                <a href={l.href} class:list={['nav-link py-1', { active: l.match(path) }]} aria-current={l.match(path) ? 'page' : undefined}>
-                  {l.label}
-                </a>
-              </li>
-            ))
-          }
-        </ul>
+<Base title={`${title} · Console`} theme={theme}>
+  <Font cssVariable="--font-inter" preload slot="head" />
+  <div class="admin" data-admin>
+    <aside class="sidebar" id="admin-menu">
+      <div class="brand"><span class="logo" aria-hidden="true">C</span>Console</div>
+      <nav aria-label="Console">
+        {
+          links.map((l) => (
+            <a href={l.href} aria-current={l.match(path) ? 'page' : undefined}>
+              <AdminIcon name={l.icon} />
+              {l.label}
+            </a>
+          ))
+        }
       </nav>
-      <form method="post" action="/logout" class="d-grid gap-1">
-        {user && <a href="/account" class:list={['small text-body-secondary', { 'fw-semibold': path.startsWith('/account') }]}>{user.name}</a>}
-        <button class="btn btn-sm btn-outline-secondary">Sign out</button>
-      </form>
+      <div class="theme" role="group" aria-label="Day or night">
+        <button type="button" data-theme-pick="auto" aria-pressed={theme ? 'false' : 'true'}>Auto</button>
+        <button type="button" data-theme-pick="day" aria-pressed={theme === 'day' ? 'true' : 'false'}><AdminIcon name="day" />Day</button>
+        <button type="button" data-theme-pick="night" aria-pressed={theme === 'night' ? 'true' : 'false'}><AdminIcon name="night" />Night</button>
+      </div>
+      {
+        user && (
+          <div class="who">
+            <span class="avatar" aria-hidden="true">{user.name.slice(0, 1).toUpperCase()}</span>
+            <a href="/account" aria-current={path.startsWith('/account') ? 'page' : undefined}>{user.name}</a>
+            <form method="post" action="/logout"><button>Sign out</button></form>
+          </div>
+        )
+      }
     </aside>
     <main class="content">
-      <header class="d-flex flex-wrap gap-2 align-items-center justify-content-between">
-        <h1 class="h3 mb-0">{title}</h1>
+      <header class="page-head">
+        <h1>{title}</h1>
         <slot name="actions" />
       </header>
-      {note && <div class="alert alert-success mb-0" role="status">{note}</div>}
-      {problem && <div class="alert alert-danger mb-0" role="alert">{problem.message}</div>}
+      {note && <div class="alert alert-success" role="status">{note}</div>}
+      {problem && <div class="alert alert-danger" role="alert">{problem.message}</div>}
       <slot />
     </main>
+    <nav class="tabbar" aria-label="Main">
+      {
+        links.slice(0, 3).map((l) => (
+          <a href={l.href} aria-current={l.match(path) ? 'page' : undefined}>
+            <AdminIcon name={l.icon} />
+            {l.label === 'Scheduled jobs' ? 'Jobs' : l.label}
+          </a>
+        ))
+      }
+      <button type="button" data-menu aria-controls="admin-menu" aria-expanded="false"><AdminIcon name="more" />More</button>
+    </nav>
   </div>
 </Base>
+
+<script>
+  // Day, night or Auto (follow the device): applied at once, and kept for a year so pages load in it.
+  document.querySelectorAll<HTMLButtonElement>('[data-theme-pick]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const pick = b.dataset.themePick!;
+      if (pick === 'auto') {
+        document.documentElement.removeAttribute('data-theme');
+        document.cookie = 'admin-theme=; path=/; max-age=0; samesite=lax';
+      } else {
+        document.documentElement.dataset.theme = pick;
+        document.cookie = `admin-theme=${pick}; path=/; max-age=31536000; samesite=lax`;
+      }
+      document.querySelectorAll('[data-theme-pick]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    }),
+  );
+
+  // Phone: More opens the full menu over the page.
+  const shell = document.querySelector<HTMLElement>('[data-admin]')!;
+  document.querySelector('[data-menu]')!.addEventListener('click', (e) => {
+    const open = shell.classList.toggle('menu-open');
+    (e.currentTarget as HTMLElement).setAttribute('aria-expanded', String(open));
+  });
+</script>

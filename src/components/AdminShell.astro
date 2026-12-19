@@ -1,7 +1,8 @@
 ---
-import 'bootstrap/dist/css/bootstrap.min.css';
 import '~/styles/admin.css';
+import { Font } from 'astro:assets';
 import Base from '~/layouts/Base.astro';
+import AdminIcon from '~/components/AdminIcon.astro';
 import type { FormProblem } from '~/server/admin/forms';
 import { allows, type Need } from '~/modules/staff/permissions';
 import { sectionsFor } from '~/modules/settings/sections';
@@ -16,8 +17,8 @@ import SupportBanner from './SupportBanner.astro';
 import TestModeBanner from './TestModeBanner.astro';
 
 /**
- * Frame for the back office: sidebar, title, a flash note and any form problem. Styling is Bootstrap's CSS
- * (D25), imported here only, so the kiosk and KDS keep their own.
+ * Frame for the back office (D63): a sidebar that fades back, the page title, a flash note and any form problem. On a
+ * phone the sidebar becomes tabs at the bottom, with everything else under More.
  */
 interface Props {
   title: string;
@@ -29,7 +30,7 @@ const { tenant, user } = Astro.locals;
 const path = Astro.url.pathname;
 
 /** Sections from docs/design.md §10; each appears here once its pages exist. */
-type Link = { href: string; label: string; need?: Need; feature?: FeatureId; match?: (p: string) => boolean };
+type Link = { href: string; label: string; icon: string; need?: Need; feature?: FeatureId; match?: (p: string) => boolean };
 const ctx = ctxFrom(Astro.locals);
 // The optional features this business has been given (D58).
 const have = await features(ctx);
@@ -37,28 +38,29 @@ const billed = allows(user, 'owner') && (await isBilled(ctx.db, ctx.tenantId));
 const allSections: { label?: string; links: Link[] }[] = [
   {
     links: [
-      { href: '/admin', label: 'Today', match: (p) => p === '/admin' },
-      { href: '/admin/orders', label: 'Orders', need: 'orders' },
+      { href: '/admin', label: 'Today', icon: 'today', match: (p) => p === '/admin' },
+      { href: '/admin/orders', label: 'Orders', icon: 'orders', need: 'orders' },
     ],
   },
   {
     label: 'Menu',
     links: [
-      { href: '/admin/items', label: 'Items', need: 'menu' },
-      { href: '/admin/modifiers', label: 'Extras', need: 'menu' },
-      { href: '/admin/menus', label: 'Menus', need: 'menu' },
-      { href: '/admin/translations', label: 'Translations', need: 'menu', feature: 'languages' },
-      { href: '/kds/stock', label: 'Sold out', need: 'stock' },
+      { href: '/admin/items', label: 'Items', icon: 'items', need: 'menu' },
+      { href: '/admin/modifiers', label: 'Extras', icon: 'extras', need: 'menu' },
+      { href: '/admin/menus', label: 'Menus', icon: 'menus', need: 'menu' },
+      { href: '/admin/translations', label: 'Translations', icon: 'languages', need: 'menu', feature: 'languages' },
+      { href: '/kds/stock', label: 'Sold out', icon: 'soldout', need: 'stock' },
     ],
   },
   {
+    label: 'Business',
     links: [
-      { href: '/admin/stock', label: 'Stock', need: 'stock', feature: 'stock' },
-      { href: '/admin/reports', label: 'Reports', need: 'reports' },
-      { href: '/admin/devices', label: 'Devices', need: 'devices' },
-      ...(sectionsFor(user).length ? [{ href: '/admin/settings', label: 'Settings', match: (p: string) => p.startsWith('/admin/settings') }] : []),
+      { href: '/admin/stock', label: 'Stock', icon: 'stock', need: 'stock', feature: 'stock' },
+      { href: '/admin/reports', label: 'Reports', icon: 'reports', need: 'reports' },
+      { href: '/admin/devices', label: 'Devices', icon: 'devices', need: 'devices' },
+      ...(sectionsFor(user).length ? [{ href: '/admin/settings', label: 'Settings', icon: 'settings', match: (p: string) => p.startsWith('/admin/settings') }] : []),
       // Billing (#26): owners, once Hatch bills this business (or has invoiced it before).
-      ...(billed ? [{ href: '/admin/billing', label: 'Billing', need: 'owner' as const }] : []),
+      ...(billed ? [{ href: '/admin/billing', label: 'Billing', icon: 'billing', need: 'owner' as const }] : []),
     ],
   },
 ];
@@ -70,49 +72,76 @@ const sections = allSections
 // The platform's notice (issue #12), set in the Console.
 const [testMode, notice] = await Promise.all([inTestMode(ctx), currentNotice(ctx.db)]);
 const current = (l: { href: string; match?: (p: string) => boolean }) => (l.match ? l.match(path) : path.startsWith(l.href));
+// Phone tabs: the day-to-day pages this person can open; everything else is under More.
+const links = sections.flatMap((s) => s.links);
+const tabs = ['/admin', '/admin/orders', '/admin/items'].map((h) => links.find((l) => l.href === h)).filter((l): l is Link => !!l);
+const initials = tenant.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('');
+// Day or night, chosen with the switch in the sidebar (D63); no cookie means Auto, which follows the device.
+const themeCookie = Astro.cookies.get('admin-theme')?.value;
+const theme = themeCookie === 'day' || themeCookie === 'night' ? themeCookie : undefined;
 ---
 
-<Base title={`${title} · ${tenant.name}`}>
+<Base title={`${title} · ${tenant.name}`} theme={theme}>
+  <Font cssVariable="--font-inter" preload slot="head" />
   <SupportBanner />
   {notice && <NoticeBanner message={notice} />}
   {testMode && <TestModeBanner show detail="orders taken now are left out of reports. Switch in Settings, Payments." />}
-  <div class="admin">
-    <aside class="sidebar bg-body-tertiary border-end">
-      <div class="fw-semibold fs-5 mb-2">{tenant.name}</div>
-      <nav aria-label="Admin" class="flex-grow-1">
+  <div class="admin" data-admin>
+    <aside class="sidebar" id="admin-menu">
+      <div class="brand"><span class="logo" aria-hidden="true">{initials}</span>{tenant.name}</div>
+      <nav aria-label="Admin">
         {
           sections.map((s) => (
-            <div class="mb-3">
-              {s.label && <div class="small text-uppercase text-body-secondary fw-semibold px-2 mb-1">{s.label}</div>}
-              <ul class="nav nav-pills flex-column">
-                {s.links.map((l) => (
-                  <li class="nav-item">
-                    <a href={l.href} class:list={['nav-link py-1', { active: current(l) }]} aria-current={current(l) ? 'page' : undefined}>
-                      {l.label}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </div>
+            <>
+              {s.label && <div class="nav-group">{s.label}</div>}
+              {s.links.map((l) => (
+                <a href={l.href} aria-current={current(l) ? 'page' : undefined}>
+                  <AdminIcon name={l.icon} />
+                  {l.label}
+                </a>
+              ))}
+            </>
           ))
         }
       </nav>
-      <form method="post" action="/logout" class="d-grid gap-1">
-        {user && <small class="text-body-secondary">{user.name}</small>}
-        <button class="btn btn-sm btn-outline-secondary">Sign out</button>
-      </form>
+      <div class="theme" role="group" aria-label="Day or night">
+        <button type="button" data-theme-pick="auto" aria-pressed={theme ? 'false' : 'true'}>Auto</button>
+        <button type="button" data-theme-pick="day" aria-pressed={theme === 'day' ? 'true' : 'false'}><AdminIcon name="day" />Day</button>
+        <button type="button" data-theme-pick="night" aria-pressed={theme === 'night' ? 'true' : 'false'}><AdminIcon name="night" />Night</button>
+      </div>
+      {
+        user && (
+          <div class="who">
+            <span class="avatar" aria-hidden="true">{user.name.slice(0, 1).toUpperCase()}</span>
+            <span>{user.name}</span>
+            <form method="post" action="/logout"><button>Sign out</button></form>
+          </div>
+        )
+      }
     </aside>
     <main class="content">
-      <header class="d-flex flex-wrap gap-2 align-items-center justify-content-between">
-        <h1 class="h3 mb-0">{title}</h1>
+      <header class="page-head">
+        <h1>{title}</h1>
+        <slot name="actions" />
       </header>
-      {note && <div class="alert alert-success mb-0" role="status">{note}</div>}
-      {problem && <div class="alert alert-danger mb-0" role="alert">{problem.message}</div>}
-      <div class="alert alert-warning mb-0" data-changed hidden>
-        The menu was changed on another screen. <button class="btn btn-sm btn-warning ms-2" data-reload>Reload to see it</button>
+      {note && <div class="alert alert-success" role="status">{note}</div>}
+      {problem && <div class="alert alert-danger" role="alert">{problem.message}</div>}
+      <div class="alert alert-warning" data-changed hidden>
+        The menu was changed on another screen. <button class="btn btn-sm ms-2" data-reload>Reload to see it</button>
       </div>
       <slot />
     </main>
+    <nav class="tabbar" aria-label="Main">
+      {
+        tabs.map((l) => (
+          <a href={l.href} aria-current={current(l) ? 'page' : undefined}>
+            <AdminIcon name={l.icon} />
+            {l.label}
+          </a>
+        ))
+      }
+      <button type="button" data-menu aria-controls="admin-menu" aria-expanded="false"><AdminIcon name="more" />More</button>
+    </nav>
   </div>
 </Base>
 
@@ -144,6 +173,28 @@ const current = (l: { href: string; match?: (p: string) => boolean }) => (l.matc
     ['menu.changed', 'ordering.changed', ...(showsDevices ? ['device.changed'] : [])],
   );
   document.querySelector('[data-reload]')!.addEventListener('click', refresh);
+
+  // Day, night or Auto (follow the device): applied at once, and kept for a year so pages load in it.
+  document.querySelectorAll<HTMLButtonElement>('[data-theme-pick]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const pick = b.dataset.themePick!;
+      if (pick === 'auto') {
+        document.documentElement.removeAttribute('data-theme');
+        document.cookie = 'admin-theme=; path=/; max-age=0; samesite=lax';
+      } else {
+        document.documentElement.dataset.theme = pick;
+        document.cookie = `admin-theme=${pick}; path=/; max-age=31536000; samesite=lax`;
+      }
+      document.querySelectorAll('[data-theme-pick]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    }),
+  );
+
+  // Phone: More opens the full menu over the page.
+  const shell = document.querySelector<HTMLElement>('[data-admin]')!;
+  document.querySelector('[data-menu]')!.addEventListener('click', (e) => {
+    const open = shell.classList.toggle('menu-open');
+    (e.currentTarget as HTMLElement).setAttribute('aria-expanded', String(open));
+  });
 
   // Print buttons (reports). A listener, not onclick="", which the security policy blocks.
   document.addEventListener('click', (e) => (e.target as Element).closest('[data-print]') && print());

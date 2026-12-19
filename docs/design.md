@@ -23,8 +23,8 @@ layout · 12 legacy coverage · 13 migration (done) · 14 open questions.
    with defaults (§9). No scattered option keys.
 6. **One shape for every server module** (§11): schema, inputs, service, actions, tests. Tenancy and role
    checks live at one boundary.
-7. **Function first, design later.** Admin uses Bootstrap CSS (§10, D25), so it looks orderly with no design
-   effort until the design pass.
+7. **Function first, design later.** The admin has its own calm look (§10, D63); screens are redesigned one at a
+   time on top of it.
 
 Conventions from `CLAUDE.md` still hold: integer pence, basis points, `tenant_id` on every row, UTC storage,
 London display, ids as UUID text.
@@ -274,8 +274,9 @@ reports. Owner sees everything; staff only see the parts their role allows.
 | **Staff** | List · Person | Invite, role, brands, disable |
 | **Settings** | Business · Brands (incl. Connect Square) · Ordering · Kiosk · KDS · Payments · Printing · Order statuses · Reasons · Tax rates · Plugins | Generated from the Zod groups where possible |
 
-**UI approach for now:** Bootstrap CSS (CSS only, no JavaScript) for admin pages, with a sidebar layout (D25).
-Kiosk and KDS keep their own CSS. To be replaced by Hatch's own design tokens in the design pass.
+**UI approach:** the back office's own stylesheet (`src/styles/admin.css`, D63), shared with the Console: a sidebar
+that fades back, bordered cards, brand orange for the main action, a Day/Night/Auto switch, bottom tabs on a
+phone. Kiosk and KDS keep their own CSS.
 
 ---
 

@@ -11,7 +11,7 @@ Status and next steps: `docs/roadmap.md`. Read this file, then only the doc the 
 - **Cloudflare only** (Workers, D1, KV, R2, Durable Objects, Cron, AI Gateway). **Payments behind the provider
   interface** (D49, `src/providers/payments/types.ts`): Square today; core never calls a provider's API directly. No new
   platform, provider or dependency without a decision in `docs/decisions.md`.
-- **Dependencies:** runtime `astro`, `@astrojs/cloudflare`, `drizzle-orm`, `bootstrap` (CSS only). Prefer the platform
+- **Dependencies:** runtime `astro`, `@astrojs/cloudflare`, `drizzle-orm`. Prefer the platform
   (`fetch`, Web Crypto, `astro/zod`); call vendor REST APIs with `fetch`, never SDKs.
 - **Content Security Policy (D48):** no inline handlers (`onclick=""`), no `<script is:inline>`, no `javascript:` links.
   Not enforced in dev: check script changes with `npm run build && npm run preview`.

@@ -28,7 +28,7 @@ Feature-by-feature status is in `docs/features.md`; the reasons behind each part
 
 ## Next
 One feature at a time, in this order (agreed 2026-12-18). New ideas join the end of the list. Each issue holds the plan and where it stands.
-1. **Admin redesign** (#28): Hatch's own look on the design system (#4), replacing the Bootstrap placeholder.
+1. **Admin redesign** (#28): Hatch's own look on the design system (#4). The look is chosen and in (D63, Bootstrap removed); next, screens one by one: Today, Items, an item, Settings.
 2. **QR ordering** (#29): order and pay on your phone, with a live order page.
 3. **KDS "Ready to collect"** (#31): rethink the ready step and the Ready strip.
 4. **AI translation suggestions** (#32): AI fills the blank menu translations for the owner to check.

@@ -383,19 +383,19 @@ const healthFrom = [...new Set(terminals.filter((t) => providerOfMachine(t)?.cap
 </script>
 
 <style>
-  .device { display: flex; flex-wrap: wrap; gap: .5rem 1rem; justify-content: space-between; align-items: center; padding: .75rem 0; border-top: 1px solid var(--bs-border-color); }
+  .device { display: flex; flex-wrap: wrap; gap: .5rem 1rem; justify-content: space-between; align-items: center; padding: .75rem 0; border-top: 1px solid var(--line); }
   .device:first-of-type { border-top: 0; }
   .actions { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
-  .code { font-family: var(--bs-font-monospace); letter-spacing: .15em; }
-  .pair-code { font-family: var(--bs-font-monospace); font-size: 2rem; font-weight: 700; letter-spacing: .2em; }
-  .assign { display: flex; align-items: center; gap: .5rem; margin-top: .4rem; color: var(--bs-secondary-color); }
+  .code { font-family: var(--font-mono); letter-spacing: .15em; }
+  .pair-code { font-family: var(--font-mono); font-size: 2rem; font-weight: 700; letter-spacing: .2em; }
+  .assign { display: flex; align-items: center; gap: .5rem; margin-top: .4rem; color: var(--muted); }
   .assign select { width: auto; }
   :global(.rename) { display: inline-flex; gap: .4rem; }
-  .add-printer { display: grid; gap: .6rem; padding-top: .9rem; margin-top: .25rem; border-top: 1px solid var(--bs-border-color); }
+  .add-printer { display: grid; gap: .6rem; padding-top: .9rem; margin-top: .25rem; border-top: 1px solid var(--line); }
   .make { display: flex; align-items: center; gap: .5rem; font-weight: 500; }
   .make select { width: auto; }
   .make-setup { display: grid; gap: .5rem; }
   .make-setup ol { padding-left: 1.25rem; }
   .address { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
-  .address code { padding: .3rem .5rem; border-radius: var(--bs-border-radius); background: var(--bs-secondary-bg); word-break: break-all; }
+  .address code { padding: .3rem .5rem; border-radius: var(--radius-sm); background: var(--soft); word-break: break-all; }
 </style>
