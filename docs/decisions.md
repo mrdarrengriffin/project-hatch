@@ -711,11 +711,17 @@ above the menu and with the order number. The estimate is **a starting time plus
 already waiting** (placed, not yet at the ready status or later; the ready status is the last one before a closed
 one, as on the KDS). Replaying a legacy truck's real orders (analysed outside the repo; no figures recorded) showed
 the queue is what drives the wait: this beat one fixed time and a recent average, and a queue-over-finishing-rate
-formula did worst. Settings → Kiosk → Waiting time: off (the default), the staff's two numbers, or learned: a nightly
+formula did worst. Where the numbers come from (Settings → Kiosk → Waiting time): the staff's two numbers, or learned: a nightly
 job (3am London) fits the two numbers to the brand's last four weeks of finished real orders (least squares, rounded
 to half minutes) into `wait_models`, falling back to the staff's numbers until there are enough orders. Shown as a
 5-minute band so it doesn't jump with every order. Kept live without exposing orders: the hub echoes each staff-only
 `order.changed` to public sockets as `queue.changed` (brand id only), and kiosks fetch the words from
-`/api/kiosk/wait`. Busy stays a separate message; the queue already captures how busy the truck is. Later: the receipt
-and QR ordering, and a replay check on Hatch's own orders.
+`/api/kiosk/wait`. **The busy badge** (merged from #27): one line on the welcome screen and above the menu, green when
+quiet, amber when steady, red when busy, the level coming from the estimate (quiet below one number of minutes, busy
+from another, settings). Each level has an editable bold headline ("We’re quiet!") followed by "You should have your
+order in about 10–15 minutes."; without the waiting time, just the headline. Shown always, when steady or busy, only
+when busy, or never (the default). The order number screen says "Ready in about…". **The Busy switch (D54) overrides
+it:** red, its own headline ("We’re busier than usual."), no time, whatever the setting. The old Quiet / Normal / Busy
+setting is gone: the level works itself out. Later: the receipt and QR ordering, and a replay check on Hatch's own
+orders.
 
