@@ -188,7 +188,10 @@ body:has(> .admin), body:has(.admin) { background: #f7f7f5; }
 .admin .form-check-label { font-weight: 400; font-size: 14px; }
 .admin .form-text { color: var(--muted); font-size: 12.5px; font-weight: 400; }
 .admin fieldset { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 14px 12px; margin: 0; display: flex; flex-wrap: wrap; gap: 6px 20px; min-width: 0; }
-.admin legend { font-size: 13px; font-weight: 600; padding: 0 4px; margin: 0; }
+/* A box's heading sits inside it, at the top, not on its border. */
+.admin legend { float: left; width: 100%; font-size: 13px; font-weight: 600; padding: 0; margin: 0 0 2px; }
+.admin legend + * { clear: both; }
+.admin fieldset.panel > legend { font-size: 15px; margin-bottom: 4px; }
 .admin input:not([type='checkbox']):not([type='radio']):not([type='hidden']):not([type='file']):not([type='color']),
 .admin select,
 .admin textarea {
@@ -206,6 +209,13 @@ body:has(> .admin), body:has(.admin) { background: #f7f7f5; }
 .admin input[type='file']::file-selector-button { font: inherit; font-weight: 600; font-size: 13px; margin-right: 10px; padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); cursor: pointer; }
 .admin textarea { min-height: 5rem; resize: vertical; }
 .admin .is-invalid { border-color: var(--bad) !important; }
+
+/* An on/off switch: a checkbox drawn as a sliding pill (input.switch, with role="switch"). */
+.admin input[type='checkbox'].switch { appearance: none; width: 34px; height: 20px; border-radius: 999px; background: var(--line-strong); position: relative; cursor: pointer; transition: background-color .15s; flex: none; margin: 0; }
+.admin input[type='checkbox'].switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .2); transition: transform .15s; }
+.admin input[type='checkbox'].switch:checked { background: var(--accent); }
+.admin input[type='checkbox'].switch:checked::after { transform: translateX(14px); }
+.admin input[type='checkbox'].switch:focus-visible { outline: 0; box-shadow: var(--focus); }
 
 /* ---------- Buttons ---------- */
 .admin .btn {

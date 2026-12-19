@@ -36,53 +36,68 @@ const id = (group: string, key: string) => `s-${group}-${key}`;
   <input type="hidden" name="section" value={form} />
   {
     parts.map((p) => (
-      <fieldset class="panel">
-        {p.heading && <legend class="h6">{p.heading}</legend>}
+      <section class="panel settings-part">
+        {p.heading && <h3>{p.heading}</h3>}
         {fieldsOf(p.group, p.keys).map((f) => {
           const name = `${p.group.id}.${f.key}`;
           const value = values.get(p.group.id)?.[f.key];
-          const help = f.help && <small class="form-text">{f.help}</small>;
+          const fid = id(p.group.id, f.key);
           const options = choices[name];
+          const text = (
+            <div class="setting-text">
+              <label for={fid}>{f.label}</label>
+              {f.help && <span class="form-text">{f.help}</span>}
+            </div>
+          );
           if (f.input.kind === 'boolean') {
             return (
-              <div class="field form-check">
-                <input class="form-check-input" type="checkbox" id={id(p.group.id, f.key)} name={name} checked={value === true} />
-                <label class="form-check-label" for={id(p.group.id, f.key)}>{f.label}</label>
-                {help}
+              <div class="setting">
+                {text}
+                <input class="switch" type="checkbox" role="switch" id={fid} name={name} checked={value === true} />
               </div>
             );
           }
           if (options || f.input.kind === 'enum') {
             const list = options ?? (f.input.kind === 'enum' ? f.input.options.map((o) => ({ value: o, label: OPTION_LABELS[o] ?? o })) : []);
             return (
-              <div class="field">
-                <label class="form-label" for={id(p.group.id, f.key)}>{f.label}</label>
-                <select class="form-select" id={id(p.group.id, f.key)} name={name}>
+              <div class="setting">
+                {text}
+                <select id={fid} name={name} class="setting-control">
                   {list.map((o) => <option value={o.value} selected={show(value) === o.value}>{o.label}</option>)}
                 </select>
-                {help}
               </div>
             );
           }
+          const isNumber = f.input.kind === 'number';
           return (
-            <div class="field">
-              <label class="form-label" for={id(p.group.id, f.key)}>{f.label}</label>
-              <input class="form-control" id={id(p.group.id, f.key)} name={name} type={f.input.kind === 'number' ? 'number' : 'text'} step={f.input.kind === 'number' ? 'any' : undefined} value={show(value)} />
-              {help}
+            <div class:list={['setting', { wide: !isNumber }]}>
+              {text}
+              <input id={fid} name={name} type={isNumber ? 'number' : 'text'} step={isNumber ? 'any' : undefined} value={show(value)} class:list={['setting-control', { number: isNumber }]} />
             </div>
           );
         })}
-      </fieldset>
+      </section>
     ))
   }
-  <p><button class="btn btn-primary">{saveLabel}</button></p>
+  <div class="settings-save"><button class="btn btn-primary">{saveLabel}</button></div>
 </form>
 
 <style is:global>
-  .settings-form { display: grid; gap: 1rem; }
-  .settings-form fieldset { display: grid; gap: .9rem; margin: 0; }
-  .settings-form legend { float: none; margin-bottom: .25rem; font-weight: 700; }
-  .settings-form .field { display: grid; gap: .25rem; max-width: 36rem; }
-  .settings-form .form-check { display: block; }
-  .settings-form .form-text { display: block; color: var(--muted); }
+  .settings-form { display: grid; gap: 14px; }
+  .settings-part { gap: 0; padding-top: 4px; padding-bottom: 4px; }
+  .settings-part > h3 { padding: 12px 0 4px; font-size: 15px; }
+  .setting { display: flex; align-items: center; gap: 20px; padding: 14px 0; border-top: 1px solid var(--line); }
+  .settings-part > h3 + .setting, .settings-part > .setting:first-child { border-top: 0; }
+  .setting-text { flex: 1; display: grid; gap: 2px; min-width: 0; }
+  .setting-text label { font-weight: 600; font-size: 14px; }
+  .setting-text .form-text { font-size: 13px; }
+  .setting-control { width: auto !important; min-width: 180px; max-width: 280px; flex: none; }
+  .setting-control.number { min-width: 0; width: 96px !important; text-align: right; }
+  .setting.wide .setting-control { min-width: 240px; }
+  .settings-save { display: flex; justify-content: flex-end; }
+  @media (max-width: 640px) {
+    .setting { flex-wrap: wrap; gap: 8px 16px; }
+    .setting:has(select), .setting.wide { flex-direction: column; align-items: stretch; }
+    .setting:has(select) .setting-control, .setting.wide .setting-control { max-width: none; width: 100% !important; }
+  }
 </style>
