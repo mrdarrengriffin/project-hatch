@@ -865,17 +865,21 @@ const howPay = cardReady && acceptCash ? 'Pay by card here, or cash at the windo
     applyTheme();
     applyOrdering();
   }
-  splash.addEventListener('click', () => ((splash.hidden = true), noteView()));
+  splash.addEventListener('click', () => {
+    splash.hidden = true;
+    engaged = true; // tapped to start: a customer is here now
+    noteView();
+  });
   // ---- Paused or closed (D42): never interrupt a customer. One looking, choosing or paying carries on; once
   // they finish (order placed, Start again, timed out) the full screen shows.
-  // carries on; once it's empty again (order placed, Start again, timed out) the full screen shows.
   const stopped = $('[data-stopped]');
   // A customer is here from their first touch until they finish: order placed, Start again, or the inactivity
-  // timeout. `var`: the basket code can run before this point of the script.
+  // timeout. Touches on the welcome screen don't count (the day/night switch stays on it, so nobody's ordering);
+  // tapping it to start does, above. `var`: the basket code can run before this point of the script.
   var engaged = false;
   for (const ev of ['pointerdown', 'keydown']) {
     document.addEventListener(ev, () => {
-      if (engaged || !stopped.hidden) return;
+      if (engaged || !stopped.hidden || !splash.hidden) return;
       engaged = true;
       noteView();
     }, { passive: true });
