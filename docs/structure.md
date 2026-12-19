@@ -15,7 +15,7 @@ structure and wording; the visual design system builds on it.
 ## Admin navigation
 
 ```
-Today            open/paused/closed, takings, cash to collect, problems needing attention
+Today            open/paused/closed with Pause, Unpause and Close; the Busy switch; takings, money due, problems
 Orders
 Menu             Items · Extras · Menus · Sold out
 Stock

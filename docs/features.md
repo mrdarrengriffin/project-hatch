@@ -14,7 +14,7 @@ current code.
 | Kiosk ordering on a tablet | MVP | Core | Built on the new model: brand menus, sizes, modifiers, basket, card (Square Terminal; a simulator for development), cash, staff comps |
 | Kiosk splash screen, inactivity reset, return after order | MVP | Core | Built, from kiosk settings (custom logo upload still to do) |
 | Kiosk design (lab round 4) | MVP | Core | Built: categories across the top, Popular first, two-up rows with allergen tags, basket with photos and +/-, item sheet, full-screen paying and order number. Day or night colours (setting: day, night, or automatic between two times; customers can switch). Welcome, paused and closed screens: the truck, how ordering works and a start button beside a Popular dish photo. Allergy filter and language switch still to do |
-| Kiosk pause ("catching up") and busy status | MVP | Core | Built: pause/resume/close from the KDS (D28); busy message from ordering settings |
+| Kiosk pause ("catching up") and busy status | MVP | Core | Built: pause/resume/close from the KDS (D28) and the admin's Today (D54); a Busy switch on both shows the busy message on the kiosk |
 | Quick add vs customise per product | MVP | Core | Built |
 | Items, sizes, categories, pricing | MVP | Core | Built: items with sizes (variations), VAT rate per size |
 | Modifier lists as a reusable library | MVP | Core | Built, with per-item price / default / hidden overrides and per-item min/max |

@@ -232,6 +232,7 @@ logins `owner@demo.test` / `staff@demo.test`, password `demo-password`). Choices
 - **Screens pick their brand with `?brand=`** until device pairing lands (design §7).
 
 ### D28. Ordering is opened, paused and closed from the KDS
+(Pause, unpause and close are also in the admin's Today since D54; opening stays on the KDS.)
 Trucks put the tablet out when they're ready, so nothing schedules ordering. A brand's kiosk takes orders unless
 staff paused it (for N minutes or until resumed) or closed it today. The first order opens a session by itself at
 the last location; Pause and Close open one first if needed. Close ends the session; a session left open is
@@ -649,4 +650,15 @@ card taken that way is its own tender, **`card_elsewhere`** ("Card (other device
 machine and cash takings and it reconciles with the provider's own figures. Its refunds are recorded in Hatch and
 staff are told to refund where the card was taken. Orders from before keep `awaiting_cash`; a standalone card
 machine keeps `awaiting_card` (D49), since the customer chose card at the kiosk.
+
+### D54. Pause, unpause and close from the admin too; one busy switch
+Agreed 2026-12-19 (issue #8). Today in the admin has, for each brand, **Pause** (for the pause length from Settings,
+another length, or until resumed), **Unpause** (or **Cancel pausing** while a customer is finishing, D42) and **Close**,
+for owners and anyone who may change settings. They are the KDS's own actions with the same rules, so a customer
+mid-order still finishes. **Opening stays on the KDS:** it means choosing where you're trading and the cash float, at
+the truck, and opening from afar could take orders with nobody there. Closing from the admin records no counted cash
+(that's entered on the KDS or in the end-of-day report). **Busy** becomes a switch on the KDS bar and on Today: on
+shows the busy message on every kiosk, off goes back to normal. It is one business-wide setting (`busyStatus`), so
+Today shows one switch rather than one per brand, and switching it clears a busy level set for the current location so
+the switch always wins. "Quiet" stays a choice in Settings.
 
