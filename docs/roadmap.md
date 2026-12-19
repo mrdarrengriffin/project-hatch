@@ -28,16 +28,15 @@ Feature-by-feature status is in `docs/features.md`; the reasons behind each part
 
 ## Next
 One feature at a time, in this order (agreed 2026-12-18). New ideas join the end of the list. Each issue holds the plan and where it stands.
-1. **Better Sale UI** on the kiosk (#19): sale price and savings, a clearer look.
+1. **Sales and dish labels** on the kiosk (#19, with #30 merged in): sale price and savings, and one way to show Sale, New and dietary labels.
 2. **Smaller, muted "from"** before kiosk prices (#20).
 3. **Public demo** (#21): try Hatch before signing up, reset nightly.
 4. **Self-service sign-up** (#22): free; fees start when a card provider is connected.
 5. **Billing in the admin** (#26): invoices, the extras a business has, usage and limits.
 6. **Admin redesign** (#28): Hatch's own look on the design system (#4), replacing the Bootstrap placeholder.
 7. **QR ordering** (#29): order and pay on your phone, with a live order page.
-8. **Dish labels** (#30): one way to show Sale, New and dietary labels on the kiosk (with #19).
-9. **KDS "Ready to collect"** (#31): rethink the ready step and the Ready strip.
-10. **AI translation suggestions** (#32): AI fills the blank menu translations for the owner to check.
+8. **KDS "Ready to collect"** (#31): rethink the ready step and the Ready strip.
+9. **AI translation suggestions** (#32): AI fills the blank menu translations for the owner to check.
 
 Open question: how Hatch charges businesses (#23), helped by research comparing UK card providers (#24, a brief for another researcher).
 
