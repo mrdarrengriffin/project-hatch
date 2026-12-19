@@ -74,7 +74,8 @@ const deals = [...new Map(items.filter(onSale).map((i) => [i.id, i])).values()];
 const now = Date.now();
 const saleFor = (i: (typeof items)[number]) => saleWords(i.variations.map((v) => ({ pricePence: v.pricePence, wasPence: v.wasPence ?? null })), i.saleEndsAt, now, formatPence);
 const wasFor = (i: (typeof items)[number]) => formatPence(i.fromWasPence ?? Math.min(...i.variations.filter((v) => v.wasPence != null).map((v) => v.wasPence!)));
-const priceFor = (i: (typeof items)[number]) => `${i.variations.length > 1 ? 'from ' : ''}${formatPence(i.fromPence)}`;
+// "from £8.50" (#20): "from" is drawn smaller and muted beside the price, so the price stands out.
+const hasFrom = (i: (typeof items)[number]) => i.variations.length > 1;
 const icon = {
   plus: 'M12 5v14M5 12h14',
   tag: 'M3 12V4a1 1 0 011-1h8l9 9-9 9zM8 8h.01',
@@ -150,7 +151,7 @@ const splashHeading = kiosk.splashHeading || brand.name;
 // (any dish's if none are Popular), and a second one in the corner card.
 const customLogo = kiosk.splashLogo === 'custom' ? imageUrl(kiosk.splashLogoKey) : null;
 const withPhotos = [...popular, ...items].filter((i, n, all) => imageUrl(i.imageKey) && !i.soldOut && all.indexOf(i) === n);
-const [hero, feature] = withPhotos.slice(0, 2).map((i) => ({ photo: imageUrl(i.imageKey)!, name: i.name, price: priceFor(i) }));
+const [hero, feature] = withPhotos.slice(0, 2).map((i) => ({ photo: imageUrl(i.imageKey)!, name: i.name, price: formatPence(i.fromPence), from: hasFrom(i) }));
 const howPay = offer.howPay;
 ---
 
@@ -219,7 +220,7 @@ const howPay = offer.howPay;
             {g.list.map((i) => (
               <button class="pc" data-item-id={i.id} disabled={i.soldOut}>
                 {imageUrl(i.imageKey) && <img class="pim" src={imageUrl(i.imageKey)} alt="" loading="lazy" decoding="async" />}
-                <span class:list={['price pp', onSale(i) && 'sale']}>{onSale(i) && <s>{wasFor(i)}</s>}<span data-tr>{priceFor(i)}</span></span>
+                <span class:list={['price pp', onSale(i) && 'sale']}>{onSale(i) && <s>{wasFor(i)}</s>}{hasFrom(i) && <span class="from" data-tr>from</span>}{formatPence(i.fromPence)}</span>
                 <span class="pb">
                   {i.soldOut ? <span class="pw" data-tr>Sold out today</span> : <span class="pw" data-warn hidden></span>}
                   {!i.soldOut && (onSale(i) ? <span class="pw sale" data-tr>Sale</span> : i.badge === 'new' && <span class="pw new" data-tr>New</span>)}
@@ -247,7 +248,7 @@ const howPay = offer.howPay;
                       )}
                     </span>
                     <span class="bd">
-                      <span class="head"><span class="nm" data-tr>{i.name}</span>{sale ? <span class="price"><s class="was">{wasFor(i)}</s> <span class="now">{formatPence(i.fromPence)}</span></span> : <span class="price" data-tr>{priceFor(i)}</span>}</span>
+                      <span class="head"><span class="nm" data-tr>{i.name}</span>{sale ? <span class="price"><s class="was">{wasFor(i)}</s> <span class="now">{formatPence(i.fromPence)}</span></span> : <span class="price">{hasFrom(i) && <span class="from" data-tr>from</span>}{formatPence(i.fromPence)}</span>}</span>
                       {i.description && <span class="ds" data-tr>{i.description}</span>}
                       {i.tags.length > 0 && (
                         <span class="dl">{i.tags.map((t) => <span class:list={[t === 'spicy' && 'hot']} data-tr><Fragment set:html={iconSvg(DIETARY_ICONS[t], 12, 2)} />{DIETARY_TAGS[t]}</span>)}</span>
@@ -330,7 +331,7 @@ const howPay = offer.howPay;
       {feature && (
         <div class="wel-badge">
           <img src={feature.photo} alt="" />
-          <div><small data-tr>Popular</small><b data-tr>{feature.name}</b><span class="price" data-tr>{feature.price}</span></div>
+          <div><small data-tr>Popular</small><b data-tr>{feature.name}</b><span class="price">{feature.from && <span class="from" data-tr>from</span>}{feature.price}</span></div>
         </div>
       )}
     </div>
@@ -1414,6 +1415,9 @@ const howPay = offer.howPay;
   .menu :global(.flag) { display: inline-flex; align-items: center; gap: 3px; position: absolute; top: 6px; left: 6px; background: var(--surface); color: var(--ink); border-radius: 999px; padding: 3px 8px; font-size: 11px; font-weight: 700; }
   .menu :global(.flag.new) { color: var(--accent); }
   .menu :global(.flag.sale) { color: var(--hit); }
+  /* "from" before a price (#20): smaller and muted; a lighter white on the red sale pill. */
+  :global(.price .from) { font-size: .8em; font-weight: 600; color: var(--muted); margin-right: .25em; }
+  .menu :global(.pc .pp.sale .from) { color: rgb(255 255 255 / .85); }
   .menu :global(.flags) { position: absolute; top: 6px; left: 6px; z-index: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
   .menu :global(.flags .flag) { position: static; }
   .menu :global(.mr .price .was), .menu :global(.pc .pp s) { font-weight: 600; text-decoration-thickness: 1.5px; }

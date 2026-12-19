@@ -45,6 +45,7 @@ export const WORDS: Record<string, Entry> = {
   },
   'Add {name}': { pl: 'Dodaj: {name}', es: 'Añadir {name}', fr: 'Ajouter {name}' },
   'from {price}': { pl: 'od {price}', es: 'desde {price}', fr: 'à partir de {price}' },
+  from: { pl: 'od', es: 'desde', fr: 'dès' },
   // Sales (#19). "up to" first: the shorter template would swallow it.
   Deals: { pl: 'Promocje', es: 'Ofertas', fr: 'Promos' },
   'Save up to {price}': { pl: 'Oszczędzasz do {price}', es: 'Ahorra hasta {price}', fr: 'Économisez jusqu’à {price}' },

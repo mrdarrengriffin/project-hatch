@@ -24,19 +24,18 @@ Feature-by-feature status is in `docs/features.md`; the reasons behind each part
 - **2026-12-17 to 12-18:** the Console (D46, D50, D51), payment providers (D49), AI menu photos (D52), printer
   providers (#14), the short test print (#13).
 - **2026-12-19:** the standalone card machine (any card machine; card due like cash) and no Square names left in core
-  (#10, D49); pay at the window (#1, D53); pause, close and busy from the admin (#8, D54); optional features given per business in the Console (#5, D58); estimated waiting time and busy badge on the kiosk (#16 with #27, D59); "Dietary needs?" on the kiosk (#17); kiosk languages (#18, D60); sales and dish labels, with a Deals section (#19, D61).
+  (#10, D49); pay at the window (#1, D53); pause, close and busy from the admin (#8, D54); optional features given per business in the Console (#5, D58); estimated waiting time and busy badge on the kiosk (#16 with #27, D59); "Dietary needs?" on the kiosk (#17); kiosk languages (#18, D60); sales and dish labels, with a Deals section (#19, D61); a smaller, muted "from" before prices (#20).
 
 ## Next
 One feature at a time, in this order (agreed 2026-12-18). New ideas join the end of the list. Each issue holds the plan and where it stands.
-1. **Smaller, muted "from"** before kiosk prices (#20).
-2. **Public demo** (#21): try Hatch before signing up, reset nightly.
-3. **Self-service sign-up** (#22): free; fees start when a card provider is connected.
-4. **Billing in the admin** (#26): invoices, the extras a business has, usage and limits.
-5. **Admin redesign** (#28): Hatch's own look on the design system (#4), replacing the Bootstrap placeholder.
-6. **QR ordering** (#29): order and pay on your phone, with a live order page.
-7. **KDS "Ready to collect"** (#31): rethink the ready step and the Ready strip.
-8. **AI translation suggestions** (#32): AI fills the blank menu translations for the owner to check.
-9. **Compact item sheet** (#33): one narrow card for dishes with nothing to choose (lab option 1).
+1. **Public demo** (#21): try Hatch before signing up, reset nightly.
+2. **Self-service sign-up** (#22): free; fees start when a card provider is connected.
+3. **Billing in the admin** (#26): invoices, the extras a business has, usage and limits.
+4. **Admin redesign** (#28): Hatch's own look on the design system (#4), replacing the Bootstrap placeholder.
+5. **QR ordering** (#29): order and pay on your phone, with a live order page.
+6. **KDS "Ready to collect"** (#31): rethink the ready step and the Ready strip.
+7. **AI translation suggestions** (#32): AI fills the blank menu translations for the owner to check.
+8. **Compact item sheet** (#33): one narrow card for dishes with nothing to choose (lab option 1).
 
 Open question: how Hatch charges businesses (#23), helped by research comparing UK card providers (#24, a brief for another researcher).
 
