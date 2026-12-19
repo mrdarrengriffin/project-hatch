@@ -48,6 +48,14 @@ export default defineConfig({
       options: { variants: [{ weight: '100 900', style: 'normal', src: ['./src/assets/fonts/public-sans-latin.woff2'] }] },
     },
     {
+      // The kiosk's font (the working kiosk design): everything, from headings to prices.
+      provider: fontProviders.local(),
+      name: 'Inter',
+      cssVariable: '--font-inter',
+      fallbacks: ['system-ui', 'sans-serif'],
+      options: { variants: [{ weight: '100 900', style: 'normal', src: ['./src/assets/fonts/inter-latin.woff2'] }] },
+    },
+    {
       provider: fontProviders.local(),
       name: 'Roboto Mono',
       cssVariable: '--font-roboto-mono',

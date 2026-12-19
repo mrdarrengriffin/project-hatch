@@ -1,4 +1,5 @@
 ---
+import { Font } from 'astro:assets';
 import Base from '~/layouts/Base.astro';
 import { ctxFrom } from '~/server/context';
 import { imageUrl } from '~/server/media/images';
@@ -129,6 +130,7 @@ const howPay = offer.howPay;
 ---
 
 <Base title={`${brand.name} · Order here`} device theme={night ? 'night' : 'day'}>
+  <Font cssVariable="--font-inter" preload slot="head" />
   {testMode && <TestModeBanner show fixed />}
   <div class:list={['kiosk', { 'is-test': testMode }]} data-simulated={useSimulator ? '' : undefined} data-card-ready={cardReady ? 'yes' : 'no'} data-ordering={ordering.state}>
     <header class="top">
@@ -1019,7 +1021,8 @@ const howPay = offer.howPay;
   :global(:root[data-theme='night']) .menu :global(.mr:not(:disabled) .ph) { filter: brightness(.92); }
   :global(:root[data-theme='night']) .menu :global(.mr:disabled .ph) { filter: grayscale(1) brightness(.45); }
   :global(:root[data-theme='night']) .menu :global(.flag) { background: rgb(20 17 15 / .85); }
-  :global(body) { transition: background-color .3s, color .3s; }
+  /* Inter for everything, smoothed, as in the working kiosk design. */
+  :global(body) { font-family: var(--font-inter); -webkit-font-smoothing: antialiased; transition: background-color .3s, color .3s; }
   .kiosk {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 330px;

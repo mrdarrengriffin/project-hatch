@@ -21,6 +21,8 @@ const { title, device = false, theme } = Astro.props;
     />
     <meta name="theme-color" content="#111827" />
     <title>{title}</title>
+    {/* A page's own fonts and other head tags. */}
+    <slot name="head" />
   </head>
   <body class:list={{ device }}>
     <slot />
