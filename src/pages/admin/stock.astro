@@ -12,8 +12,11 @@ import { listIngredients, listMovements, listStock } from '~/modules/inventory/s
 import { formatQuantity } from '~/modules/inventory/stock';
 import { listReasons } from '~/modules/orders/adjustments';
 import { currentBrand } from '~/modules/tenancy/service';
+import { hasFeature } from '~/modules/features/service';
 
 const ctx = ctxFrom(Astro.locals);
+// Stock tracking is an optional feature (D58).
+if (!(await hasFeature(ctx, 'stock'))) return Astro.redirect('/admin');
 const { redirect, problem } = afterActions(Astro, [
   [actions.settings.saveSection, 'saved'],
   [actions.menu.saveIngredient, 'saved'],

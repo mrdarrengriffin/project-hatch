@@ -9,8 +9,10 @@ import { listReasons } from '~/modules/orders/adjustments';
 import { getOrderDetail, listStatuses, PLACED_STATES } from '~/modules/orders/service';
 import { refundableAmount } from '~/modules/payments/service';
 import { paymentProvider } from '~/providers/payments';
+import { hasFeature } from '~/modules/features/service';
 
 const ctx = ctxFrom(Astro.locals);
+const stockOn = await hasFeature(ctx, 'stock');
 const { redirect, problem } = afterActions(Astro, [
   [actions.orders.refund, 'done'],
   [actions.orders.void, 'done'],
@@ -136,7 +138,7 @@ const byKind = (k: string) => reasons.filter((r) => r.kind === k);
         <form method="post" action={actions.orders.void} class="row" data-confirm="Cancel this order?">
           <input type="hidden" name="orderId" value={order.id} />
           <label>Cancel (before it was made) <select name="reasonId">{byKind('void').map((r) => <option value={r.id}>{r.label}</option>)}</select></label>
-          <label class="check"><input type="checkbox" name="restock" checked /> Put stock back</label>
+          {stockOn && <label class="check"><input type="checkbox" name="restock" checked /> Put stock back</label>}
           <button class="btn danger">Cancel order</button>
         </form>
         {refundable > 0 && (
@@ -144,7 +146,7 @@ const byKind = (k: string) => reasons.filter((r) => r.kind === k);
             <input type="hidden" name="orderId" value={order.id} />
             <label>Refund <select name="reasonId">{byKind('refund').map((r) => <option value={r.id}>{r.label}</option>)}</select></label>
             <label>Amount (£) <input name="amount" inputmode="decimal" placeholder={(refundable / 100).toFixed(2)} /></label>
-            <label class="check"><input type="checkbox" name="restock" /> Put stock back</label>
+            {stockOn && <label class="check"><input type="checkbox" name="restock" /> Put stock back</label>}
             <button class="btn danger">Refund</button>
           </form>
         )}

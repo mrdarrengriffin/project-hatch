@@ -9,6 +9,10 @@ import { defaultModel, featureSettings } from '~/modules/ai/rules';
 import { aiDefaults, aiUsage, businessAiState, saveBusinessAi } from '~/modules/ai/service';
 import { formatUsd, londonMonth, monthName, monthRange, summariseUsage } from '~/modules/ai/usage';
 import { BUSINESS_STATUSES } from '~/db/schema';
+import { FEATURE_IDS, FEATURES } from '~/modules/features/catalogue';
+import { grantsFromForm, untilInput } from '~/modules/features/inputs';
+import { activeFeatures } from '~/modules/features/rules';
+import { grantsFor, saveGrants } from '~/modules/features/service';
 import { businessDetailsInput, ownerInviteInput } from '~/modules/console/inputs';
 import { businessOrigin } from '~/modules/console/routing';
 import { getBusiness, inviteOwner, updateBusinessDetails } from '~/modules/console/service';
@@ -44,6 +48,13 @@ if (Astro.request.method === 'POST') {
       await updateBusinessDetails(db, id, parsed.data);
       return Astro.redirect(`/businesses/${id}?note=saved`);
     }
+  } else if (intent === 'features') {
+    const read = grantsFromForm(form);
+    if ('problem' in read) problem = { message: read.problem, fields: {} };
+    else {
+      await saveGrants(db, id, read.grants);
+      return Astro.redirect(`/businesses/${id}?note=saved#features`);
+    }
   } else if (intent === 'ai') {
     const parsed = businessAiInput.safeParse(businessAiFromForm(form));
     if (!parsed.success) problem = zodProblem(parsed.error);
@@ -74,12 +85,15 @@ const business = (await load())!;
 const { tenant, owners, invites } = business;
 const origin = businessOrigin(Astro.url, tenant.slug);
 const thisMonth = londonMonth(new Date());
-const [problems, ai, defaults, usageGroups] = await Promise.all([
+const [problems, ai, defaults, usageGroups, grants] = await Promise.all([
   recentProblems(db, { tenantId: id }),
   businessAiState(db, id),
   aiDefaults(db),
   aiUsage(db, { ...monthRange(thisMonth), tenantId: id }),
+  grantsFor(db, id),
 ]);
+const granted = new Map(grants.map((g) => [g.feature, g]));
+const active = activeFeatures(grants);
 const aiThisMonth = summariseUsage(usageGroups).totals;
 const aiFeatures = featureSettings(ai, defaults);
 const note = noteFrom(Astro.url);
@@ -165,14 +179,39 @@ const statusLabel = (s: string) => s[0]!.toUpperCase() + s.slice(1);
     </details>
   </section>
 
+  <section class="panel" id="features">
+    <h2>Features</h2>
+    <p class="muted mb-0">The optional features this business has. One it hasn’t got doesn’t appear anywhere in its admin, kitchen display or kiosk. Give one until a date for a one-off; leave the date blank to keep it.</p>
+    <form method="post" class="d-grid gap-3">
+      <input type="hidden" name="intent" value="features" />
+      <table>
+        <thead><tr><th>Feature</th><th>Given</th><th>Until (optional)</th></tr></thead>
+        <tbody>
+          {FEATURE_IDS.map((f) => {
+            const g = granted.get(f);
+            return (
+              <tr>
+                <td>
+                  {FEATURES[f].name}
+                  <div class="muted small">{FEATURES[f].description}</div>
+                  {g && !active.has(f) && <div class="field-error small">Ended {untilInput(g.until)}</div>}
+                </td>
+                <td><input type="checkbox" name={`feature:${f}`} checked={active.has(f)} aria-label={`${FEATURES[f].name}: given`} /></td>
+                <td><input type="date" name={`until:${f}`} value={active.has(f) ? untilInput(g?.until ?? null) : ''} aria-label={`${FEATURES[f].name}: until`} /></td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <div><button class="btn btn-primary">Save features</button></div>
+    </form>
+  </section>
+
   <section class="panel" id="ai">
     <h2>AI</h2>
     <form method="post" class="d-grid gap-3">
       <input type="hidden" name="intent" value="ai" />
-      <div>
-        <label class="check fw-semibold"><input type="checkbox" name="enabled" checked={ai?.enabled ?? false} /> AI add-on</label>
-        <div class="muted">A paid extra. While it's off, none of the features below appear in their admin.</div>
-      </div>
+      {!active.has('ai') && <p class="muted mb-0">This business hasn’t got AI: give it under Features above. These settings apply once it has.</p>}
       <table>
         <thead><tr><th>Feature</th><th>On</th><th>Model</th></tr></thead>
         <tbody>

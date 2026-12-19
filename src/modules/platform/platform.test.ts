@@ -93,7 +93,7 @@ describe('what new businesses start with', () => {
   it('is Hatch’s own until changed', () => {
     const d = resolveNewBusiness(undefined);
     expect(d).toEqual(HATCH_DEFAULTS);
-    expect(Object.values(changedParts(d))).toEqual([false, false, false, false]);
+    expect(Object.values(changedParts(d))).toEqual([false, false, false, false, false]);
   });
 
   it('falls back part by part when what’s stored no longer fits', () => {

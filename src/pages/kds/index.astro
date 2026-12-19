@@ -295,7 +295,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
       <p class="km-title">Service</p>
       ${autoPrintItem()}
       <button class="km-item" data-toggle="devices">Devices<span class="km-hint">${ui.data?.devices.kiosks.length ?? 0} kiosks · ${ui.data?.devices.printers.length ?? 0} printers</span></button>
-      <a class="km-item" href="/kds/stock">Sold out & stock</a>
+      <a class="km-item" href="/kds/stock">Sold out</a>
       <button class="km-item" data-do="reload">Reload</button>
       ${ui.data?.rules.screenPin ? '<button class="km-item" data-do="lock">Lock screen</button>' : ''}
       <p class="km-foot">Last updated ${ui.updated.toLocaleTimeString('en-GB')} · ${ui.conn === 'live' ? 'Live' : 'Offline'}</p>

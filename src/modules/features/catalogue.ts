@@ -1,0 +1,18 @@
+/**
+ * The optional features (issue #5, D58). Everything is built into core (D55); these are the parts the Console gives to
+ * a business, so a business only sees what it uses. Anything not listed here every business has.
+ */
+export const FEATURES = {
+  stock: {
+    name: 'Stock tracking',
+    description: 'Ingredients, recipes and counts: items sell out by themselves when stock runs out, low-stock warnings on the kitchen display.',
+  },
+  ai: {
+    name: 'AI',
+    description: 'AI menu photos. A paid extra; which models it uses is set under AI.',
+  },
+} as const satisfies Record<string, { name: string; description: string }>;
+
+export type FeatureId = keyof typeof FEATURES;
+export const FEATURE_IDS = Object.keys(FEATURES) as FeatureId[];
+export const isFeatureId = (id: string): id is FeatureId => id in FEATURES;

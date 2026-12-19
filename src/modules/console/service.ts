@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray } from 'drizzle-orm';
-import { brands, invites, locations, orderStatuses, reasons, settings, taxRates, tenants, users, type BusinessStatus } from '~/db/schema';
+import { brands, businessFeatures, invites, locations, orderStatuses, reasons, settings, taxRates, tenants, users, type BusinessStatus } from '~/db/schema';
 import type { Db } from '~/server/db';
 import { AppError, notFound } from '~/server/errors';
 import { authenticatePlatform } from '~/server/auth/auth';
@@ -78,6 +78,7 @@ export async function createBusiness(db: Db, input: NewBusinessInput): Promise<{
     db.insert(invites).values(row),
     ...(defaults.reasons.length ? [db.insert(reasons).values(sortWithinKind(defaults.reasons).map((r) => ({ tenantId, ...r })))] : []),
     ...(starting.length ? [db.insert(settings).values(starting)] : []),
+    ...(defaults.features.length ? [db.insert(businessFeatures).values(defaults.features.map((feature) => ({ tenantId, feature })))] : []),
   ]);
   const tenant = await db.query.tenants.findFirst({ where: eq(tenants.id, tenantId) });
   return { tenant: tenant!, token };

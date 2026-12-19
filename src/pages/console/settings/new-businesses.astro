@@ -17,15 +17,17 @@ import {
 import { changedParts, startingFromForm, startingGroups, STARTING_PARTS, type DefaultsPart } from '~/modules/platform/new-business';
 import { newBusinessDefaults, saveNewBusinessPart } from '~/modules/platform/service';
 import { resolveSettings } from '~/modules/settings/resolve';
+import { FEATURE_IDS, FEATURES } from '~/modules/features/catalogue';
+import { startingFeaturesFromForm } from '~/modules/features/inputs';
 import { noteFrom, type FormProblem } from '~/server/admin/forms';
 import { getDb } from '~/server/db';
 
 /**
- * What a new business starts with (issue #12): order statuses, reasons, VAT rates and settings. Each list saves on its
+ * What a new business starts with (issue #12): optional features (D58), order statuses, reasons, VAT rates and settings. Each list saves on its
  * own; Hatch's own values apply until changed, and "Use Hatch's defaults" puts one back.
  */
 const db = getDb();
-const PARTS: DefaultsPart[] = ['statuses', 'reasons', 'taxRates', 'settings'];
+const PARTS: DefaultsPart[] = ['features', 'statuses', 'reasons', 'taxRates', 'settings'];
 let problem: FormProblem | null = null;
 let failed: DefaultsPart | null = null;
 
@@ -38,7 +40,10 @@ if (Astro.request.method === 'POST') {
     await saveNewBusinessPart(db, part, null);
     return Astro.redirect(back);
   }
-  if (part === 'statuses' || part === 'reasons' || part === 'taxRates') {
+  if (part === 'features') {
+    await saveNewBusinessPart(db, 'features', startingFeaturesFromForm(form));
+    return Astro.redirect(back);
+  } else if (part === 'statuses' || part === 'reasons' || part === 'taxRates') {
     const lists = {
       statuses: [statusDefaults, statusesFromForm, 'Status'],
       reasons: [reasonDefaults, reasonsFromForm, undefined],
@@ -77,6 +82,21 @@ const kindText = (kind: string) => REASON_KINDS.find((k) => k.kind === kind)!;
     doesn’t touch businesses you’ve already added. <a href="/settings">Back to Settings</a>
   </p>
   {failed && <p class="field-error mb-0">Nothing was saved in that section: put it right and save again.</p>}
+
+  <section class="panel" id="features">
+    <h2>Features</h2>
+    <p class="muted mb-0">The optional features a new business is given. Everything else every business has. You can change them on the business’s page.</p>
+    <form method="post" class="d-grid gap-2">
+      <input type="hidden" name="intent" value="features" />
+      {FEATURE_IDS.map((id) => (
+        <label class="check">
+          <input type="checkbox" name={`feature:${id}`} checked={defaults.features.includes(id)} />
+          <span><strong>{FEATURES[id].name}</strong> <span class="muted">{FEATURES[id].description}</span></span>
+        </label>
+      ))}
+      <div><button class="btn btn-primary">Save features</button></div>
+    </form>
+  </section>
 
   <section class="panel" id="statuses">
     <h2>Order statuses</h2>

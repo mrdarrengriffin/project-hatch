@@ -2,6 +2,8 @@
 -- One business with one brand (D35), "Demo Burgers", selling burgers, pizza, sides and drinks.
 -- Dev sign-in: owner@demo.test / demo-password (owner), staff@demo.test / demo-password (staff).
 INSERT INTO tenants (id, slug, name) VALUES ('t_demo', 'demo', 'Demo Street Food');
+-- Optional features (D58): the demo has stock tracking.
+INSERT INTO business_features (tenant_id, feature) VALUES ('t_demo', 'stock');
 
 INSERT INTO brands (id, tenant_id, slug, name, receipt_header, receipt_footer, vat_number, sort) VALUES
   ('b_burgers', 't_demo', 'burgers', 'Demo Burgers', 'Demo Burgers', 'Thanks for visiting!', 'GB000000000', 1);

@@ -1,9 +1,8 @@
 import { AI_FEATURES, AI_TASKS, findFeature, findModel, STARTING_DEFAULTS, type AiFeature, type AiModel, type AiTask } from './catalogue';
 import type { BusinessAiFeatures } from './schema';
 
-/** What the Console saved for a business; null when it never had AI. */
+/** What the Console saved for a business's AI features; null when nothing was saved. */
 export interface BusinessAiState {
-  enabled: boolean;
   features: BusinessAiFeatures;
 }
 
@@ -38,9 +37,9 @@ export function featureSettings(state: BusinessAiState | null, defaults: AiDefau
   });
 }
 
-/** The model a feature should use for this business, or null when AI or that feature is off. */
-export function resolveFeature(state: BusinessAiState | null, defaults: AiDefaults, featureId: string): AiModel | null {
-  if (!state?.enabled || !findFeature(featureId)) return null;
+/** The model a feature should use for this business, or null when it hasn't got AI (`given`) or that feature is off. */
+export function resolveFeature(given: boolean, state: BusinessAiState | null, defaults: AiDefaults, featureId: string): AiModel | null {
+  if (!given || !findFeature(featureId)) return null;
   const setting = featureSettings(state, defaults).find((s) => s.feature.id === featureId)!;
   return setting.on ? setting.model : null;
 }

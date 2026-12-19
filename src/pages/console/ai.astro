@@ -5,6 +5,8 @@ import { aiDefaultsFromForm, aiDefaultsInput } from '~/modules/ai/inputs';
 import { allDefaults, featureSettings } from '~/modules/ai/rules';
 import { aiDefaults, allBusinessAi, saveAiDefaults } from '~/modules/ai/service';
 import { listBusinesses } from '~/modules/console/service';
+import { allGrants } from '~/modules/features/service';
+import { activeFeatures } from '~/modules/features/rules';
 import { noteFrom, zodProblem, type FormProblem } from '~/server/admin/forms';
 import { getDb } from '~/server/db';
 
@@ -23,12 +25,12 @@ if (Astro.request.method === 'POST') {
   }
 }
 
-const [saved, states, businesses] = await Promise.all([aiDefaults(db), allBusinessAi(db), listBusinesses(db)]);
+const [saved, states, businesses, grants] = await Promise.all([aiDefaults(db), allBusinessAi(db), listBusinesses(db), allGrants(db)]);
 const defaults = allDefaults(saved);
 const tasks = Object.entries(AI_TASKS) as [AiTask, (typeof AI_TASKS)[AiTask]][];
 const withAi = businesses
-  .filter(({ tenant }) => states.get(tenant.id)?.enabled)
-  .map(({ tenant }) => ({ tenant, features: featureSettings(states.get(tenant.id)!, saved) }));
+  .filter(({ tenant }) => activeFeatures(grants.get(tenant.id) ?? []).has('ai'))
+  .map(({ tenant }) => ({ tenant, features: featureSettings(states.get(tenant.id) ?? null, saved) }));
 ---
 
 <ConsoleShell title="AI" note={noteFrom(Astro.url)} problem={problem}>

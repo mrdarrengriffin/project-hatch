@@ -10,7 +10,6 @@ const modelFor = (task: AiTask) =>
   z.string().refine((id) => !!findModel(task, id), { error: 'Choose one of the listed models.' });
 
 export const businessAiInput = z.object({
-  enabled: z.boolean(),
   features: z.object(
     Object.fromEntries(
       AI_FEATURES.map((f) => [f.id, z.object({ on: z.boolean(), model: modelFor(f.task).nullable() })]),
@@ -20,7 +19,6 @@ export const businessAiInput = z.object({
 
 export function businessAiFromForm(form: FormData): unknown {
   return {
-    enabled: form.get('enabled') === 'on',
     features: Object.fromEntries(
       AI_FEATURES.map((f) => [f.id, { on: form.get(`on:${f.id}`) === 'on', model: String(form.get(`model:${f.id}`) ?? '') || null }]),
     ),

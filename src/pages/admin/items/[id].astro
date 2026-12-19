@@ -14,6 +14,7 @@ import { listIngredients, recipesFor } from '~/modules/inventory/service';
 import { aiFeature } from '~/modules/ai/service';
 import { FEATURE as AI_PHOTOS } from '~/modules/ai/photos/service';
 import { recipeCost } from '~/modules/inventory/stock';
+import { hasFeature } from '~/modules/features/service';
 
 const ctx = ctxFrom(Astro.locals);
 const isNew = Astro.params.id === 'new';
@@ -37,7 +38,7 @@ if (redirect) return Astro.redirect(redirect);
 
 const item = isNew ? null : await getItem(ctx, Astro.params.id!);
 if (!isNew && !item) return new Response('Item not found', { status: 404 });
-const [cats, rates, lists, links, overrides, ingredients, aiPhotos] = await Promise.all([
+const [cats, rates, lists, links, overrides, ingredients, aiPhotos, stockOn] = await Promise.all([
   listCategories(ctx),
   listTaxRates(ctx),
   listModifierLists(ctx),
@@ -45,6 +46,7 @@ const [cats, rates, lists, links, overrides, ingredients, aiPhotos] = await Prom
   item ? itemOverrides(ctx, item.id) : Promise.resolve([]),
   listIngredients(ctx),
   aiFeature(ctx, AI_PHOTOS),
+  hasFeature(ctx, 'stock'),
 ]);
 if (cats.length === 0) return Astro.redirect('/admin/items');
 const recipes = await recipesFor(ctx, 'variation', item?.variations.map((v) => v.id) ?? []);
@@ -133,12 +135,12 @@ const margin = (price: number, cost: number | null) => (cost === null ? '' : `${
       <section class="panel">
         <h2>Sizes</h2>
         <p class="muted">
-          Each size has its own price, cost and recipe. Leave cost blank to work it out from the recipe. One size shows
+          {stockOn ? 'Each size has its own price, cost and recipe. Leave cost blank to work it out from the recipe.' : 'Each size has its own price and cost.'} One size shows
           no picker on the kiosk.
         </p>
         {item.variations.map((variation, i) => {
           const recipe = recipes.get(variation.id) ?? [];
-          const fromRecipe = recipeCost(recipe.map((r) => ({ ingredientId: r.ingredientId, qty: r.qty })), costs);
+          const fromRecipe = !stockOn ? null : recipeCost(recipe.map((r) => ({ ingredientId: r.ingredientId, qty: r.qty })), costs);
           const cost = variation.costPence ?? fromRecipe;
           return (
             <div class="size">
@@ -163,10 +165,10 @@ const margin = (price: number, cost: number | null) => (cost === null ? '' : `${
                 {formatPence(variation.pricePence)}
                 {cost !== null && ` · cost ${formatPence(cost)} · ${margin(variation.pricePence, cost)}`}
               </p>
-              <details>
+              {stockOn && <details>
                 <summary>Recipe ({recipe.length ? recipe.map((r) => `${r.qty} ${r.name}`).join(', ') : 'none: unlimited'})</summary>
                 <RecipeEditor target="variation" targetId={variation.id} rows={recipe} ingredients={ingredients} />
-              </details>
+              </details>}
               <div class="row">
                 <form method="post" action={actions.menu.moveVariation} class="inline">
                   <input type="hidden" name="id" value={variation.id} />

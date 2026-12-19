@@ -11,6 +11,7 @@ import { listWarnings, penceToInput } from '~/modules/catalogue/inputs';
 import { formatPence } from '~/modules/catalogue/pricing/price-basket';
 import { getModifierList } from '~/modules/catalogue/service';
 import { listIngredients, recipesFor } from '~/modules/inventory/service';
+import { hasFeature } from '~/modules/features/service';
 
 const ctx = ctxFrom(Astro.locals);
 const { redirect, problem } = afterActions(Astro, [
@@ -26,7 +27,7 @@ if (redirect) return Astro.redirect(redirect);
 
 const list = await getModifierList(ctx, Astro.params.id!);
 if (!list) return new Response('List not found', { status: 404 });
-const [ingredients, recipes] = await Promise.all([listIngredients(ctx), recipesFor(ctx, 'modifier', list.modifiers.map((m) => m.id))]);
+const [ingredients, recipes, stockOn] = await Promise.all([listIngredients(ctx), recipesFor(ctx, 'modifier', list.modifiers.map((m) => m.id)), hasFeature(ctx, 'stock')]);
 const err = problem?.fields ?? {};
 const allergenOptions = Object.entries(ALLERGENS) as [Allergen, string][];
 ---
@@ -85,10 +86,10 @@ const allergenOptions = Object.entries(ALLERGENS) as [Allergen, string][];
               </details>
               <p><button class="btn small">Save extra</button></p>
             </form>
-            <details>
+            {stockOn && <details>
               <summary>Stock it adds or takes away ({recipe.length ? recipe.map((r) => `${r.qty > 0 ? '+' : ''}${r.qty} ${r.name}`).join(', ') : 'none'})</summary>
               <RecipeEditor target="modifier" targetId={m.id} rows={recipe} ingredients={ingredients} />
-            </details>
+            </details>}
             <div class="row">
               <form method="post" action={actions.menu.moveModifier} class="inline">
                 <input type="hidden" name="id" value={m.id} />

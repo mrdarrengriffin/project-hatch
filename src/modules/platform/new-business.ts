@@ -2,6 +2,8 @@ import type { z } from 'astro/zod';
 import { fieldsOf, readSettingsForm } from '~/modules/settings/form';
 import { resolveSettings, type SettingsGroup } from '~/modules/settings/resolve';
 import { sectionById, STOCK_PART, type SectionPart } from '~/modules/settings/sections';
+import { cleanStartingFeatures } from '~/modules/features/inputs';
+import type { FeatureId } from '~/modules/features/catalogue';
 import { DEFAULT_REASONS, DEFAULT_STATUSES, DEFAULT_TAX_RATES } from '~/modules/tenancy/defaults';
 import { reasonDefaults, statusDefaults, taxRateDefaults, type ReasonDefault, type StatusDefault, type TaxRateDefault } from './inputs';
 
@@ -16,6 +18,8 @@ export interface NewBusinessDefaults {
   taxRates: TaxRateDefault[];
   /** Per settings group, only the fields that differ from Hatch's default. */
   settings: StartingSettings;
+  /** The optional features it's given (D58); none unless the Console says. */
+  features: FeatureId[];
 }
 export type StartingSettings = Record<string, Record<string, unknown>>;
 export type DefaultsPart = keyof NewBusinessDefaults;
@@ -96,6 +100,7 @@ export const HATCH_DEFAULTS: NewBusinessDefaults = {
   reasons: [...DEFAULT_REASONS],
   taxRates: [...DEFAULT_TAX_RATES],
   settings: {},
+  features: [],
 };
 
 /** What's stored (any part may be missing or out of date) → what a new business gets. */
@@ -109,6 +114,7 @@ export function resolveNewBusiness(saved: unknown): NewBusinessDefaults {
     reasons: reasons.success ? reasons.data : HATCH_DEFAULTS.reasons,
     taxRates: taxRates.success ? taxRates.data : HATCH_DEFAULTS.taxRates,
     settings: cleanStarting(v.settings),
+    features: cleanStartingFeatures(v.features),
   };
 }
 
@@ -119,5 +125,6 @@ export function changedParts(defaults: NewBusinessDefaults): Record<DefaultsPart
     reasons: !same(defaults.reasons, HATCH_DEFAULTS.reasons),
     taxRates: !same(defaults.taxRates, HATCH_DEFAULTS.taxRates),
     settings: Object.keys(defaults.settings).length > 0,
+    features: defaults.features.length > 0,
   };
 }

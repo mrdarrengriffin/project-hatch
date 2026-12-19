@@ -3,7 +3,7 @@ import { AI_MODELS, STARTING_DEFAULTS } from './catalogue';
 import { aiDefaultsFromForm, aiDefaultsInput, businessAiFromForm, businessAiInput } from './inputs';
 import { defaultModel, featureSettings, resolveFeature } from './rules';
 
-const on = (features = {}) => ({ enabled: true, features });
+const on = (features = {}) => ({ features });
 
 describe('AI settings per business', () => {
   it('starts every task on a model it has', () => {
@@ -11,20 +11,20 @@ describe('AI settings per business', () => {
   });
 
   it('gives nothing when the business has no AI, or it is off', () => {
-    expect(resolveFeature(null, {}, 'menu-photos')).toBeNull();
-    expect(resolveFeature({ enabled: false, features: {} }, {}, 'menu-photos')).toBeNull();
-    expect(resolveFeature(on(), {}, 'no-such-feature')).toBeNull();
+    expect(resolveFeature(false, null, {}, 'menu-photos')).toBeNull();
+    expect(resolveFeature(false, on(), {}, 'menu-photos')).toBeNull();
+    expect(resolveFeature(true, on(), {}, 'no-such-feature')).toBeNull();
   });
 
   it('turns features on with AI, on the platform default', () => {
-    expect(resolveFeature(on(), {}, 'menu-photos')?.id).toBe('flux-2-max');
-    expect(resolveFeature(on(), { 'image-edit': 'nano-banana-3' }, 'menu-photos')?.id).toBe('nano-banana-3');
+    expect(resolveFeature(true, on(), {}, 'menu-photos')?.id).toBe('flux-2-max');
+    expect(resolveFeature(true, on(), { 'image-edit': 'nano-banana-3' }, 'menu-photos')?.id).toBe('nano-banana-3');
   });
 
   it('lets a business switch a feature off or use its own model', () => {
-    expect(resolveFeature(on({ 'menu-photos': { on: false, model: null } }), {}, 'menu-photos')).toBeNull();
+    expect(resolveFeature(true, on({ 'menu-photos': { on: false, model: null } }), {}, 'menu-photos')).toBeNull();
     const own = on({ 'menu-photos': { on: true, model: 'flux-3.1' } });
-    expect(resolveFeature(own, { 'image-edit': 'nano-banana-2' }, 'menu-photos')?.id).toBe('flux-3.1');
+    expect(resolveFeature(true, own, { 'image-edit': 'nano-banana-2' }, 'menu-photos')?.id).toBe('flux-3.1');
   });
 
   it('falls back to the default when a saved model no longer exists', () => {
@@ -43,11 +43,9 @@ describe('Console AI forms', () => {
 
   it('reads the business form: unticked boxes are off, an empty model is the default', () => {
     expect(businessAiInput.parse(businessAiFromForm(form({ 'model:menu-photos': '' })))).toEqual({
-      enabled: false,
       features: { 'menu-photos': { on: false, model: null } },
     });
-    expect(businessAiInput.parse(businessAiFromForm(form({ enabled: 'on', 'on:menu-photos': 'on', 'model:menu-photos': 'flux-3.1' })))).toEqual({
-      enabled: true,
+    expect(businessAiInput.parse(businessAiFromForm(form({ 'on:menu-photos': 'on', 'model:menu-photos': 'flux-3.1' })))).toEqual({
       features: { 'menu-photos': { on: true, model: 'flux-3.1' } },
     });
   });

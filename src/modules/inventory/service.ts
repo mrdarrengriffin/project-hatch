@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { hasFeature } from '~/modules/features/service';
 import type { BatchItem } from 'drizzle-orm/batch';
 import {
   ingredients,
@@ -140,6 +141,8 @@ export interface StockRow {
 
 /** Every ingredient with this truck's quantity (null where it isn't tracked). */
 export async function listStock(ctx: Ctx, brandId: string): Promise<StockRow[]> {
+  // Without stock tracking (D58) there are no counts to show or warn about.
+  if (!(await hasFeature(ctx, 'stock'))) return [];
   const [ings, levels] = await ctx.db.batch([
     ctx.db.select().from(ingredients).where(and(eq(ingredients.tenantId, ctx.tenantId), eq(ingredients.archived, false))).orderBy(asc(ingredients.name)),
     ctx.db.select().from(stockLevels).where(and(eq(stockLevels.tenantId, ctx.tenantId), eq(stockLevels.brandId, brandId))),

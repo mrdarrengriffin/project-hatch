@@ -1,4 +1,5 @@
 import { and, asc, eq, inArray } from 'drizzle-orm';
+import { hasFeature } from '~/modules/features/service';
 import {
   categories,
   ingredients,
@@ -88,8 +89,10 @@ export async function loadBrandMenu(ctx: Ctx, brandId: string, menuId?: string |
   ]);
 
   const ingredientById = new Map(ingr.map((i) => [i.id, i]));
+  // Without stock tracking (D58) nothing is counted: everything is unlimited, and orders take no stock.
+  const stockOn = await hasFeature(ctx, 'stock');
   const stock: StockLevels = new Map(
-    levels.flatMap((l) => {
+    (stockOn ? levels : []).flatMap((l) => {
       const i = ingredientById.get(l.ingredientId);
       return i ? [[l.ingredientId, { name: i.name, unit: i.unit, quantity: l.quantity }] as const] : [];
     }),
