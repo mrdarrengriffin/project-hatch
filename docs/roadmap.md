@@ -37,6 +37,7 @@ One feature at a time, in this order (agreed 2026-12-18). New ideas join the end
 7. **QR ordering** (#29): order and pay on your phone, with a live order page.
 8. **KDS "Ready to collect"** (#31): rethink the ready step and the Ready strip.
 9. **AI translation suggestions** (#32): AI fills the blank menu translations for the owner to check.
+10. **Compact item sheet** (#33): one narrow card for dishes with nothing to choose (lab option 1).
 
 Open question: how Hatch charges businesses (#23), helped by research comparing UK card providers (#24, a brief for another researcher).
 
