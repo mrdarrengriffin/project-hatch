@@ -106,6 +106,7 @@ const menuData: MenuData = Object.fromEntries(
       imageUrl: imageUrl(i.imageKey),
       variations: i.variations.map((v) => ({ id: v.id, name: v.name, pricePence: v.pricePence, wasPence: v.wasPence ?? null, soldOut: v.soldOut })),
       sale: saleFor(i),
+      saleEndsAt: onSale(i) ? i.saleEndsAt : null,
       lists: i.lists.map((l) => ({
         id: l.id,
         name: l.name,
@@ -628,6 +629,7 @@ const howPay = offer.howPay;
     avoid.clear();
     eats = null;
     setLang('en');
+    refreshIfSaleEnded();
   });
 
   // ---- Item sheet: size, modifier lists, allergens, quantity
@@ -932,6 +934,27 @@ const howPay = offer.howPay;
       notify(`${[...new Set(dropped)].join(', ')} ${dropped.length === 1 ? 'is' : 'are'} no longer available as chosen and ${dropped.length === 1 ? 'was' : 'were'} removed from your order.`);
     }
     if (current) refreshOpenSheet(current.itemId);
+    watchSaleEnd();
+  }
+
+  // A sale ending (#19, D61): the kiosk shows the usual prices from the next customer on. Whoever is ordering keeps the
+  // sale price they saw (checkout honours it for a while after the end), so the menu only refreshes once nobody is.
+  let saleTimer: number | undefined;
+  let saleEnded = false;
+  function watchSaleEnd() {
+    window.clearTimeout(saleTimer);
+    const ends = Object.values(menu).map((i) => i.saleEndsAt ?? 0).filter((t) => t > Date.now());
+    if (!ends.length) return;
+    // A moment after the end, so the server agrees it has passed; timers can't wait longer than about 24 days.
+    const wait = Math.min(Math.min(...ends) - Date.now() + 2_000, 2_000_000_000);
+    saleTimer = window.setTimeout(() => {
+      if (!basket.lines.length && !productDialog.open && !orderId) void refreshMenu();
+      else saleEnded = true;
+    }, wait);
+  }
+  /** A customer finished (order placed, Start again, timed out): the next one sees the usual prices. */
+  function refreshIfSaleEnded() {
+    if (saleEnded) ((saleEnded = false), void refreshMenu());
   }
 
   /** The item sheet is open: close it if the item went, else redraw its lists keeping the choices. */
@@ -1143,6 +1166,7 @@ const howPay = offer.howPay;
   // ---- Splash screen and inactivity reset
   const splash = $('[data-splash]');
   function showSplash() {
+    refreshIfSaleEnded();
     if (cfg.splash) splash.hidden = false;
     engaged = false;
     picked = null; // the next customer starts on the truck's choice
@@ -1280,6 +1304,7 @@ const howPay = offer.howPay;
   window.addEventListener('pagehide', () => navigator.sendBeacon('/api/device', new Blob([JSON.stringify({ bye: true })], { type: 'application/json' })));
 
   renderBasket();
+  watchSaleEnd();
   armIdle();
   if (!basket.lines.length) showSplash();
 </script>

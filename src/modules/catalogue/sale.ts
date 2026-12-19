@@ -3,6 +3,13 @@
  * themselves. Pure, so the menu loader (which prices everything, kiosk and checkout alike) and the tests share it.
  */
 
+/**
+ * How long after a sale ends checkout still honours it: a customer who saw the sale price on the kiosk pays it, even if
+ * the end passes while they order. Comfortably longer than one order; the kiosk shows the usual prices to the next
+ * customer (it refreshes at the end once nobody is ordering).
+ */
+export const SALE_GRACE_MS = 30 * 60_000;
+
 /** Whether a dish's sale is on at `now`: no end set, or the end still ahead. */
 export const saleOn = (endsAt: number | null, now: number) => endsAt === null || endsAt > now;
 

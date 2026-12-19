@@ -3,6 +3,7 @@ import { z } from 'astro/zod';
 import { can, guarded, kitchen } from '~/server/actions';
 import { AppError } from '~/server/errors';
 import { loadBrandMenu } from '~/modules/catalogue/menu';
+import { SALE_GRACE_MS } from '~/modules/catalogue/sale';
 import { MAX_LINE_QUANTITY, priceBasket, PricingError } from '~/modules/catalogue/pricing/price-basket';
 import { cancelTerminalPayment, collectPayment, payAtWindow, startTerminalPayment } from '~/modules/payments/service';
 import { kioskPayment } from '~/modules/payments/terminals';
@@ -62,7 +63,8 @@ export const orderActions = {
         if (!offer.window) throw new AppError('Please pay by card here.', 'forbidden');
       }
       const ordering = await getSettings(ctx, orderingSettings, chain);
-      const menu = await loadBrandMenu(ctx, brand.id, ordering.menuId);
+      // A sale that ended while the customer ordered is honoured (#19, D61).
+      const menu = await loadBrandMenu(ctx, brand.id, ordering.menuId, { saleGraceMs: SALE_GRACE_MS });
       let basket;
       try {
         basket = priceBasket(input.lines, menu.catalog, { vatRegistered: !!brand.vatNumber, stock: menu.stock });

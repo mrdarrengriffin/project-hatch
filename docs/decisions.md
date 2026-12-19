@@ -755,5 +755,6 @@ prices come back by themselves, and the owner's sale prices stay for next time.
   above Popular; Sale and New are flags on the photo; the price shows the usual one struck through; a red line says the
   saving ("Save £1.50", "Save up to £2.00" when sizes differ) and the end when it's later today ("ends 3pm"). Dietary
   labels moved from the photo to green words under the description, so a dish can show all of them.
-- **Not yet:** a kiosk left open past the end shows the sale price until the menu reloads; checkout still charges the
-  usual price, and the payment screen shows the server's total.
+- **A sale ending mid-order is honoured.** Checkout prices sales as of 30 minutes ago (`SALE_GRACE_MS`), so a customer
+  who saw the sale price pays it; nothing comes from the browser. At the end the kiosk switches to the usual prices
+  once nobody is ordering (straight away if idle, else after Start again, the order or the time-out).

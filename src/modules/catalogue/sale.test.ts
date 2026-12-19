@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { endsToday, priceNow, saleOn, saleWords, saving } from './sale';
+import { endsToday, priceNow, SALE_GRACE_MS, saleOn, saleWords, saving } from './sale';
 
 describe('priceNow', () => {
   const v = { pricePence: 850, salePricePence: 700 };
@@ -40,5 +40,15 @@ describe('endsToday and saleWords', () => {
     expect(saleWords([{ pricePence: 700, wasPence: 850 }], Date.UTC(2026, 11, 19, 15, 0), now, money)).toEqual({ save: 'Save £1.50', ends: 'ends 3pm' });
     expect(saleWords([{ pricePence: 700, wasPence: 850 }, { pricePence: 900, wasPence: 1100 }], null, now, money)).toEqual({ save: 'Save up to £2.00', ends: null });
     expect(saleWords([{ pricePence: 700, wasPence: null }], null, now, money)).toBeNull();
+  });
+});
+
+describe('the grace at checkout', () => {
+  it('honours a sale that ended while the customer ordered, not one long gone', () => {
+    const v = { pricePence: 850, salePricePence: 700 };
+    const end = Date.UTC(2026, 11, 19, 15, 0);
+    // Checkout prices as of now minus the grace (loadBrandMenu's saleGraceMs).
+    expect(priceNow(v, end, end + 10 * 60_000 - SALE_GRACE_MS).pricePence).toBe(700);
+    expect(priceNow(v, end, end + 31 * 60_000 - SALE_GRACE_MS).pricePence).toBe(850);
   });
 });

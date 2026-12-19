@@ -68,9 +68,14 @@ function recipesBy<K extends 'variationId' | 'modifierId'>(rows: ({ ingredientId
  * judged per variation (a removal or extra depends on the base recipe), so they're sold out if no variation
  * of the item can take them.
  */
-export async function loadBrandMenu(ctx: Ctx, brandId: string, menuId?: string | null): Promise<BrandMenu> {
+/**
+ * `opts.saleGraceMs`: at checkout, a sale that ended this long ago still counts (SALE_GRACE_MS), so the price the
+ * customer saw is the price they pay.
+ */
+export async function loadBrandMenu(ctx: Ctx, brandId: string, menuId?: string | null, opts: { saleGraceMs?: number } = {}): Promise<BrandMenu> {
   const t = ctx.tenantId;
-  const now = Date.now();
+  // Sales are priced as of this moment; checkout looks back by the grace so a sale ending mid-order is honoured.
+  const now = Date.now() - (opts.saleGraceMs ?? 0);
   const menu = await ctx.db.query.menus.findFirst({
     where: menuId ? and(eq(menus.tenantId, t), eq(menus.brandId, brandId), eq(menus.id, menuId)) : and(eq(menus.tenantId, t), eq(menus.brandId, brandId), eq(menus.isDefault, true)),
   });

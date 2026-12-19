@@ -45,6 +45,8 @@ export interface MenuDataItem {
   tags: string[];
   /** On sale: "Save £1.50" and "ends 3pm" (or null), in English; null when not on sale. */
   sale?: { save: string; ends: string | null } | null;
+  /** When its sale ends (UTC ms), so the kiosk can show the usual prices to the next customer. */
+  saleEndsAt?: number | null;
   /** The diets it suits, for "Dietary needs?". */
   suits: Diet[];
   quickAdd: boolean;
