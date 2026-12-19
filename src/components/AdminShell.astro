@@ -54,7 +54,7 @@ const allSections: { label?: string; links: Link[] }[] = [
 ];
 // Only what this person can open (D43).
 const sections = allSections.map((s) => ({ ...s, links: s.links.filter((l) => !l.need || allows(user, l.need)) })).filter((s) => s.links.length);
-// Square test mode (D44): said on every admin page, so test orders are never mistaken for takings.
+// Test mode (D44): said on every admin page, so test orders are never mistaken for takings.
 const ctx = ctxFrom(Astro.locals);
 // The platform's notice (issue #12), set in the Console.
 const [testMode, notice] = await Promise.all([inTestMode(ctx), currentNotice(ctx.db)]);

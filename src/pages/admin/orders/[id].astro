@@ -55,7 +55,7 @@ const byKind = (k: string) => reasons.filter((r) => r.kind === k);
 
   <section class="panel">
     <p>
-      <strong>{({ voided: 'cancelled', comped: 'free' } as Record<string, string>)[order.paymentState] ?? order.paymentState.replace('_', ' ')}{refundPending && ' · pending at Square'}</strong>{' '}
+      <strong>{({ voided: 'cancelled', comped: 'free' } as Record<string, string>)[order.paymentState] ?? order.paymentState.replace('_', ' ')}{refundPending && ' · refund pending'}</strong>{' '}
       {status && <span class="pill" style={`background:${status.colour};color:#fff`}>{status.name}</span>}
       {order.test && <span class="badge text-bg-warning">Test: not in reports</span>}
       <span class="muted"> · {order.channel} · {order.businessDate}{order.customerName && ` · ${order.customerName}`}</span>

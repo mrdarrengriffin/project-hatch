@@ -16,7 +16,7 @@ export const GET: APIRoute = async ({ locals }) => {
   const brand = await currentBrand(ctx);
   const session = await recentSession(ctx, brand.id);
   let rows = session ? await listSessionOrders(ctx, session.id) : [];
-  // Pending card refunds: check with Square in case its notification was missed, then show the fresh state.
+  // Pending card refunds: check with the card provider in case its notification was missed, then show the fresh state.
   const pending = rows.filter((r) => r.refundPending).map((r) => r.order.id);
   if (pending.length && session && (await syncPendingRefunds(ctx, pending))) rows = await listSessionOrders(ctx, session.id);
   return Response.json(

@@ -50,16 +50,17 @@ export const JOBS: readonly Job[] = [
     summary: counted('pairing code', 'pairing codes', 'expired'),
   },
   {
+    // The id is from when Square was the only card provider; kept so the last run still shows.
     id: 'refresh-square',
-    name: 'Refresh Square',
-    description: 'Square access lasts 30 days; connections are refreshed weekly so they never lapse (D34).',
+    name: 'Refresh card providers',
+    description: 'Card provider access expires (Square’s after 30 days), so connections are refreshed weekly and never lapse (D34).',
     run: (db) => refreshDueConnections(db),
     summary: counted('connection', 'connections', 'refreshed'),
   },
   {
     id: 'settle-refunds',
     name: 'Settle refunds',
-    description: 'Card refunds that Square’s webhook didn’t settle are checked with Square (D38).',
+    description: 'Card refunds the provider’s webhook didn’t settle are checked with the provider (D38).',
     run: (db) => syncAllPendingRefunds(db),
     summary: counted('refund', 'refunds', 'settled'),
   },

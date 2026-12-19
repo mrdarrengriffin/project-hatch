@@ -46,7 +46,7 @@ const terminal = await activeTerminal(ctx, device.id);
 // The simulator's Approve/Decline only stand in when there is no real card machine.
 const useSimulator = !terminal && (await cardSimulated(ctx));
 const cardReady = useSimulator || !!terminal;
-// Square test mode (D44): a strip across the top on every screen, the splash included.
+// Test mode (D44): a strip across the top on every screen, the splash included.
 const testMode = await inTestMode(ctx);
 const payNote = !cardReady
   ? acceptCash
@@ -811,7 +811,7 @@ const howPay = cardReady && acceptCash ? 'Pay by card here, or cash at the windo
     showSplash();
   }
 
-  // Cancel at the card machine: Square cancels it (or, if the customer already paid, completes it) and the
+  // Cancel at the card machine: the provider cancels it (or, if the customer already paid, completes it) and the
   // status check that's already running picks up the result.
   $('[data-cancel-pay]', payDialog).addEventListener('click', async (e) => {
     const btn = e.currentTarget as HTMLButtonElement;

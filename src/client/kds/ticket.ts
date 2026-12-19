@@ -41,7 +41,7 @@ export interface TicketData {
   statusAt?: number | null;
   /** HH:MM a customer will collect at, when they chose a time. */
   collectAt?: string | null;
-  /** A card refund Square hasn't settled yet, or the latest one failed. */
+  /** A card refund the provider hasn't settled yet, or the latest one failed. */
   refund?: 'pending' | 'failed' | null;
   lines: TicketLine[];
 }
@@ -122,7 +122,7 @@ function paymentLabel(t: TicketData): string {
   return `Total: ${money(t.totalPence)}`;
 }
 
-/** A card refund Square hasn't settled, or one that failed (D44): empty when there's neither. */
+/** A card refund the provider hasn't settled, or one that failed (D44): empty when there's neither. */
 export function refundText(refund: TicketData['refund']): string {
   return refund === 'pending' ? 'Refund pending' : refund === 'failed' ? 'Refund failed' : '';
 }

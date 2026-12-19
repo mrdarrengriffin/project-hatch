@@ -312,7 +312,7 @@ export async function getOrderDetail(ctx: Ctx, orderId: string) {
   return { ...ticket, payments: pays, refunds: refundRows, adjustments: adjs, events };
 }
 
-/** Of these orders, the ones with a card refund Square hasn't completed yet (admin and KDS show "Refund pending"). */
+/** Of these orders, the ones with a card refund the provider hasn't completed yet (admin and KDS show "Refund pending"). */
 export async function ordersWithPendingRefunds(ctx: Ctx, orderIds: string[]): Promise<Set<string>> {
   if (!orderIds.length) return new Set();
   const rows = await ctx.db
@@ -352,7 +352,7 @@ export async function listRecentFailedOrders(ctx: Ctx, brandId: string, sinceMs:
 export interface RecentOrder {
   order: Order;
   status: OrderStatus | null;
-  /** A card refund Square hasn't confirmed yet. */
+  /** A card refund the provider hasn't confirmed yet. */
   refundPending: boolean;
   tender: string | null;
 }

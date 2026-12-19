@@ -12,6 +12,7 @@ export default defineConfig({
       ASSETS: bindings.assets(),
       // Placeholder id for local dev; replace with the id from `cf d1 create hatch` before deploying.
       DB: bindings.d1({ name: 'hatch', id: '00000000-0000-4000-8000-00000000d1d1' }),
+      // simulated (development: no card provider is called) or live.
       PAYMENTS_MODE: bindings.text('simulated'),
       // Hatch's Square app (D34): production and sandbox. Secrets: `.dev.vars` locally, Worker secrets in production.
       SQUARE_ENVIRONMENT: bindings.text('production'),
@@ -21,7 +22,7 @@ export default defineConfig({
       SQUARE_SANDBOX_APPLICATION_ID: bindings.secret(),
       SQUARE_SANDBOX_APPLICATION_SECRET: bindings.secret(),
       SQUARE_SANDBOX_WEBHOOK_SIGNATURE_KEY: bindings.secret(),
-      // Encrypts each business's Square tokens in D1 (openssl rand -base64 32).
+      // Encrypts every card provider's tokens in D1 (openssl rand -base64 32); named from when Square was the only one.
       SQUARE_TOKEN_KEY: bindings.secret(),
       // Astro sessions + one-time KDS socket tickets. The adapter provisions it; declared here so it is typed.
       SESSION: bindings.kv(),

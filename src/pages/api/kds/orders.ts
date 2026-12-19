@@ -149,7 +149,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
   return Response.json(
     {
       brand: { id: brand.id, name: brand.name, slug: brand.slug },
-      // Test mode (D44): Square sandbox, no real payments; the KDS shows a banner.
+      // Test mode (D44): the card provider's test account, no real payments; the KDS shows a banner.
       testMode,
       // The platform's notice (issue #12), set in the Console. The KDS loads this at least every two minutes.
       notice,
@@ -184,7 +184,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
         pairing: pairing.map((d) => ({ id: d.id, kind: d.kind, name: d.name, code: d.pairingCode, pairBy: d.createdAt.getTime() + PAIR_TTL_MS })),
         screens: screens.map((d) => ({ id: d.id, name: d.name, online: isOnline(d), lastSeenAt: d.lastSeenAt?.getTime() ?? null, self: d.id === ctx.device?.id })),
         // Card machines follow the business's mode (D36): real ones live, the provider's simulated ones in test mode.
-        squareMode: mode === 'sandbox' ? 'test' : 'live',
+        testMode: mode === 'sandbox',
         // Where new card machines can come from (D49): a code to pair, a test machine to choose, or just added.
         cardMakes,
         kiosks: kiosks.map((d) => ({

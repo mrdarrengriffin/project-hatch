@@ -1,4 +1,5 @@
 import { env } from 'cloudflare:workers';
+import { providerTokenKey } from '~/server/config';
 
 /**
  * Hatch's own Square app (D34): one registration on Square's developer dashboard, shared by every business. Each
@@ -44,12 +45,7 @@ export function squareApp(environment: SquareEnvironment): SquareApp | null {
 
 /** Which environments this server can connect brands to, for the admin (production first). */
 export function availableEnvironments(): SquareEnvironment[] {
-  return (['production', 'sandbox'] as const).filter((e) => squareApp(e) && tokenKey());
-}
-
-/** Base64 key (32 bytes) that encrypts each business's Square tokens at rest. */
-export function tokenKey(): string {
-  return read('SQUARE_TOKEN_KEY');
+  return (['production', 'sandbox'] as const).filter((e) => squareApp(e) && providerTokenKey());
 }
 
 /**

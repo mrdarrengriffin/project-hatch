@@ -3,7 +3,7 @@
  */
 
 /**
- * Test mode (D44): the business's Square mode points at the sandbox and a sandbox connection exists. Without a
+ * Test mode (D44): the business's payments mode is test and a test connection exists. Without a
  * connection (the dev simulator) nothing is shown or flagged: the simulator is development, not a test till.
  */
 export function isTestMode(environment: 'production' | 'sandbox', connections: readonly { environment: 'production' | 'sandbox' }[]): boolean {
@@ -13,7 +13,7 @@ export function isTestMode(environment: 'production' | 'sandbox', connections: r
 export type RefundFlag = 'pending' | 'failed';
 
 /**
- * What the KDS ticket says about an order's card refunds: `pending` while Square hasn't settled one, `failed` when
+ * What the KDS ticket says about an order's card refunds: `pending` while the provider hasn't settled one, `failed` when
  * the latest one failed (a later refund that went through clears it), otherwise nothing.
  */
 export function refundFlag(refunds: readonly { state: string; createdAt: Date | number }[]): RefundFlag | null {

@@ -3,9 +3,9 @@ import { paymentConnections, tenants } from '~/db/schema';
 import type { Ctx } from '~/server/context';
 import type { Db } from '~/server/db';
 import { AppError } from '~/server/errors';
+import { providerTokenKey } from '~/server/config';
 import { decryptSecret, encryptSecret, signValue, verifyValue } from '~/server/crypto';
 import { need, paymentProvider } from '~/providers/payments';
-import { tokenKey } from '~/providers/payments/square/config';
 import { ProviderError, type Access, type PaymentProvider, type ProviderEnvironment, type ProviderId, type ProviderLocation, type Tokens } from '~/providers/payments/types';
 import { getBrand } from '~/modules/tenancy/service';
 import { getOverrides, getSettings, saveOverrides } from '~/modules/settings/service';
@@ -45,9 +45,9 @@ const STATE_TTL_MS = 15 * 60_000;
 /** Refresh at least weekly (Square recommends it; its access tokens last 30 days). */
 const REFRESH_AFTER_MS = 6 * 24 * 3600_000;
 
-/** The key that encrypts every provider's tokens at rest (named from when Square was the only provider). */
+/** The key that encrypts every provider's tokens at rest. */
 function key(): string {
-  const k = tokenKey();
+  const k = providerTokenKey();
   if (!k) throw new AppError('Payments are not set up on this server (SQUARE_TOKEN_KEY is missing).', 'conflict');
   return k;
 }
@@ -60,9 +60,9 @@ function providerFor(id: string, environment: ProviderEnvironment): PaymentProvi
   return provider;
 }
 
-/** The environment the business's test mode setting points at (the setting is still called Square mode). */
+/** The environment the business's live or test setting points at. */
 export async function activeEnvironment(ctx: Ctx): Promise<ProviderEnvironment> {
-  return (await getSettings(ctx, paymentSettings)).squareMode === 'test' ? 'sandbox' : 'production';
+  return (await getSettings(ctx, paymentSettings)).mode === 'test' ? 'sandbox' : 'production';
 }
 
 /**

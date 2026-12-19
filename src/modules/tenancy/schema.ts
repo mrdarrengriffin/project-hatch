@@ -18,7 +18,7 @@ export const tenants = sqliteTable('tenants', {
   createdAt: createdAt(),
 });
 
-/** A trading business or truck: its own Square account, menus, devices, stock and takings. */
+/** A trading business or truck: its own card provider account, menus, devices, stock and takings. */
 export const brands = sqliteTable(
   'brands',
   {

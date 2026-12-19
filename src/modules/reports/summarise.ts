@@ -8,7 +8,7 @@
  * - **VAT** is the VAT inside gross (refunds aren't split by rate yet).
  * - **Cost** counts everything that was made and handed over: sales and comps (voids were never made).
  * - **Margin** = net − VAT − cost of sales.
- * - **Test orders** (taken in Square test mode, D44) count in nothing: `splitTestOrders` takes them out first and
+ * - **Test orders** (taken in test mode, D44) count in nothing: `splitTestOrders` takes them out first and
  *   the report says how many were left out.
  */
 

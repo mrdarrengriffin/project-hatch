@@ -35,7 +35,7 @@ const tone = { ok: 'text-success', warn: 'text-warning-emphasis', bad: 'text-dan
                   </td>
                   <td><span class="pill">{statusLabel(tenant.status)}</span></td>
                   <td>{owners.length ? owners.map((o) => <div>{o.name} <span class="muted">{o.email}</span></div>) : <span class="muted">Not set up yet</span>}</td>
-                  <td class={h ? tone[h.square.level] : ''}>{h?.square.text ?? '–'}</td>
+                  <td class={h ? tone[h.payments.level] : ''}>{h?.payments.text ?? '–'}</td>
                   <td class={h?.devices ? tone[h.devices.needing ? (h.devices.overall === 'bad' ? 'bad' : 'warn') : h.devices.overall] : ''}>{h?.devices?.summary ?? '–'}</td>
                   <td>{h?.lastOrderAt ? agoText(h.lastOrderAt) : <span class="muted">Never</span>}</td>
                   <td class={h ? tone[h.problems.level] : ''}>{h?.problems.text ?? '–'}</td>

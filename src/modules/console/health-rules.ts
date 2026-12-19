@@ -19,17 +19,25 @@ export interface ConnectionLike {
   environment: 'sandbox' | 'production';
 }
 
+/** The card provider in use, as the health board needs it (D49). */
+export interface ProviderLike {
+  name: string;
+  /** False for a provider with no account to connect (a standalone card machine). */
+  needsAccount: boolean;
+}
+
 /**
- * The business's Square connection. Not connected is only a problem once the business is active; test mode while
- * active means no real takings.
+ * The business's card payments: the provider in use and its connection. Nothing set up is only a problem once the
+ * business is active; test mode while active means no real takings. A provider with no account is always fine.
  */
-export function squareCheck(payments: 'simulated' | 'square', conn: ConnectionLike | null, status: BusinessStatus): Check {
+export function paymentsCheck(payments: 'simulated' | 'live', provider: ProviderLike | null, conn: ConnectionLike | null, status: BusinessStatus): Check {
   if (payments === 'simulated') return { level: 'off', text: 'Simulated payments' };
-  if (!conn) return { level: status === 'active' ? 'warn' : 'off', text: 'Not connected' };
-  if (conn.status === 'revoked') return { level: 'bad', text: 'Access removed in Square' };
-  if (conn.status === 'error') return { level: 'bad', text: 'Connection failing' };
-  if (conn.environment === 'sandbox') return { level: status === 'active' ? 'warn' : 'ok', text: 'Test mode' };
-  return { level: 'ok', text: 'Connected' };
+  if (provider && !provider.needsAccount) return { level: 'ok', text: provider.name };
+  if (!provider || !conn) return { level: status === 'active' ? 'warn' : 'off', text: 'Not connected' };
+  if (conn.status === 'revoked') return { level: 'bad', text: `Access removed in ${provider.name}` };
+  if (conn.status === 'error') return { level: 'bad', text: `${provider.name}: connection failing` };
+  if (conn.environment === 'sandbox') return { level: status === 'active' ? 'warn' : 'ok', text: `${provider.name}: test mode` };
+  return { level: 'ok', text: `${provider.name}: connected` };
 }
 
 export function problemsCheck(count: number): Check {

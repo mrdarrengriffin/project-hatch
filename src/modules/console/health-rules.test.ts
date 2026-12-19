@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agoText, byWorst, cronCheck, overallLevel, problemsCheck, squareCheck } from './health-rules';
+import { agoText, byWorst, cronCheck, overallLevel, paymentsCheck, problemsCheck } from './health-rules';
 
 const MIN = 60_000;
 
@@ -16,14 +16,18 @@ describe('health board checks', () => {
     expect(agoText(new Date(Date.UTC(2026, 11, 1, 12)), Date.UTC(2026, 11, 10, 12))).toBe('1 Dec');
   });
 
-  it('judges Square by what the business is doing', () => {
-    expect(squareCheck('simulated', null, 'active').level).toBe('off');
-    expect(squareCheck('square', null, 'trial').level).toBe('off');
-    expect(squareCheck('square', null, 'active').level).toBe('warn');
-    expect(squareCheck('square', { status: 'revoked', environment: 'production' }, 'active').level).toBe('bad');
-    expect(squareCheck('square', { status: 'connected', environment: 'sandbox' }, 'active').level).toBe('warn');
-    expect(squareCheck('square', { status: 'connected', environment: 'sandbox' }, 'trial').level).toBe('ok');
-    expect(squareCheck('square', { status: 'connected', environment: 'production' }, 'active')).toEqual({ level: 'ok', text: 'Connected' });
+  it('judges card payments by what the business is doing', () => {
+    const square = { name: 'Square', needsAccount: true };
+    expect(paymentsCheck('simulated', null, null, 'active').level).toBe('off');
+    expect(paymentsCheck('live', null, null, 'trial').level).toBe('off');
+    expect(paymentsCheck('live', null, null, 'active').level).toBe('warn');
+    expect(paymentsCheck('live', square, { status: 'revoked', environment: 'production' }, 'active')).toEqual({ level: 'bad', text: 'Access removed in Square' });
+    expect(paymentsCheck('live', square, { status: 'connected', environment: 'sandbox' }, 'active').level).toBe('warn');
+    expect(paymentsCheck('live', square, { status: 'connected', environment: 'sandbox' }, 'trial').level).toBe('ok');
+    expect(paymentsCheck('live', square, { status: 'connected', environment: 'production' }, 'active')).toEqual({ level: 'ok', text: 'Square: connected' });
+  });
+  it('is fine with a provider that has no account (a standalone card machine)', () => {
+    expect(paymentsCheck('live', { name: 'Standalone card machine', needsAccount: false }, null, 'active')).toEqual({ level: 'ok', text: 'Standalone card machine' });
   });
 
   it('counts recent problems', () => {

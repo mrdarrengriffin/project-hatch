@@ -92,8 +92,8 @@ export const paymentSettings = defineGroup({
   label: 'Payments',
   scopes: ['account', 'location'],
   schema: z.object({
-    /** Which Square connection is used (D34): test mode is Square's sandbox, nobody is charged. Business-wide. */
-    squareMode: z.enum(['live', 'test']).default('live'),
+    /** Live or test (D34, D44): test mode uses the card provider's test account, nobody is charged. Business-wide. */
+    mode: z.enum(['live', 'test']).default('live'),
     /** The connected card provider card payments use (D49), chosen under Card providers; blank: the first connected. */
     cardProvider: z.string().max(40).default(''),
     terminalTipping: z.boolean().default(false),

@@ -5,11 +5,11 @@ import { paymentsMode } from '~/server/config';
 import type { Db } from '~/server/db';
 import { devicesAtAGlance, type DeviceGlance } from '~/modules/devices/glance';
 import type { Level } from '~/modules/devices/health';
-import { getConnection } from '~/modules/payments/connections';
+import { brandProvider, getConnection } from '~/modules/payments/connections';
 import { problemCounts } from '~/modules/problems/service';
 import { orderingState } from '~/modules/sessions/service';
 import { currentBrand, type Tenant } from '~/modules/tenancy/service';
-import { byWorst, overallLevel, problemsCheck, squareCheck, type Check } from './health-rules';
+import { byWorst, overallLevel, paymentsCheck, problemsCheck, type Check } from './health-rules';
 
 /** One business on the Console's health board (issue #12): what the owner's Today page would say, and more. */
 export interface BusinessHealth {
@@ -18,7 +18,7 @@ export interface BusinessHealth {
   level: Level;
   trading: 'open' | 'paused' | 'closed' | null;
   devices: DeviceGlance | null;
-  square: Check;
+  payments: Check;
   problems: Check;
   lastOrderAt: Date | null;
   /** Set when the business couldn't be checked at all. */
@@ -42,14 +42,15 @@ async function checkBusiness(db: Db, tenant: Tenant, problemCount: number, lastO
   try {
     const ctx = ctxForTenant(db, tenant);
     const brand = await currentBrand(ctx);
-    const [ordering, connection] = await Promise.all([orderingState(ctx, brand.id), getConnection(ctx, brand.id)]);
+    const [ordering, connection, provider] = await Promise.all([orderingState(ctx, brand.id), getConnection(ctx, brand.id), brandProvider(ctx, brand.id)]);
     const devices = await devicesAtAGlance(ctx, brand.id, ordering.state !== 'closed');
-    const square = squareCheck(paymentsMode(), connection, tenant.status);
+    const inUse = provider && { name: provider.name, needsAccount: provider.capabilities.connect !== 'none' };
+    const payments = paymentsCheck(paymentsMode(), inUse, connection, tenant.status);
     const deviceLevel: Level = devices.needing ? (devices.overall === 'bad' ? 'bad' : 'warn') : devices.overall;
-    return { ...base, trading: ordering.state, devices, square, level: overallLevel([deviceLevel, square.level, problems.level]) };
+    return { ...base, trading: ordering.state, devices, payments, level: overallLevel([deviceLevel, payments.level, problems.level]) };
   } catch (err) {
     // One broken business mustn't hide the rest.
     const failed = err instanceof Error ? err.message : String(err);
-    return { ...base, trading: null, devices: null, square: { level: 'bad', text: 'Couldn’t check' }, level: 'bad', failed };
+    return { ...base, trading: null, devices: null, payments: { level: 'bad', text: 'Couldn’t check' }, level: 'bad', failed };
   }
 }

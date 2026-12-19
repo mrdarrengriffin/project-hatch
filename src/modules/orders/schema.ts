@@ -68,7 +68,7 @@ export const orders = sqliteTable(
     costPence: integer('cost_pence').notNull().default(0),
     /** Tracked ingredients this order uses, written to the stock ledger when it reaches the kitchen. */
     stockUsed: text('stock_used', { mode: 'json' }).$type<StockUse[]>().notNull().default([]),
-    /** Taken in test mode (Square sandbox, D44): no real money, left out of reports and takings. */
+    /** Taken in test mode (the card provider's test account, D44): no real money, left out of reports and takings. */
     test: bool('test', false),
     createdAt: createdAt(),
     /** When it reached the kitchen (paid, cash ordered, or comped). */

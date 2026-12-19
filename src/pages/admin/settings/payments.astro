@@ -124,14 +124,10 @@ if (saved.redirect) return Astro.redirect(saved.redirect);
               )}
               {c && <button class="btn btn-sm btn-outline-danger" data-disconnect>Disconnect</button>}
             </p>
-            {environment === 'sandbox' && provider.id === 'square' && provider.available('sandbox') && (
+            {environment === 'sandbox' && provider.testTokenHint && provider.available('sandbox') && (
               <details class="mb-2">
                 <summary>Connect test mode with an access token instead</summary>
-                <p class="muted">
-                  Square's test-mode login only works with its test seller dashboard open (developer.squareup.com, Sandbox test
-                  accounts, Open in Square Dashboard). Or copy the sandbox access token from your app (Credentials, Sandbox) and
-                  paste it here.
-                </p>
+                <p class="muted">{provider.testTokenHint}</p>
                 <p class="d-flex gap-2">
                   <input class="form-control" type="password" autocomplete="off" placeholder="Test access token" data-token aria-label="Test access token" />
                   <button class="btn btn-outline-secondary" data-save-token>Connect</button>

@@ -76,7 +76,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
         health: { status: string; battery: number | null; charging: boolean | null; connection: 'wifi' | 'ethernet' | null; network: string | null; signal: number | null; model: string | null; checkedAt: string } | null;
         state: DeviceState;
       }[];
-      squareMode: 'live' | 'test';
+      testMode: boolean;
       cardMakes: CardMachineMake[];
       printers: { id: string; name: string; status: 'active' | 'offline'; online: boolean; lastSeenAt: number | null; state: DeviceState; details: string[]; queued: number }[];
       printerMakes: PrinterMake[];
@@ -414,7 +414,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : new Date(ms).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   };
 
-  /** What Square last said about a card machine (D40): battery, connection, model; refreshed every few minutes. */
+  /** What the card provider last said about a card machine (D40): battery, connection, model; refreshed every few minutes. */
   function healthLine(t: TerminalRow) {
     const h = t.health;
     if (!h) return '';
@@ -458,16 +458,16 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
       })
       .join('');
     const empty = d.devices.terminals.length ? '' : `<p class="kn-empty">No card machines yet.${d.devices.cashAccepted ? ' Kiosks take cash only.' : ''}</p>`;
-    // One way in per card provider (D49): Square pairs with a code (test mode: a simulated machine), a standalone one is just added.
+    // One way in per card provider (D49): each pairs its own way (Square: a code; test mode: a simulated machine; standalone: just added).
     const addOne = (m: CardMachineMake) =>
       m.how === 'test'
         ? `<select class="kb-field" data-test-terminal="${m.id}" aria-label="Add a ${esc(m.name)} test card machine"><option value="">Add a ${esc(m.name)} test card machine…</option>${m.testDevices.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>`
         : m.how === 'code'
           ? `<button class="kb-text go" data-pair-terminal="${m.id}">Pair a ${esc(m.name)} card machine</button>`
           : `<button class="kb-text go" data-add-card-machine="${m.id}">Add a ${esc(m.name.toLowerCase())}</button>`;
-    const checkable = d.devices.squareMode === 'live' && d.devices.terminals.some((t) => t.paired && t.reportsHealth);
-    const add = `<div class="kd kd-setup">${d.devices.squareMode === 'test' ? '<span class="kd-test">TEST MODE</span> ' : ''}<div class="kd-actions">${d.devices.cardMakes.map(addOne).join('')}${checkable ? '<button class="kb-text" data-check-terminals>Check now</button>' : ''}</div></div>`;
-    return `<p class="km-title">Card machines${d.devices.squareMode === 'test' ? ' · test mode' : ''}</p>${rows}${empty}${add}`;
+    const checkable = !d.devices.testMode && d.devices.terminals.some((t) => t.paired && t.reportsHealth);
+    const add = `<div class="kd kd-setup">${d.devices.testMode ? '<span class="kd-test">TEST MODE</span> ' : ''}<div class="kd-actions">${d.devices.cardMakes.map(addOne).join('')}${checkable ? '<button class="kb-text" data-check-terminals>Check now</button>' : ''}</div></div>`;
+    return `<p class="km-title">Card machines${d.devices.testMode ? ' · test mode' : ''}</p>${rows}${empty}${add}`;
   }
 
   /** A kiosk's line about card: which card machine it uses, or that it's cash only. */
@@ -808,7 +808,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     if (d.pairKind) return run(() => actions.kds.startPairing({ kind: d.pairKind as 'kiosk' | 'kds' }), 'Enter the code on the new device');
     if (d.pairTerminal !== undefined) return run(() => actions.kds.pairTerminal({ provider: d.pairTerminal || undefined }), 'Enter the code on the card machine');
     if (d.addCardMachine) return run(() => actions.kds.addCardMachine({ provider: d.addCardMachine! }), 'Card machine added');
-    if (d.checkTerminals !== undefined) return run(() => actions.kds.checkTerminals({}), 'Checked with Square');
+    if (d.checkTerminals !== undefined) return run(() => actions.kds.checkTerminals({}), 'Card machines checked');
     if (d.pauseCard) {
       const paused = d.value === 'true';
       return run(() => actions.kds.pauseCard({ id: d.pauseCard!, paused }), paused ? 'Card paused' : 'Card back on');
@@ -913,7 +913,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     if (assign) void run(() => actions.kds.assignTerminal({ id: assign.dataset.assign!, kioskId: assign.value || null }), assign.value ? 'Card machine assigned' : 'Card machine unassigned');
   });
 
-  // While a pairing code is showing, ask Square every few seconds in case its "paired" notification is slow.
+  // While a pairing code is showing, ask the provider every few seconds in case its "paired" notification is slow.
   window.setInterval(async () => {
     const waiting = ui.devices ? [...document.querySelectorAll<HTMLElement>('[data-pairing]')] : [];
     for (const el of waiting) {

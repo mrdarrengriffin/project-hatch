@@ -365,7 +365,7 @@ const healthFrom = [...new Set(terminals.filter((t) => providerOfMachine(t)?.cap
       if ((html.match(/data-device-code/g)?.length ?? 0) < codes) location.reload();
     }, 4000);
 
-  // While a pairing code is showing, ask Square every few seconds in case its "paired" notification is slow.
+  // While a pairing code is showing, ask the provider every few seconds in case its "paired" notification is slow.
   const pairing = document.querySelector<HTMLElement>('[data-pairing]');
   if (pairing)
     window.setInterval(async () => {

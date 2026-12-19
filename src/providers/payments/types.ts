@@ -141,10 +141,15 @@ export type ProviderEvent =
 
 export interface PaymentProvider {
   id: ProviderId;
-  /** As staff see it: "Square". */
+  /** As staff see it, e.g. "Square". */
   name: string;
   /** One line for the list of card providers to connect. */
   description: string;
+  /**
+   * When test mode can also be connected by pasting a test access token (its test login being awkward): where the
+   * owner finds one. Settings → Payments then offers the token box.
+   */
+  testTokenHint?: string;
   capabilities: Capabilities;
   /** Set up on this server (its app credentials are present) for this environment. */
   available(environment: ProviderEnvironment): boolean;

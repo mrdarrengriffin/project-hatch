@@ -76,6 +76,8 @@ export const square: PaymentProvider = {
   id: 'square',
   name: 'Square',
   description: 'Square Terminal card machines. Payments go straight to your Square account.',
+  testTokenHint:
+    "Square's test-mode login only works with its test seller dashboard open (developer.squareup.com, Sandbox test accounts, Open in Square Dashboard). Or copy the sandbox access token from your app (Credentials, Sandbox) and paste it here.",
   capabilities: {
     connect: 'oauth',
     testMode: true,
