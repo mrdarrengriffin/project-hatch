@@ -47,7 +47,7 @@ Status and next steps: `docs/roadmap.md`. Read this file, then only the doc the 
 - `npm run db:migrate:local` after pulling · `npm run db:reset:local` for a fresh local DB with the demo seed (logins in
   `scripts/seed/0001_demo.sql`; the Console's in `0002_console.sql`)
 - `npm run generate-types` after changing bindings in `cloudflare.config.ts`
-- Hosts: `localhost` is the `demo` business, `<slug>.localhost` another, `console.localhost` the Console. Design lab
+- Hosts: `localhost` is the `demo` business (dev only; in `npm run preview` use `demo.localhost`), `<slug>.localhost` another, `console.localhost` the Console. Design lab
   (throwaway, git-ignored): `public/lab/`, served at `/lab`.
 
 ## Docs (`docs/`)
