@@ -26,13 +26,12 @@ Feature-by-feature status is in `docs/features.md`; the reasons behind each part
 
 ## Next
 One feature at a time, in this order (agreed 2026-12-18). Each issue holds the plan and where it stands.
-1. **Several printers** (#6), on the printer providers from #14 (done).
-2. **Standalone card machine and payments loose ends** (#10), then pay at the window (#1).
-3. **Pause and close ordering from the admin** (#8).
-4. **Legacy importer** (#9).
-5. **Plans, add-ons and the plugin API** (#5), then billing.
+1. **Standalone card machine and payments loose ends** (#10), then pay at the window (#1).
+2. **Pause and close ordering from the admin** (#8).
+3. **Legacy importer** (#9).
+4. **Plans, add-ons and the plugin API** (#5), then billing.
 
-Later: AI photos for options and charging (#15), design system (#4), loyalty (#3), Square sandbox e2e (#7), email (owner invites, problem alerts, receipts; open question 4 in architecture.md).
+Later: several printers (#6, once there's a second printer to test with), AI photos for options and charging (#15), design system (#4), loyalty (#3), Square sandbox e2e (#7), email (owner invites, problem alerts, receipts; open question 4 in architecture.md).
 
 ## Phase 2: Migrate clients
 - Import each client's catalogue and settings; run Hatch alongside the legacy system for a service or two, then
