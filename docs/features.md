@@ -52,8 +52,8 @@ current code.
 | Email receipts + printable receipt | Later | Core | |
 | Order time slots | Later | Optional | Legacy plugin existed but was inactive: slot length, orders per slot, days ahead |
 | Order tracker | Later | Optional | Customer status page updated live |
-| Platform fees (`app_fee_money`) per channel | Later | Optional (billing) | |
-| Monthly minimum top-up invoice | Later | Optional (billing) | Cron + Square Invoices |
+| Platform fees per channel (#23) | Later | Optional (billing) | |
+| Monthly minimum top-up invoice | Later | Optional (billing) | How it's collected is open (#23) |
 | AI menu photos | Later | Core, `src/modules/ai/` (D50, D52) | Optional paid add-on that tidies product photos; staff approve each result. Built for items (#11): Enhance photo and Enhance all photos, set per business in the Console. Not yet: option photos, the warm style, billing (#5). See `docs/ai-photos.md` |
 | Printer setup tool | Later | Dev script | A laptop tool (`npm run printer-setup`) that finds Star printers on the local network, sets their CloudPRNT address and prints a test slip. Browsers can't search the local network, so it runs as a Node script. Needs Star's discovery and configuration docs checked first |
 | Claim printers by code | Later | Core | Every printer is set up with one shared Hatch address; a printer no business has claimed prints a slip with a claim code, and staff accept it on their KDS (like kiosks, D32). Lets printers be prepared before knowing which client gets them |

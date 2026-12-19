@@ -34,6 +34,10 @@ One feature at a time, in this order (agreed 2026-12-18). New ideas join the end
 4. **Language picker** on the kiosk (#18), from the chosen design.
 5. **Better Sale UI** on the kiosk (#19): sale price and savings, a clearer look.
 6. **Smaller, muted "from"** before kiosk prices (#20).
+7. **Public demo** (#21): try Hatch before signing up, reset nightly.
+8. **Self-service sign-up** (#22): free; fees start when a card provider is connected.
+
+Open question: how Hatch charges businesses (#23).
 
 Later: legacy importer (#9, until the first trucks move across), several printers (#6, once there's a second printer to test with), AI photos for options and charging (#15), design system (#4), loyalty (#3), Square sandbox e2e (#7), email (owner invites, problem alerts, receipts; open question 4 in architecture.md).
 
@@ -43,7 +47,7 @@ Later: legacy importer (#9, until the first trucks move across), several printer
 
 ## Phase 3: QR ordering and billing
 - QR ordering with Apple Pay / Google Pay / card, order number page, receipts.
-- Platform fees via `app_fee_money` and the monthly minimum invoice.
+- Platform fees and the monthly minimum; how charging works is open (#23).
 
 ## What's slow
 The code moves quickly. The slow parts are outside it: Square sandbox testing and any app/fee approvals, testing

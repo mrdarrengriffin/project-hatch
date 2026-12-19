@@ -50,7 +50,8 @@ SDK, which is a browser script from Square's CDN (required for Apple Pay / Googl
 To be built in core (D55), off unless switched on in the Console, so self-hosted installs charge nothing. The platform charges a configurable percentage per channel,
 plus a configurable monthly minimum topped up by invoice. Square is one card provider of several (D49): where the
 provider can take the fee from each payment (Square: `app_fee_money`) it does, and nothing is invoiced in a normal
-month; where it can't, or the provider charges a fee on the fee, the business is invoiced instead. The price shape
+month; where it can't, or the provider charges a fee on the fee, the business is invoiced instead. Square is likely the
+only provider that can take the fee, and Hatch may well not use Square, so **invoicing is likely the usual route**. The price shape
 is still open (#23).
 
 ### D11. AGPL-3.0, with a paid hosted service
