@@ -36,6 +36,7 @@ One feature at a time, in this order (agreed 2026-12-18). New ideas join the end
 6. **KDS "Ready to collect"** (#31): rethink the ready step and the Ready strip.
 7. **AI translation suggestions** (#32): AI fills the blank menu translations for the owner to check.
 8. **Compact item sheet** (#33): one narrow card for dishes with nothing to choose (lab option 1).
+9. **Icons for sizes and extras** (#34): Hatch's own drawn icons (pizza sizes, double burgers, drinks) owners can pick instead of photos.
 
 Open question: how Hatch charges businesses (#23), helped by research comparing UK card providers (#24, a brief for another researcher).
 
