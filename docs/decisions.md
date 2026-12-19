@@ -597,6 +597,7 @@ directly and stored `square_*` ids. Now:
   another.
 
 ### D50. AI settings live in the Console: a default model per task, and per business AI on or off with overrides
+(Whether a business has AI is the `ai` feature since D58.)
 Agreed 2026-12-18 (issues #11, #12). AI is a paid add-on, so whether a business has it and which models it uses are
 set only in the Console; the business's own admin can't see or change them. The tasks, models and features are a
 catalogue in code (`src/modules/ai/catalogue.ts`): image editing has the four models chosen in `docs/ai-photos.md`
@@ -690,3 +691,17 @@ the business. Hatch works it out from the business's own orders and invoices it 
 provider instead only where the provider allows, D10). The owner pays the invoice by card from their own admin. The
 card is entered on the payment service's hosted page, never in a Hatch form, and **no card is kept on file**, so
 Hatch never holds card data. Which payment service collects invoice payments is still open (#23).
+
+### D58. Optional features are given per business in the Console
+Agreed 2026-12-19 (issue #5). A list of optional features lives in code (`src/modules/features/catalogue.ts`):
+stock tracking and AI to start; anything not on it every business has. The Console gives a business a feature
+(`business_features`, optionally until a date, inclusive, London time), and new businesses start with the features
+chosen under Settings → New businesses (none unless chosen). The app asks one question, `hasFeature(ctx, id)`, read
+once per request; a feature a business hasn't got is out of sight (no menu entry, no fields, its pages redirect),
+which keeps a standard business's Hatch simple. There is no second switch for the owner: a feature that needs one
+has its own setting. Owners don't see features they haven't got (for now; "packages you can buy" comes later, #26).
+**AI's on/off (D50) is now the `ai` feature**; the per-feature models stay in `business_ai`. **Without stock
+tracking** the Stock page, recipes, counts, "Put stock back" and low-stock warnings disappear and nothing is
+counted (everything is unlimited); sold-out switches stay, as every truck needs them. Businesses that existed before
+kept stock tracking, and AI where it was on. Not yet: plans (which features each includes) and billing (#23, #26).
+
