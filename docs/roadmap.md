@@ -28,12 +28,15 @@ Feature-by-feature status is in `docs/features.md`; the reasons behind each part
 
 ## Next
 One feature at a time, in this order (agreed 2026-12-18). New ideas join the end of the list. Each issue holds the plan and where it stands.
-1. **Admin redesign** (#28): Hatch's own look on the design system (#4). The look is chosen and in (D63, Bootstrap removed); next, screens one by one: Today, Items, an item, Settings.
+1. **Admin redesign** (#28): Hatch's own look on the design system (#4). The look is chosen and in (D63, Bootstrap removed); Today, Items, an item (with a save bar) and the settings rows are built to the mockup. Waiting on Darren's look.
 2. **QR ordering** (#29): order and pay on your phone, with a live order page.
 3. **KDS "Ready to collect"** (#31): rethink the ready step and the Ready strip.
 4. **AI translation suggestions** (#32): AI fills the blank menu translations for the owner to check.
 5. **Compact item sheet** (#33): one narrow card for dishes with nothing to choose (lab option 1).
 6. **Icons for sizes and extras** (#34): Hatch's own drawn icons (pizza sizes, double burgers, drinks) owners can pick instead of photos.
+7. **Admin search** (#36): one box that finds any page, item, order or setting.
+8. **Items: act on several, sold out per brand** (#37): tick items to mark sold out, move or put on sale; per-brand switches in the list.
+9. **Admin tidy-up** (#38): the parts of the admin that don't make sense yet, collected as they come up.
 
 Open question: how Hatch charges businesses (#23), helped by research comparing UK card providers (#24, a brief for another researcher).
 
