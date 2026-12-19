@@ -10,7 +10,7 @@ structure and wording; the visual design system builds on it.
 | Customer | Kiosk; phone (QR, later) | Order in under a minute, never stuck, allergens visible |
 | Kitchen staff | Kitchen display (KDS tablet) | Readable at arm's length, one-tap actions, nothing to read twice |
 | Owner or manager | Admin (laptop or phone) | Change the menu, see takings, fix problems, without training |
-| Platform admin | Console (`console.<domain>`, issue #12, D46, D50) | Set up, support and bill businesses; see every truck's health. Built: Businesses, Health, Scheduled jobs, AI, Settings (sidebar; Scheduled jobs lists each job's last run with Run now; Settings holds the notice to businesses and what new businesses start with, features included), support access and the features it's given (D58) on a business's page. Later: plans, usage, billing, platform team |
+| Platform admin | Console (`console.<domain>`, issue #12, D46, D50) | Set up, support and bill businesses; see every truck's health. Built: Businesses, Health, Scheduled jobs, AI, Settings (sidebar; Scheduled jobs lists each job's last run with Run now; Settings holds the notice to businesses, invoice details and VAT, and what new businesses start with, features included), support access, the features it's given (D58) and billing (fee, minimum, invoices, D62) on a business's page. Later: plans, platform team |
 
 ## Admin navigation
 
@@ -22,6 +22,7 @@ Stock
 Reports
 Devices          Kiosks · Kitchen displays · Printers · Card machines
 Settings         its own page with a sections menu (below)
+Billing          owners only, once Hatch bills the business: fee so far, invoices, extras (#26)
 [Open kitchen display] [Open kiosk]   buttons in the top bar, not a sidebar group
 ```
 

@@ -758,3 +758,19 @@ prices come back by themselves, and the owner's sale prices stay for next time.
 - **A sale ending mid-order is honoured.** Checkout prices sales as of 30 minutes ago (`SALE_GRACE_MS`), so a customer
   who saw the sale price pays it; nothing comes from the browser. At the end the kiosk switches to the usual prices
   once nobody is ordering (straight away if idle, else after Start again, the order or the time-out).
+
+### D62. Billing: what the fee counts, the minimum, VAT and monthly invoices
+Agreed 2026-12-19 (#26), building on D57. Hatch bills a business only once switched on for it in the Console (fee,
+optional monthly minimum, billing from), so self-hosted installs charge nothing.
+- **The fee counts everything taken through Hatch**: every paid order, card and cash at the window alike, after
+  refunds (the reports' net takings). Test orders (D44) and tips are left out.
+- **An optional monthly minimum per business**, none by default: a full month whose fee comes to less is topped up to
+  it. The month billing starts is a part month and never topped up.
+- **VAT** is one platform setting, Hatch's VAT rate (0 until Hatch is VAT registered); invoices show fee, top-up, VAT
+  and total. Who invoices are from (name, address, VAT number) is a platform setting too, kept in the database.
+- **Invoices** are issued by a scheduled job early on the 1st for the month before, one per business and month, due in
+  14 days, numbered in one sequence across Hatch (HATCH-000001). Every figure and both names are copied onto the
+  invoice when issued. Rules in `src/modules/billing/rules.ts`.
+- **Owners see Billing** in their admin: the fee so far this month, their invoices (printable), their extras and AI
+  photos this month. **Paying online waits for #23** (which payment service collects invoices); until then the Console
+  marks an invoice paid (with a note) or cancels it. Overdue warnings and suspension come with #23.
