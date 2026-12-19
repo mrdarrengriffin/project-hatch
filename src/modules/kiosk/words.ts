@@ -1,0 +1,274 @@
+/**
+ * The kiosk's own words in the languages a customer can switch to (#18, the "languages" feature). Keyed by the English,
+ * so the kiosk is written in English as before and anything not listed (an owner's own message, a dish without a
+ * translation) simply stays as it is. `{name}` stands for a number or a name in the text; a value can be split by
+ * plural form (Polish has three). Pure: used by the kiosk page and its browser script.
+ *
+ * Allergen names follow the official wording of each language's food-labelling rules (EU 1169/2011, Annex II).
+ */
+export const LANGUAGES = {
+  en: { name: 'English', short: 'EN' },
+  pl: { name: 'Polski', short: 'PL' },
+  es: { name: 'Español', short: 'ES' },
+  fr: { name: 'Français', short: 'FR' },
+} as const;
+export type Lang = keyof typeof LANGUAGES;
+export const isLang = (s: string): s is Lang => s in LANGUAGES;
+
+type Forms = string | Partial<Record<Intl.LDMLPluralRule, string>>;
+type Entry = Record<Exclude<Lang, 'en'>, Forms>;
+
+export const WORDS: Record<string, Entry> = {
+  // Menu
+  'Full menu': { pl: 'Całe menu', es: 'Menú completo', fr: 'Menu complet' },
+  '{n} dishes': {
+    pl: { one: '{n} danie', few: '{n} dania', many: '{n} dań', other: '{n} dania' },
+    es: { one: '{n} plato', other: '{n} platos' },
+    fr: { one: '{n} plat', other: '{n} plats' },
+  },
+  '{n} dish': {
+    pl: { one: '{n} danie', few: '{n} dania', many: '{n} dań', other: '{n} dania' },
+    es: { one: '{n} plato', other: '{n} platos' },
+    fr: { one: '{n} plat', other: '{n} plats' },
+  },
+  Popular: { pl: 'Popularne', es: 'Populares', fr: 'Populaires' },
+  'Sold out today': { pl: 'Dziś wyprzedane', es: 'Agotado hoy', fr: 'Épuisé aujourd’hui' },
+  'Sold out': { pl: 'Wyprzedane', es: 'Agotado', fr: 'Épuisé' },
+  New: { pl: 'Nowość', es: 'Nuevo', fr: 'Nouveau' },
+  Sale: { pl: 'Promocja', es: 'Oferta', fr: 'Promo' },
+  'No declared allergens': { pl: 'Brak zadeklarowanych alergenów', es: 'Sin alérgenos declarados', fr: 'Aucun allergène déclaré' },
+  'No declared allergens.': { pl: 'Brak zadeklarowanych alergenów.', es: 'Sin alérgenos declarados.', fr: 'Aucun allergène déclaré.' },
+  "That's the whole menu. Not sure about an allergen? Ask us at the window.": {
+    pl: 'To całe menu. Masz pytanie o alergeny? Zapytaj nas w okienku.',
+    es: 'Este es todo el menú. ¿Dudas sobre algún alérgeno? Pregúntanos en la ventanilla.',
+    fr: 'C’est tout le menu. Un doute sur un allergène ? Demandez-nous au comptoir.',
+  },
+  'Add {name}': { pl: 'Dodaj: {name}', es: 'Añadir {name}', fr: 'Ajouter {name}' },
+  'from {price}': { pl: 'od {price}', es: 'desde {price}', fr: 'à partir de {price}' },
+  Language: { pl: 'Język', es: 'Idioma', fr: 'Langue' },
+  'Day or night': { pl: 'Dzień lub noc', es: 'Día o noche', fr: 'Jour ou nuit' },
+  // Dietary tags
+  Vegetarian: { pl: 'Wegetariańskie', es: 'Vegetariano', fr: 'Végétarien' },
+  Vegan: { pl: 'Wegańskie', es: 'Vegano', fr: 'Végan' },
+  'Gluten free': { pl: 'Bez glutenu', es: 'Sin gluten', fr: 'Sans gluten' },
+  Spicy: { pl: 'Ostre', es: 'Picante', fr: 'Épicé' },
+  // Basket
+  'Your order': { pl: 'Twoje zamówienie', es: 'Tu pedido', fr: 'Votre commande' },
+  '{n} items': {
+    pl: { one: '{n} pozycja', few: '{n} pozycje', many: '{n} pozycji', other: '{n} pozycji' },
+    es: { one: '{n} artículo', other: '{n} artículos' },
+    fr: { one: '{n} article', other: '{n} articles' },
+  },
+  '{n} item': {
+    pl: { one: '{n} pozycja', few: '{n} pozycje', many: '{n} pozycji', other: '{n} pozycji' },
+    es: { one: '{n} artículo', other: '{n} artículos' },
+    fr: { one: '{n} article', other: '{n} articles' },
+  },
+  'Your order is empty.': { pl: 'Twoje zamówienie jest puste.', es: 'Tu pedido está vacío.', fr: 'Votre commande est vide.' },
+  'Tap a dish to add it.': { pl: 'Dotknij dania, aby je dodać.', es: 'Toca un plato para añadirlo.', fr: 'Touchez un plat pour l’ajouter.' },
+  Total: { pl: 'Razem', es: 'Total', fr: 'Total' },
+  'Your name (optional)': { pl: 'Twoje imię (opcjonalnie)', es: 'Tu nombre (opcional)', fr: 'Votre prénom (facultatif)' },
+  'Your name': { pl: 'Twoje imię', es: 'Tu nombre', fr: 'Votre prénom' },
+  'Pay by card': { pl: 'Zapłać kartą', es: 'Pagar con tarjeta', fr: 'Payer par carte' },
+  'Pay at the window': { pl: 'Zapłać w okienku', es: 'Pagar en la ventanilla', fr: 'Payer au comptoir' },
+  'Start again': { pl: 'Zacznij od nowa', es: 'Empezar de nuevo', fr: 'Recommencer' },
+  'One fewer': { pl: 'Jedna mniej', es: 'Uno menos', fr: 'Un de moins' },
+  Remove: { pl: 'Usuń', es: 'Quitar', fr: 'Retirer' },
+  'One more': { pl: 'Jedna więcej', es: 'Uno más', fr: 'Un de plus' },
+  // Welcome
+  'Welcome to': { pl: 'Witamy w', es: 'Bienvenido a', fr: 'Bienvenue chez' },
+  'Tap to start your order': { pl: 'Dotknij, aby zamówić', es: 'Toca para empezar tu pedido', fr: 'Touchez pour commander' },
+  'Start your order': { pl: 'Zacznij zamówienie', es: 'Empieza tu pedido', fr: 'Commencez votre commande' },
+  'Open now at {name}': { pl: 'Teraz otwarte: {name}', es: 'Abierto ahora en {name}', fr: 'Ouvert maintenant à {name}' },
+  'Choose your food': { pl: 'Wybierz jedzenie', es: 'Elige tu comida', fr: 'Choisissez votre repas' },
+  'Collect at the hatch when we call your number': {
+    pl: 'Odbierz w okienku, gdy wywołamy Twój numer',
+    es: 'Recógelo en la ventanilla cuando digamos tu número',
+    fr: 'Récupérez votre commande au comptoir quand nous appelons votre numéro',
+  },
+  // How to pay (src/modules/payments/window.ts)
+  'Pay by card here, or cash at the window': { pl: 'Zapłać tu kartą lub gotówką w okienku', es: 'Paga aquí con tarjeta o en efectivo en la ventanilla', fr: 'Payez ici par carte, ou en espèces au comptoir' },
+  'Pay by card here, or at the window': { pl: 'Zapłać tu kartą lub w okienku', es: 'Paga aquí con tarjeta o en la ventanilla', fr: 'Payez ici par carte, ou au comptoir' },
+  'Pay by card here': { pl: 'Zapłać tu kartą', es: 'Paga aquí con tarjeta', fr: 'Payez ici par carte' },
+  'Pay at the window, by card or cash': { pl: 'Zapłać w okienku, kartą lub gotówką', es: 'Paga en la ventanilla, con tarjeta o en efectivo', fr: 'Payez au comptoir, par carte ou en espèces' },
+  'Pay cash at the window': { pl: 'Zapłać gotówką w okienku', es: 'Paga en efectivo en la ventanilla', fr: 'Payez en espèces au comptoir' },
+  'Pay by card at the window': { pl: 'Zapłać kartą w okienku', es: 'Paga con tarjeta en la ventanilla', fr: 'Payez par carte au comptoir' },
+  'Order at the window': { pl: 'Zamów w okienku', es: 'Pide en la ventanilla', fr: 'Commandez au comptoir' },
+  'The card machine isn’t working right now: pay at the window, by card or cash.': {
+    pl: 'Terminal płatniczy teraz nie działa: zapłać w okienku, kartą lub gotówką.',
+    es: 'El datáfono no funciona ahora mismo: paga en la ventanilla, con tarjeta o en efectivo.',
+    fr: 'Le terminal de paiement ne fonctionne pas pour le moment : payez au comptoir, par carte ou en espèces.',
+  },
+  'Cash only right now: please pay at the window.': {
+    pl: 'Teraz tylko gotówka: zapłać w okienku.',
+    es: 'Ahora mismo solo efectivo: paga en la ventanilla.',
+    fr: 'Espèces uniquement pour le moment : payez au comptoir.',
+  },
+  'The card machine isn’t working right now: please pay by card at the window.': {
+    pl: 'Terminal płatniczy teraz nie działa: zapłać kartą w okienku.',
+    es: 'El datáfono no funciona ahora mismo: paga con tarjeta en la ventanilla.',
+    fr: 'Le terminal de paiement ne fonctionne pas pour le moment : payez par carte au comptoir.',
+  },
+  "This kiosk can't take payments right now. Please order at the window.": {
+    pl: 'Ten kiosk nie przyjmuje teraz płatności. Zamów w okienku.',
+    es: 'Este quiosco no acepta pagos ahora mismo. Pide en la ventanilla.',
+    fr: 'Cette borne ne peut pas encaisser pour le moment. Commandez au comptoir.',
+  },
+  // Busy badge (src/modules/orders/wait.ts); the headlines only while they're Hatch's own
+  'We’re quiet!': { pl: 'Mamy spokój!', es: '¡Hay poca gente!', fr: 'C’est calme !' },
+  'Steady at the moment.': { pl: 'Teraz umiarkowany ruch.', es: 'Ahora mismo hay algo de gente.', fr: 'Affluence modérée en ce moment.' },
+  'We’re busy!': { pl: 'Mamy duży ruch!', es: '¡Estamos muy ocupados!', fr: 'Il y a du monde !' },
+  'We’re busier than usual.': { pl: 'Mamy większy ruch niż zwykle.', es: 'Hay más gente de lo habitual.', fr: 'Il y a plus de monde que d’habitude.' },
+  'Thanks for your patience.': { pl: 'Dziękujemy za cierpliwość.', es: 'Gracias por tu paciencia.', fr: 'Merci de votre patience.' },
+  'You should have your order in under 5 minutes.': { pl: 'Zamówienie powinno być gotowe w mniej niż 5 minut.', es: 'Tendrás tu pedido en menos de 5 minutos.', fr: 'Votre commande devrait être prête en moins de 5 minutes.' },
+  'You should have your order in about {a}–{b} minutes.': { pl: 'Zamówienie powinno być gotowe za około {a}–{b} minut.', es: 'Tendrás tu pedido en unos {a}–{b} minutos.', fr: 'Votre commande devrait être prête dans environ {a} à {b} minutes.' },
+  'You should have your order in over an hour.': { pl: 'Zamówienie będzie gotowe za ponad godzinę.', es: 'Tendrás tu pedido en más de una hora.', fr: 'Votre commande sera prête dans plus d’une heure.' },
+  'Ready in under 5 minutes': { pl: 'Gotowe w mniej niż 5 minut', es: 'Listo en menos de 5 minutos', fr: 'Prêt en moins de 5 minutes' },
+  'Ready in about {a}–{b} minutes': { pl: 'Gotowe za około {a}–{b} minut', es: 'Listo en unos {a}–{b} minutos', fr: 'Prêt dans environ {a} à {b} minutes' },
+  'Ready in over an hour': { pl: 'Gotowe za ponad godzinę', es: 'Listo en más de una hora', fr: 'Prêt dans plus d’une heure' },
+  // Dietary needs (#17)
+  'Dietary needs?': { pl: 'Potrzeby dietetyczne?', es: '¿Necesidades alimentarias?', fr: 'Régime alimentaire ?' },
+  'Choose what you eat and what you avoid. Dishes that don’t suit you are dimmed and marked.': {
+    pl: 'Wybierz, co jesz i czego unikasz. Dania, które Ci nie pasują, zostaną przyciemnione i oznaczone.',
+    es: 'Elige lo que comes y lo que evitas. Los platos que no te convienen aparecen atenuados y marcados.',
+    fr: 'Choisissez ce que vous mangez et ce que vous évitez. Les plats qui ne vous conviennent pas sont grisés et signalés.',
+  },
+  'I eat': { pl: 'Jem', es: 'Como', fr: 'Je mange' },
+  'I avoid': { pl: 'Unikam', es: 'Evito', fr: 'J’évite' },
+  'We take care, but can’t rule out traces. Ask the team at the window if you’re unsure.': {
+    pl: 'Dbamy o to, ale nie możemy wykluczyć śladowych ilości. W razie wątpliwości zapytaj w okienku.',
+    es: 'Tenemos cuidado, pero no podemos descartar trazas. Si tienes dudas, pregunta en la ventanilla.',
+    fr: 'Nous faisons attention, mais ne pouvons exclure des traces. En cas de doute, demandez au comptoir.',
+  },
+  'Clear all': { pl: 'Wyczyść', es: 'Borrar todo', fr: 'Tout effacer' },
+  'Show menu': { pl: 'Pokaż menu', es: 'Ver el menú', fr: 'Voir le menu' },
+  'Avoiding {n}': { pl: 'Unikam: {n}', es: 'Evitando {n}', fr: '{n} à éviter' },
+  'Vegetarian +{n}': { pl: 'Wegetariańskie +{n}', es: 'Vegetariano +{n}', fr: 'Végétarien +{n}' },
+  'Vegan +{n}': { pl: 'Wegańskie +{n}', es: 'Vegano +{n}', fr: 'Végan +{n}' },
+  'Not vegetarian': { pl: 'Nie wegetariańskie', es: 'No vegetariano', fr: 'Non végétarien' },
+  'Not vegan': { pl: 'Nie wegańskie', es: 'No vegano', fr: 'Non végan' },
+  'Contains {name}': { pl: 'Zawiera: {name}', es: 'Contiene {name}', fr: 'Contient : {name}' },
+  // Idle
+  'Are you still there?': { pl: 'Jesteś tam jeszcze?', es: '¿Sigues ahí?', fr: 'Vous êtes toujours là ?' },
+  'Starting again in {n} seconds.': {
+    pl: { one: 'Zaczynamy od nowa za {n} sekundę.', few: 'Zaczynamy od nowa za {n} sekundy.', many: 'Zaczynamy od nowa za {n} sekund.', other: 'Zaczynamy od nowa za {n} sekundy.' },
+    es: { one: 'Volvemos a empezar en {n} segundo.', other: 'Volvemos a empezar en {n} segundos.' },
+    fr: { one: 'Nouvelle commande dans {n} seconde.', other: 'Nouvelle commande dans {n} secondes.' },
+  },
+  "I'm still here": { pl: 'Nadal tu jestem', es: 'Sigo aquí', fr: 'Je suis toujours là' },
+  // Item sheet
+  Allergens: { pl: 'Alergeny', es: 'Alérgenos', fr: 'Allergènes' },
+  "We take care, but can't guarantee any item is free from allergens. Please ask at the window.": {
+    pl: 'Dbamy o to, ale nie możemy zagwarantować, że danie nie zawiera alergenów. Zapytaj w okienku.',
+    es: 'Tenemos cuidado, pero no podemos garantizar que ningún plato esté libre de alérgenos. Pregunta en la ventanilla.',
+    fr: 'Nous faisons attention, mais ne pouvons garantir qu’un plat soit sans allergènes. Demandez au comptoir.',
+  },
+  Close: { pl: 'Zamknij', es: 'Cerrar', fr: 'Fermer' },
+  Add: { pl: 'Dodaj', es: 'Añadir', fr: 'Ajouter' },
+  Size: { pl: 'Rozmiar', es: 'Tamaño', fr: 'Taille' },
+  'Choose 1': { pl: 'Wybierz 1', es: 'Elige 1', fr: 'Choisissez-en 1' },
+  Required: { pl: 'Wymagane', es: 'Obligatorio', fr: 'Obligatoire' },
+  Optional: { pl: 'Opcjonalne', es: 'Opcional', fr: 'Facultatif' },
+  'Choose {a}–{b}': { pl: 'Wybierz {a}–{b}', es: 'Elige {a}–{b}', fr: 'Choisissez-en {a} à {b}' },
+  'Up to {n}': { pl: 'Do {n}', es: 'Hasta {n}', fr: 'Jusqu’à {n}' },
+  // Paying and the order number
+  'Card payment': { pl: 'Płatność kartą', es: 'Pago con tarjeta', fr: 'Paiement par carte' },
+  'Tap your card on the machine': { pl: 'Przyłóż kartę do terminala', es: 'Acerca tu tarjeta al datáfono', fr: 'Présentez votre carte sur le terminal' },
+  'Amount to pay': { pl: 'Do zapłaty', es: 'Importe a pagar', fr: 'Montant à payer' },
+  'Waiting for your card': { pl: 'Czekamy na Twoją kartę', es: 'Esperando tu tarjeta', fr: 'En attente de votre carte' },
+  Cancel: { pl: 'Anuluj', es: 'Cancelar', fr: 'Annuler' },
+  'Cancelling…': { pl: 'Anulowanie…', es: 'Cancelando…', fr: 'Annulation…' },
+  'Tap, insert or swipe': { pl: 'Przyłóż, włóż lub przeciągnij', es: 'Acerca, inserta o desliza', fr: 'Sans contact, insérez ou glissez' },
+  'Your order number': { pl: 'Twój numer zamówienia', es: 'Tu número de pedido', fr: 'Votre numéro de commande' },
+  'Show this number at the window and pay': { pl: 'Pokaż ten numer w okienku i zapłać', es: 'Enseña este número en la ventanilla y paga', fr: 'Montrez ce numéro au comptoir et payez' },
+  'in cash': { pl: 'gotówką', es: 'en efectivo', fr: 'en espèces' },
+  'by card': { pl: 'kartą', es: 'con tarjeta', fr: 'par carte' },
+  'Thank you for your order': { pl: 'Dziękujemy za zamówienie', es: 'Gracias por tu pedido', fr: 'Merci pour votre commande' },
+  'Your order number will be called when it is ready': {
+    pl: 'Wywołamy Twój numer, gdy zamówienie będzie gotowe',
+    es: 'Diremos tu número cuando tu pedido esté listo',
+    fr: 'Nous appellerons votre numéro quand votre commande sera prête',
+  },
+  'New order': { pl: 'Nowe zamówienie', es: 'Nuevo pedido', fr: 'Nouvelle commande' },
+  "Payment didn't go through": { pl: 'Płatność nie powiodła się', es: 'El pago no se ha completado', fr: 'Le paiement n’a pas abouti' },
+  'Please try again or ask at the window.': { pl: 'Spróbuj ponownie lub zapytaj w okienku.', es: 'Inténtalo de nuevo o pregunta en la ventanilla.', fr: 'Réessayez ou demandez au comptoir.' },
+  'Back to my order': { pl: 'Wróć do zamówienia', es: 'Volver a mi pedido', fr: 'Retour à ma commande' },
+  'No connection right now. Please ask at the window.': { pl: 'Brak połączenia. Zapytaj w okienku.', es: 'Ahora no hay conexión. Pregunta en la ventanilla.', fr: 'Pas de connexion pour le moment. Demandez au comptoir.' },
+  'Sorry, {name} just sold out.': { pl: 'Przepraszamy, {name} właśnie się wyprzedało.', es: 'Lo sentimos, {name} se acaba de agotar.', fr: 'Désolé, {name} vient d’être épuisé.' },
+  '{name} is no longer available as chosen and was removed from your order.': {
+    pl: '{name}: nie jest już dostępne w tej wersji i zostało usunięte z zamówienia.',
+    es: '{name} ya no está disponible así y se ha quitado de tu pedido.',
+    fr: '{name} n’est plus disponible ainsi et a été retiré de votre commande.',
+  },
+  '{name} are no longer available as chosen and were removed from your order.': {
+    pl: '{name}: nie są już dostępne w tej wersji i zostały usunięte z zamówienia.',
+    es: '{name} ya no están disponibles así y se han quitado de tu pedido.',
+    fr: '{name} ne sont plus disponibles ainsi et ont été retirés de votre commande.',
+  },
+  // Allergens: short (menu tags, the dialog) and in full (the item sheet)
+  Celery: { pl: 'Seler', es: 'Apio', fr: 'Céleri' },
+  Gluten: { pl: 'Gluten', es: 'Gluten', fr: 'Gluten' },
+  Crustaceans: { pl: 'Skorupiaki', es: 'Crustáceos', fr: 'Crustacés' },
+  Eggs: { pl: 'Jaja', es: 'Huevos', fr: 'Œufs' },
+  Fish: { pl: 'Ryby', es: 'Pescado', fr: 'Poisson' },
+  Lupin: { pl: 'Łubin', es: 'Altramuces', fr: 'Lupin' },
+  Milk: { pl: 'Mleko', es: 'Leche', fr: 'Lait' },
+  Molluscs: { pl: 'Mięczaki', es: 'Moluscos', fr: 'Mollusques' },
+  Mustard: { pl: 'Gorczyca', es: 'Mostaza', fr: 'Moutarde' },
+  Nuts: { pl: 'Orzechy', es: 'Frutos de cáscara', fr: 'Fruits à coque' },
+  Peanuts: { pl: 'Orzeszki ziemne', es: 'Cacahuetes', fr: 'Arachides' },
+  Sesame: { pl: 'Sezam', es: 'Sésamo', fr: 'Sésame' },
+  Soya: { pl: 'Soja', es: 'Soja', fr: 'Soja' },
+  Sulphites: { pl: 'Siarczyny', es: 'Sulfitos', fr: 'Sulfites' },
+  'Cereals containing gluten': { pl: 'Zboża zawierające gluten', es: 'Cereales que contienen gluten', fr: 'Céréales contenant du gluten' },
+  'Tree nuts': { pl: 'Orzechy', es: 'Frutos de cáscara', fr: 'Fruits à coque' },
+  'Sulphur dioxide / sulphites': { pl: 'Dwutlenek siarki i siarczyny', es: 'Dióxido de azufre y sulfitos', fr: 'Anhydride sulfureux et sulfites' },
+};
+
+/** Templates (keys with `{…}`) as patterns over the English, built once. */
+const TEMPLATES = Object.keys(WORDS)
+  .filter((k) => k.includes('{'))
+  .map((k) => {
+    const names: string[] = [];
+    const source = k.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\\?\{(\w+)\\?\}/g, (_, n: string) => (names.push(n), '(.+?)'));
+    return { key: k, names, re: new RegExp(`^${source}$`) };
+  });
+
+const plurals = new Map<string, Intl.PluralRules>();
+function pick(forms: Forms, lang: string, n: number | undefined): string {
+  if (typeof forms === 'string') return forms;
+  if (n === undefined) return forms.other ?? Object.values(forms)[0]!;
+  let rules = plurals.get(lang);
+  if (!rules) plurals.set(lang, (rules = new Intl.PluralRules(lang)));
+  return forms[rules.select(n)] ?? forms.other ?? Object.values(forms)[0]!;
+}
+
+/**
+ * The English text in `lang`, or the text itself when there's no translation. Works on finished English ("Up to 3",
+ * "Contains milk") by matching the templates; values filled in are translated too where they're words we know.
+ */
+export function translate(lang: Lang, english: string): string {
+  if (lang === 'en' || !english) return english;
+  const exact = WORDS[english];
+  if (exact) return pick(exact[lang], lang, undefined);
+  for (const t of TEMPLATES) {
+    const m = t.re.exec(english);
+    if (!m) continue;
+    const values = Object.fromEntries(t.names.map((n, i) => [n, m[i + 1]!]));
+    const n = values.n !== undefined ? Number(values.n) : undefined;
+    return pick(WORDS[t.key]![lang], lang, n).replace(/\{(\w+)\}/g, (_, k: string) => {
+      const v = values[k] ?? '';
+      // "Contains gluten, milk": translate each word we know, keep the rest.
+      return v
+        .split(', ')
+        .map((part) => {
+          const known = WORDS[part] ?? WORDS[part.charAt(0).toUpperCase() + part.slice(1)];
+          if (!known) return part;
+          const word = pick(known[lang], lang, undefined);
+          return part === part.toLowerCase() ? word.toLowerCase() : word;
+        })
+        .join(', ');
+    });
+  }
+  return english;
+}

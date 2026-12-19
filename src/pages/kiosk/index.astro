@@ -7,6 +7,8 @@ import { ALLERGEN_SHORT, ALLERGENS, BADGES, DIETARY_TAGS } from '~/modules/catal
 import { ALLERGEN_ICONS, DIETARY_ICONS, iconSvg } from '~/modules/catalogue/icons';
 import { loadBrandMenu } from '~/modules/catalogue/menu';
 import { DIETS, dishSuits, extraSuits } from '~/modules/catalogue/diet';
+import { LANGUAGES, type Lang } from '~/modules/kiosk/words';
+import { hasFeature } from '~/modules/features/service';
 import { formatPence } from '~/modules/catalogue/pricing/price-basket';
 import { orderingState } from '~/modules/sessions/service';
 import { getSettings } from '~/modules/settings/service';
@@ -74,6 +76,7 @@ const icon = {
   sun: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
   moon: 'M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z',
   close: 'M6 6l12 12M18 6L6 18',
+  globe: 'M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z',
   check: 'M5 12.5l4.5 4.5L19 7.5',
 };
 // Day or night now (kiosk.theme), set before first paint so the page never flashes the other one.
@@ -115,7 +118,12 @@ const menuData: MenuData = Object.fromEntries(
     },
   ]),
 );
+// Languages a customer can switch to (#18): English first, then those the owner offers, if the business has the feature.
+const languages: Lang[] = (await hasFeature(ctx, 'languages'))
+  ? ['en', ...(kiosk.offerPolish ? ['pl' as const] : []), ...(kiosk.offerSpanish ? ['es' as const] : []), ...(kiosk.offerFrench ? ['fr' as const] : [])]
+  : ['en'];
 const config = {
+  languages,
   basketKey: `hatch:basket:${tenant.slug}:${brand.slug}`,
   allergenNames: ALLERGENS,
   allergenShort: ALLERGEN_SHORT,
@@ -143,12 +151,18 @@ const howPay = offer.howPay;
   <div class:list={['kiosk', { 'is-test': testMode }]} data-simulated={useSimulator ? '' : undefined} data-card-ready={cardReady ? 'yes' : 'no'} data-ordering={ordering.state}>
     <header class="top">
       <div class="mark" aria-hidden="true">{initials}</div>
-      <h1>{brand.name} <small>{location && `${location.name} · `}Full menu · {dishCount} {dishCount === 1 ? 'dish' : 'dishes'}</small></h1>
+      <h1>{brand.name} <small>{location && `${location.name} · `}<span data-tr>Full menu</span> · <span data-tr>{dishCount} {dishCount === 1 ? 'dish' : 'dishes'}</span></small></h1>
       {/* Dietary needs? (#17): dims and marks the dishes and extras that don't suit what the customer eats or avoids. */}
       <button class="alg-btn" data-allergy-open>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d={icon.shield} /></svg>
         <span data-alg-label>Dietary needs?</span>
       </button>
+      {languages.length > 1 && (
+        <button class="lang-btn" data-lang-open aria-label="Language" data-tr-ph>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d={icon.globe} /></svg>
+          <span data-lang-short>EN</span>
+        </button>
+      )}
       <div class="dn" role="group" aria-label="Day or night">
         <button data-theme-pick="day" aria-label="Day"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d={icon.sun} /></svg></button>
         <button data-theme-pick="night" aria-label="Night"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icon.moon} /></svg></button>
@@ -157,7 +171,7 @@ const howPay = offer.howPay;
     {/* Jumps to a section; the one in view is marked as the menu scrolls. */}
     <nav class="tabs" data-tabs>
       {popular.length > 0 && (
-        <button class="tab" data-jump="popular">
+        <button class="tab" data-jump="popular" data-tr>
           <span class="tab-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d={icon.star} /></svg></span>Popular
         </button>
       )}
@@ -173,8 +187,8 @@ const howPay = offer.howPay;
     </nav>
 
     <div class="paused" data-banner>
-      <p class:list={['level', badge && `lvl-${badge.level}`]} data-badge data-ready-in={badge?.readyIn ?? ''} hidden={!badge}><b data-badge-head>{badge?.headline}</b> <span data-badge-text>{badge?.sentence}</span></p>
-      {payNote && <p class="cash-only">{payNote}</p>}
+      <p class:list={['level', badge && `lvl-${badge.level}`]} data-badge data-ready-in={badge?.readyIn ?? ''} hidden={!badge}><b data-badge-head data-tr>{badge?.headline}</b> <span data-badge-text data-tr>{badge?.sentence}</span></p>
+      {payNote && <p class="cash-only" data-tr>{payNote}</p>}
     </div>
 
     <main class="menu">
@@ -182,15 +196,15 @@ const howPay = offer.howPay;
         <section class="sec" id="sec-popular">
           <h2>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d={icon.star} /></svg>
-            Popular <small>{popular.length} {popular.length === 1 ? 'dish' : 'dishes'}</small>
+            <span data-tr>Popular</span> <small data-tr>{popular.length} {popular.length === 1 ? 'dish' : 'dishes'}</small>
           </h2>
           <div class="pop">
             {popular.map((i) => (
               <button class="pc" data-item-id={i.id} disabled={i.soldOut}>
                 {imageUrl(i.imageKey) && <img class="pim" src={imageUrl(i.imageKey)} alt="" loading="lazy" decoding="async" />}
-                <span class="price pp">{priceFor(i)}</span>
+                <span class="price pp" data-tr>{priceFor(i)}</span>
                 <span class="pb">
-                  {i.soldOut ? <span class="pw">Sold out today</span> : <span class="pw" data-warn hidden></span>}
+                  {i.soldOut ? <span class="pw" data-tr>Sold out today</span> : <span class="pw" data-warn hidden></span>}
                   <span class="pn">{i.name}</span>
                 </span>
               </button>
@@ -200,7 +214,7 @@ const howPay = offer.howPay;
       )}
       {sections.map((s) => (
         <section class="sec" id={`sec-${s.id}`}>
-          <h2>{s.name} <small>{s.items.length} {s.items.length === 1 ? 'dish' : 'dishes'}</small></h2>
+          <h2>{s.name} <small data-tr>{s.items.length} {s.items.length === 1 ? 'dish' : 'dishes'}</small></h2>
           <div class="rows">
             {s.items.map((i) => {
               const photo = imageUrl(i.imageKey);
@@ -210,19 +224,19 @@ const howPay = offer.howPay;
                   <button class="mr" data-item-id={i.id} disabled={i.soldOut}>
                     <span class="phw">
                       {photo ? <img class="ph" src={photo} alt="" loading="lazy" decoding="async" /> : <span class="ph none">{i.name[0]}</span>}
-                      {i.soldOut ? <span class="so">Sold out today</span> : flag && <span class:list={['flag', flag.kind]}>{'icon' in flag && <Fragment set:html={iconSvg(flag.icon, 12, 2)} />}{flag.text}</span>}
+                      {i.soldOut ? <span class="so" data-tr>Sold out today</span> : flag && <span class:list={['flag', flag.kind]} data-tr>{'icon' in flag && <Fragment set:html={iconSvg(flag.icon, 12, 2)} />}{flag.text}</span>}
                     </span>
                     <span class="bd">
-                      <span class="head"><span class="nm">{i.name}</span><span class="price">{priceFor(i)}</span></span>
+                      <span class="head"><span class="nm">{i.name}</span><span class="price" data-tr>{priceFor(i)}</span></span>
                       {i.description && <span class="ds">{i.description}</span>}
                       <span class="warn" data-warn hidden></span>
                       <span class="algw">
-                        {i.allergens.length ? i.allergens.map((a) => <span data-a={a}><Fragment set:html={iconSvg(ALLERGEN_ICONS[a], 12)} />{ALLERGEN_SHORT[a]}</span>) : <span class="ok">No declared allergens</span>}
+                        {i.allergens.length ? i.allergens.map((a) => <span data-a={a} data-tr><Fragment set:html={iconSvg(ALLERGEN_ICONS[a], 12)} />{ALLERGEN_SHORT[a]}</span>) : <span class="ok" data-tr>No declared allergens</span>}
                       </span>
                     </span>
                   </button>
                   {menuData[i.id]!.quickAdd && !i.soldOut && (
-                    <button class="quick" data-quick={i.id} aria-label={`Add ${i.name}`}>
+                    <button class="quick" data-quick={i.id} aria-label={`Add ${i.name}`} data-tr-ph>
                       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d={icon.plus} /></svg>
                     </button>
                   )}
@@ -232,27 +246,27 @@ const howPay = offer.howPay;
           </div>
         </section>
       ))}
-      <p class="end">
+      <p class="end" data-tr>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d={icon.shield} /></svg>
         That's the whole menu. Not sure about an allergen? Ask us at the window.
       </p>
     </main>
 
     <aside class="basket">
-      <div class="bk-h"><h2>Your order</h2><span data-count></span></div>
+      <div class="bk-h"><h2 data-tr>Your order</h2><span data-count></span></div>
       <ul class="lines" data-lines></ul>
-      <div class="bk-empty" data-empty>
+      <div class="bk-empty" data-empty data-tr>
         <span><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d={icon.bag} /></svg></span>
         Your order is empty.<br />Tap a dish to add it.
       </div>
       <div class="bk-f">
         <p class="notice" data-notice role="status" hidden></p>
-        <div class="total"><span>Total</span><span class="price" data-total>£0.00</span></div>
-        {kiosk.askCustomerName && <input class="name-input" data-customer-name maxlength="40" placeholder="Your name (optional)" aria-label="Your name" />}
+        <div class="total"><span data-tr>Total</span><span class="price" data-total>£0.00</span></div>
+        {kiosk.askCustomerName && <input class="name-input" data-customer-name maxlength="40" placeholder="Your name (optional)" aria-label="Your name" data-tr-ph />}
         {/* Both always there, hidden when not taken: a card machine assigned on the KDS shows up without a reload. */}
-        <button class="go" data-checkout="card" disabled hidden={!cardReady}>Pay by card</button>
-        <button class="go alt" data-checkout="window" data-due-how={offer.dueHow} disabled hidden={!offer.window}>Pay at the window</button>
-        <button class="clear" data-clear hidden>Start again</button>
+        <button class="go" data-checkout="card" disabled hidden={!cardReady} data-tr>Pay by card</button>
+        <button class="go alt" data-checkout="window" data-due-how={offer.dueHow} disabled hidden={!offer.window} data-tr>Pay at the window</button>
+        <button class="clear" data-clear hidden data-tr>Start again</button>
       </div>
     </aside>
   </div>
@@ -267,27 +281,32 @@ const howPay = offer.howPay;
           <button data-theme-pick="night" aria-label="Night"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icon.moon} /></svg></button>
         </div>
       </div>
-      {kiosk.splashPreheading && <p class="pre">{kiosk.splashPreheading}</p>}
+      {kiosk.splashPreheading && <p class="pre" data-tr>{kiosk.splashPreheading}</p>}
       <h2 class="heading">{splashHeading}</h2>
-      {location && <span class="loc"><i></i>Open now at {location.name}</span>}
-      <p class:list={['level splash-level', badge && `lvl-${badge.level}`]} data-badge data-ready-in={badge?.readyIn ?? ''} hidden={!badge}><b data-badge-head>{badge?.headline}</b> <span data-badge-text>{badge?.sentence}</span></p>
-      <p class="splash-note" data-splash-note hidden={!payNote}>{payNote}</p>
+      {location && <span class="loc" data-tr><i></i>Open now at {location.name}</span>}
+      <p class:list={['level splash-level', badge && `lvl-${badge.level}`]} data-badge data-ready-in={badge?.readyIn ?? ''} hidden={!badge}><b data-badge-head data-tr>{badge?.headline}</b> <span data-badge-text data-tr>{badge?.sentence}</span></p>
+      <p class="splash-note" data-splash-note hidden={!payNote} data-tr>{payNote}</p>
       <ol class="how" data-how>
-        <li><b>1</b>Choose your food</li>
-        <li><b>2</b>{howPay}</li>
-        <li><b>3</b>Collect at the hatch when we call your number</li>
+        <li data-tr><b>1</b>Choose your food</li>
+        <li data-tr><b>2</b>{howPay}</li>
+        <li data-tr><b>3</b>Collect at the hatch when we call your number</li>
       </ol>
-      <button class="wel-go">
+      <button class="wel-go" data-tr>
         {kiosk.splashInstruction || 'Start your order'}
         <span><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg></span>
       </button>
+      {languages.length > 1 && (
+        <div class="langs" role="group" aria-label="Language">
+          {languages.map((l) => <button class="lp" data-lang={l} lang={l}>{LANGUAGES[l].name}</button>)}
+        </div>
+      )}
     </div>
     <div class="wel-r">
       {hero ? <img class="wel-ph" src={hero.photo} alt="" /> : <span class="wel-none">{initials}</span>}
       {feature && (
         <div class="wel-badge">
           <img src={feature.photo} alt="" />
-          <div><small>Popular</small><b>{feature.name}</b><span class="price">{feature.price}</span></div>
+          <div><small data-tr>Popular</small><b>{feature.name}</b><span class="price" data-tr>{feature.price}</span></div>
         </div>
       )}
     </div>
@@ -298,7 +317,7 @@ const howPay = offer.howPay;
     <div class="wel-l">
       <div class="wel-top">{kiosk.splashLogo === 'none' ? <span /> : customLogo ? <img class="wel-logo" src={customLogo} alt="" /> : <div class="mark" aria-hidden="true">{initials}</div>}</div>
       <p class="pre">{brand.name}</p>
-      <h2 class="heading" data-stopped-message>{stoppedMessage}</h2>
+      <h2 class="heading" data-stopped-message data-tr>{stoppedMessage}</h2>
     </div>
     <div class="wel-r">{hero ? <img class="wel-ph" src={hero.photo} alt="" /> : <span class="wel-none">{initials}</span>}</div>
   </div>
@@ -306,12 +325,12 @@ const howPay = offer.howPay;
   <dialog id="allergy-dialog" aria-label="Allergies">
     <div class="alg-h">
       <div>
-        <h2>Dietary needs?</h2>
-        <p>Choose what you eat and what you avoid. Dishes that don’t suit you are dimmed and marked.</p>
+        <h2 data-tr>Dietary needs?</h2>
+        <p data-tr>Choose what you eat and what you avoid. Dishes that don’t suit you are dimmed and marked.</p>
       </div>
-      <button class="alg-x" data-alg-close aria-label="Close"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d={icon.close} /></svg></button>
+      <button class="alg-x" data-alg-close aria-label="Close" data-tr-ph><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d={icon.close} /></svg></button>
     </div>
-    <h3 class="alg-sec">I eat</h3>
+    <h3 class="alg-sec" data-tr>I eat</h3>
     <div class="alg-grid">
       {(Object.entries(DIETS) as [keyof typeof DIETS, string][]).map(([d, name]) => (
         <button class="alg-opt" data-eat={d} aria-pressed="false">
@@ -321,7 +340,7 @@ const howPay = offer.howPay;
         </button>
       ))}
     </div>
-    <h3 class="alg-sec">I avoid</h3>
+    <h3 class="alg-sec" data-tr>I avoid</h3>
     <div class="alg-grid">
       {Object.entries(ALLERGEN_SHORT).map(([a, name]) => (
         <button class="alg-opt" data-alg={a} aria-pressed="false">
@@ -331,18 +350,25 @@ const howPay = offer.howPay;
         </button>
       ))}
     </div>
-    <p class="alg-small">We take care, but can’t rule out traces. Ask the team at the window if you’re unsure.</p>
+    <p class="alg-small" data-tr>We take care, but can’t rule out traces. Ask the team at the window if you’re unsure.</p>
     <div class="alg-f">
-      <button class="alg-b ghost" data-alg-clear>Clear all</button>
-      <button class="alg-b solid" data-alg-close>Show menu<span data-alg-count></span></button>
+      <button class="alg-b ghost" data-alg-clear data-tr>Clear all</button>
+      <button class="alg-b solid" data-alg-close data-tr>Show menu<span data-alg-count></span></button>
     </div>
   </dialog>
 
+  {languages.length > 1 && (
+    <dialog id="lang-dialog" aria-label="Language">
+      <div class="lang-list">
+        {languages.map((l) => <button class="lp big" data-lang={l} lang={l}>{LANGUAGES[l].name}</button>)}
+      </div>
+    </dialog>
+  )}
   <dialog id="idle-dialog">
     <div class="idle">
-      <p class="big">Are you still there?</p>
-      <p>Starting again in <strong data-idle-left></strong> seconds.</p>
-      <button class="go" data-idle-stay>I'm still here</button>
+      <p class="big" data-tr>Are you still there?</p>
+      <p data-idle-left data-tr></p>
+      <button class="go" data-idle-stay data-tr>I'm still here</button>
     </div>
   </dialog>
 
@@ -356,14 +382,14 @@ const howPay = offer.howPay;
           <p class="desc" data-p-desc></p>
           <p class="tags" data-p-tags></p>
           <div class="sh-alg">
-            <h3>Allergens</h3>
+            <h3 data-tr>Allergens</h3>
             <div data-p-allergens></div>
-            <p class="note">We take care, but can't guarantee any item is free from allergens. Please ask at the window.</p>
+            <p class="note" data-tr>We take care, but can't guarantee any item is free from allergens. Please ask at the window.</p>
           </div>
         </div>
       </div>
       <div class="sh-r">
-        <button class="sh-x" value="cancel" aria-label="Close">
+        <button class="sh-x" value="cancel" aria-label="Close" data-tr-ph>
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>
         <div class="opts">
@@ -376,7 +402,7 @@ const howPay = offer.howPay;
             <output data-p-qty>1</output>
             <button type="button" data-qty="1" aria-label="One more"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d={icon.plus} /></svg></button>
           </div>
-          <button class="go" value="add" data-p-add>Add · <span class="price" data-p-price></span></button>
+          <button class="go" value="add" data-p-add><span data-tr>Add</span> · <span class="price" data-p-price></span></button>
         </div>
       </div>
     </form>
@@ -387,11 +413,11 @@ const howPay = offer.howPay;
     <div class="pay" data-pay-state="waiting">
       <div data-when="waiting" class="paying">
         <div class="pay-l">
-          <small>Card payment</small>
-          <h2>Tap your card on the machine</h2>
-          <div class="amt">Amount to pay<span class="price" data-pay-total></span></div>
-          <div class="waiting"><i></i><i></i><i></i>Waiting for your card</div>
-          <button class="cancel" data-cancel-pay>Cancel</button>
+          <small data-tr>Card payment</small>
+          <h2 data-tr>Tap your card on the machine</h2>
+          <div class="amt" data-tr>Amount to pay<span class="price" data-pay-total></span></div>
+          <div class="waiting" data-tr><i></i><i></i><i></i>Waiting for your card</div>
+          <button class="cancel" data-cancel-pay data-tr>Cancel</button>
           {
             useSimulator && (
               <div class="sim">
@@ -407,29 +433,29 @@ const howPay = offer.howPay;
           <div class="scr">
             <svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18v12H3zM3 10h18M7 15h4" /></svg>
             <b class="price" data-pay-total></b>
-            <span>Tap, insert or swipe</span>
+            <span data-tr>Tap, insert or swipe</span>
           </div>
           <div class="slot"></div>
         </div>
       </div>
       <div data-when="paid" class="num">
         <div class="num-l">
-          <small>Your order number</small>
+          <small data-tr>Your order number</small>
           <div class="n" data-order-number></div>
-          <p class="ready-in" hidden></p>
-          <p class="cash-due" data-cash-due hidden>Show this number at the window and pay <b data-cash-amount></b><span data-due-how> in cash</span>.</p>
-          <p>{kiosk.thankYouMessage}</p>
+          <p class="ready-in" hidden data-tr></p>
+          <p class="cash-due" data-cash-due hidden data-tr>Show this number at the window and pay <b data-cash-amount></b><span data-due-how> in cash</span>.</p>
+          <p data-tr>{kiosk.thankYouMessage}</p>
         </div>
         <div class="num-r">
-          <h3>{kiosk.thankYouHeading}</h3>
+          <h3 data-tr>{kiosk.thankYouHeading}</h3>
           <ul class="mini" data-mini></ul>
-          <button class="go" data-done>New order</button>
+          <button class="go" data-done data-tr>New order</button>
         </div>
       </div>
       <div data-when="failed" class="failed">
-        <h2>Payment didn't go through</h2>
-        <p data-fail-reason>Please try again or ask at the window.</p>
-        <button class="go" data-back>Back to my order</button>
+        <h2 data-tr>Payment didn't go through</h2>
+        <p data-fail-reason data-tr>Please try again or ask at the window.</p>
+        <button class="go" data-back data-tr>Back to my order</button>
       </div>
     </div>
   </dialog>
@@ -444,8 +470,10 @@ const howPay = offer.howPay;
   import { watchMenu } from '~/client/menu-live';
   import { isNight, londonTime, type ThemeSetting } from '~/client/theme';
   import { combinedAllergens } from '~/modules/catalogue/pricing/price-basket';
+  import { LANGUAGES, translate, type Lang } from '~/modules/kiosk/words';
 
   const cfg = JSON.parse(document.getElementById('kiosk-config')!.textContent!) as {
+    languages: Lang[];
     basketKey: string;
     allergenNames: Record<string, string>;
     allergenShort: Record<string, string>;
@@ -458,6 +486,66 @@ const howPay = offer.howPay;
     theme: { setting: ThemeSetting; nightFrom: string; dayFrom: string };
   };
   let menu: MenuData = JSON.parse(document.getElementById('menu-data')!.textContent!);
+
+  // ---- Language (#18): the kiosk is written in English. Marked text ([data-tr], [data-tr-ph] for placeholders and
+  // labels) and what this script writes go through translate(); text without a translation stays as it is. Dishes
+  // show the owner's translations where they've added them. The next customer starts in English.
+  let lang: Lang = 'en';
+  const tr = (en: string) => translate(lang, en);
+  const englishOf = new WeakMap<Text, string>();
+  const englishAttrs = new WeakMap<Element, { placeholder: string | null; label: string | null }>();
+  /** Translate an element's own text (not its children's, so icons and numbers inside stay), remembering the English. */
+  function trEl(el: Element) {
+    for (const node of el.childNodes) {
+      if (node.nodeType !== Node.TEXT_NODE || !node.textContent!.trim()) continue;
+      const t = node as Text;
+      const en = englishOf.get(t) ?? t.data.trim();
+      englishOf.set(t, en);
+      const next = t.data.replace(/^(\s*)[\s\S]*?(\s*)$/, (_, lead: string, tail: string) => lead + tr(en) + tail);
+      if (t.data !== next) t.data = next;
+    }
+  }
+  function trAttrs(el: Element) {
+    const en = englishAttrs.get(el) ?? { placeholder: el.getAttribute('placeholder'), label: el.getAttribute('aria-label') };
+    englishAttrs.set(el, en);
+    if (en.placeholder) el.setAttribute('placeholder', tr(en.placeholder));
+    if (en.label) el.setAttribute('aria-label', tr(en.label));
+  }
+  function localise(root: ParentNode = document) {
+    root.querySelectorAll('[data-tr]').forEach(trEl);
+    root.querySelectorAll('[data-tr-ph]').forEach(trAttrs);
+  }
+  /** Put English into marked text, shown in the current language. */
+  function say(el: Element, en: string) {
+    el.textContent = en;
+    trEl(el);
+  }
+  const langDialog = document.querySelector<HTMLDialogElement>('#lang-dialog');
+  function setLang(l: Lang) {
+    lang = l;
+    document.documentElement.lang = l;
+    localise();
+    document.querySelectorAll<HTMLElement>('[data-lang]').forEach((b) => b.classList.toggle('on', b.dataset.lang === l));
+    const short = document.querySelector('[data-lang-short]');
+    if (short) short.textContent = LANGUAGES[l].short;
+    renderBasket();
+    applyAllergies();
+  }
+  // On the welcome screen and the menu; picking one on the welcome screen doesn't start an order.
+  document.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    const pick = t.closest<HTMLElement>('[data-lang]')?.dataset.lang;
+    if (pick && cfg.languages.includes(pick as Lang)) {
+      e.stopPropagation();
+      setLang(pick as Lang);
+      langDialog?.close();
+    } else if (t.closest('[data-lang-open]')) {
+      langDialog?.showModal();
+    } else if (t === langDialog) {
+      langDialog.close();
+    }
+  }, { capture: true });
+  queueMicrotask(() => setLang('en'));
   const basket = new Basket(cfg.basketKey, menu);
   const fmt = (p: number) => `£${(p / 100).toFixed(2)}`;
   const $ = <T = HTMLElement,>(sel: string, el: { querySelector(s: string): unknown } = document) => el.querySelector(sel) as T;
@@ -482,9 +570,9 @@ const howPay = offer.howPay;
           ${photo ? `<img src="${escapeHtml(photo)}" alt="">` : '<span class="ln-ph"></span>'}
           <div><b>${escapeHtml(basket.lineName(l))}</b>${names.length ? `<small>${names.map(escapeHtml).join(' · ')}</small>` : ''}
             <div class="step">
-              <button data-step="-1" data-line="${i}" aria-label="${l.quantity > 1 ? 'One fewer' : 'Remove'}">${svg(l.quantity > 1 ? ICON.minus : ICON.trash)}</button>
+              <button data-step="-1" data-line="${i}" aria-label="${tr(l.quantity > 1 ? 'One fewer' : 'Remove')}">${svg(l.quantity > 1 ? ICON.minus : ICON.trash)}</button>
               <em>${l.quantity}</em>
-              <button data-step="1" data-line="${i}" aria-label="One more">${svg(ICON.plus)}</button>
+              <button data-step="1" data-line="${i}" aria-label="${tr('One more')}">${svg(ICON.plus)}</button>
             </div>
           </div>
           <span class="price">${fmt(basket.lineTotal(l))}</span>
@@ -492,7 +580,7 @@ const howPay = offer.howPay;
       })
       .join('');
     const count = lines.reduce((n, l) => n + l.quantity, 0);
-    $('[data-count]').textContent = count ? `${count} item${count === 1 ? '' : 's'}` : '';
+    $('[data-count]').textContent = count ? tr(`${count} item${count === 1 ? '' : 's'}`) : '';
     $('[data-empty]').hidden = lines.length > 0;
     $('[data-lines]').hidden = lines.length === 0;
     $('[data-total]').textContent = fmt(basket.total);
@@ -511,7 +599,10 @@ const howPay = offer.howPay;
   $('[data-clear]').addEventListener('click', () => {
     basket.clear();
     engaged = false; // Start again: this customer is done (a pause can take effect now, D42)
-    renderBasket();
+    // The next customer starts with no dietary needs and in English (setLang redraws the basket and the marking).
+    avoid.clear();
+    eats = null;
+    setLang('en');
   });
 
   // ---- Item sheet: size, modifier lists, allergens, quantity
@@ -522,7 +613,7 @@ const howPay = offer.howPay;
 
   function ruleText(min: number, max: number) {
     const single = max === 1;
-    return min > 0 && single ? 'Required' : min > 0 ? `Choose ${min}–${max}` : single ? 'Optional' : `Up to ${max}`;
+    return tr(min > 0 && single ? 'Required' : min > 0 ? `Choose ${min}–${max}` : single ? 'Optional' : `Up to ${max}`);
   }
 
   function renderSizes(item: MenuDataItem): string {
@@ -533,11 +624,11 @@ const howPay = offer.howPay;
         (v) => `<label class="choice${v.soldOut ? ' is-out' : ''}">
           <input type="radio" name="size" value="${v.id}" ${v.id === first?.id ? 'checked' : ''} ${v.soldOut ? 'disabled' : ''}>
           <span class="choice-name">${escapeHtml(v.name)}</span>
-          <span class="choice-price">${v.soldOut ? 'Sold out' : fmt(v.pricePence)}</span>
+          <span class="choice-price">${v.soldOut ? tr('Sold out') : fmt(v.pricePence)}</span>
         </label>`,
       )
       .join('');
-    return `<fieldset class="sizes"><legend><span>Size</span><small>Choose 1</small></legend><div class="choices">${choices}</div></fieldset>`;
+    return `<fieldset class="sizes"><legend><span>${tr('Size')}</span><small>${tr('Choose 1')}</small></legend><div class="choices">${choices}</div></fieldset>`;
   }
 
   // ---- Dietary needs? (#17): what this customer eats (vegetarian or vegan) and the allergens they avoid; cleared
@@ -555,13 +646,13 @@ const howPay = offer.howPay;
   /** In full: "Not vegan · Contains gluten, milk"; empty when it suits. */
   const problems = (x: Suitable) => {
     const w = why(x);
-    return [w.diet, w.names.length ? `Contains ${w.names.join(', ')}` : ''].filter(Boolean);
+    return [w.diet, w.names.length ? `Contains ${w.names.join(', ')}` : ''].filter(Boolean).map(tr);
   };
   /** Short, for a Popular card: the first reason and how many more ("Not vegan +1", "Contains milk +1"). */
   const problemShort = (x: Suitable) => {
     const w = why(x);
     const all = [w.diet, ...w.names.map((n) => `Contains ${n}`)].filter(Boolean);
-    return all.length ? `${all[0]}${all.length > 1 ? ` +${all.length - 1}` : ''}` : '';
+    return all.length ? `${tr(all[0]!)}${all.length > 1 ? ` +${all.length - 1}` : ''}` : '';
   };
 
   /** Dim and mark the dishes that don't suit, and keep the button and dialog in step. */
@@ -569,7 +660,7 @@ const howPay = offer.howPay;
     const n = avoid.size;
     const label = eats ? `${eats === 'vegan' ? 'Vegan' : 'Vegetarian'}${n ? ` +${n}` : ''}` : n ? `Avoiding ${n}` : 'Dietary needs?';
     $('[data-allergy-open]').classList.toggle('on', !!eats || n > 0);
-    $('[data-alg-label]').textContent = label;
+    $('[data-alg-label]').textContent = tr(label);
     const count = n + (eats ? 1 : 0);
     $('[data-alg-count]', allergyDialog).textContent = count ? ` (${count})` : '';
     allergyDialog.querySelectorAll<HTMLElement>('[data-alg], [data-eat]').forEach((o) => {
@@ -621,7 +712,7 @@ const howPay = offer.howPay;
           <input type="${single ? 'radio' : 'checkbox'}" name="l_${l.id}" value="${m.id}" ${m.isDefault && !m.soldOut ? 'checked' : ''} ${m.soldOut ? 'disabled' : ''}>
           ${m.imageUrl ? `<img class="choice-photo" src="${escapeHtml(m.imageUrl)}" alt="">` : `<span class="choice-ic">${single ? '' : svg(ICON.plus)}${svg(ICON.check)}</span>`}
           <span class="choice-name">${escapeHtml(m.name)}${problems(m).length ? `<small class="choice-warn">${escapeHtml(problems(m).join(' · '))}</small>` : ''}</span>
-          <span class="choice-price">${m.soldOut ? 'Sold out' : m.pricePence ? `+${fmt(m.pricePence)}` : ''}</span>
+          <span class="choice-price">${m.soldOut ? tr('Sold out') : m.pricePence ? `+${fmt(m.pricePence)}` : ''}</span>
         </label>`,
       )
       .join('');
@@ -640,7 +731,7 @@ const howPay = offer.howPay;
     photo.hidden = !item.imageUrl;
     // Coloured like the photo labels: spicy red, the rest (vegetarian, vegan, gluten free) green.
     const tagsEl = $('[data-p-tags]', productDialog);
-    tagsEl.innerHTML = item.tags.map((t) => `<span class="tag${t === 'Spicy' ? ' hot' : ''}">${cfg.tagIcons[t] ? svg(cfg.tagIcons[t]!, 14) : ''}${escapeHtml(t)}</span>`).join('');
+    tagsEl.innerHTML = item.tags.map((t) => `<span class="tag${t === 'Spicy' ? ' hot' : ''}">${cfg.tagIcons[t] ? svg(cfg.tagIcons[t]!, 14) : ''}${escapeHtml(tr(t))}</span>`).join('');
     tagsEl.hidden = !item.tags.length;
   }
 
@@ -675,8 +766,8 @@ const howPay = offer.howPay;
     const mods = item.lists.flatMap((l) => l.modifiers.filter((m) => ids.includes(m.id)));
     const allergens = combinedAllergens(item.allergens, mods.map((m) => m.allergens));
     $('[data-p-allergens]', productDialog).innerHTML = allergens.length
-      ? `<ul>${allergens.map((k) => `<li${avoid.has(k) ? ' class="hit"' : ''}>${cfg.allergenIcons[k] ? svg(cfg.allergenIcons[k]!, 20) : ''}${escapeHtml(cfg.allergenNames[k] ?? k)}</li>`).join('')}</ul>`
-      : '<p class="none">No declared allergens.</p>';
+      ? `<ul>${allergens.map((k) => `<li${avoid.has(k) ? ' class="hit"' : ''}>${cfg.allergenIcons[k] ? svg(cfg.allergenIcons[k]!, 20) : ''}${escapeHtml(tr(cfg.allergenNames[k] ?? k))}</li>`).join('')}</ul>`
+      : `<p class="none">${tr('No declared allergens.')}</p>`;
     $('[data-p-price]', productDialog).textContent = fmt(basket.lineTotal({ variationId: variation.id, quantity: current.qty, modifierIds: ids }));
     $('[data-p-qty]', productDialog).textContent = String(current.qty);
     $<HTMLButtonElement>('[data-p-add]', productDialog).disabled = !ok;
@@ -739,7 +830,7 @@ const howPay = offer.howPay;
   let noticeTimer: number | undefined;
   function notify(text: string) {
     const el = $('[data-notice]');
-    el.textContent = text;
+    el.textContent = tr(text);
     el.hidden = false;
     window.clearTimeout(noticeTimer);
     noticeTimer = window.setTimeout(() => (el.hidden = true), 10_000);
@@ -801,9 +892,10 @@ const howPay = offer.howPay;
     for (const sel of ['[data-splash-note]']) {
       const note = doc.querySelector(sel);
       const el = $(sel);
-      el.textContent = note?.textContent ?? '';
+      say(el, note?.textContent ?? '');
       el.hidden = !note || note.hasAttribute('hidden');
     }
+    localise(); // the server's HTML is in English
     menu = JSON.parse(fresh);
     const dropped = basket.setMenu(menu);
     renderBasket();
@@ -844,8 +936,8 @@ const howPay = offer.howPay;
       document.querySelectorAll<HTMLElement>('[data-badge]').forEach((el) => {
         el.hidden = !badge;
         for (const l of ['quiet', 'normal', 'busy']) el.classList.toggle(`lvl-${l}`, badge?.level === l);
-        el.querySelector('[data-badge-head]')!.textContent = badge?.headline ?? '';
-        el.querySelector('[data-badge-text]')!.textContent = badge?.sentence ?? '';
+        say(el.querySelector('[data-badge-head]')!, badge?.headline ?? '');
+        say(el.querySelector('[data-badge-text]')!, badge?.sentence ?? '');
         el.dataset.readyIn = badge?.readyIn ?? '';
       });
     } catch {
@@ -887,12 +979,12 @@ const howPay = offer.howPay;
     // The waiting time they saw when ordering: "Ready in about 10–15 minutes".
     const wait = document.querySelector<HTMLElement>('[data-badge]:not([hidden])')?.dataset.readyIn ?? '';
     const readyIn = $('.ready-in', payDialog);
-    readyIn.textContent = wait;
+    say(readyIn, wait);
     readyIn.hidden = !wait;
     $('[data-cash-due]', payDialog).hidden = due === null;
     if (due) {
       $('[data-cash-amount]', payDialog).textContent = fmt(due.pence);
-      $('[data-due-how]', payDialog).textContent = due.how;
+      $('[data-due-how]', payDialog).textContent = due.how ? ` ${tr(due.how.trim())}` : '';
     }
     // What they ordered, beside the number, from the basket before it's emptied.
     $('[data-mini]', payDialog).innerHTML =
@@ -901,7 +993,7 @@ const howPay = offer.howPay;
           const photo = basket.item(l)?.imageUrl;
           return `<li>${photo ? `<img src="${escapeHtml(photo)}" alt="">` : '<span></span>'}${l.quantity} × ${escapeHtml(basket.lineName(l))}<b>${fmt(basket.lineTotal(l))}</b></li>`;
         })
-        .join('') + `<li class="sum">Total<b>${fmt(basket.total)}</b></li>`;
+        .join('') + `<li class="sum">${tr('Total')}<b>${fmt(basket.total)}</b></li>`;
     setPayState('paid');
     orderId = null;
     basket.clear();
@@ -963,8 +1055,9 @@ const howPay = offer.howPay;
     // The next customer starts with no allergies chosen.
     avoid.clear();
     eats = null;
-    applyAllergies();
+    setLang('en'); // also redraws the dietary marking
     if (allergyDialog.open) allergyDialog.close();
+    if (langDialog?.open) langDialog.close();
     if (payDialog.open) payDialog.close();
     if (productDialog.open) productDialog.close('cancel');
     $('.menu').scrollTo({ top: 0 });
@@ -979,9 +1072,9 @@ const howPay = offer.howPay;
     const btn = e.currentTarget as HTMLButtonElement;
     if (!orderId) return;
     btn.disabled = true;
-    btn.textContent = 'Cancelling…';
+    say(btn, 'Cancelling…');
     await actions.cancelCardPayment({ orderId }).catch(() => {});
-    window.setTimeout(() => ((btn.disabled = false), (btn.textContent = 'Cancel')), 4000);
+    window.setTimeout(() => ((btn.disabled = false), say(btn, 'Cancel')), 4000);
   });
 
   payDialog.addEventListener('cancel', (e) => e.preventDefault()); // no Esc while paying
@@ -1069,11 +1162,11 @@ const howPay = offer.howPay;
       if (!basket.lines.length && !productDialog.open) return showSplash();
       if (orderId) return armIdle(); // paying: never interrupt
       let left = cfg.warningSeconds;
-      $('[data-idle-left]', idleDialog).textContent = String(left);
+      say($('[data-idle-left]', idleDialog), `Starting again in ${left} seconds.`);
       idleDialog.showModal();
       countdown = window.setInterval(() => {
         left -= 1;
-        $('[data-idle-left]', idleDialog).textContent = String(left);
+        say($('[data-idle-left]', idleDialog), `Starting again in ${left} seconds.`);
         if (left <= 0) {
           window.clearInterval(countdown);
           idleDialog.close();
@@ -1201,7 +1294,15 @@ const howPay = offer.howPay;
   /* Dietary needs? (#17), sized as in the working design. */
   .alg-btn { margin-left: auto; display: inline-flex; align-items: center; gap: 10px; height: 52px; padding: 0 20px; border-radius: 999px; background: var(--surface); border: 1.5px solid var(--line); font-size: 16px; font-weight: 600; flex: none; }
   .alg-btn.on { border-color: var(--ink); background: var(--ink); color: var(--on-ink); }
-  .alg-btn + .dn { margin-left: 0; }
+  .alg-btn + .dn, .lang-btn + .dn { margin-left: 0; }
+  /* Language (#18), as in the working design: a pill on the menu, a row of choices on the welcome screen. */
+  .lang-btn { display: inline-flex; align-items: center; gap: 8px; height: 52px; padding: 0 18px; border-radius: 999px; background: var(--surface); border: 1.5px solid var(--line); font-size: 16px; font-weight: 600; flex: none; }
+  .langs { display: flex; gap: 8px; margin-top: 20px; align-self: stretch; }
+  .lp { flex: 1; height: 52px; border-radius: 999px; background: var(--soft); display: grid; place-items: center; font-size: 16px; font-weight: 600; }
+  .lp.on { background: var(--surface); box-shadow: inset 0 0 0 2px var(--ink); }
+  #lang-dialog { width: min(420px, calc(100% - 64px)); padding: 24px; border-radius: 20px; box-shadow: 0 24px 60px rgb(0 0 0 / .3); }
+  .lang-list { display: grid; gap: 10px; }
+  .lp.big { height: 68px; font-size: 20px; }
   .dn { margin-left: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; width: 112px; padding: 4px; border-radius: 999px; background: var(--soft); }
   .dn button { height: 44px; border-radius: 999px; display: grid; place-items: center; color: var(--muted); transition: background .15s, color .15s; }
   .dn button.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / .15); }

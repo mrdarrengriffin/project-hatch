@@ -1,3 +1,4 @@
+import type { FeatureId } from '~/modules/features/catalogue';
 import { allows, type Need } from '../staff/permissions';
 import type { SettingsGroup } from './resolve';
 import { businessSettings, kdsSettings, kioskSettings, orderingSettings, paymentSettings, printingSettings, stockSettings } from './groups';
@@ -14,7 +15,12 @@ export interface SectionPart {
   group: SettingsGroup;
   heading?: string;
   keys: string[];
+  /** Shown and saved only when the business has this optional feature (D58). */
+  feature?: FeatureId;
 }
+
+/** The parts a business sees: those of optional features it hasn't got are left out. */
+export const partsWith = (parts: SectionPart[], has: Set<FeatureId>) => parts.filter((p) => !p.feature || has.has(p.feature));
 
 export interface Section {
   id: string;
@@ -60,6 +66,7 @@ export const SECTIONS: Section[] = [
       { group: orderingSettings, heading: 'When you are paused or closed', keys: ['pauseMinutes', 'pauseMessage', 'closedMessage'] },
       { group: kioskSettings, heading: 'Day or night', keys: ['theme', 'nightFrom', 'dayFrom'] },
       { group: kioskSettings, heading: 'Ordering', keys: ['askCustomerName', 'showLocation', 'quickAdd'] },
+      { group: kioskSettings, heading: 'Languages', keys: ['offerPolish', 'offerSpanish', 'offerFrench'], feature: 'languages' },
       { group: kioskSettings, heading: 'After ordering', keys: ['thankYouHeading', 'thankYouMessage', 'returnAfterOrderSeconds'] },
       { group: kioskSettings, heading: 'If nobody touches the screen', keys: ['inactivityMinutes', 'inactivityWarningSeconds'] },
     ],
@@ -184,6 +191,9 @@ export const FIELD_TEXT: Record<string, { label: string; help?: string }> = {
   'printing.buzzerEnd': { label: 'Beeps when a receipt is cut' },
   'printing.openCashDrawer': { label: 'Open the cash drawer for cash orders', help: 'Needs a cash drawer plugged into the printer.' },
 
+  'kiosk.offerPolish': { label: 'Polski (Polish)', help: 'Customers can switch the kiosk to this language; it goes back to English for the next customer. Dishes show your translations where you’ve added them.' },
+  'kiosk.offerSpanish': { label: 'Español (Spanish)' },
+  'kiosk.offerFrench': { label: 'Français (French)' },
   'stock.clearSoldOutAtClose': { label: 'Clear sold-out items when you close', help: 'Items marked sold out come back for the next shift.' },
   'stock.lowStockOnKds': { label: 'Warn the kitchen when stock runs low' },
   'ordering.menuId': { label: 'Menu on sale' },

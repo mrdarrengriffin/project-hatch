@@ -76,6 +76,10 @@ export const kioskSettings = defineGroup({
     theme: z.enum(['day', 'night', 'auto']).default('day'),
     nightFrom: z.string().regex(/^\d{2}:\d{2}$/).default('18:00'),
     dayFrom: z.string().regex(/^\d{2}:\d{2}$/).default('06:00'),
+    /** Languages customers can switch to, besides English (the "languages" feature, #18). */
+    offerPolish: z.boolean().default(false),
+    offerSpanish: z.boolean().default(false),
+    offerFrench: z.boolean().default(false),
   }),
 });
 

@@ -1,3 +1,4 @@
+import { features } from '~/modules/features/service';
 import { defineAction } from 'astro:actions';
 import { z } from 'astro/zod';
 import { can } from '~/server/actions';
@@ -7,7 +8,7 @@ import { menuWrite } from '~/modules/catalogue/actions';
 import { currentBrand, updateBrandDetails } from '~/modules/tenancy/service';
 import { readSettingsForm } from './form';
 import { getOverrides, saveOverrides } from './service';
-import { formParts, type SectionPart } from './sections';
+import { formParts, partsWith, type SectionPart } from './sections';
 
 /** Settings forms. Settings shape what kiosks show, so screens are told to refresh. */
 export const settingsActions = {
@@ -37,7 +38,7 @@ export const settingsActions = {
       if (!found) throw new AppError('Unknown settings.');
       if (!allows(ctx.user, found.need)) throw new AppError(found.need === 'owner' ? 'Only the owner can change these settings.' : 'You don’t have access to change these settings.', 'forbidden');
       const byGroup = new Map<string, { group: SectionPart['group']; keys: string[] }>();
-      for (const p of found.parts) {
+      for (const p of partsWith(found.parts, await features(ctx))) {
         const g = byGroup.get(p.group.id) ?? { group: p.group, keys: [] };
         g.keys.push(...p.keys);
         byGroup.set(p.group.id, g);

@@ -11,6 +11,10 @@ export const FEATURES = {
     name: 'AI',
     description: 'AI menu photos. A paid extra; which models it uses is set under AI.',
   },
+  languages: {
+    name: 'Kiosk languages',
+    description: 'Customers can switch the kiosk to Polish, Spanish or French; the owner picks which, and types translations of the menu.',
+  },
 } as const satisfies Record<string, { name: string; description: string }>;
 
 export type FeatureId = keyof typeof FEATURES;
