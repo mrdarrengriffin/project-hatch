@@ -72,6 +72,8 @@ const icon = {
   bag: 'M5 8h14l-1 12H6zM9 8V6a3 3 0 016 0v2',
   sun: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
   moon: 'M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z',
+  close: 'M6 6l12 12M18 6L6 18',
+  check: 'M5 12.5l4.5 4.5L19 7.5',
 };
 // Day or night now (kiosk.theme), set before first paint so the page never flashes the other one.
 const night = isNight(kiosk.theme, kiosk.nightFrom, kiosk.dayFrom, londonTime());
@@ -113,6 +115,7 @@ const menuData: MenuData = Object.fromEntries(
 const config = {
   basketKey: `hatch:basket:${tenant.slug}:${brand.slug}`,
   allergenNames: ALLERGENS,
+  allergenShort: ALLERGEN_SHORT,
   allergenIcons: ALLERGEN_ICONS,
   // Keyed by the tag's words, as the menu data carries them.
   tagIcons: Object.fromEntries(Object.entries(DIETARY_ICONS).map(([k, path]) => [DIETARY_TAGS[k as keyof typeof DIETARY_TAGS], path])),
@@ -138,6 +141,11 @@ const howPay = offer.howPay;
     <header class="top">
       <div class="mark" aria-hidden="true">{initials}</div>
       <h1>{brand.name} <small>{location && `${location.name} · `}Full menu · {dishCount} {dishCount === 1 ? 'dish' : 'dishes'}</small></h1>
+      {/* Any allergies? (#17): dims and marks the dishes and extras that contain what the customer avoids. */}
+      <button class="alg-btn" data-allergy-open>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d={icon.shield} /></svg>
+        <span data-alg-label>Any allergies?</span>
+      </button>
       <div class="dn" role="group" aria-label="Day or night">
         <button data-theme-pick="day" aria-label="Day"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d={icon.sun} /></svg></button>
         <button data-theme-pick="night" aria-label="Night"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icon.moon} /></svg></button>
@@ -179,7 +187,7 @@ const howPay = offer.howPay;
                 {imageUrl(i.imageKey) && <img class="pim" src={imageUrl(i.imageKey)} alt="" loading="lazy" decoding="async" />}
                 <span class="price pp">{priceFor(i)}</span>
                 <span class="pb">
-                  {i.soldOut && <span class="pw">Sold out today</span>}
+                  {i.soldOut ? <span class="pw">Sold out today</span> : <span class="pw" data-warn hidden></span>}
                   <span class="pn">{i.name}</span>
                 </span>
               </button>
@@ -204,8 +212,9 @@ const howPay = offer.howPay;
                     <span class="bd">
                       <span class="head"><span class="nm">{i.name}</span><span class="price">{priceFor(i)}</span></span>
                       {i.description && <span class="ds">{i.description}</span>}
+                      <span class="warn" data-warn hidden></span>
                       <span class="algw">
-                        {i.allergens.length ? i.allergens.map((a) => <span><Fragment set:html={iconSvg(ALLERGEN_ICONS[a], 12)} />{ALLERGEN_SHORT[a]}</span>) : <span class="ok">No declared allergens</span>}
+                        {i.allergens.length ? i.allergens.map((a) => <span data-a={a}><Fragment set:html={iconSvg(ALLERGEN_ICONS[a], 12)} />{ALLERGEN_SHORT[a]}</span>) : <span class="ok">No declared allergens</span>}
                       </span>
                     </span>
                   </button>
@@ -290,6 +299,30 @@ const howPay = offer.howPay;
     </div>
     <div class="wel-r">{hero ? <img class="wel-ph" src={hero.photo} alt="" /> : <span class="wel-none">{initials}</span>}</div>
   </div>
+
+  <dialog id="allergy-dialog" aria-label="Allergies">
+    <div class="alg-h">
+      <div>
+        <h2>Any allergies?</h2>
+        <p>Choose what you avoid. Dishes that contain it are dimmed and marked.</p>
+      </div>
+      <button class="alg-x" data-alg-close aria-label="Close"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d={icon.close} /></svg></button>
+    </div>
+    <div class="alg-grid">
+      {Object.entries(ALLERGEN_SHORT).map(([a, name]) => (
+        <button class="alg-opt" data-alg={a} aria-pressed="false">
+          <Fragment set:html={iconSvg(ALLERGEN_ICONS[a as keyof typeof ALLERGEN_ICONS], 28)} />
+          <span>{name}</span>
+          <i><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icon.check} /></svg></i>
+        </button>
+      ))}
+    </div>
+    <p class="alg-small">We take care, but can’t rule out traces. Ask the team at the window if you’re unsure.</p>
+    <div class="alg-f">
+      <button class="alg-b ghost" data-alg-clear>Clear all</button>
+      <button class="alg-b solid" data-alg-close>Show menu<span data-alg-count></span></button>
+    </div>
+  </dialog>
 
   <dialog id="idle-dialog">
     <div class="idle">
@@ -401,6 +434,7 @@ const howPay = offer.howPay;
   const cfg = JSON.parse(document.getElementById('kiosk-config')!.textContent!) as {
     basketKey: string;
     allergenNames: Record<string, string>;
+    allergenShort: Record<string, string>;
     allergenIcons: Record<string, string>;
     tagIcons: Record<string, string>;
     splash: boolean;
@@ -492,14 +526,62 @@ const howPay = offer.howPay;
     return `<fieldset class="sizes"><legend><span>Size</span><small>Choose 1</small></legend><div class="choices">${choices}</div></fieldset>`;
   }
 
+  // ---- Any allergies? (#17): what this customer avoids; cleared when they finish.
+  const avoid = new Set<string>();
+  const allergyDialog = $<HTMLDialogElement>('#allergy-dialog');
+  const avoided = (allergens: readonly string[]) => allergens.filter((a) => avoid.has(a));
+  const avoidedNames = (allergens: readonly string[]) => avoided(allergens).map((a) => (cfg.allergenShort[a] ?? a).toLowerCase());
+
+  /** Dim and mark the dishes that contain something avoided, and keep the button and dialog in step. */
+  function applyAllergies() {
+    const n = avoid.size;
+    const btn = $('[data-allergy-open]');
+    btn.classList.toggle('on', n > 0);
+    $('[data-alg-label]').textContent = n ? `Avoiding ${n}` : 'Any allergies?';
+    $('[data-alg-count]', allergyDialog).textContent = n ? ` (${n})` : '';
+    allergyDialog.querySelectorAll<HTMLElement>('[data-alg]').forEach((o) => {
+      const on = avoid.has(o.dataset.alg!);
+      o.classList.toggle('on', on);
+      o.setAttribute('aria-pressed', String(on));
+    });
+    document.querySelectorAll<HTMLElement>('.menu [data-item-id]').forEach((el) => {
+      const item = menu[el.dataset.itemId!];
+      const names = item ? avoidedNames(item.allergens) : [];
+      el.classList.toggle('blk', names.length > 0);
+      const warn = el.querySelector<HTMLElement>('[data-warn]');
+      if (warn) {
+        // Popular cards have room for one: "Contains milk +1".
+        warn.textContent = !names.length ? '' : el.classList.contains('pc') ? `Contains ${names[0]}${names.length > 1 ? ` +${names.length - 1}` : ''}` : `Contains ${names.join(', ')}`;
+        warn.hidden = !names.length;
+      }
+      el.querySelectorAll<HTMLElement>('.algw [data-a]').forEach((s) => s.classList.toggle('hit', avoid.has(s.dataset.a!)));
+    });
+  }
+
+  $('[data-allergy-open]').addEventListener('click', () => allergyDialog.showModal());
+  allergyDialog.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    const opt = t.closest<HTMLElement>('[data-alg]');
+    if (opt) {
+      const a = opt.dataset.alg!;
+      avoid.has(a) ? avoid.delete(a) : avoid.add(a);
+      applyAllergies();
+    } else if (t.closest('[data-alg-clear]')) {
+      avoid.clear();
+      applyAllergies();
+    } else if (t.closest('[data-alg-close]') || t === allergyDialog) {
+      allergyDialog.close();
+    }
+  });
+
   function renderList(l: MenuDataList): string {
     const single = l.maxSelect === 1;
     const choices = l.modifiers
       .map(
-        (m) => `<label class="choice${m.soldOut ? ' is-out' : ''}">
+        (m) => `<label class="choice${m.soldOut ? ' is-out' : ''}${avoided(m.allergens).length ? ' is-avoid' : ''}">
           <input type="${single ? 'radio' : 'checkbox'}" name="l_${l.id}" value="${m.id}" ${m.isDefault && !m.soldOut ? 'checked' : ''} ${m.soldOut ? 'disabled' : ''}>
           ${m.imageUrl ? `<img class="choice-photo" src="${escapeHtml(m.imageUrl)}" alt="">` : `<span class="choice-ic">${single ? '' : svg(ICON.plus)}${svg(ICON.check)}</span>`}
-          <span class="choice-name">${escapeHtml(m.name)}</span>
+          <span class="choice-name">${escapeHtml(m.name)}${avoided(m.allergens).length ? `<small class="choice-warn">Contains ${escapeHtml(avoidedNames(m.allergens).join(', '))}</small>` : ''}</span>
           <span class="choice-price">${m.soldOut ? 'Sold out' : m.pricePence ? `+${fmt(m.pricePence)}` : ''}</span>
         </label>`,
       )
@@ -554,7 +636,7 @@ const howPay = offer.howPay;
     const mods = item.lists.flatMap((l) => l.modifiers.filter((m) => ids.includes(m.id)));
     const allergens = combinedAllergens(item.allergens, mods.map((m) => m.allergens));
     $('[data-p-allergens]', productDialog).innerHTML = allergens.length
-      ? `<ul>${allergens.map((k) => `<li>${cfg.allergenIcons[k] ? svg(cfg.allergenIcons[k]!, 20) : ''}${escapeHtml(cfg.allergenNames[k] ?? k)}</li>`).join('')}</ul>`
+      ? `<ul>${allergens.map((k) => `<li${avoid.has(k) ? ' class="hit"' : ''}>${cfg.allergenIcons[k] ? svg(cfg.allergenIcons[k]!, 20) : ''}${escapeHtml(cfg.allergenNames[k] ?? k)}</li>`).join('')}</ul>`
       : '<p class="none">No declared allergens.</p>';
     $('[data-p-price]', productDialog).textContent = fmt(basket.lineTotal({ variationId: variation.id, quantity: current.qty, modifierIds: ids }));
     $('[data-p-qty]', productDialog).textContent = String(current.qty);
@@ -647,7 +729,7 @@ const howPay = offer.howPay;
       return true;
     };
     const scroll = menuEl.scrollTop;
-    if (swap('.menu')) menuEl.scrollTo({ top: scroll, behavior: 'instant' });
+    if (swap('.menu')) (menuEl.scrollTo({ top: scroll, behavior: 'instant' }), applyAllergies());
     if (swap('[data-tabs]')) markTab();
     swap('[data-banner]');
     $('#menu-data').textContent = fresh;
@@ -839,6 +921,10 @@ const howPay = offer.howPay;
 
   function resetKiosk() {
     window.clearTimeout(polling);
+    // The next customer starts with no allergies chosen.
+    avoid.clear();
+    applyAllergies();
+    if (allergyDialog.open) allergyDialog.close();
     if (payDialog.open) payDialog.close();
     if (productDialog.open) productDialog.close('cancel');
     $('.menu').scrollTo({ top: 0 });
@@ -1054,6 +1140,7 @@ const howPay = offer.howPay;
   :global(:root[data-theme='night'] dialog::backdrop) { background: rgb(0 0 0 / .62); }
   :global(:root[data-theme='night']) .menu :global(.mr:not(:disabled) .ph) { filter: brightness(.92); }
   :global(:root[data-theme='night']) .menu :global(.mr:disabled .ph) { filter: grayscale(1) brightness(.45); }
+  :global(:root[data-theme='night']) .menu :global(.mr.blk:not(:disabled) .ph) { filter: grayscale(.85); }
   :global(:root[data-theme='night']) .menu :global(.flag) { background: rgb(20 17 15 / .85); }
   /* Inter for everything, smoothed, as in the working kiosk design. */
   :global(body) { font-family: var(--font-inter); -webkit-font-smoothing: antialiased; transition: background-color .3s, color .3s; }
@@ -1071,6 +1158,10 @@ const howPay = offer.howPay;
   }
   .top h1 { font-size: 28px; font-weight: 800; letter-spacing: -.025em; display: flex; align-items: baseline; gap: 12px; }
   .top h1 small { font-size: 16px; font-weight: 600; color: var(--muted); letter-spacing: 0; }
+  /* Any allergies? (#17), sized as in the working design. */
+  .alg-btn { margin-left: auto; display: inline-flex; align-items: center; gap: 10px; height: 52px; padding: 0 20px; border-radius: 999px; background: var(--surface); border: 1.5px solid var(--line); font-size: 16px; font-weight: 600; flex: none; }
+  .alg-btn.on { border-color: var(--ink); background: var(--ink); color: var(--on-ink); }
+  .alg-btn + .dn { margin-left: 0; }
   .dn { margin-left: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; width: 112px; padding: 4px; border-radius: 999px; background: var(--soft); }
   .dn button { height: 44px; border-radius: 999px; display: grid; place-items: center; color: var(--muted); transition: background .15s, color .15s; }
   .dn button.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / .15); }
@@ -1136,6 +1227,14 @@ const howPay = offer.howPay;
   .menu :global(.mr .ds) { font-size: 13px; color: var(--muted); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .menu :global(.algw) { display: flex; flex-wrap: wrap; gap: 3px 5px; margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line); font-size: 10.5px; }
   .menu :global(.algw span) { display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 4px; background: var(--soft); color: var(--muted); font-weight: 500; white-space: nowrap; }
+  .menu :global(.algw span.hit) { color: var(--hit); background: color-mix(in srgb, var(--hit) 12%, transparent); }
+  .menu :global(.mr .warn) { font-size: 12px; font-weight: 700; color: var(--hit); }
+  .menu :global(.warn[hidden]), .menu :global(.pw[hidden]) { display: none; }
+  .menu :global(.mr.blk .ph) { filter: grayscale(.85); opacity: .5; }
+  .menu :global(.mr.blk .nm), .menu :global(.mr.blk .price), .menu :global(.mr.blk .ds) { opacity: .55; }
+  .menu :global(.pc.blk .pim) { filter: grayscale(.85); opacity: .55; }
+  .menu :global(.pc.blk .pn) { opacity: .75; }
+  .menu :global(.pc .pw[data-warn]) { background: var(--hit); color: #fff; }
   .menu :global(.algw .ok) { background: none; padding-left: 0; color: var(--ok-fg); font-weight: 600; }
   .menu :global(.mr:disabled .ph) { filter: grayscale(1) brightness(.8); }
   .menu :global(.mr:disabled .nm), .menu :global(.mr:disabled .price) { color: var(--muted); }
@@ -1199,6 +1298,8 @@ const howPay = offer.howPay;
   .sh-alg :global(ul) { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; font-size: 15px; font-weight: 600; }
   .sh-alg :global(li) { display: flex; align-items: center; gap: 8px; }
   .sh-alg :global(li svg) { flex: none; color: var(--muted); }
+  .sh-alg :global(li.hit) { color: var(--hit); }
+  .sh-alg :global(li.hit svg) { color: var(--hit); }
   .sh-alg :global(.none) { color: var(--ok-fg); font-weight: 600; }
   .sh-alg .note { margin-top: 10px; color: var(--muted); font-size: 13px; line-height: 1.4; }
   .sh-r { position: relative; display: flex; flex-direction: column; min-height: 0; }
@@ -1213,6 +1314,8 @@ const howPay = offer.howPay;
   .groups :global(.choices) { display: flex; flex-wrap: wrap; gap: 10px; }
   .groups :global(.choice input) { position: absolute; opacity: 0; pointer-events: none; }
   /* Options: chips; checked ones go dark with a tick. */
+  .groups :global(.choice.is-avoid) { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--hit) 45%, transparent); }
+  .groups :global(.choice-warn) { display: block; font-size: 12px; font-weight: 700; color: var(--hit); }
   .groups :global(.choice) {
     position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: 56px; padding: 0 18px;
     border: 2px solid var(--line); border-radius: 999px; background: var(--surface); font-weight: 600; font-size: 16px;
@@ -1249,6 +1352,21 @@ const howPay = offer.howPay;
   }
 
   /* Paying, the order number and a failed payment: full screen */
+  #allergy-dialog { width: min(760px, calc(100% - 64px)); max-width: none; padding: 32px; border-radius: 20px; box-shadow: 0 24px 60px rgb(0 0 0 / .3); }
+  .alg-h { display: flex; justify-content: space-between; gap: 24px; align-items: flex-start; margin-bottom: 22px; }
+  .alg-h h2 { margin: 0 0 6px; font-size: 32px; line-height: 1.1; font-weight: 800; }
+  .alg-h p { margin: 0; font-size: 18px; line-height: 1.45; opacity: .75; }
+  .alg-x { flex: none; width: 52px; height: 52px; border-radius: 999px; display: grid; place-items: center; background: var(--soft); }
+  .alg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+  .alg-opt { position: relative; display: flex; align-items: center; gap: 10px; min-height: 64px; padding: 0 14px; border-radius: 12px; background: var(--soft); font-size: 17px; font-weight: 600; text-align: left; }
+  .alg-opt.on { background: var(--ink); color: var(--on-ink); }
+  .alg-opt i { position: absolute; right: 8px; top: 8px; display: none; }
+  .alg-opt.on i { display: grid; }
+  .alg-small { margin-top: 16px; font-size: 14px; line-height: 1.45; opacity: .75; }
+  .alg-f { display: flex; gap: 14px; margin-top: 24px; }
+  .alg-b { flex: 1; min-height: 68px; padding: 0 26px; border-radius: 16px; font-size: 20px; font-weight: 700; }
+  .alg-b.solid { background: var(--accent); color: var(--accent-ink); }
+  .alg-b.ghost { background: var(--soft); }
   #pay-dialog { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; border-radius: 0; }
   .pay { height: 100%; background: var(--surface); }
   .pay > div { display: none; height: 100%; }
