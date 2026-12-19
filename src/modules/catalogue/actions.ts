@@ -1,4 +1,5 @@
 import { defineAction } from 'astro:actions';
+import { z } from 'astro/zod';
 import { env } from 'cloudflare:workers';
 
 import { can, guarded, kitchen, type Access } from '~/server/actions';
@@ -7,6 +8,10 @@ import { deleteImages, replacedImage, storeImage } from '~/server/media/images';
 import { notifyTruck } from '~/modules/live/notify';
 import { getBrand } from '~/modules/tenancy/service';
 import * as cat from './service';
+import { saveMenuWords, type MenuWords } from './translations';
+import type { Lang } from '~/modules/kiosk/words';
+import { hasFeature } from '~/modules/features/service';
+import { AppError } from '~/server/errors';
 import {
   categoryInput,
   idInput,
@@ -59,7 +64,27 @@ async function withPhoto(
 const O = can('menu');
 
 /** Owner-only catalogue editing. Every write is scoped to the signed-in tenant inside the service. */
+/** The Translations page's form: `s:N` is an English text, `t:<lang>:N` its translation. */
+function wordsFromForm(form: FormData): MenuWords {
+  const words: MenuWords = {};
+  for (const [key, value] of form) {
+    const m = /^t:(pl|es|fr):(\d+)$/.exec(key);
+    const source = m && form.get(`s:${m[2]}`);
+    if (!m || typeof source !== 'string' || typeof value !== 'string') continue;
+    (words[m[1] as Lang] ??= {})[source] = value;
+  }
+  return words;
+}
+
 export const catalogueActions = {
+  saveTranslations: defineAction({
+    accept: 'form',
+    input: z.instanceof(FormData),
+    handler: menuWrite(O, async (form: FormData, ctx) => {
+      if (!(await hasFeature(ctx, 'languages'))) throw new AppError('Kiosk languages aren’t switched on for this business.', 'forbidden');
+      await saveMenuWords(ctx, wordsFromForm(form));
+    }),
+  }),
   saveCategory: defineAction({ accept: 'form', input: categoryInput, handler: menuWrite(O, async (input, ctx) => ({ id: await cat.saveCategory(ctx, input) })) }),
   deleteCategory: defineAction({ accept: 'form', input: idInput, handler: menuWrite(O, ({ id }, ctx) => cat.deleteCategory(ctx, id)) }),
   moveCategory: defineAction({ accept: 'form', input: moveInput, handler: menuWrite(O, ({ id, direction }, ctx) => cat.moveCategory(ctx, id, direction)) }),

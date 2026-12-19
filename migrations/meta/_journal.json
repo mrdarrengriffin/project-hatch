@@ -169,6 +169,13 @@
       "when": 1797696703161,
       "tag": "0023_extra-diet",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1797698060978,
+      "tag": "0024_menu-translations",
+      "breakpoints": true
     }
   ]
 }

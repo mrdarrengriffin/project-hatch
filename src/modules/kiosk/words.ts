@@ -246,9 +246,12 @@ function pick(forms: Forms, lang: string, n: number | undefined): string {
 /**
  * The English text in `lang`, or the text itself when there's no translation. Works on finished English ("Up to 3",
  * "Contains milk") by matching the templates; values filled in are translated too where they're words we know.
+ * `menu` is the owner's translations of their menu in this language.
  */
-export function translate(lang: Lang, english: string): string {
+export function translate(lang: Lang, english: string, menu?: Record<string, string>): string {
   if (lang === 'en' || !english) return english;
+  // The owner's menu translations first (a dish, a size, an extra), then Hatch's own words.
+  if (menu?.[english]) return menu[english];
   const exact = WORDS[english];
   if (exact) return pick(exact[lang], lang, undefined);
   for (const t of TEMPLATES) {
@@ -262,6 +265,7 @@ export function translate(lang: Lang, english: string): string {
       return v
         .split(', ')
         .map((part) => {
+          if (menu?.[part]) return menu[part];
           const known = WORDS[part] ?? WORDS[part.charAt(0).toUpperCase() + part.slice(1)];
           if (!known) return part;
           const word = pick(known[lang], lang, undefined);

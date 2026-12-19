@@ -1,0 +1,85 @@
+---
+import { actions } from 'astro:actions';
+import AdminShell from '~/components/AdminShell.astro';
+import { afterActions, noteFrom } from '~/server/admin/forms';
+import { ctxFrom } from '~/server/context';
+import { hasFeature } from '~/modules/features/service';
+import { getSettings } from '~/modules/settings/service';
+import { kioskSettings } from '~/modules/settings/groups';
+import { menuTexts, menuWords } from '~/modules/catalogue/translations';
+import { offeredLanguages } from '~/modules/kiosk/languages';
+import { LANGUAGES } from '~/modules/kiosk/words';
+
+/**
+ * The menu in the kiosk's other languages (#18): every dish, size, extra and section once, with a box per language
+ * the kiosk offers. A blank box shows the English.
+ */
+const ctx = ctxFrom(Astro.locals);
+if (!(await hasFeature(ctx, 'languages'))) return Astro.redirect('/admin');
+const { redirect, problem } = afterActions(Astro, [[actions.menu.saveTranslations, 'saved']]);
+if (redirect) return Astro.redirect(redirect);
+
+const langs = offeredLanguages(await getSettings(ctx, kioskSettings), true).filter((l) => l !== 'en');
+const [groups, words] = await Promise.all([menuTexts(ctx), menuWords(ctx, langs)]);
+const total = groups.reduce((n, g) => n + g.texts.length, 0);
+const missing = (l: (typeof langs)[number]) => groups.reduce((n, g) => n + g.texts.filter((t) => !words[l]?.[t]).length, 0);
+let n = 0;
+---
+
+<AdminShell title="Translations" note={noteFrom(Astro.url)} problem={problem}>
+  <p class="text-body-secondary">
+    Your menu in the other languages your kiosk offers. Each wording appears once, so “Single” or “No onion” is translated
+    everywhere it’s used. Leave a box blank and customers see the English.
+  </p>
+  {
+    langs.length === 0 ? (
+      <section class="panel">
+        <p>Your kiosk only offers English. Choose more languages in <a href="/admin/settings/kiosk">Settings → Kiosk</a>.</p>
+      </section>
+    ) : (
+      <form method="post" action={actions.menu.saveTranslations} class="panel tr-form">
+        <p class="small text-body-secondary">
+          {langs.map((l) => `${LANGUAGES[l].name}: ${missing(l) === 0 ? 'everything translated' : `${missing(l)} of ${total} left in English`}`).join(' · ')}
+        </p>
+        <table class="table align-middle tr-table">
+          <thead>
+            <tr>
+              <th scope="col">English</th>
+              {langs.map((l) => <th scope="col" lang={l}>{LANGUAGES[l].name}</th>)}
+            </tr>
+          </thead>
+          {groups.map((g) => (
+            <tbody>
+              <tr class="tr-group"><th colspan={langs.length + 1}>{g.heading}</th></tr>
+              {g.texts.map((text) => {
+                const i = n++;
+                const long = g.heading === 'Descriptions';
+                return (
+                  <tr>
+                    <td class="tr-src">{text}<input type="hidden" name={`s:${i}`} value={text} /></td>
+                    {langs.map((l) => (
+                      <td>
+                        {long ? (
+                          <textarea class="form-control form-control-sm" name={`t:${l}:${i}`} lang={l} rows="2" maxlength="500" aria-label={`${text}: ${LANGUAGES[l].name}`}>{words[l]?.[text] ?? ''}</textarea>
+                        ) : (
+                          <input class="form-control form-control-sm" name={`t:${l}:${i}`} lang={l} value={words[l]?.[text] ?? ''} maxlength="200" aria-label={`${text}: ${LANGUAGES[l].name}`} />
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                );
+              })}
+            </tbody>
+          ))}
+        </table>
+        <p><button class="btn btn-primary">Save translations</button></p>
+      </form>
+    )
+  }
+</AdminShell>
+
+<style>
+  .tr-table th[scope='col'] { white-space: nowrap; }
+  .tr-src { width: 28%; font-weight: 500; }
+  .tr-group th { padding-top: 1.25rem; font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; color: var(--bs-secondary-color); border-bottom: 0; }
+</style>

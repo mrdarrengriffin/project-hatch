@@ -108,10 +108,11 @@ export class Basket {
   }
 
   /** "Classic Burger (Double)". */
-  lineName(line: BasketLineInput): string {
+  /** "Classic Burger (Double)"; `tr` puts each name in the customer's language. */
+  lineName(line: BasketLineInput, tr: (s: string) => string = (s) => s): string {
     const found = findVariation(this.menu, line.variationId);
     if (!found) return '';
-    return found.variation.name ? `${found.item.name} (${found.variation.name})` : found.item.name;
+    return found.variation.name ? `${tr(found.item.name)} (${tr(found.variation.name)})` : tr(found.item.name);
   }
 
   #chosen(line: BasketLineInput) {

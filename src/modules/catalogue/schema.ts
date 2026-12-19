@@ -191,3 +191,19 @@ export const soldOut = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.brandId, t.target, t.targetId] })],
 );
+
+/**
+ * The owner's translations of the menu for the kiosk's other languages (#18), keyed by the English wording: a size
+ * called "Single" or an extra "No onion" is translated once wherever it appears. Renaming a dish leaves its old
+ * translation unused and the new name to translate.
+ */
+export const menuTranslations = sqliteTable(
+  'menu_translations',
+  {
+    tenantId: tenantId().references(() => tenants.id),
+    lang: text('lang').notNull(),
+    source: text('source').notNull(),
+    text: text('text').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.lang, t.source] })],
+);

@@ -8,6 +8,8 @@ import { ALLERGEN_ICONS, DIETARY_ICONS, iconSvg } from '~/modules/catalogue/icon
 import { loadBrandMenu } from '~/modules/catalogue/menu';
 import { DIETS, dishSuits, extraSuits } from '~/modules/catalogue/diet';
 import { LANGUAGES, type Lang } from '~/modules/kiosk/words';
+import { offeredLanguages } from '~/modules/kiosk/languages';
+import { menuWords } from '~/modules/catalogue/translations';
 import { hasFeature } from '~/modules/features/service';
 import { formatPence } from '~/modules/catalogue/pricing/price-basket';
 import { orderingState } from '~/modules/sessions/service';
@@ -119,11 +121,10 @@ const menuData: MenuData = Object.fromEntries(
   ]),
 );
 // Languages a customer can switch to (#18): English first, then those the owner offers, if the business has the feature.
-const languages: Lang[] = (await hasFeature(ctx, 'languages'))
-  ? ['en', ...(kiosk.offerPolish ? ['pl' as const] : []), ...(kiosk.offerSpanish ? ['es' as const] : []), ...(kiosk.offerFrench ? ['fr' as const] : [])]
-  : ['en'];
+const languages: Lang[] = offeredLanguages(kiosk, await hasFeature(ctx, 'languages'));
 const config = {
   languages,
+  menuWords: await menuWords(ctx, languages),
   basketKey: `hatch:basket:${tenant.slug}:${brand.slug}`,
   allergenNames: ALLERGENS,
   allergenShort: ALLERGEN_SHORT,
@@ -178,7 +179,7 @@ const howPay = offer.howPay;
       {sections.map((s) => {
         const photo = s.items.map((i) => imageUrl(i.imageKey)).find(Boolean);
         return (
-          <button class="tab" data-jump={s.id}>
+          <button class="tab" data-jump={s.id} data-tr>
             {photo ? <img src={photo} alt="" /> : <span class="tab-icon">{s.name[0]}</span>}
             {s.name}
           </button>
@@ -205,7 +206,7 @@ const howPay = offer.howPay;
                 <span class="price pp" data-tr>{priceFor(i)}</span>
                 <span class="pb">
                   {i.soldOut ? <span class="pw" data-tr>Sold out today</span> : <span class="pw" data-warn hidden></span>}
-                  <span class="pn">{i.name}</span>
+                  <span class="pn" data-tr>{i.name}</span>
                 </span>
               </button>
             ))}
@@ -214,7 +215,7 @@ const howPay = offer.howPay;
       )}
       {sections.map((s) => (
         <section class="sec" id={`sec-${s.id}`}>
-          <h2>{s.name} <small data-tr>{s.items.length} {s.items.length === 1 ? 'dish' : 'dishes'}</small></h2>
+          <h2 data-tr>{s.name} <small data-tr>{s.items.length} {s.items.length === 1 ? 'dish' : 'dishes'}</small></h2>
           <div class="rows">
             {s.items.map((i) => {
               const photo = imageUrl(i.imageKey);
@@ -227,8 +228,8 @@ const howPay = offer.howPay;
                       {i.soldOut ? <span class="so" data-tr>Sold out today</span> : flag && <span class:list={['flag', flag.kind]} data-tr>{'icon' in flag && <Fragment set:html={iconSvg(flag.icon, 12, 2)} />}{flag.text}</span>}
                     </span>
                     <span class="bd">
-                      <span class="head"><span class="nm">{i.name}</span><span class="price" data-tr>{priceFor(i)}</span></span>
-                      {i.description && <span class="ds">{i.description}</span>}
+                      <span class="head"><span class="nm" data-tr>{i.name}</span><span class="price" data-tr>{priceFor(i)}</span></span>
+                      {i.description && <span class="ds" data-tr>{i.description}</span>}
                       <span class="warn" data-warn hidden></span>
                       <span class="algw">
                         {i.allergens.length ? i.allergens.map((a) => <span data-a={a} data-tr><Fragment set:html={iconSvg(ALLERGEN_ICONS[a], 12)} />{ALLERGEN_SHORT[a]}</span>) : <span class="ok" data-tr>No declared allergens</span>}
@@ -306,7 +307,7 @@ const howPay = offer.howPay;
       {feature && (
         <div class="wel-badge">
           <img src={feature.photo} alt="" />
-          <div><small data-tr>Popular</small><b>{feature.name}</b><span class="price" data-tr>{feature.price}</span></div>
+          <div><small data-tr>Popular</small><b data-tr>{feature.name}</b><span class="price" data-tr>{feature.price}</span></div>
         </div>
       )}
     </div>
@@ -474,6 +475,7 @@ const howPay = offer.howPay;
 
   const cfg = JSON.parse(document.getElementById('kiosk-config')!.textContent!) as {
     languages: Lang[];
+    menuWords: Partial<Record<Lang, Record<string, string>>>;
     basketKey: string;
     allergenNames: Record<string, string>;
     allergenShort: Record<string, string>;
@@ -491,7 +493,7 @@ const howPay = offer.howPay;
   // labels) and what this script writes go through translate(); text without a translation stays as it is. Dishes
   // show the owner's translations where they've added them. The next customer starts in English.
   let lang: Lang = 'en';
-  const tr = (en: string) => translate(lang, en);
+  const tr = (en: string) => translate(lang, en, cfg.menuWords[lang]);
   const englishOf = new WeakMap<Text, string>();
   const englishAttrs = new WeakMap<Element, { placeholder: string | null; label: string | null }>();
   /** Translate an element's own text (not its children's, so icons and numbers inside stay), remembering the English. */
@@ -564,11 +566,11 @@ const howPay = offer.howPay;
     const lines = basket.lines;
     $('[data-lines]').innerHTML = lines
       .map((l, i) => {
-        const names = basket.modifierNames(l);
+        const names = basket.modifierNames(l).map(tr);
         const photo = basket.item(l)?.imageUrl;
         return `<li class="ln">
           ${photo ? `<img src="${escapeHtml(photo)}" alt="">` : '<span class="ln-ph"></span>'}
-          <div><b>${escapeHtml(basket.lineName(l))}</b>${names.length ? `<small>${names.map(escapeHtml).join(' · ')}</small>` : ''}
+          <div><b>${escapeHtml(basket.lineName(l, tr))}</b>${names.length ? `<small>${names.map(escapeHtml).join(' · ')}</small>` : ''}
             <div class="step">
               <button data-step="-1" data-line="${i}" aria-label="${tr(l.quantity > 1 ? 'One fewer' : 'Remove')}">${svg(l.quantity > 1 ? ICON.minus : ICON.trash)}</button>
               <em>${l.quantity}</em>
@@ -623,7 +625,7 @@ const howPay = offer.howPay;
       .map(
         (v) => `<label class="choice${v.soldOut ? ' is-out' : ''}">
           <input type="radio" name="size" value="${v.id}" ${v.id === first?.id ? 'checked' : ''} ${v.soldOut ? 'disabled' : ''}>
-          <span class="choice-name">${escapeHtml(v.name)}</span>
+          <span class="choice-name">${escapeHtml(tr(v.name))}</span>
           <span class="choice-price">${v.soldOut ? tr('Sold out') : fmt(v.pricePence)}</span>
         </label>`,
       )
@@ -711,21 +713,21 @@ const howPay = offer.howPay;
         (m) => `<label class="choice${m.soldOut ? ' is-out' : ''}${problems(m).length ? ' is-avoid' : ''}">
           <input type="${single ? 'radio' : 'checkbox'}" name="l_${l.id}" value="${m.id}" ${m.isDefault && !m.soldOut ? 'checked' : ''} ${m.soldOut ? 'disabled' : ''}>
           ${m.imageUrl ? `<img class="choice-photo" src="${escapeHtml(m.imageUrl)}" alt="">` : `<span class="choice-ic">${single ? '' : svg(ICON.plus)}${svg(ICON.check)}</span>`}
-          <span class="choice-name">${escapeHtml(m.name)}${problems(m).length ? `<small class="choice-warn">${escapeHtml(problems(m).join(' · '))}</small>` : ''}</span>
+          <span class="choice-name">${escapeHtml(tr(m.name))}${problems(m).length ? `<small class="choice-warn">${escapeHtml(problems(m).join(' · '))}</small>` : ''}</span>
           <span class="choice-price">${m.soldOut ? tr('Sold out') : m.pricePence ? `+${fmt(m.pricePence)}` : ''}</span>
         </label>`,
       )
       .join('');
     return `<fieldset class="group${l.display === 'images' ? ' tiles' : ''}" data-group="${l.id}">
-      <legend><span>${escapeHtml(l.name)}</span><small data-rule>${ruleText(l.minSelect, l.maxSelect)}</small></legend>
-      ${l.description ? `<p class="list-desc">${escapeHtml(l.description)}</p>` : ''}
+      <legend><span>${escapeHtml(tr(l.name))}</span><small data-rule>${ruleText(l.minSelect, l.maxSelect)}</small></legend>
+      ${l.description ? `<p class="list-desc">${escapeHtml(tr(l.description))}</p>` : ''}
       <div class="choices">${choices}</div>
     </fieldset>`;
   }
 
   function fillSheetText(item: MenuDataItem) {
-    $('[data-p-name]', productDialog).textContent = item.name;
-    $('[data-p-desc]', productDialog).textContent = item.description;
+    $('[data-p-name]', productDialog).textContent = tr(item.name);
+    $('[data-p-desc]', productDialog).textContent = tr(item.description);
     const photo = $<HTMLImageElement>('[data-p-photo]', productDialog);
     if (item.imageUrl) photo.src = item.imageUrl;
     photo.hidden = !item.imageUrl;
@@ -991,7 +993,7 @@ const howPay = offer.howPay;
       basket.lines
         .map((l) => {
           const photo = basket.item(l)?.imageUrl;
-          return `<li>${photo ? `<img src="${escapeHtml(photo)}" alt="">` : '<span></span>'}${l.quantity} × ${escapeHtml(basket.lineName(l))}<b>${fmt(basket.lineTotal(l))}</b></li>`;
+          return `<li>${photo ? `<img src="${escapeHtml(photo)}" alt="">` : '<span></span>'}${l.quantity} × ${escapeHtml(basket.lineName(l, tr))}<b>${fmt(basket.lineTotal(l))}</b></li>`;
         })
         .join('') + `<li class="sum">${tr('Total')}<b>${fmt(basket.total)}</b></li>`;
     setPayState('paid');

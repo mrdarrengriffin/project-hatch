@@ -38,6 +38,7 @@ const RULES: readonly Rule[] = [
   { prefix: '/admin/items', need: 'menu' },
   { prefix: '/admin/modifiers', need: 'menu' },
   { prefix: '/admin/menus', need: 'menu' },
+  { prefix: '/admin/translations', need: 'menu' },
   { prefix: '/admin/stock', need: 'stock' },
   { prefix: '/admin/devices', need: 'devices' },
   { prefix: '/admin', need: 'signedIn' },
