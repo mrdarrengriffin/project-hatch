@@ -259,6 +259,7 @@ const howPay = cardReady && acceptCash ? 'Pay by card here, or cash at the windo
       {kiosk.splashPreheading && <p class="pre">{kiosk.splashPreheading}</p>}
       <h2 class="heading">{splashHeading}</h2>
       {location && <span class="loc"><i></i>Open now at {location.name}</span>}
+      <p class="splash-note" data-splash-busy hidden={!busy}>{busy}</p>
       <p class="splash-note" data-splash-note hidden={!payNote}>{payNote}</p>
       <ol class="how" data-how>
         <li><b>1</b>Choose your food</li>
@@ -667,10 +668,13 @@ const howPay = cardReady && acceptCash ? 'Pay by card here, or cash at the windo
       if (btn) btn.hidden = doc.querySelector(`[data-checkout="${tender}"]`)?.hasAttribute('hidden') ?? true;
     }
     swap('[data-how]'); // how to pay follows the card machine and cash
-    const note = doc.querySelector('[data-splash-note]');
-    const splashNote = $('[data-splash-note]');
-    splashNote.textContent = note?.textContent ?? '';
-    splashNote.hidden = !note || note.hasAttribute('hidden');
+    // The welcome screen's notes (busy, how to pay) follow in place.
+    for (const sel of ['[data-splash-busy]', '[data-splash-note]']) {
+      const note = doc.querySelector(sel);
+      const el = $(sel);
+      el.textContent = note?.textContent ?? '';
+      el.hidden = !note || note.hasAttribute('hidden');
+    }
     menu = JSON.parse(fresh);
     const dropped = basket.setMenu(menu);
     renderBasket();
@@ -1291,6 +1295,7 @@ const howPay = cardReady && acceptCash ? 'Pay by card here, or cash at the windo
   .loc { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; color: var(--muted); }
   .loc i { width: 9px; height: 9px; border-radius: 50%; background: #1fa35b; box-shadow: 0 0 0 4px #1fa35b22; }
   /* Cash only (no card machine, D40): said before anyone starts, not at checkout. */
+  .splash-note:not([hidden]) + .splash-note { margin-top: 8px; }
   .splash-note { align-self: flex-start; margin-top: 18px; padding: 10px 16px; border-radius: 12px; background: var(--warn-bg); color: var(--warn-fg); font-size: 16px; font-weight: 700; }
   .how { list-style: none; margin: auto 0 28px; padding: 0; display: grid; gap: 14px; }
   .how :global(li) { display: flex; align-items: center; gap: 14px; font-size: 18px; font-weight: 600; }
