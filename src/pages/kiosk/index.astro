@@ -717,7 +717,7 @@ const howPay = offer.howPay;
       )
       .join('');
     return `<fieldset class="group${tiles ? ' tiles' : ''}" data-group="${l.id}">
-      <legend><span>${escapeHtml(tr(l.name))}</span><small data-rule>${ruleText(l.minSelect, l.maxSelect)}</small></legend>
+      <legend><span>${escapeHtml(tr(l.name))}</span><small data-rule>${ruleText(l.minSelect, Math.min(l.maxSelect, l.modifiers.length))}</small></legend>
       ${l.description ? `<p class="list-desc">${escapeHtml(tr(l.description))}</p>` : ''}
       <div class="choices">${choices}</div>
     </fieldset>`;

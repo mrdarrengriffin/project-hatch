@@ -293,7 +293,7 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
         ${item.variations.length > 1 ? `<fieldset class="group"><legend>Size <small>Required</small></legend><div class="sizes">${item.variations
           .map((s) => `<label class="opt-card${s.soldOut ? ' off' : ''}"><input type="radio" name="size" value="${s.id}" ${s.id === v.id ? 'checked' : ''} ${s.soldOut ? 'disabled' : ''}>${drawn(s.icon, 'size-icon')}<span>${esc(s.name)}</span><small>${s.soldOut ? 'Sold out' : money(s.pricePence)}</small></label>`)
           .join('')}</div></fieldset>` : ''}
-        ${item.lists.map((l) => `<fieldset class="group" data-list="${l.id}"><legend>${esc(l.name)} <small>${rule(l.minSelect, l.maxSelect)}</small></legend>
+        ${item.lists.map((l) => `<fieldset class="group" data-list="${l.id}"><legend>${esc(l.name)} <small>${rule(l.minSelect, Math.min(l.maxSelect, l.modifiers.length))}</small></legend>
           ${l.description ? `<p class="mute small">${esc(l.description)}</p>` : ''}
           ${l.modifiers.map((m) => {
             const full = !open!.chosen.has(m.id) && l.maxSelect > 1 && l.modifiers.filter((x) => open!.chosen.has(x.id)).length >= l.maxSelect;
