@@ -18,3 +18,4 @@ export * from '../modules/features/schema';
 export * from '../modules/platform/schema';
 export * from '../modules/billing/schema';
 export * from '../modules/logs/schema';
+export * from '../modules/issues/schema';

@@ -5,12 +5,13 @@ import { healthBoard } from '~/modules/console/health';
 import { agoText, cronCheck } from '~/modules/console/health-rules';
 import { lastCronRun } from '~/modules/problems/heartbeat';
 import { problemGroups } from '~/modules/problems/service';
+import { openIssueCount } from '~/modules/issues/service';
 import { getDb } from '~/server/db';
 
 /** Every business at once, worst first (issue #12): devices, card payments, recent problems, and the scheduled job. */
 const db = getDb();
 const notices = Astro.url.searchParams.has('notices');
-const [rows, lastRun, problems] = await Promise.all([healthBoard(db), lastCronRun(), problemGroups(db, { notices, limit: 30 })]);
+const [rows, lastRun, problems, openIssues] = await Promise.all([healthBoard(db), lastCronRun(), problemGroups(db, { notices, limit: 30 }), openIssueCount(db)]);
 const cron = cronCheck(lastRun);
 const names = new Map(rows.map((r) => [r.tenant.id, r.name]));
 const tone = { ok: 'text-success', warn: 'text-warning-emphasis', bad: 'text-danger', off: 'text-body-secondary' } as const;
@@ -26,6 +27,7 @@ const needing = rows.filter((r) => r.level === 'bad' || r.level === 'warn').leng
       <span class="muted"> · {rows.length} {rows.length === 1 ? 'business' : 'businesses'}</span>
     </p>
     <p>Scheduled job: <span class={tone[cron.level]}>{cron.text}</span></p>
+    <p>Reported by staff: <a href="/issues">{openIssues ? `${openIssues} not yet fixed` : 'nothing open'}</a></p>
   </section>
 
   <section class="panel">

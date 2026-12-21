@@ -4,6 +4,7 @@ import '~/styles/kds.css';
 import Screen from '~/layouts/Screen.astro';
 import NoticeBanner from '~/components/NoticeBanner.astro';
 import TestModeBanner from '~/components/TestModeBanner.astro';
+import ReportIssue from '~/components/ReportIssue.astro';
 import { ctxFrom } from '~/server/context';
 import { currentBrand } from '~/modules/tenancy/service';
 
@@ -26,6 +27,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     <div class="kp" data-pop hidden></div>
     <div class="kds-toast" data-toast role="status" hidden></div>
     <div class="kds-lock" data-pinbox hidden></div>
+    <ReportIssue />
     <div class="kds-tap" data-tap><p>Tap anywhere to continue</p><small>Lets the kitchen display play sounds</small></div>
   </div>
 </Screen>
@@ -293,6 +295,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
       <button class="km-item" data-toggle="devices">Devices<span class="km-hint">${ui.data?.devices.kiosks.length ?? 0} kiosks · ${ui.data?.devices.printers.length ?? 0} printers</span></button>
       <a class="km-item" href="/kds/stock">Sold out</a>
       <button class="km-item" data-do="reload">Reload</button>
+      <button class="km-item" data-report-issue>Report an issue</button>
       ${ui.data?.rules.screenPin ? '<button class="km-item" data-do="lock">Lock screen</button>' : ''}
       <p class="km-foot">Last updated ${ui.updated.toLocaleTimeString('en-GB')} · ${ui.conn === 'live' ? 'Live' : 'Offline'}</p>
     </div>`;

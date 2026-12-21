@@ -1,0 +1,273 @@
+---
+/**
+ * Report an issue (#41, lab: form 2 "step by step", the help-style button at the foot of the sidebar). The button is
+ * optional: the kitchen display opens the same dialog from its menu with any element marked `data-report-issue`.
+ * The dialog takes the admin's colours (day or night) where it sits inside `.admin`, and its own light ones elsewhere.
+ */
+interface Props {
+  /** Show the sidebar button; leave out where another control opens the dialog. */
+  button?: boolean;
+}
+const { button = false } = Astro.props;
+---
+
+<report-issue>
+  {
+    button && (
+      <button type="button" class="ri-open" data-report-issue>
+        <span class="ri-q" aria-hidden="true">?</span>Report an issue
+      </button>
+    )
+  }
+  <dialog class="ri" aria-labelledby="ri-title"></dialog>
+</report-issue>
+
+<style is:global>
+  .ri-open { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 8px; padding: 9px 14px 9px 10px; border: 0; border-radius: 999px; background: #18181b; color: #fff; font: inherit; font-weight: 600; font-size: 14px; box-shadow: 0 2px 8px rgb(0 0 0 / .12); cursor: pointer; }
+  .ri-open:hover { background: #27272a; }
+  :root[data-theme='night'] .ri-open { background: #ededef; color: #18181b; }
+  :root[data-theme='night'] .ri-open:hover { background: #fff; }
+  .ri-q { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent, #e8590c); color: #fff; font-size: 13px; }
+
+  /* Its own light colours (the kitchen display's are for a dark board); the admin's own, day or night, inside the admin. */
+  .ri { --ri-surface: #fff; --ri-ink: #18181b; --ri-muted: #71717a; --ri-faint: #a1a1aa; --ri-line: #ececea; --ri-strong: #dcdcd8; --ri-soft: #f3f3f1; --ri-bg: #f7f7f5; --ri-accent: #e8590c; --ri-accent-soft: #fdeee4; --ri-ok: #15803d; --ri-ok-soft: #e8f5ec; --ri-warn: #b45309; --ri-warn-soft: #fdf3e3; --ri-bad: #b91c1c;
+    width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 0; border: 0; border-radius: 12px; background: var(--ri-surface); color: var(--ri-ink); box-shadow: 0 20px 60px rgb(0 0 0 / .25); font: 14px/1.5 var(--font-inter, Inter), system-ui, sans-serif; text-align: left; letter-spacing: normal; text-transform: none; }
+  .admin .ri { --ri-surface: var(--surface); --ri-ink: var(--ink); --ri-muted: var(--muted); --ri-faint: var(--faint); --ri-line: var(--line); --ri-strong: var(--line-strong); --ri-soft: var(--soft); --ri-bg: var(--bg); --ri-accent: var(--accent); --ri-accent-soft: var(--accent-soft); --ri-ok: var(--ok); --ri-ok-soft: var(--ok-soft); --ri-warn: var(--warn); --ri-warn-soft: var(--warn-soft); --ri-bad: var(--bad); }
+  .ri h2, .ri h3, .ri p, .ri b, .ri strong { color: inherit; font-family: inherit; }
+  .ri::backdrop { background: rgb(24 24 27 / .4); }
+  .ri form { display: flex; flex-direction: column; max-height: calc(100vh - 48px); margin: 0; }
+  .ri-head { display: flex; align-items: center; padding: 18px 22px; border-bottom: 1px solid var(--ri-line); }
+  .ri-head h2 { margin: 0; font-size: 17px; }
+  .ri-x { margin-left: auto; border: 0; background: none; color: var(--ri-muted); font-size: 22px; line-height: 1; padding: 4px 8px; cursor: pointer; }
+  .ri-steps { display: flex; gap: 6px; padding: 14px 22px 0; }
+  .ri-steps span { flex: 1; height: 4px; border-radius: 2px; background: var(--ri-line); }
+  .ri-steps span.on { background: var(--ri-accent); }
+  .ri-stepname { padding: 8px 22px 0; color: var(--ri-muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+  .ri-body { padding: 20px 22px; overflow: auto; }
+  .ri-foot { display: flex; gap: 8px; justify-content: flex-end; align-items: center; padding: 14px 22px; border-top: 1px solid var(--ri-line); background: var(--ri-bg); }
+  .ri-foot .ri-err { margin-right: auto; color: var(--ri-bad); font-size: 13px; }
+  .ri-btn { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border: 1px solid var(--ri-strong); border-radius: 6px; background: var(--ri-surface); color: var(--ri-ink); font: inherit; font-weight: 600; cursor: pointer; }
+  .ri-btn.primary { background: var(--ri-accent); border-color: var(--ri-accent); color: #fff; }
+  .ri-btn.primary:disabled { opacity: .45; cursor: default; }
+  .ri-btn.ghost { border-color: transparent; background: transparent; color: var(--ri-muted); }
+  .ri-title { margin: 0 0 10px; font-size: 14px; font-weight: 650; }
+  .ri-hint { margin: 8px 0 0; color: var(--ri-muted); font-size: 13px; }
+  .ri-block { margin-bottom: 22px; }
+  .ri-tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .ri-tile { display: block; padding: 14px 16px; border: 1px solid var(--ri-strong); border-radius: 6px; background: var(--ri-surface); color: var(--ri-ink); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+  .ri-tile small { display: block; color: var(--ri-muted); font-weight: 400; font-size: 12px; }
+  .ri-tile:hover { border-color: var(--ri-muted); }
+  .ri-tile[aria-pressed='true'] { border-color: var(--ri-accent); background: var(--ri-accent-soft); box-shadow: inset 0 0 0 1px var(--ri-accent); }
+  .ri-search, .ri textarea { width: 100%; box-sizing: border-box; padding: 8px 11px; border: 1px solid var(--ri-strong); border-radius: 6px; background: var(--ri-surface); color: var(--ri-ink); font: inherit; }
+  .ri textarea { min-height: 96px; resize: vertical; }
+  .ri-search { margin-bottom: 8px; }
+  .ri-orders { border: 1px solid var(--ri-strong); border-radius: 6px; max-height: 260px; overflow: auto; }
+  .ri-order { display: grid; grid-template-columns: 22px 48px 1fr auto; gap: 8px; align-items: center; width: 100%; padding: 9px 12px; border: 0; border-top: 1px solid var(--ri-line); background: var(--ri-surface); color: var(--ri-ink); font: inherit; text-align: left; cursor: pointer; }
+  .ri-order:first-child { border-top: 0; }
+  .ri-order:hover { background: var(--ri-soft); }
+  .ri-order .dot { width: 16px; height: 16px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid var(--ri-strong); }
+  .ri-order[aria-pressed='true'] { background: var(--ri-accent-soft); }
+  .ri-order[aria-pressed='true'] .dot { border: 5px solid var(--ri-accent); }
+  .ri-order .sub { color: var(--ri-muted); font-size: 12px; }
+  .ri-order b:last-child { text-align: right; }
+  .ri-empty { padding: 16px 12px; color: var(--ri-muted); }
+  .ri-sev { display: grid; gap: 6px; }
+  .ri-sev button { display: flex; gap: 10px; align-items: center; padding: 9px 12px; border: 1px solid var(--ri-strong); border-radius: 6px; background: var(--ri-surface); color: var(--ri-ink); font: inherit; text-align: left; cursor: pointer; }
+  .ri-sev i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .ri-sev button[aria-pressed='true'] { border-color: var(--ri-accent); background: var(--ri-accent-soft); box-shadow: inset 0 0 0 1px var(--ri-accent); }
+  .ri .ri-photo { position: relative; display: flex; font-weight: 400; align-items: center; gap: 10px; margin-top: 8px; padding: 10px 12px; border: 1px dashed var(--ri-strong); border-radius: 6px; color: var(--ri-muted); cursor: pointer; }
+  .ri .ri-photo input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .ri .ri-photo b { color: var(--ri-ink); font-weight: 600; }
+  .ri-box { display: grid; gap: 4px; padding: 12px 14px; border-radius: 6px; background: var(--ri-soft); color: var(--ri-muted); font-size: 13px; }
+  .ri-box b { color: var(--ri-ink); }
+  .ri-box q { color: var(--ri-ink); }
+  .ri-check { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; font-size: 13px; color: var(--ri-muted); }
+  .ri-check input { accent-color: var(--ri-accent); margin-top: 3px; }
+  .ri-done { text-align: center; padding: 8px 4px 0; }
+  .ri-tick { display: grid; place-items: center; width: 52px; height: 52px; margin: 0 auto 12px; border-radius: 50%; background: var(--ri-ok-soft); color: var(--ri-ok); font-size: 24px; }
+  .ri-done h3 { margin: 0 0 4px; font-size: 20px; }
+  .ri-done p { margin: 0; color: var(--ri-muted); }
+  .ri-ref { display: inline-block; margin: 8px 0 16px; padding: 3px 10px; border-radius: 999px; background: var(--ri-soft); font-weight: 600; font-size: 13px; }
+  .ri-mine { border: 1px solid var(--ri-line); border-radius: 6px; text-align: left; }
+  .ri-mine div { display: grid; grid-template-columns: 1fr auto; align-items: start; gap: 8px; padding: 9px 12px; border-top: 1px solid var(--ri-line); font-size: 13px; }
+  .ri-mine div:first-child { border-top: 0; }
+  .ri-st { padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; background: var(--ri-soft); color: var(--ri-muted); }
+  .ri-st.looking { background: var(--ri-warn-soft); color: var(--ri-warn); }
+  .ri-st.fixed { background: var(--ri-ok-soft); color: var(--ri-ok); }
+  @media (max-width: 560px) { .ri-tiles { grid-template-columns: 1fr; } }
+</style>
+
+<script>
+  import { actions } from 'astro:actions';
+  import { shrinkPhoto } from '~/client/shrink-photo';
+  import {
+    AREA_HINTS, AREA_NAMES, ISSUE_AREAS, ISSUE_SEVERITIES, PLACEHOLDERS, needsOrder, severityName,
+    type IssueArea, type IssueSeverity, type IssueStatus,
+  } from '~/modules/issues/rules';
+
+  type Order = { id: string; number: number | null; name: string; what: string; at: string; total: string; how: string };
+  type Mine = { ref: string; area: string; order: string | null; message: string; status: IssueStatus; statusName: string };
+
+  const SEV_COLOUR: Record<IssueSeverity, string> = { stopped: 'var(--ri-bad)', broken: 'var(--ri-warn)', fyi: 'var(--ri-faint)' };
+  const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+  /** The step-by-step form: Where, Which order (orders and payments), What happened, Check and send. */
+  class ReportIssue extends HTMLElement {
+    dialog!: HTMLDialogElement;
+    s = this.fresh();
+    orders: Order[] | null = null;
+
+    fresh() {
+      return { area: null as IssueArea | null, orderId: null as string | null, severity: null as IssueSeverity | null, text: '', q: '', keepLogs: true, photo: null as File | null, step: 0, sending: false, error: '', sent: null as null | { ref: string; mine: Mine[] } };
+    }
+
+    connectedCallback() {
+      this.dialog = this.querySelector('dialog')!;
+      document.addEventListener('click', (e) => {
+        if ((e.target as Element).closest?.('[data-report-issue]')) this.open();
+      });
+      this.dialog.addEventListener('click', (e) => this.onClick(e));
+      this.dialog.addEventListener('input', (e) => this.onInput(e));
+      this.dialog.addEventListener('change', (e) => this.onChange(e));
+    }
+
+    open() {
+      this.s = this.fresh();
+      this.orders = null;
+      this.render();
+      this.dialog.showModal();
+    }
+
+    steps() {
+      return ['Where', ...(this.s.area && needsOrder(this.s.area) ? ['Which order'] : []), 'What happened', 'Check and send'];
+    }
+
+    order() {
+      return this.orders?.find((o) => o.id === this.s.orderId) ?? null;
+    }
+
+    async loadOrders() {
+      if (this.orders) return;
+      const { data } = await actions.support.orders();
+      this.orders = data ?? [];
+      this.render();
+    }
+
+    render() {
+      const s = this.s;
+      const head = `<div class="ri-head"><h2 id="ri-title">Report an issue</h2><button type="button" class="ri-x" data-close aria-label="Close">×</button></div>`;
+      if (s.sent) {
+        const stopped = s.severity === 'stopped';
+        this.dialog.innerHTML = `<form method="dialog">${head}<div class="ri-body"><div class="ri-done"><div class="ri-tick" aria-hidden="true">✓</div><h3>Thanks, we’ve got it</h3>
+          <p>We’ll look into it and tell you here when it’s sorted.${stopped ? ' As it’s stopping you working, we’ll call you.' : ''}</p><span class="ri-ref">Report ${s.sent.ref}</span></div>
+          <div class="ri-mine">${s.sent.mine.map((m) => `<div><span><b>${m.ref}</b> · ${esc(m.area)}${m.order ? ` · order ${esc(m.order)}` : ''} · ${esc(m.message)}</span><span class="ri-st ${m.status}">${m.statusName}</span></div>`).join('')}</div></div>
+          <div class="ri-foot"><button type="button" class="ri-btn primary" data-close>Done</button></div></form>`;
+        return;
+      }
+      const steps = this.steps();
+      s.step = Math.min(s.step, steps.length - 1);
+      const name = steps[s.step];
+      let body = '';
+      let ok = true;
+      if (name === 'Where') {
+        body = `<p class="ri-title">What’s it about?</p><div class="ri-tiles">${ISSUE_AREAS.map((a) => `<button type="button" class="ri-tile" data-area="${a}" aria-pressed="${s.area === a}">${AREA_NAMES[a]}${AREA_HINTS[a] ? `<small>${AREA_HINTS[a]}</small>` : ''}</button>`).join('')}</div>`;
+        ok = !!s.area;
+      } else if (name === 'Which order') {
+        body = `<p class="ri-title">Which order?</p><input class="ri-search" data-search placeholder="Search by order number or name" value="${esc(s.q)}" aria-label="Search orders"><div class="ri-orders">${this.orderRows()}</div><p class="ri-hint">Today’s orders. Not here? Go back and choose “Something else”, and give its number.</p>`;
+        ok = !!s.orderId;
+      } else if (name === 'What happened') {
+        const area = s.area!;
+        body = `<div class="ri-block"><p class="ri-title">How bad is it?</p><div class="ri-sev">${ISSUE_SEVERITIES.map((v) => `<button type="button" data-severity="${v}" aria-pressed="${s.severity === v}"><i style="background:${SEV_COLOUR[v]}"></i>${severityName(area, v)}</button>`).join('')}</div></div>
+          <p class="ri-title">What happened?</p><textarea data-text maxlength="2000" aria-label="What happened" placeholder="${esc(PLACEHOLDERS[area] ?? PLACEHOLDERS.default)}">${esc(s.text)}</textarea>
+          <label class="ri-photo"><input type="file" accept="image/jpeg,image/png,image/webp" data-photo>📷 <span>${s.photo ? `<b>Photo added</b> · change` : 'Add a photo or screenshot <span>(optional)</span>'}</span></label>`;
+        ok = !!s.severity && s.text.trim().length > 3;
+      } else {
+        const o = this.order();
+        body = `<div class="ri-box" style="margin-bottom:14px"><b>${AREA_NAMES[s.area!]}${o ? ` · order #${o.number ?? '–'}${o.name ? `, ${esc(o.name)}` : ''}, ${o.total}` : ''}</b><span>${severityName(s.area!, s.severity!)}</span><q>${esc(s.text.trim())}</q>${s.photo ? '<span>With a photo</span>' : ''}</div>
+          <div class="ri-box"><b>We’ll attach for you</b><span>This page and screen · the time · the logs from around now${o ? ` · order #${o.number ?? '–'}` : ''}</span></div>
+          <label class="ri-check"><input type="checkbox" data-keep ${s.keepLogs ? 'checked' : ''}><span>Keep detailed logs for the next hour, so we can see it if it happens again</span></label>`;
+      }
+      const last = s.step === steps.length - 1;
+      this.dialog.innerHTML = `<form method="dialog">${head}<div class="ri-steps">${steps.map((_, i) => `<span class="${i <= s.step ? 'on' : ''}"></span>`).join('')}</div><div class="ri-stepname">Step ${s.step + 1} of ${steps.length} · ${name}</div><div class="ri-body">${body}</div>
+        <div class="ri-foot">${s.error ? `<span class="ri-err" role="alert">${esc(s.error)}</span>` : ''}${s.step ? '<button type="button" class="ri-btn ghost" data-back>Back</button>' : '<button type="button" class="ri-btn ghost" data-close>Cancel</button>'}<button type="button" class="ri-btn primary" ${last ? 'data-send' : 'data-next'} ${ok && !s.sending ? '' : 'disabled'}>${last ? (s.sending ? 'Sending…' : 'Send report') : 'Next'}</button></div></form>`;
+      if (name === 'Which order') this.loadOrders();
+    }
+
+    orderRows() {
+      if (!this.orders) return '<div class="ri-empty">Loading today’s orders…</div>';
+      const q = this.s.q.trim().toLowerCase().replace(/^#/, '');
+      const list = this.orders.filter((o) => !q || `${o.number ?? ''} ${o.name}`.toLowerCase().includes(q));
+      if (!list.length) return `<div class="ri-empty">${this.orders.length ? 'No order matches.' : 'No orders yet today.'}</div>`;
+      return list
+        .map((o) => `<button type="button" class="ri-order" data-order="${o.id}" aria-pressed="${this.s.orderId === o.id}"><span class="dot"></span><b>#${o.number ?? '–'}</b><span>${esc([o.name, o.what].filter(Boolean).join(' · '))}<div class="sub">${o.at} · ${esc(o.how)}</div></span><b>${o.total}</b></button>`)
+        .join('');
+    }
+
+    onClick(e: Event) {
+      const t = e.target as Element;
+      const s = this.s;
+      if (t === this.dialog || t.closest('[data-close]')) return this.dialog.close();
+      const area = t.closest<HTMLElement>('[data-area]');
+      if (area) {
+        if (s.area !== area.dataset.area) Object.assign(s, { area: area.dataset.area as IssueArea, orderId: null, severity: null });
+        s.step = 1;
+        return this.render();
+      }
+      const order = t.closest<HTMLElement>('[data-order]');
+      if (order) return (s.orderId = order.dataset.order!), s.step++, this.render();
+      const sev = t.closest<HTMLElement>('[data-severity]');
+      if (sev) return (s.severity = sev.dataset.severity as IssueSeverity), this.render(), this.focusText();
+      if (t.closest('[data-next]')) return s.step++, this.render();
+      if (t.closest('[data-back]')) return (s.error = ''), s.step--, this.render();
+      if (t.closest('[data-send]')) return this.send();
+    }
+
+    focusText() {
+      const ta = this.dialog.querySelector<HTMLTextAreaElement>('[data-text]');
+      if (ta && !ta.value) ta.focus();
+    }
+
+    onInput(e: Event) {
+      const t = e.target as HTMLInputElement;
+      if (t.matches('[data-text]')) {
+        this.s.text = t.value;
+        const next = this.dialog.querySelector<HTMLButtonElement>('[data-next]');
+        if (next) next.disabled = !(this.s.severity && this.s.text.trim().length > 3);
+      }
+      if (t.matches('[data-search]')) {
+        this.s.q = t.value;
+        this.dialog.querySelector('.ri-orders')!.innerHTML = this.orderRows();
+      }
+    }
+
+    async onChange(e: Event) {
+      const t = e.target as HTMLInputElement;
+      if (t.matches('[data-keep]')) this.s.keepLogs = t.checked;
+      if (t.matches('[data-photo]') && t.files?.[0]) {
+        this.s.photo = await shrinkPhoto(t.files[0]).catch(() => t.files![0]!);
+        this.render();
+      }
+    }
+
+    async send() {
+      const s = this.s;
+      s.sending = true;
+      s.error = '';
+      this.render();
+      const form = new FormData();
+      form.set('area', s.area!);
+      form.set('severity', s.severity!);
+      form.set('message', s.text.trim());
+      if (s.orderId) form.set('orderId', s.orderId);
+      form.set('page', location.pathname);
+      if (s.keepLogs) form.set('keepLogs', 'on');
+      if (s.photo) form.set('photo', s.photo);
+      const { data, error } = await actions.support.report(form);
+      s.sending = false;
+      if (error || !data) s.error = error?.message && error.code !== 'INTERNAL_SERVER_ERROR' ? error.message : 'It didn’t send. Check the connection and try again.';
+      else s.sent = data;
+      this.render();
+    }
+  }
+  customElements.define('report-issue', ReportIssue);
+</script>

@@ -38,6 +38,10 @@ describe('canAccess', () => {
     ['/admin/settings/staff', 'manager', false, false],
     ['/admin/settings/staff', 'owner', false, true],
     ['/_actions/staff.addStaff', 'manager', false, false],
+    // Report an issue: anyone signed in, and the paired KDS; nobody else.
+    ['/_actions/support.report', 'staff', false, true],
+    ['/_actions/support.report', null, true, true],
+    ['/_actions/support.report', null, false, false],
     ['/admin', null, true, false],
     ['/_actions/menu.saveProduct', 'staff', false, false],
     ['/_actions/menu.saveProduct', null, true, false],

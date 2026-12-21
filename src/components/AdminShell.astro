@@ -15,6 +15,7 @@ import type { FeatureId } from '~/modules/features/catalogue';
 import NoticeBanner from './NoticeBanner.astro';
 import SupportBanner from './SupportBanner.astro';
 import TestModeBanner from './TestModeBanner.astro';
+import ReportIssue from './ReportIssue.astro';
 
 /**
  * Frame for the back office (D63): a sidebar that fades back, the page title, a flash note and any form problem. On a
@@ -106,6 +107,7 @@ const theme = themeCookie === 'day' || themeCookie === 'night' ? themeCookie : u
           ))
         }
       </nav>
+      <ReportIssue button />
       <div class="theme" role="group" aria-label="Day or night">
         <button type="button" data-theme-pick="auto" aria-pressed={theme ? 'false' : 'true'}>Auto</button>
         <button type="button" data-theme-pick="day" aria-pressed={theme === 'day' ? 'true' : 'false'}><AdminIcon name="day" />Day</button>

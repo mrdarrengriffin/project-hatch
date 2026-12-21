@@ -1,0 +1,86 @@
+---
+import ConsoleShell from '~/components/ConsoleShell.astro';
+import { AREA_NAMES, ISSUE_STATUSES, STATUS_NAMES, issueRef, severityName } from '~/modules/issues/rules';
+import { listIssues } from '~/modules/issues/service';
+import { getDb } from '~/server/db';
+
+/**
+ * Issues staff reported from the admin or the kitchen display (#41), newest first: open ones unless "all" is asked
+ * for. Moving one on (Looking into it, Fixed) shows in the business's own list of reports.
+ */
+const all = Astro.url.searchParams.has('all');
+const business = (Astro.url.searchParams.get('business') ?? '').slice(0, 64);
+const issues = await listIssues(getDb(), { all, tenantId: business || undefined });
+const when = (d: Date) => d.toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' });
+const back = Astro.originPathname + Astro.url.search;
+const toggle = new URLSearchParams(Astro.url.search);
+all ? toggle.delete('all') : toggle.set('all', '1');
+---
+
+<ConsoleShell title="Reported issues">
+  <section class="panel">
+    <p class="small">
+      {all ? 'Every report.' : 'Reports not yet fixed.'} <a href={`/issues${toggle.size ? `?${toggle}` : ''}`}>{all ? 'Hide fixed ones' : 'Show fixed ones too'}</a>
+      {business && <> · One business. <a href={all ? '/issues?all=1' : '/issues'}>Every business</a></>}
+    </p>
+    {
+      issues.length ? (
+        <table class="issues">
+          <thead>
+            <tr><th>Sent</th><th>Business</th><th>Report</th><th>Status</th></tr>
+          </thead>
+          <tbody>
+            {issues.map((i) => (
+              <tr class={i.severity}>
+                <td class="text-nowrap small">
+                  <strong>{issueRef(i.number)}</strong>
+                  <div>{when(i.createdAt)}</div>
+                </td>
+                <td>
+                  <a href={`/businesses/${i.tenantId}`}>{i.business}</a>
+                  <div class="small muted">{i.reporter}</div>
+                </td>
+                <td>
+                  <div class="small">
+                    <strong>{AREA_NAMES[i.area]}</strong>
+                    {i.orderLabel && <> · order {i.orderLabel}</>} · <span class="sev">{severityName(i.area, i.severity)}</span>
+                  </div>
+                  <p class="message">{i.message}</p>
+                  {i.photoKey && <a href={`/issues/${i.id}/photo`} target="_blank" rel="noopener"><img class="photo" src={`/issues/${i.id}/photo`} alt="Photo sent with the report" /></a>}
+                  <div class="small muted">
+                    From {i.source === 'kds' ? 'the kitchen display' : 'the admin'}{i.page && <>, on <code>{i.page}</code></>}
+                    {i.detailedLogs && <> · detailed logs kept for an hour</>}
+                    {' · '}<a href={`/logs?business=${encodeURIComponent(i.tenantId)}`}>Its logs</a>
+                  </div>
+                </td>
+                <td>
+                  <span class={`pill st-${i.status}`}>{STATUS_NAMES[i.status]}</span>
+                  <form method="post" action="/issues/status" class="moves">
+                    <input type="hidden" name="id" value={i.id} />
+                    <input type="hidden" name="back" value={back} />
+                    {ISSUE_STATUSES.filter((s) => s !== i.status).map((s) => (
+                      <button class="btn btn-sm" name="status" value={s}>{STATUS_NAMES[s]}</button>
+                    ))}
+                  </form>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p class="muted">{all ? 'No reports yet.' : 'Nothing open: every report is fixed.'}</p>
+      )
+    }
+  </section>
+</ConsoleShell>
+
+<style>
+  .issues td { vertical-align: top; }
+  .issues .message { margin: 4px 0; max-width: 70ch; white-space: pre-wrap; }
+  .issues tr.stopped .sev { color: var(--bad); font-weight: 600; }
+  .issues tr.broken .sev { color: var(--warn); }
+  .issues .photo { display: block; max-width: 160px; max-height: 120px; margin: 6px 0; border-radius: var(--radius-sm); border: 1px solid var(--line); }
+  .issues .moves { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+  .st-looking { background: var(--warn-soft); color: var(--warn); }
+  .st-fixed { background: var(--ok-soft); color: var(--ok); }
+</style>

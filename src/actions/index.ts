@@ -11,11 +11,12 @@ import { locationActions } from '~/modules/tenancy/actions';
 import { reasonActions } from '~/modules/orders/reason-actions';
 import { taxRateActions } from '~/modules/catalogue/tax-rate-actions';
 import { photoActions } from '~/modules/ai/actions';
+import { issueActions } from '~/modules/issues/actions';
 
 /**
  * Astro's action registry: each module defines its own actions; this only names them. The namespace sets the
  * path guard (`src/server/auth/guard.ts`), and each action checks the exact permission (D43); `kds.*`/`stock.*` are also
- * the paired KDS's; `checkout` is public.
+ * the paired KDS's; `checkout` is public; `support.*` is anyone signed in and the paired KDS.
  */
 export const server = {
   ...orderActions,
@@ -28,4 +29,5 @@ export const server = {
   stock: { ...soldOutActions, ...countActions },
   settings: { ...settingsActions, ...statusActions, ...receiptLogoActions, ...paymentConnectionActions, ...locationActions, ...reasonActions, ...taxRateActions },
   staff: staffActions,
+  support: issueActions,
 };

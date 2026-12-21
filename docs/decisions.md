@@ -837,3 +837,15 @@ Logs doesn't exist: warnings and errors always (14 days), and everything while a
 (switched on in Console → Logs for an hour; each request then also logs its status and time; kept 3 days), at most 200
 lines per request and 200,000 in all (cron job "Clear old log lines"). Problems now carry their request id and link to
 its logs. Console → Logs filters by business, level, area, request and words, with a Live view (new lines every 3 s).
+
+**Problems** are grouped by kind (the message without ids and numbers) and split into **faults** (Hatch failed) and
+**notices** (it handled something expected, such as a webhook with a bad signature or an error a person was shown).
+The Console lists faults unless notices are asked for, and **Dealt with** hides a kind until it happens again. **Report
+an issue** (lab round, the owner chose the step-by-step form with the help-style button at the foot of the sidebar):
+staff in the admin, or the kitchen display from its menu, say what it's about (admin, kitchen display, kiosk, phone
+ordering, printing, an order, a payment, something else), which of today's orders when it's an order or a payment, how
+bad it is in that area's own words, what happened and an optional photo. Hatch attaches the page, who sent it and the
+request id, and keeps detailed logs on for an hour unless they untick it. Reports are numbered per business (R-1) and
+land in Console → Reported issues, where they move from Received to Looking into it to Fixed. Staff see their latest
+reports and statuses after sending. When it's stopping them working, the confirmation promises a call. The kiosk has
+no staff menu yet, so kiosk problems are reported from the admin or the kitchen display.
