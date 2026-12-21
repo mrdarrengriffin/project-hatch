@@ -846,6 +846,5 @@ staff in the admin, or the kitchen display from its menu, say what it's about (a
 ordering, printing, an order, a payment, something else), which of today's orders when it's an order or a payment, how
 bad it is in that area's own words, what happened and an optional photo. Hatch attaches the page, who sent it and the
 request id, and keeps detailed logs on for an hour unless they untick it. Reports are numbered per business (R-1) and
-land in Console → Reported issues, where they move from Received to Looking into it to Fixed. Staff see their latest
-reports and statuses after sending. When it's stopping them working, the confirmation promises a call. The kiosk has
+land in Console → Reported issues, where they move from Received to Looking into it to Fixed. Report an issue opens on the business's latest reports and their statuses, with a button for a new one. When it's stopping them working, the confirmation promises a call. The kiosk has
 no staff menu yet, so kiosk problems are reported from the admin or the kitchen display.

@@ -91,6 +91,7 @@ const { button = false } = Astro.props;
   .ri-mine { border: 1px solid var(--ri-line); border-radius: 6px; text-align: left; }
   .ri-mine div { display: grid; grid-template-columns: 1fr auto; align-items: start; gap: 8px; padding: 9px 12px; border-top: 1px solid var(--ri-line); font-size: 13px; }
   .ri-mine div:first-child { border-top: 0; }
+  .ri-msg { color: var(--ri-muted); }
   .ri-st { padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; background: var(--ri-soft); color: var(--ri-muted); }
   .ri-st.looking { background: var(--ri-warn-soft); color: var(--ri-warn); }
   .ri-st.fixed { background: var(--ri-ok-soft); color: var(--ri-ok); }
@@ -106,7 +107,7 @@ const { button = false } = Astro.props;
   } from '~/modules/issues/rules';
 
   type Order = { id: string; number: number | null; name: string; what: string; at: string; total: string; how: string };
-  type Mine = { ref: string; area: string; order: string | null; message: string; status: IssueStatus; statusName: string };
+  type Mine = { ref: string; sent: string; area: string; order: string | null; message: string; status: IssueStatus; statusName: string };
 
   const SEV_COLOUR: Record<IssueSeverity, string> = { stopped: 'var(--ri-bad)', broken: 'var(--ri-warn)', fyi: 'var(--ri-faint)' };
   const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -118,7 +119,7 @@ const { button = false } = Astro.props;
     orders: Order[] | null = null;
 
     fresh() {
-      return { area: null as IssueArea | null, orderId: null as string | null, severity: null as IssueSeverity | null, text: '', q: '', keepLogs: true, photo: null as File | null, step: 0, sending: false, error: '', sent: null as null | { ref: string; mine: Mine[] } };
+      return { area: null as IssueArea | null, orderId: null as string | null, severity: null as IssueSeverity | null, text: '', q: '', keepLogs: true, photo: null as File | null, step: 0, sending: false, error: '', sent: null as null | { ref: string; mine: Mine[] }, view: 'list' as 'list' | 'form' };
     }
 
     connectedCallback() {
@@ -131,11 +132,22 @@ const { button = false } = Astro.props;
       this.dialog.addEventListener('change', (e) => this.onChange(e));
     }
 
-    open() {
+    /** Opens on the business's reports and where each has got to; straight to the form when there are none. */
+    mine: Mine[] | null = null;
+    async open() {
       this.s = this.fresh();
       this.orders = null;
+      this.mine = null;
       this.render();
       this.dialog.showModal();
+      const { data } = await actions.support.mine();
+      this.mine = data ?? [];
+      if (!this.mine.length) this.s.view = 'form';
+      this.render();
+    }
+
+    mineList(list: Mine[]) {
+      return `<div class="ri-mine">${list.map((m) => `<div><span><b>${m.ref}</b> · ${m.sent} · ${esc(m.area)}${m.order ? ` · order ${esc(m.order)}` : ''}<br><span class="ri-msg">${esc(m.message)}</span></span><span class="ri-st ${m.status}">${m.statusName}</span></div>`).join('')}</div>`;
     }
 
     steps() {
@@ -156,11 +168,17 @@ const { button = false } = Astro.props;
     render() {
       const s = this.s;
       const head = `<div class="ri-head"><h2 id="ri-title">Report an issue</h2><button type="button" class="ri-x" data-close aria-label="Close">×</button></div>`;
+      if (s.view === 'list' && !s.sent) {
+        const body = this.mine ? this.mineList(this.mine) : '<p class="ri-hint">Loading your reports…</p>';
+        this.dialog.innerHTML = `<form method="dialog">${head}<div class="ri-body"><p class="ri-title">Your reports</p>${body}<p class="ri-hint">We update these as we look into them.</p></div>
+          <div class="ri-foot"><button type="button" class="ri-btn ghost" data-close>Close</button><button type="button" class="ri-btn primary" data-new>Report a new issue</button></div></form>`;
+        return;
+      }
       if (s.sent) {
         const stopped = s.severity === 'stopped';
         this.dialog.innerHTML = `<form method="dialog">${head}<div class="ri-body"><div class="ri-done"><div class="ri-tick" aria-hidden="true">✓</div><h3>Thanks, we’ve got it</h3>
           <p>We’ll look into it and tell you here when it’s sorted.${stopped ? ' As it’s stopping you working, we’ll call you.' : ''}</p><span class="ri-ref">Report ${s.sent.ref}</span></div>
-          <div class="ri-mine">${s.sent.mine.map((m) => `<div><span><b>${m.ref}</b> · ${esc(m.area)}${m.order ? ` · order ${esc(m.order)}` : ''} · ${esc(m.message)}</span><span class="ri-st ${m.status}">${m.statusName}</span></div>`).join('')}</div></div>
+          ${this.mineList(s.sent.mine)}</div>
           <div class="ri-foot"><button type="button" class="ri-btn primary" data-close>Done</button></div></form>`;
         return;
       }
@@ -189,7 +207,7 @@ const { button = false } = Astro.props;
       }
       const last = s.step === steps.length - 1;
       this.dialog.innerHTML = `<form method="dialog">${head}<div class="ri-steps">${steps.map((_, i) => `<span class="${i <= s.step ? 'on' : ''}"></span>`).join('')}</div><div class="ri-stepname">Step ${s.step + 1} of ${steps.length} · ${name}</div><div class="ri-body">${body}</div>
-        <div class="ri-foot">${s.error ? `<span class="ri-err" role="alert">${esc(s.error)}</span>` : ''}${s.step ? '<button type="button" class="ri-btn ghost" data-back>Back</button>' : '<button type="button" class="ri-btn ghost" data-close>Cancel</button>'}<button type="button" class="ri-btn primary" ${last ? 'data-send' : 'data-next'} ${ok && !s.sending ? '' : 'disabled'}>${last ? (s.sending ? 'Sending…' : 'Send report') : 'Next'}</button></div></form>`;
+        <div class="ri-foot">${s.error ? `<span class="ri-err" role="alert">${esc(s.error)}</span>` : ''}${s.step ? '<button type="button" class="ri-btn ghost" data-back>Back</button>' : this.mine?.length ? '<button type="button" class="ri-btn ghost" data-list>Your reports</button>' : '<button type="button" class="ri-btn ghost" data-close>Cancel</button>'}<button type="button" class="ri-btn primary" ${last ? 'data-send' : 'data-next'} ${ok && !s.sending ? '' : 'disabled'}>${last ? (s.sending ? 'Sending…' : 'Send report') : 'Next'}</button></div></form>`;
       if (name === 'Which order') this.loadOrders();
     }
 
@@ -207,6 +225,8 @@ const { button = false } = Astro.props;
       const t = e.target as Element;
       const s = this.s;
       if (t === this.dialog || t.closest('[data-close]')) return this.dialog.close();
+      if (t.closest('[data-list]')) return (s.view = 'list'), this.render();
+      if (t.closest('[data-new]')) return (s.view = 'form'), this.render();
       const area = t.closest<HTMLElement>('[data-area]');
       if (area) {
         if (s.area !== area.dataset.area) Object.assign(s, { area: area.dataset.area as IssueArea, orderId: null, severity: null });

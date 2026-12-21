@@ -28,6 +28,8 @@ export interface NewIssue {
 /** One line of a business's reports, as staff see them after sending. */
 export interface IssueLine {
   ref: string;
+  /** When it was sent: "Mon 21 Dec". */
+  sent: string;
   area: string;
   order: string | null;
   message: string;
@@ -35,11 +37,14 @@ export interface IssueLine {
   statusName: string;
 }
 
+const sentDay = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/London' });
+
 const line = (i: Issue): IssueLine => ({
   ref: issueRef(i.number),
+  sent: sentDay.format(i.createdAt),
   area: AREA_NAMES[i.area],
   order: i.orderLabel,
-  message: i.message.length > 60 ? `${i.message.slice(0, 59)}…` : i.message,
+  message: i.message.length > 90 ? `${i.message.slice(0, 89)}…` : i.message,
   status: i.status,
   statusName: STATUS_NAMES[i.status],
 });
@@ -110,7 +115,7 @@ export async function reportIssue(ctx: Ctx, input: NewIssue): Promise<{ ref: str
 }
 
 /** This business's latest reports and where each has got to. */
-export async function recentIssues(ctx: Ctx, limit = 5): Promise<IssueLine[]> {
+export async function recentIssues(ctx: Ctx, limit = 10): Promise<IssueLine[]> {
   const rows = await ctx.db.select().from(issues).where(eq(issues.tenantId, ctx.tenantId)).orderBy(desc(issues.createdAt)).limit(limit);
   return rows.map(line);
 }
