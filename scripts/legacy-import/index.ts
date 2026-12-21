@@ -125,7 +125,7 @@ for (const i of cat.items) {
     sql.push(`INSERT INTO item_modifier_lists (tenant_id, item_id, list_id, sort) VALUES (${T}, ${q(id)}, ${q(listId.get(use.key)!)}, ${k + 1});`);
     for (const [extraId, o] of use.overrides)
       sql.push(
-        `INSERT INTO item_modifier_overrides (tenant_id, item_id, modifier_id, price_pence, is_default) VALUES (${T}, ${q(id)}, ${q(modId.get(`${use.key}|${extraId}`)!)}, ${q(o.pricePence)}, ${o.isDefault === undefined ? 'NULL' : o.isDefault ? 1 : 0});`,
+        `INSERT INTO item_modifier_overrides (tenant_id, item_id, modifier_id, price_pence, is_default, hidden) VALUES (${T}, ${q(id)}, ${q(modId.get(`${use.key}|${extraId}`)!)}, ${q(o.pricePence)}, ${o.isDefault === undefined ? 'NULL' : o.isDefault ? 1 : 0}, ${o.hidden ? 1 : 0});`,
       );
   });
 }

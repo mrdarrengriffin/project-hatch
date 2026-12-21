@@ -20,8 +20,8 @@ export interface Variation {
 }
 export interface ListUse {
   key: string;
-  /** Per-item price and default, where they differ from the list's own. */
-  overrides: Map<string, { pricePence?: number; isDefault?: boolean }>;
+  /** Per-item price, default or hidden, where they differ from the list's own (by the extra's `extraId`). */
+  overrides: Map<string, { pricePence?: number; isDefault?: boolean; hidden?: boolean }>;
 }
 export interface Item {
   name: string;
@@ -112,6 +112,32 @@ export function withoutInstructions(text: string): string {
     .trim();
 }
 
+/** Words that don't change what a list of extras is ("Add Extra Sauce Pots" is "Sauce Pot"). */
+const FILLER = new Set(['a', 'an', 'the', 'add', 'extra', 'extras', 'select', 'choose', 'your', 'some', 'any', 'optional']);
+const words = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/[^a-z0-9 ]+/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w));
+
+/** What kind of list a group is, so near-copies on different products share one list ("Add to Sandwich", "Add extra to sandwich"). */
+export function listKind(name: string, single: boolean): string {
+  return `${words(name).filter((w) => !FILLER.has(w)).join(' ')}|${single ? 1 : 0}`;
+}
+
+/** Two extras are the same one: the same name, or one name ending with the other at the same price ("Homemade Mango Pot" and "Mango Pot"). */
+export function sameExtra(a: { name: string; pricePence: number }, b: { name: string; pricePence: number }): boolean {
+  const x = words(a.name);
+  const y = words(b.name);
+  if (x.join(' ') === y.join(' ')) return true;
+  if (a.pricePence !== b.pricePence) return false;
+  const [short, long] = x.length < y.length ? [x, y] : [y, x];
+  return short.length >= 2 && long.slice(-short.length).join(' ') === short.join(' ');
+}
+
 /** Plain text from WordPress content: tags and shortcodes out, entities decoded, whitespace tidied. */
 export function plain(html: string | null | undefined): string {
   return (html ?? '')
@@ -199,10 +225,15 @@ export function buildCatalogue(t: Tables): Catalogue {
     return [...g.entries()].sort((a, b) => a[0] - b[0]).map(([, x]) => ({ ...x, extras: [...x.extras.entries()].sort((a, b) => a[0] - b[0]).map(([, e]) => e) }));
   };
 
-  // Extra lists are shared in Hatch: the same group (name, choice and extras) on several products is one list, with
-  // a per-item price or default where a product's differs from the first one's.
-  const lists = new Map<string, List>();
+  // Extra lists are shared in Hatch. Groups of the same kind on different products (the legacy sites copy and tweak
+  // them per product) become one list holding every extra any of them had; each item then hides the extras its
+  // product didn't offer, and keeps its own price or default where it differs. Customers see the same choices.
+  const lists = new Map<string, List & { names: Map<string, number> }>();
+  /** What each item chose from each list, by the list's extra id: worked into overrides once every list is complete. */
+  const chosenBy = new Map<ListUse, Map<string, { pricePence: number; isDefault: boolean }>>();
+  let groupCount = 0;
   const useList = (group: ReturnType<typeof groupsOf>[number]): ListUse => {
+    groupCount++;
     const chosen = group.extras
       .map((e) => {
         const extraId = (e.extra ?? '').split(':').pop() ?? '';
@@ -212,19 +243,23 @@ export function buildCatalogue(t: Tables): Catalogue {
         return { extraId, name: x.name, pricePence: price, isDefault: e.default_selected === 'yes', photo: x.photo };
       })
       .filter((x): x is Modifier => !!x && !!x.name);
-    const key = `${group.name.toLowerCase()}|${group.single ? 1 : 0}|${chosen.map((c) => c.extraId).join(',')}`;
-    const overrides = new Map<string, { pricePence?: number; isDefault?: boolean }>();
-    const list = lists.get(key);
-    if (!list) lists.set(key, { key, name: group.name || 'Extras', description: group.description, single: group.single, modifiers: chosen });
-    else
-      for (const c of chosen) {
-        const base = list.modifiers.find((x) => x.extraId === c.extraId)!;
-        const o: { pricePence?: number; isDefault?: boolean } = {};
-        if (base.pricePence !== c.pricePence) o.pricePence = c.pricePence;
-        if (base.isDefault !== c.isDefault) o.isDefault = c.isDefault;
-        if (Object.keys(o).length) overrides.set(c.extraId, o);
-      }
-    return { key, overrides };
+    const name = group.name || 'Extras';
+    const key = listKind(name, group.single);
+    let list = lists.get(key);
+    if (!list) lists.set(key, (list = { key, name, description: group.description, single: group.single, modifiers: [], names: new Map() }));
+    list.names.set(name, (list.names.get(name) ?? 0) + 1);
+    if (!list.description) list.description = group.description;
+    const picks = new Map<string, { pricePence: number; isDefault: boolean }>();
+    for (const c of chosen) {
+      let mod = list.modifiers.find((x) => x.extraId === c.extraId) ?? list.modifiers.find((x) => sameExtra(x, c));
+      if (!mod) list.modifiers.push((mod = { ...c }));
+      else if (c.name.length < mod.name.length && sameExtra(mod, c)) mod.name = c.name; // the plainer name
+      if (!mod.photo) mod.photo = c.photo;
+      picks.set(mod.extraId, { pricePence: c.pricePence, isDefault: c.isDefault });
+    }
+    const use: ListUse = { key, overrides: new Map() };
+    chosenBy.set(use, picks);
+    return use;
   };
 
   // Items: "SINGLE X" and "DOUBLE X" become one item X with two sizes; the same product listed twice (once per
@@ -264,6 +299,41 @@ export function buildCatalogue(t: Tables): Catalogue {
       sort: items.length + 1,
     });
   }
+  // The same list twice on one item (two near-copies on one product) is one use.
+  for (const i of items) {
+    const seen = new Map<string, ListUse>();
+    i.lists = i.lists.filter((u) => {
+      const first = seen.get(u.key);
+      if (!first) return seen.set(u.key, u), true;
+      for (const [id, pick] of chosenBy.get(u)!) chosenBy.get(first)!.set(id, pick);
+      return false;
+    });
+  }
+  // Each list's price and default for an extra are what most items chose; an item that differs, or didn't offer the
+  // extra at all, gets an override.
+  const uses = items.flatMap((i) => i.lists);
+  for (const list of lists.values()) {
+    const mine = uses.filter((u) => u.key === list.key);
+    for (const mod of list.modifiers) {
+      const picks = mine.map((u) => chosenBy.get(u)!.get(mod.extraId)).filter((p) => !!p);
+      const mostly = <T,>(values: T[]) => [...values.reduce((m, v) => m.set(v, (m.get(v) ?? 0) + 1), new Map<T, number>())].sort((a, b) => b[1] - a[1])[0]![0];
+      if (picks.length) ((mod.pricePence = mostly(picks.map((p) => p.pricePence))), (mod.isDefault = mostly(picks.map((p) => p.isDefault))));
+      for (const u of mine) {
+        const pick = chosenBy.get(u)!.get(mod.extraId);
+        const o: { pricePence?: number; isDefault?: boolean; hidden?: boolean } = {};
+        if (!pick) o.hidden = true;
+        else {
+          if (pick.pricePence !== mod.pricePence) o.pricePence = pick.pricePence;
+          if (pick.isDefault !== mod.isDefault) o.isDefault = pick.isDefault;
+        }
+        if (Object.keys(o).length) u.overrides.set(mod.extraId, o);
+      }
+    }
+    // The name most products used.
+    list.name = [...list.names].sort((a, b) => b[1] - a[1])[0]![0];
+  }
+  if (groupCount > lists.size) notes.push(`${groupCount} extra groups on products became ${lists.size} shared lists; items hide the extras their product didn't offer.`);
+
   // Sizes smallest first, as the kiosk shows them.
   for (const i of items) i.variations.sort((a, b) => SIZE_WORDS.indexOf(a.name.toLowerCase()) - SIZE_WORDS.indexOf(b.name.toLowerCase()));
   if (merged) notes.push(`${merged} products were folded into others: sizes of one item, or the same product listed for another location.`);
@@ -279,5 +349,5 @@ export function buildCatalogue(t: Tables): Catalogue {
 
   const categories = [...new Set(items.map((i) => i.category))];
   const showLocation = option('_bkt_display_store_location') === 'yes';
-  return { items, lists: [...lists.values()], categories, locations, currentLocation, logo: file(logoId), showLocation, notes };
+  return { items, lists: [...lists.values()].map(({ names: _, ...l }) => l), categories, locations, currentLocation, logo: file(logoId), showLocation, notes };
 }
