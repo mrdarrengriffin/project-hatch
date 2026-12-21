@@ -57,3 +57,19 @@ Set with `npx cf workers secrets update <NAME>` (it asks for the value; never pu
 
 `TEST_DOMAIN=<domain> npx cf deploy --mode test` deploys the current code. When a change adds a migration, apply it
 first (step 5): the code expects its tables.
+
+## A legacy client's menu on the test site
+
+To show a client their own menu in Hatch, the legacy importer (#9, first pass) copies a WooCommerce site's catalogue
+into a business: items (Single/Double products become one item with sizes), extra lists with their prices, categories,
+allergens, costs, photos, the logo, and one menu per legacy location. It never reads orders, customers or staff.
+Everything it writes holds the client's menu, so it stays in git-ignored folders; never commit it.
+
+1. In the test site's Console, add the business (it makes the brand, a location, statuses and the owner's invite).
+   Its id is in the address of its Console page.
+2. `node scripts/legacy-import/index.ts --dump <site.sql> --uploads <wp-content/uploads> --tenant <business id> --bucket hatch-test-media`
+   (the dump and an unzipped `wp-content/uploads` from the site's backup, kept outside the repo). It prints what it
+   made and anything it guessed.
+3. `npx cf d1 migrations apply <database id> --dir .cloudflare/legacy-import/<business id>/import --table legacy_imports`
+4. `.cloudflare/legacy-import/<business id>/upload.sh` uploads the photos (with `--local` it fills this machine's
+   bucket instead).
