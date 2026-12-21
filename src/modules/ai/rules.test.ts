@@ -53,9 +53,9 @@ describe('Console AI forms', () => {
   it('refuses models the catalogue does not have', () => {
     expect(businessAiInput.safeParse(businessAiFromForm(form({ 'model:menu-photos': 'gpt-anything' }))).success).toBe(false);
     expect(aiDefaultsInput.safeParse(aiDefaultsFromForm(form({ 'default:image-edit': 'gpt-anything' }))).success).toBe(false);
-    expect(aiDefaultsInput.parse(aiDefaultsFromForm(form({ 'default:image-edit': 'nano-banana-2', 'default:translate': 'llama-4-scout' })))).toEqual({
+    expect(aiDefaultsInput.parse(aiDefaultsFromForm(form({ 'default:image-edit': 'nano-banana-2', 'default:translate': 'llama-3.3-70b' })))).toEqual({
       'image-edit': 'nano-banana-2',
-      translate: 'llama-4-scout',
+      translate: 'llama-3.3-70b',
     });
   });
 });

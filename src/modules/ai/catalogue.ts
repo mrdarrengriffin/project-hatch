@@ -59,7 +59,25 @@ export const AI_MODELS: readonly AiModel[] = [
     transparent: true,
     note: 'Faithful; the only one with transparent backgrounds.',
   },
-  // Text models for translation (#32): Cloudflare's own, on the same token as the photo check.
+  // Text models for translation (#32, D65), all through the same gateway token.
+  {
+    id: 'claude-haiku-5.5',
+    task: 'translate',
+    name: 'Claude Haiku 5.5',
+    maker: 'Anthropic',
+    gateway: 'anthropic/claude-haiku-5.5',
+    transparent: false,
+    note: 'Natural wording in all three languages; about a tenth of a penny per language.',
+  },
+  {
+    id: 'claude-sonnet-5.5',
+    task: 'translate',
+    name: 'Claude Sonnet 5.5',
+    maker: 'Anthropic',
+    gateway: 'anthropic/claude-sonnet-5.5',
+    transparent: false,
+    note: 'The most careful; a few pence per language.',
+  },
   {
     id: 'llama-3.3-70b',
     task: 'translate',
@@ -67,16 +85,7 @@ export const AI_MODELS: readonly AiModel[] = [
     maker: 'Meta (on Cloudflare)',
     gateway: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
     transparent: false,
-    note: 'Good with Polish, Spanish and French menus; a fraction of a penny per language.',
-  },
-  {
-    id: 'llama-4-scout',
-    task: 'translate',
-    name: 'Llama 4 Scout',
-    maker: 'Meta (on Cloudflare)',
-    gateway: '@cf/meta/llama-4-scout-17b-16e-instruct',
-    transparent: false,
-    note: 'Quicker and cheaper; the model the photo check uses.',
+    note: 'Cheapest, but made real mistakes in our tests (“hot honey” as bitter honey in Polish); not recommended.',
   },
 ];
 
@@ -104,7 +113,7 @@ export const AI_FEATURES: readonly AiFeature[] = [
 ];
 
 /** Used until the Console sets a default for a task. */
-export const STARTING_DEFAULTS: Record<AiTask, string> = { 'image-edit': 'flux-2-max', translate: 'llama-3.3-70b' };
+export const STARTING_DEFAULTS: Record<AiTask, string> = { 'image-edit': 'flux-2-max', translate: 'claude-haiku-5.5' };
 
 export const modelsFor = (task: AiTask) => AI_MODELS.filter((m) => m.task === task);
 export const findModel = (task: AiTask, id: string | null | undefined) => AI_MODELS.find((m) => m.task === task && m.id === id);

@@ -6,7 +6,7 @@ import { menuTexts, menuWords } from '~/modules/catalogue/translations';
 import { LANGUAGES, type Lang } from '~/modules/kiosk/words';
 import { aiFeature } from '../service';
 import { runModel } from '../gateway';
-import { answerText, BATCH, parseSuggestions, translateMessages } from './prompt';
+import { answerText, BATCH, parseSuggestions, translateInput } from './prompt';
 
 /**
  * AI translation suggestions (#32): the blank wordings of the menu in one language, suggested by the business's
@@ -36,7 +36,7 @@ export async function suggestTranslations(ctx: Ctx, lang: Lang): Promise<{ sugge
   for (let i = 0; i < blank.length; i += BATCH) {
     const texts = blank.slice(i, i + BATCH);
     try {
-      const run = await runModel(model.gateway, { messages: translateMessages(LANGUAGE_IN_ENGLISH[lang], texts), max_tokens: 4096, temperature: 0.2 });
+      const run = await runModel(model.gateway, translateInput(model.gateway, LANGUAGE_IN_ENGLISH[lang], texts));
       if (run.logId) logIds.push(run.logId);
       const got = parseSuggestions(answerText(run.result), texts);
       if (!Object.keys(got).length) console.error('AI: translation gave no usable answer', JSON.stringify(run.result).slice(0, 300));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { answerText, parseSuggestions, translateMessages } from './prompt';
+import { answerText, parseSuggestions, translateInput, translateMessages } from './prompt';
 
 describe('menu translation suggestions', () => {
   const asked = ['Fries', 'No onion', 'Margherita'];
@@ -32,5 +32,20 @@ describe('menu translation suggestions', () => {
   it('finds the text in either reply shape', () => {
     expect(answerText({ response: '{}' })).toBe('{}');
     expect(answerText({ choices: [{ message: { content: 'x' } }] })).toBe('x');
+  });
+});
+
+describe('translation requests by maker', () => {
+  it('sends Anthropic models the Messages format, others a chat', () => {
+    const a = translateInput('anthropic/claude-haiku-5.5', 'French', ['Fries']);
+    expect(a.system).toContain('into French');
+    expect(a.messages).toEqual([{ role: 'user', content: '["Fries"]' }]);
+    expect(a).not.toHaveProperty('temperature');
+    const c = translateInput('@cf/meta/llama-3.3-70b-instruct-fp8-fast', 'French', ['Fries']);
+    expect((c.messages as { role: string }[]).map((m) => m.role)).toEqual(['system', 'user']);
+  });
+
+  it('reads an Anthropic reply', () => {
+    expect(answerText({ content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: '{"Fries":"Frites"}' }] })).toBe('{"Fries":"Frites"}');
   });
 });

@@ -809,10 +809,16 @@ kiosk's languages and "Dietary needs?" can follow.
 ### D65. AI translation suggestions: a Cloudflare text model, suggestions only, the owner saves
 Agreed 2026-12-21 (issue #32, after #18 and D60). On the Translations page, a business with both the languages and
 AI features (D58) gets **Suggest Polski / Español / Français** for each language with blank boxes. Only the menu's
-blank English wordings are sent, 40 to a request, to a **Cloudflare text model through the same AI Gateway token as
-the photos** (D52): Llama 3.3 70B by default, Llama 4 Scout as the cheaper choice, picked in the Console like the photo
-model (task `translate`, feature `menu-translations`). No new platform, account or dependency. The prompt keeps proper
-names, brands, numbers and sizes as they are. **Nothing is saved by AI:** suggestions fill only empty boxes, shown in
+blank English wordings are sent, 40 to a request, to a **text model through the same AI Gateway token as the photos**
+(D52; third-party models are billed by Cloudflare, so no new account or dependency): **Claude Haiku 5.5** by default,
+Claude Sonnet 5.5 or Llama 3.3 70B as the alternatives, picked in the Console like the photo model (task `translate`,
+feature `menu-translations`). **Model choice** (owner, 2026-12-21, after a side-by-side run of the demo menu in all three
+languages): Llama 3.3 70B was first chosen for being on Cloudflare already, but made real mistakes ("hot honey" as
+bitter honey, "500ml still" as motionless, English left in place); Sonnet was best; Haiku came close once the prompt was
+tightened, at about a tenth of a penny per language and 4 to 8 seconds for the whole menu. Llama 4 Scout failed every
+run and isn't offered. **The prompt** translates descriptive dish names but keeps true names (Margherita, Cola,
+halloumi), uses the language's own capitalisation, and translates unit words without converting numbers (10 inch →
+10 pulgadas, never 25 cm). **Nothing is saved by AI:** suggestions fill only empty boxes, shown in
 orange until the owner edits them, and the owner presses Save as before. Each run is a row in `ai_generations`
 (subject `menu`, the language as its id), so it appears in the Console's AI usage and its cost is filled in by the cron.
 A failed or unreadable answer just leaves the boxes blank with a line saying so.
