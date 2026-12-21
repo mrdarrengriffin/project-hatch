@@ -33,6 +33,11 @@ rest of the domain (a dev tunnel, say) keeps working. The Console is at `hq.` ra
    the bindings without uploading anything.
 5. **Deploy:** the same without `--dry-run`. The first deploy creates the database and session store and adds the
    routes.
+   If a first deploy fails partway, it may leave an empty session store (KV namespace `hatch-test-session`) behind,
+   and the next deploy then fails with "a namespace with this … title already exists": delete that empty namespace
+   (`npx cf kv namespaces delete <id> --force`) and deploy again. Once a deploy succeeds, later ones reuse it.
+   If the domain is behind Cloudflare Access (Zero Trust), Access asks for its own sign-in before Hatch's; a business
+   shown to someone outside it needs an Access bypass for its address.
 6. **Tables:** find the new database's id with `npx cf d1 list`, then
    `npx cf d1 migrations apply <database id>` (without `--local` it is the remote database).
 7. **A Console login:** `node scripts/console-user.ts <email> "<name>"` prints the SQL and a password, once; run it
