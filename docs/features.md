@@ -17,7 +17,7 @@ current code.
 | Estimated waiting time and busy badge on the kiosk | Later | Core | Built (D59, #16): starting time plus a little per order waiting (staff's numbers or learned nightly); a green, amber or red badge with an editable headline and the wait; the Busy switch overrides it; live |
 | Kiosk pause ("catching up") and busy status | MVP | Core | Built: pause/resume/close from the KDS (D28) and the admin's Today (D54); a Busy switch on both shows the busy message on the kiosk |
 | Quick add vs customise per product | MVP | Core | Built |
-| Items, sizes, categories, pricing | MVP | Core | Built: items with sizes (variations), VAT rate per size |
+| Items, sizes, categories, pricing | MVP | Core | Built: items with sizes (variations), VAT rate per size. Several at once (#37): tick items to mark sold out or back on, move to a category, put on sale (% off, £ off or a new price, optional end) or take off sale; a sold-out switch on each row (every brand) and on the item page (per brand), and a Sold out tab |
 | Modifier lists as a reusable library | MVP | Core | Built, with per-item price / default / hidden overrides and per-item min/max |
 | Allergens, dietary tags, badges | MVP | Core | Built, including allergens on modifiers, combined live on the kiosk and copied onto order lines |
 | Sales (sale price per size, optional end) and a Deals section on the kiosk | MVP | Core | Built (D61, #19): Sale and New flags, the old price struck through, "Save £1.50 · ends 3pm"; dietary labels as words under the description |

@@ -5,7 +5,7 @@ import AdminIcon from '~/components/AdminIcon.astro';
 import { afterActions, noteFrom } from '~/server/admin/forms';
 import { ctxFrom } from '~/server/context';
 import { imageUrl } from '~/server/media/images';
-import { listCategories, listItems } from '~/modules/catalogue/service';
+import { itemAvailability, listCategories, listItems } from '~/modules/catalogue/service';
 import { formatPence } from '~/modules/catalogue/pricing/price-basket';
 import { BADGES } from '~/modules/catalogue/labels';
 import { priceNow } from '~/modules/catalogue/sale';
@@ -21,14 +21,32 @@ const { redirect, problem } = afterActions(Astro, [
   [actions.menu.deleteCategory, 'deleted'],
   [actions.menu.moveCategory, null],
   [actions.menu.moveItem, null],
+  // Several at once (#37): back to the list, naming any item a sale couldn't make cheaper.
+  [actions.menu.bulkItems, 'done', (d) => {
+    const skipped = (d as { skipped?: string[] } | undefined)?.skipped ?? [];
+    return skipped.length ? `/admin/items?skipped=${encodeURIComponent(skipped.join(', '))}` : '/admin/items';
+  }],
 ]);
 if (redirect) return Astro.redirect(redirect);
 
 const ctx = ctxFrom(Astro.locals);
-const [cats, items, aiPhotos] = await Promise.all([listCategories(ctx), listItems(ctx), aiFeature(ctx, AI_PHOTOS)]);
+const [cats, items, aiPhotos, avail] = await Promise.all([listCategories(ctx), listItems(ctx), aiFeature(ctx, AI_PHOTOS), itemAvailability(ctx)]);
+const skipped = Astro.url.searchParams.get('skipped');
+const manyBrands = avail.brands.length > 1;
 const toEnhance = aiPhotos ? items.filter((i) => i.imageKey && !i.originalImageKey).length : 0;
 const now = Date.now();
 const range = (p: number[]) => (Math.min(...p) === Math.max(...p) ? formatPence(p[0]!) : `${formatPence(Math.min(...p))}–${formatPence(Math.max(...p))}`);
+/**
+ * Sold out across the brands (#37, option C): the switch is off only when the item is sold out at every brand that
+ * sells it (or, on no menu yet, at every brand); "Sold out at 1 of 2" when it's mixed.
+ */
+const stockOf = (id: string) => {
+  const a = avail.byItem.get(id) ?? { sells: [], soldOutAt: [] };
+  const sells = a.sells.length ? a.sells : avail.brands.map((b) => b.id);
+  const out = sells.filter((b) => a.soldOutAt.includes(b)).length;
+  const all = out > 0 && out === sells.length;
+  return { out: out > 0, all, label: all ? 'Sold out' : out ? (manyBrands ? `Sold out at ${out} of ${sells.length}` : 'Sold out') : 'Available' };
+};
 const rows = items.map((i) => {
   const prices = i.variations.map((v) => priceNow(v, i.saleEndsAt, now));
   const onSale = prices.some((p) => p.wasPence !== null);
@@ -37,9 +55,11 @@ const rows = items.map((i) => {
     photo: imageUrl(i.imageKey),
     price: range(prices.map((p) => p.pricePence)),
     was: onSale ? range(i.variations.map((v) => v.pricePence)) : null,
+    stock: stockOf(i.id),
   };
 });
 const byCat = cats.map((c) => ({ ...c, items: rows.filter((r) => r.categoryId === c.id) }));
+const soldOutCount = rows.filter((r) => r.stock.out).length;
 ---
 
 <AdminShell title="Items" note={noteFrom(Astro.url)} problem={problem}>
@@ -56,24 +76,28 @@ const byCat = cats.map((c) => ({ ...c, items: rows.filter((r) => r.categoryId ==
       </div>
     )
   }
+  {skipped && <p class="panel skipped">Not put on sale, as it wouldn’t make them cheaper (or they have sizes, for “New price”): {skipped}.</p>}
 
-  <section class="panel list" data-list>
+  <section class="panel list" data-list data-no-dirty>
     <div class="toolbar">
       <div class="tabs" role="tablist" aria-label="Categories">
         <button type="button" role="tab" aria-selected="true" data-tab="all">All <small>{items.length}</small></button>
         {byCat.map((c) => <button type="button" role="tab" aria-selected="false" data-tab={c.id}>{c.name} <small>{c.items.length}</small></button>)}
+        {soldOutCount > 0 && <button type="button" role="tab" aria-selected="false" data-tab="soldout">Sold out <small>{soldOutCount}</small></button>}
       </div>
       <label class="search"><AdminIcon name="search" /><input type="search" placeholder="Search items" aria-label="Search items" data-search /></label>
     </div>
     <table>
+      <colgroup><col class="c-tick" /><col class="c-pic" /><col /><col class="c-price" /><col class="c-stock" /><col class="c-actions" /></colgroup>
       {
         byCat.map((c, ci) => (
           <tbody data-cat={c.id}>
             <tr class="cat">
+              <td class="tick"><input type="checkbox" data-tick-cat aria-label={`Tick every item in ${c.name}`} disabled={!c.items.length} /></td>
               <th colspan="3" scope="rowgroup">
                 {c.name} <span class="muted">{c.items.length}</span>
               </th>
-              <td class="actions">
+              <td class="actions" colspan="2">
                 <form method="post" action={actions.menu.moveCategory} class="inline">
                   <input type="hidden" name="id" value={c.id} />
                   <button class="btn btn-sm icon" name="direction" value="up" disabled={ci === 0} aria-label={`Move ${c.name} up`} title="Move up">↑</button>
@@ -97,10 +121,11 @@ const byCat = cats.map((c) => ({ ...c, items: rows.filter((r) => r.categoryId ==
               </td>
             </tr>
             {c.items.length === 0 && (
-              <tr class="empty"><td colspan="4" class="muted">No items yet.</td></tr>
+              <tr class="empty"><td colspan="6" class="muted">No items yet.</td></tr>
             )}
             {c.items.map((i, ii) => (
-              <tr data-item data-name={i.name.toLowerCase()}>
+              <tr data-item data-name={i.name.toLowerCase()} data-out={i.stock.out ? '' : undefined}>
+                <td class="tick"><input type="checkbox" name="ids" value={i.id} form="bulk" aria-label={`Tick ${i.name}`} /></td>
                 <td class="pic">{i.photo ? <img class="thumb" src={i.photo} alt="" loading="lazy" /> : <span class="thumb none" title="No photo"><AdminIcon name="photo" /></span>}</td>
                 <td>
                   <a href={`/admin/items/${i.id}`} class="name">{i.name}</a>
@@ -111,6 +136,12 @@ const byCat = cats.map((c) => ({ ...c, items: rows.filter((r) => r.categoryId ==
                 <td class="price">
                   {i.price}
                   {i.was && <s class="muted">{i.was}</s>}
+                </td>
+                <td class="stock">
+                  <label class="avail">
+                    <input type="checkbox" class="switch" role="switch" checked={!i.stock.all} data-sold-out={i.id} aria-label={`${i.name} available`} />
+                    <span class:list={['state', { out: i.stock.out }]} data-state>{i.stock.label}</span>
+                  </label>
                 </td>
                 <td class="actions">
                   <form method="post" action={actions.menu.moveItem} class="inline">
@@ -128,6 +159,53 @@ const byCat = cats.map((c) => ({ ...c, items: rows.filter((r) => r.categoryId ==
     <p class="muted no-match" data-none hidden>No items match.</p>
   </section>
 
+  {/* Several at once (#37): the ticked rows' boxes belong to this form; the bar shows once any is ticked. */}
+  <form method="post" action={actions.menu.bulkItems} id="bulk" class="bulk" data-bulk hidden>
+    <span><b data-count>0</b> ticked</span>
+    <details class="pop">
+      <summary class="btn btn-sm">Sold out ▾</summary>
+      <div class="menu">
+        <button class="item" name="do" value="soldOut">Mark sold out{manyBrands && ' at every brand'}</button>
+        <button class="item" name="do" value="backOn">Back on{manyBrands && ' at every brand'}</button>
+      </div>
+    </details>
+    <details class="pop">
+      <summary class="btn btn-sm">Move to ▾</summary>
+      <div class="menu">
+        {cats.map((c) => <button class="item" name="categoryId" value={c.id} data-move>{c.name}</button>)}
+      </div>
+    </details>
+    <button type="button" class="btn btn-sm" data-sale-open>Put on sale</button>
+    <button class="btn btn-sm" name="do" value="endSale">Take off sale</button>
+    <button type="button" class="btn btn-sm icon clear" data-clear aria-label="Untick all">✕</button>
+    <input type="hidden" name="do" value="move" data-move-do disabled />
+
+    <dialog class="sale-dialog" data-sale>
+      <h2>Put <span data-sale-count>0</span> on sale</h2>
+      <p class="muted">The kiosk shows the usual price struck through.</p>
+      <fieldset class="field">
+        <legend>Discount</legend>
+        <div class="row">
+          <div class="seg">
+            <label><input type="radio" name="cut" value="percent" checked /> % off</label>
+            <label><input type="radio" name="cut" value="off" /> £ off</label>
+            <label><input type="radio" name="cut" value="price" /> New price</label>
+          </div>
+          <input name="amount" inputmode="decimal" maxlength="10" placeholder="20" aria-label="Amount" data-sale-amount />
+        </div>
+        <p class="muted hint" data-sale-hint></p>
+      </fieldset>
+      <label class="field">Ends
+        <input type="datetime-local" name="saleEnds" />
+        <span class="muted hint">Blank: on sale until you take it off.</span>
+      </label>
+      <div class="foot">
+        <button type="button" class="btn" data-sale-close>Cancel</button>
+        <button class="btn btn-primary" name="do" value="sale">Put on sale</button>
+      </div>
+    </dialog>
+  </form>
+
   <form method="post" action={actions.menu.saveCategory} class="panel new-cat">
     <label>New category <input name="name" required maxlength="80" placeholder="e.g. Desserts" /></label>
     <button class="btn">Add category</button>
@@ -135,6 +213,8 @@ const byCat = cats.map((c) => ({ ...c, items: rows.filter((r) => r.categoryId ==
 </AdminShell>
 
 <script>
+  import { actions } from 'astro:actions';
+
   // Category tabs and the search box: both just show and hide rows already on the page.
   const list = document.querySelector<HTMLElement>('[data-list]')!;
   const tabs = [...list.querySelectorAll<HTMLButtonElement>('[data-tab]')];
@@ -145,15 +225,15 @@ const byCat = cats.map((c) => ({ ...c, items: rows.filter((r) => r.categoryId ==
     const q = search.value.trim().toLowerCase();
     let shown = 0;
     for (const g of groups) {
-      const inTab = tab === 'all' || g.dataset.cat === tab;
+      const inTab = tab === 'all' || tab === 'soldout' || g.dataset.cat === tab;
       let any = false;
       for (const r of g.querySelectorAll<HTMLElement>('[data-item]')) {
-        const show = inTab && (!q || r.dataset.name!.includes(q));
+        const show = inTab && (!q || r.dataset.name!.includes(q)) && (tab !== 'soldout' || r.hasAttribute('data-out'));
         r.hidden = !show;
         if (show) any = true;
       }
       // Searching hides categories with nothing matching; a chosen tab shows its category even when empty.
-      g.hidden = !inTab || (!!q && !any);
+      g.hidden = !inTab || ((!!q || tab === 'soldout') && !any);
       if (any) shown++;
     }
     list.querySelector<HTMLElement>('[data-none]')!.hidden = !q || shown > 0;
@@ -166,6 +246,92 @@ const byCat = cats.map((c) => ({ ...c, items: rows.filter((r) => r.categoryId ==
     }),
   );
   search.addEventListener('input', apply);
+
+  // Several at once (#37): ticking shows the bar; a category's box ticks its items.
+  const bulk = document.querySelector<HTMLFormElement>('[data-bulk]')!;
+  const boxes = () => [...list.querySelectorAll<HTMLInputElement>('input[name="ids"]')];
+  const sync = () => {
+    const n = boxes().filter((b) => b.checked).length;
+    bulk.hidden = n === 0;
+    // Ticked items are work in hand: don't reload under them when the menu changes elsewhere.
+    bulk.toggleAttribute('data-busy', n > 0);
+    bulk.querySelector('[data-count]')!.textContent = String(n);
+    bulk.querySelector('[data-sale-count]')!.textContent = n === 1 ? '1 item' : `${n} items`;
+    for (const g of groups) {
+      const mine = [...g.querySelectorAll<HTMLInputElement>('input[name="ids"]')];
+      const on = mine.filter((b) => b.checked).length;
+      const cat = g.querySelector<HTMLInputElement>('[data-tick-cat]')!;
+      cat.checked = on > 0 && on === mine.length;
+      cat.indeterminate = on > 0 && on < mine.length;
+    }
+    for (const b of boxes()) b.closest('tr')!.classList.toggle('ticked', b.checked);
+  };
+  list.addEventListener('change', (e) => {
+    const t = e.target as HTMLInputElement;
+    if (t.matches('[data-tick-cat]')) {
+      // Only the rows showing (a search or tab may hide some).
+      for (const b of t.closest('tbody')!.querySelectorAll<HTMLInputElement>('input[name="ids"]')) if (!b.closest('tr')!.hidden) b.checked = t.checked;
+    }
+    if (t.matches('[data-tick-cat], input[name="ids"]')) sync();
+  });
+  bulk.querySelector('[data-clear]')!.addEventListener('click', () => {
+    for (const b of boxes()) b.checked = false;
+    sync();
+  });
+  // A category in the Move menu is the submit button; it says what to do as it goes.
+  for (const b of bulk.querySelectorAll('[data-move]')) b.addEventListener('click', () => (bulk.querySelector<HTMLInputElement>('[data-move-do]')!.disabled = false));
+  // One menu open at a time.
+  const pops = [...bulk.querySelectorAll<HTMLDetailsElement>('details.pop')];
+  for (const d of pops) d.addEventListener('toggle', () => d.open && pops.forEach((o) => o !== d && (o.open = false)));
+
+  // Put on sale: a dialog inside the form, so its fields go with the ticked items.
+  const sale = bulk.querySelector<HTMLDialogElement>('[data-sale]')!;
+  const amount = sale.querySelector<HTMLInputElement>('[data-sale-amount]')!;
+  const hint = sale.querySelector<HTMLElement>('[data-sale-hint]')!;
+  const HINTS: Record<string, [string, string]> = {
+    percent: ['20', 'Every size of each item, e.g. 20 for 20% off.'],
+    off: ['1.00', 'Taken off every size, e.g. 1.00 for £1 off.'],
+    price: ['6.50', 'One price, for items without sizes.'],
+  };
+  const cutChanged = () => {
+    const [ph, text] = HINTS[sale.querySelector<HTMLInputElement>('input[name="cut"]:checked')!.value]!;
+    amount.placeholder = ph;
+    hint.textContent = text;
+  };
+  sale.addEventListener('change', cutChanged);
+  cutChanged();
+  bulk.querySelector('[data-sale-open]')!.addEventListener('click', () => {
+    pops.forEach((o) => (o.open = false));
+    amount.required = true;
+    sale.showModal();
+  });
+  sale.querySelector('[data-sale-close]')!.addEventListener('click', () => ((amount.required = false), sale.close()));
+  sale.addEventListener('close', () => (amount.required = false));
+
+  // A row's switch: sold out (or back on) at every brand, saved straight away.
+  list.addEventListener('change', async (e) => {
+    const sw = e.target as HTMLInputElement;
+    if (!sw.matches('[data-sold-out]')) return;
+    const row = sw.closest('tr')!;
+    const state = row.querySelector<HTMLElement>('[data-state]')!;
+    const form = new FormData();
+    form.set('itemId', sw.dataset.soldOut!);
+    form.set('soldOut', sw.checked ? 'no' : 'yes');
+    sw.disabled = true;
+    // Our own save comes back as "the menu changed": the row is up to date, so don't reload for it.
+    row.toggleAttribute('data-busy', true);
+    const { error } = await actions.stock.setItemSoldOut(form);
+    sw.disabled = false;
+    setTimeout(() => row.removeAttribute('data-busy'), 3000);
+    if (error) {
+      sw.checked = !sw.checked;
+      state.textContent = 'Didn’t save. Try again.';
+      return;
+    }
+    row.toggleAttribute('data-out', !sw.checked);
+    state.classList.toggle('out', !sw.checked);
+    state.textContent = sw.checked ? 'Available' : 'Sold out';
+  });
 </script>
 
 <style>
@@ -173,7 +339,7 @@ const byCat = cats.map((c) => ({ ...c, items: rows.filter((r) => r.categoryId ==
   .enhance { display: flex; align-items: center; gap: 10px; padding: 10px 14px; }
   .enhance :global(svg) { color: var(--accent); width: 16px; height: 16px; }
   .enhance .btn { margin-left: auto; }
-  .list { padding: 0; gap: 0; }
+  .list { padding: 0; gap: 0; grid-template-columns: minmax(0, 1fr); }
   .toolbar { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 10px 12px; border-bottom: 1px solid var(--line); }
   .tabs { display: flex; gap: 2px; flex-wrap: wrap; }
   .tabs button { border: 0; background: none; padding: 5px 10px; border-radius: var(--radius-sm); font: inherit; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; }
@@ -211,6 +377,38 @@ const byCat = cats.map((c) => ({ ...c, items: rows.filter((r) => r.categoryId ==
   .more .menu form { display: grid; gap: 8px; }
   .more .menu form + form { border-top: 1px solid var(--line); padding-top: 10px; }
   .no-match { padding: 14px; }
+  .skipped { padding: 10px 14px; color: var(--muted); }
+  .tick { width: 1%; padding-right: 0 !important; }
+  .tick input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); vertical-align: middle; }
+  tr.ticked td { background: var(--accent-soft); }
+  .stock { width: 1%; white-space: nowrap; }
+  .avail { display: inline-flex; align-items: center; gap: 8px; font-weight: 400; cursor: pointer; }
+  .avail .state { font-size: 13px; color: var(--muted); min-width: 120px; }
+  .avail .state.out { color: var(--bad); font-weight: 600; }
+  .bulk { position: fixed; z-index: 30; bottom: 22px; left: calc(50% + 116px); /* the middle of the page beside the 232px sidebar */ transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 7px 8px 7px 14px; border-radius: 12px; background: var(--ink); color: var(--surface); font-size: 13px; box-shadow: 0 8px 24px rgb(0 0 0 / .22); white-space: nowrap; }
+  .bulk[hidden] { display: none; }
+  .bulk > .btn, .bulk .pop > summary { background: transparent; color: inherit; border-color: rgb(127 127 127 / .45); }
+  .bulk .clear { border: 0; opacity: .7; }
+  .pop { position: relative; }
+  .pop > summary { list-style: none; }
+  .pop > summary::-webkit-details-marker { display: none; }
+  .pop .menu { position: absolute; bottom: calc(100% + 10px); left: 0; min-width: 220px; max-height: 320px; overflow: auto; display: grid; padding: 6px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 24px rgb(0 0 0 / .16); }
+  .pop .item { border: 0; background: none; text-align: left; padding: 7px 10px; border-radius: var(--radius-sm); font: inherit; color: inherit; cursor: pointer; }
+  .pop .item:hover { background: var(--hover); }
+  .sale-dialog { width: min(440px, calc(100vw - 32px)); border: 0; border-radius: 12px; padding: 20px 22px; background: var(--surface); color: var(--ink); white-space: normal; box-shadow: 0 16px 48px rgb(0 0 0 / .18); }
+  .sale-dialog::backdrop { background: rgb(0 0 0 / .32); }
+  .sale-dialog h2 { margin: 0 0 4px; font-size: 18px; }
+  .sale-dialog > p { margin: 0 0 14px; }
+  .sale-dialog .field { display: grid; gap: 6px; margin: 0 0 14px; padding: 0; border: 0; font-weight: 600; font-size: 13px; }
+  .sale-dialog legend { padding: 0; margin-bottom: 6px; }
+  .sale-dialog .row { display: flex; gap: 8px; align-items: center; }
+  .sale-dialog .row input[name='amount'] { width: 100px; }
+  .seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); overflow: hidden; }
+  .seg label { display: flex; align-items: center; padding: 5px 12px; font-weight: 600; color: var(--muted); cursor: pointer; }
+  .seg label:has(:checked) { background: var(--ink); color: var(--surface); }
+  .seg input { position: absolute; opacity: 0; pointer-events: none; }
+  .sale-dialog .hint { margin: 2px 0 0; font-weight: 400; font-size: 12.5px; }
+  .sale-dialog .foot { display: flex; justify-content: flex-end; gap: 8px; }
   .new-cat { display: flex; gap: 10px; align-items: end; }
   .new-cat label { flex: 1; }
   /* Phone: no reordering (a job for a bigger screen), tabs scroll sideways. */
@@ -223,6 +421,18 @@ const byCat = cats.map((c) => ({ ...c, items: rows.filter((r) => r.categoryId ==
     tr[data-item] .actions { padding: 0; width: 0; }
     .price { text-align: right; }
     table td, table th { padding-left: 10px; padding-right: 10px; }
-    .pic { width: 50px; }
+    .avail .state { display: none; }
+    .tick, .stock { padding-left: 6px !important; padding-right: 6px !important; }
+    /* Room for the tick and the switch: fixed columns, the name takes what's left and wraps; a category keeps only
+       its menu. */
+    table { table-layout: fixed; }
+    .c-tick { width: 30px; } .c-pic { width: 50px; } .c-price { width: 70px; } .c-stock { width: 50px; } .c-actions { width: 40px; }
+    tr.cat .actions { padding-left: 4px; padding-right: 8px; }
+    .price { white-space: normal; }
+    td:nth-child(3) { overflow-wrap: break-word; padding-left: 4px !important; padding-right: 4px !important; }
+  }
+  /* No sidebar: the bar sits above the tab bar, full width (wrapping, so its menus aren't clipped). */
+  @media (max-width: 760px) {
+    .bulk { left: 8px; right: 8px; transform: none; bottom: 80px; flex-wrap: wrap; white-space: normal; }
   }
 </style>

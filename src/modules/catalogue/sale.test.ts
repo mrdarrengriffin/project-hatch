@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { endsToday, priceNow, SALE_GRACE_MS, saleOn, saleWords, saving } from './sale';
+import { endsToday, priceNow, SALE_GRACE_MS, salePriceFor, saleOn, saleWords, saving } from './sale';
 
 describe('priceNow', () => {
   const v = { pricePence: 850, salePricePence: 700 };
@@ -50,5 +50,21 @@ describe('the grace at checkout', () => {
     // Checkout prices as of now minus the grace (loadBrandMenu's saleGraceMs).
     expect(priceNow(v, end, end + 10 * 60_000 - SALE_GRACE_MS).pricePence).toBe(700);
     expect(priceNow(v, end, end + 31 * 60_000 - SALE_GRACE_MS).pricePence).toBe(850);
+  });
+});
+
+describe('salePriceFor (#37)', () => {
+  it('takes a percentage off, to the nearest penny', () => {
+    expect(salePriceFor(900, { kind: 'percent', percent: 20 })).toBe(720);
+    expect(salePriceFor(355, { kind: 'percent', percent: 15 })).toBe(302);
+  });
+  it('takes an amount off, or sets a new price', () => {
+    expect(salePriceFor(900, { kind: 'off', pence: 150 })).toBe(750);
+    expect(salePriceFor(900, { kind: 'price', pence: 699 })).toBe(699);
+  });
+  it('refuses anything that isn’t cheaper but still costs something', () => {
+    expect(salePriceFor(900, { kind: 'off', pence: 900 })).toBeNull();
+    expect(salePriceFor(900, { kind: 'price', pence: 950 })).toBeNull();
+    expect(salePriceFor(900, { kind: 'percent', percent: 0 })).toBeNull();
   });
 });

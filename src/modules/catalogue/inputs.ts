@@ -70,6 +70,20 @@ const optionalPrice = z
   });
 const select = z.number().int().min(0).max(MAX_GROUP_SELECT);
 
+/** When sale prices stop, from a `datetime-local` field in London time; blank = no end. */
+const saleEnds = z
+  .string()
+  .nullish()
+  .transform((s, ctx) => {
+    if (!s || !s.trim()) return null;
+    const ms = fromLondonInput(s);
+    if (ms === null) {
+      ctx.addIssue({ code: 'custom', message: 'Enter a date and time, or leave it blank.' });
+      return z.NEVER;
+    }
+    return ms;
+  });
+
 export const categoryInput = z.object({ id: id.nullish(), name });
 
 export const itemInput = z.object({
@@ -82,18 +96,7 @@ export const itemInput = z.object({
   badge: badge.nullable(),
   quickAdd: z.boolean(),
   /** When the sale prices stop, from a `datetime-local` field in London time; blank = no end. */
-  saleEnds: z
-    .string()
-    .nullish()
-    .transform((s, ctx) => {
-      if (!s || !s.trim()) return null;
-      const ms = fromLondonInput(s);
-      if (ms === null) {
-        ctx.addIssue({ code: 'custom', message: 'Enter a date and time, or leave it blank.' });
-        return z.NEVER;
-      }
-      return ms;
-    }),
+  saleEnds,
   /** Price of the first size, when creating an item. */
   price: optionalPrice,
   image: upload,
@@ -216,3 +219,16 @@ export function listWarnings(l: ListShape): string[] {
   if (problem) warnings.push(problem);
   return warnings;
 }
+
+/** Several ticked items at once from the Items list (#37). `amount` is a percentage or money, as `cut` says. */
+export const bulkItemsInput = z.object({
+  ids: z.array(id).min(1, 'Tick at least one item.').max(500),
+  do: z.enum(['soldOut', 'backOn', 'move', 'sale', 'endSale']),
+  categoryId: id.nullish(),
+  cut: z.enum(['percent', 'off', 'price']).nullish(),
+  amount: z.string().max(20).nullish(),
+  saleEnds,
+});
+
+/** One item's sold-out switch: at one brand, or at every brand when none is given. */
+export const itemSoldOutInput = z.object({ itemId: id, brandId: id.nullish(), soldOut: z.enum(['yes', 'no']) });

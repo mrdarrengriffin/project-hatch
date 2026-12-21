@@ -8,12 +8,16 @@ import { deleteImages, replacedImage, storeImage } from '~/server/media/images';
 import { notifyTruck } from '~/modules/live/notify';
 import { getBrand } from '~/modules/tenancy/service';
 import * as cat from './service';
+import type { SaleCut } from './sale';
 import { saveMenuWords, type MenuWords } from './translations';
 import type { Lang } from '~/modules/kiosk/words';
 import { hasFeature } from '~/modules/features/service';
 import { AppError } from '~/server/errors';
 import {
+  bulkItemsInput,
   categoryInput,
+  itemSoldOutInput,
+  parsePricePence,
   idInput,
   itemInput,
   itemListInput,
@@ -156,6 +160,34 @@ export const catalogueActions = {
   deleteSection: defineAction({ accept: 'form', input: idInput, handler: menuWrite(O, ({ id }, ctx) => cat.deleteSection(ctx, id)) }),
   addMenuItem: defineAction({ accept: 'form', input: menuItemInput, handler: menuWrite(O, ({ sectionId, itemId }, ctx) => cat.addMenuItem(ctx, sectionId, itemId)) }),
   removeMenuItem: defineAction({ accept: 'form', input: menuItemInput, handler: menuWrite(O, ({ sectionId, itemId }, ctx) => cat.removeMenuItem(ctx, sectionId, itemId)) }),
+  /** The Items list's bar (#37): act on every ticked item at once. */
+  bulkItems: defineAction({
+    accept: 'form',
+    input: bulkItemsInput,
+    handler: menuWrite(O, async (input, ctx) => {
+      const ids = [...new Set(input.ids)];
+      if (input.do === 'soldOut' || input.do === 'backOn') return void (await cat.setItemsSoldOut(ctx, ids, input.do === 'soldOut'));
+      if (input.do === 'endSale') return void (await cat.takeItemsOffSale(ctx, ids));
+      if (input.do === 'move') {
+        if (!input.categoryId) throw new AppError('Choose a category.');
+        return void (await cat.moveItemsTo(ctx, ids, input.categoryId));
+      }
+      const raw = (input.amount ?? '').trim();
+      let cut: SaleCut;
+      if (input.cut === 'percent') {
+        const percent = Number(raw.replace('%', ''));
+        if (!Number.isInteger(percent) || percent < 1 || percent > 99) throw new AppError('Enter a percentage from 1 to 99.');
+        cut = { kind: 'percent', percent };
+      } else {
+        const pence = parsePricePence(raw);
+        if (pence === null || pence <= 0) throw new AppError('Enter an amount like 1.50.');
+        cut = { kind: input.cut === 'price' ? 'price' : 'off', pence };
+      }
+      const { done, skipped } = await cat.putItemsOnSale(ctx, ids, cut, input.saleEnds);
+      if (!done) throw new AppError(`That doesn’t make ${skipped.length === 1 ? skipped[0] : 'any of them'} cheaper. Nothing was put on sale.`);
+      return { skipped };
+    }),
+  }),
   moveMenuItem: defineAction({
     accept: 'form',
     input: menuItemMoveInput,
@@ -165,6 +197,15 @@ export const catalogueActions = {
 
 /** Sold-out switches: any signed-in staff member, per brand (from the KDS's stock page or the admin). */
 export const soldOutActions = {
+  /** An item's switch in the admin (#37): sold out at one brand, or at every brand. */
+  setItemSoldOut: defineAction({
+    accept: 'form',
+    input: itemSoldOutInput,
+    handler: menuWrite(kitchen('stock'), async ({ itemId, brandId, soldOut }, ctx) => {
+      if (brandId) await getBrand(ctx, brandId);
+      await cat.setItemsSoldOut(ctx, [itemId], soldOut === 'yes', brandId ?? undefined);
+    }),
+  }),
   setSoldOut: defineAction({
     accept: 'form',
     input: soldOutInput,

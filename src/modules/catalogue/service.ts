@@ -2,6 +2,7 @@ import { and, asc, count, eq, inArray, max, type SQL } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
 import {
+  brands,
   categories,
   itemModifierLists,
   itemModifierOverrides,
@@ -19,6 +20,7 @@ import {
   type SoldOutTarget,
 } from '~/db/schema';
 import type { Ctx } from '~/server/context';
+import { salePriceFor, type SaleCut } from './sale';
 import { AppError, notFound } from '~/server/errors';
 import {
   defaultsProblem,
@@ -500,4 +502,92 @@ export async function setSoldOut(ctx: Ctx, brandId: string, target: SoldOutTarge
 /** Session close: clear the brand's switches (when the stock setting says so). */
 export async function clearSoldOut(ctx: Ctx, brandId: string) {
   await ctx.db.delete(soldOut).where(and(eq(soldOut.tenantId, ctx.tenantId), eq(soldOut.brandId, brandId)));
+}
+
+// ---------- Several items at once (#37) ----------
+
+/** Each item's sold-out state across the brands: the brands whose menus list it, and those it's sold out at. */
+export interface Availability {
+  brands: { id: string; name: string }[];
+  byItem: Map<string, { sells: string[]; soldOutAt: string[] }>;
+}
+
+export async function itemAvailability(ctx: Ctx): Promise<Availability> {
+  const t = ctx.tenantId;
+  const [brandRows, listed, out] = await ctx.db.batch([
+    ctx.db.select({ id: brands.id, name: brands.name }).from(brands).where(eq(brands.tenantId, t)).orderBy(asc(brands.sort)),
+    ctx.db
+      .selectDistinct({ itemId: menuItems.itemId, brandId: menus.brandId })
+      .from(menuItems)
+      .innerJoin(menuSections, eq(menuItems.sectionId, menuSections.id))
+      .innerJoin(menus, eq(menuSections.menuId, menus.id))
+      .where(eq(menuItems.tenantId, t)),
+    ctx.db.select({ itemId: soldOut.targetId, brandId: soldOut.brandId }).from(soldOut).where(and(eq(soldOut.tenantId, t), eq(soldOut.target, 'item'))),
+  ]);
+  const byItem = new Map<string, { sells: string[]; soldOutAt: string[] }>();
+  const of = (id: string) => byItem.get(id) ?? (byItem.set(id, { sells: [], soldOutAt: [] }), byItem.get(id)!);
+  for (const r of listed) of(r.itemId).sells.push(r.brandId);
+  for (const r of out) of(r.itemId).soldOutAt.push(r.brandId);
+  return { brands: brandRows, byItem };
+}
+
+async function assertItems(ctx: Ctx, ids: string[]) {
+  const rows = await ctx.db
+    .select({ id: items.id, name: items.name, categoryId: items.categoryId, sort: items.sort })
+    .from(items)
+    .where(and(eq(items.tenantId, ctx.tenantId), inArray(items.id, ids), eq(items.archived, false)));
+  if (rows.length !== new Set(ids).size) throw notFound('Item');
+  return rows;
+}
+
+/** Sold out, or back on: at one brand, or (no brand) at every brand, which is what "sold out" nearly always means. */
+export async function setItemsSoldOut(ctx: Ctx, ids: string[], isSoldOut: boolean, brandId?: string) {
+  await assertItems(ctx, ids);
+  const all = await ctx.db.select({ id: brands.id }).from(brands).where(eq(brands.tenantId, ctx.tenantId));
+  const targets = brandId ? all.filter((b) => b.id === brandId) : all;
+  if (!targets.length) throw notFound('Brand');
+  for (const b of targets) for (const id of ids) await setSoldOut(ctx, b.id, 'item', id, isSoldOut);
+}
+
+/** Move items to the end of another category, keeping their order. */
+export async function moveItemsTo(ctx: Ctx, ids: string[], categoryId: string) {
+  await assertCategory(ctx, categoryId);
+  const rows = (await assertItems(ctx, ids)).filter((r) => r.categoryId !== categoryId);
+  if (!rows.length) return;
+  let sort = await nextSort(ctx, items.sort, items, and(eq(items.tenantId, ctx.tenantId), eq(items.categoryId, categoryId))!);
+  const ordered = rows.sort((a, b) => a.sort - b.sort);
+  await ctx.db.batch(ordered.map((r) => ctx.db.update(items).set({ categoryId, sort: sort++ }).where(and(eq(items.tenantId, ctx.tenantId), eq(items.id, r.id)))) as unknown as Batch);
+}
+
+/**
+ * Put items on sale with one cut: each size gets its sale price, and the sale ends at `endsAt` (or never). Items the cut
+ * can't make cheaper, or "a new price" on an item with sizes, are left as they were and named in `skipped`.
+ */
+export async function putItemsOnSale(ctx: Ctx, ids: string[], cut: SaleCut, endsAt: number | null): Promise<{ done: number; skipped: string[] }> {
+  const rows = await assertItems(ctx, ids);
+  const vars = await ctx.db.select().from(variations).where(and(eq(variations.tenantId, ctx.tenantId), inArray(variations.itemId, ids), eq(variations.archived, false)));
+  const writes: BatchItem<'sqlite'>[] = [];
+  const skipped: string[] = [];
+  for (const r of rows) {
+    const mine = vars.filter((v) => v.itemId === r.id);
+    const prices = mine.map((v) => salePriceFor(v.pricePence, cut));
+    if (!mine.length || (cut.kind === 'price' && mine.length > 1) || prices.some((p) => p === null)) {
+      skipped.push(r.name);
+      continue;
+    }
+    mine.forEach((v, k) => writes.push(ctx.db.update(variations).set({ salePricePence: prices[k]! }).where(and(eq(variations.tenantId, ctx.tenantId), eq(variations.id, v.id)))));
+    writes.push(ctx.db.update(items).set({ saleEndsAt: endsAt }).where(and(eq(items.tenantId, ctx.tenantId), eq(items.id, r.id))));
+  }
+  if (writes.length) await ctx.db.batch(writes as Batch);
+  return { done: rows.length - skipped.length, skipped };
+}
+
+/** Take items off sale: usual prices again, no end date. */
+export async function takeItemsOffSale(ctx: Ctx, ids: string[]) {
+  await assertItems(ctx, ids);
+  const t = ctx.tenantId;
+  await ctx.db.batch([
+    ctx.db.update(variations).set({ salePricePence: null }).where(and(eq(variations.tenantId, t), inArray(variations.itemId, ids))),
+    ctx.db.update(items).set({ saleEndsAt: null }).where(and(eq(items.tenantId, t), inArray(items.id, ids))),
+  ]);
 }

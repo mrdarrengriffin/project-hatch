@@ -169,9 +169,10 @@ const theme = themeCookie === 'day' || themeCookie === 'night' ? themeCookie : u
   // being sent (reloading then would throw away its result), or the page has work in hand (an element marked
   // data-busy, e.g. AI photo results waiting for a choice).
   let dirty = false;
-  // Typing in search (#36) isn't work in hand.
+  // Typing in search (#36) isn't work in hand, nor is anything marked data-no-dirty (filters, ticks, switches that save
+  // themselves).
   document.addEventListener('input', (e) => {
-    if (!(e.target as Element).closest('admin-search')) dirty = true;
+    if (!(e.target as Element).closest('admin-search, [data-no-dirty]')) dirty = true;
   });
   document.addEventListener('submit', () => (dirty = true));
   // Load the page again with a plain GET: reloading a page that came back from a form (an error shown) would post the

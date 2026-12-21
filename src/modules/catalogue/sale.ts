@@ -44,3 +44,16 @@ export function saleWords(sizes: { pricePence: number; wasPence: number | null }
   const ends = endsToday(endsAt, now);
   return { save: `Save ${s.upTo ? 'up to ' : ''}${money(s.pence)}`, ends: ends ? `ends ${ends}` : null };
 }
+
+/** How several dishes are put on sale at once from the Items list (#37). */
+export type SaleCut = { kind: 'percent'; percent: number } | { kind: 'off'; pence: number } | { kind: 'price'; pence: number };
+
+/**
+ * A size's sale price for a cut, or null when the cut doesn't make it cheaper (nothing off, or nothing left to pay).
+ * Percentages round to the nearest penny. "New price" is one price, so it only suits dishes with one size (the caller
+ * checks).
+ */
+export function salePriceFor(pricePence: number, cut: SaleCut): number | null {
+  const sale = cut.kind === 'percent' ? Math.round((pricePence * (100 - cut.percent)) / 100) : cut.kind === 'off' ? pricePence - cut.pence : cut.pence;
+  return sale > 0 && sale < pricePence ? sale : null;
+}
