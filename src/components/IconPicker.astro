@@ -1,0 +1,171 @@
+---
+import { DRAWINGS } from '~/modules/catalogue/item-icons/drawings';
+import { ICON_GROUPS, ICONS, iconName, iconParts } from '~/modules/catalogue/item-icons';
+import { iconHtml } from '~/modules/catalogue/item-icons/render';
+
+/**
+ * An icon for a size or an extra (#34): a button showing the current one that opens a picker (search, a suggestion from
+ * the name, crossed out for "No …"). Picking one saves its form straight away. Put `<IconPicker dialog />` once on the
+ * page as well: the picker every button shares, with the drawings.
+ */
+interface Props {
+  /** The current icon (an id, or `no:` + id). */
+  value?: string | null;
+  /** What the size or extra is, for the button's label ("10 inch"). */
+  label?: string;
+  /** The dish it's on ("Margherita"), so a bare "Large" can be suggested as a large pizza. */
+  context?: string;
+  /** Render the shared picker instead of a button. */
+  dialog?: boolean;
+}
+const { value = null, label = '', context = '', dialog = false } = Astro.props;
+const parts = iconParts(value);
+const data = dialog ? { icons: ICONS, groups: ICON_GROUPS, drawings: DRAWINGS } : null;
+---
+
+{
+  dialog ? (
+    <dialog class="icon-dialog" aria-labelledby="icon-dialog-title" data-icon-dialog>
+      <div class="ip-head">
+        <h2 id="icon-dialog-title">Choose an icon</h2>
+        <button type="button" class="btn btn-sm" data-ip-close>Close</button>
+      </div>
+      <p class="muted small">Shown beside the name on the kiosk. A photo, when you add one, shows instead in picture tiles.</p>
+      <div class="ip-tools">
+        <input type="search" placeholder="Search: cheese, drink, large…" aria-label="Search icons" data-ip-search />
+        <label class="check"><input type="checkbox" data-ip-crossed /> Crossed out, for "No …"</label>
+      </div>
+      <div class="ip-body" data-ip-body />
+      <div class="ip-foot">
+        <button type="button" class="btn btn-sm" data-ip-none>No icon</button>
+      </div>
+      <script type="application/json" id="item-icons" set:html={JSON.stringify(data)} />
+    </dialog>
+  ) : (
+    <icon-pick data-context={context}>
+      <input type="hidden" name="icon" value={value ?? ''} />
+      <button type="button" class:list={['ip-btn', { empty: !parts }]} aria-label={parts ? `Icon for ${label || 'this'}: ${iconName(value)}. Change` : `Add an icon for ${label || 'this'}`} title={parts ? iconName(value) : 'Add an icon'}>
+        {parts ? <Fragment set:html={iconHtml(DRAWINGS[parts.id]!, parts.crossed)} /> : <span aria-hidden="true">+</span>}
+      </button>
+    </icon-pick>
+  )
+}
+
+<script>
+  import { iconHtml } from '~/modules/catalogue/item-icons/render';
+  import { iconName, suggestIcon, type IconGroup, type IconInfo } from '~/modules/catalogue/item-icons';
+
+  type Data = { icons: IconInfo[]; groups: Record<IconGroup, string>; drawings: Record<string, string> };
+  let data: Data | null = null;
+  let target: IconPick | null = null;
+
+  const picture = (value: string) => {
+    const crossed = value.startsWith('no:');
+    const svg = data?.drawings[crossed ? value.slice(3) : value];
+    return svg ? iconHtml(svg, crossed) : '';
+  };
+
+  /** The shared picker: built once, pointed at whichever button opened it. */
+  function dialog() {
+    const el = document.querySelector<HTMLDialogElement>('[data-icon-dialog]')!;
+    if (!data) {
+      data = JSON.parse(document.getElementById('item-icons')!.textContent!) as Data;
+      el.querySelector('[data-ip-search]')!.addEventListener('input', fill);
+      el.querySelector('[data-ip-crossed]')!.addEventListener('change', fill);
+      el.querySelector('[data-ip-close]')!.addEventListener('click', () => el.close());
+      el.querySelector('[data-ip-none]')!.addEventListener('click', () => choose(''));
+      el.addEventListener('click', (e) => {
+        if (e.target === el) return el.close();
+        const tile = (e.target as HTMLElement).closest<HTMLElement>('[data-pick]');
+        if (tile) choose(tile.dataset.pick!);
+      });
+    }
+    return el;
+  }
+
+  function choose(value: string) {
+    target?.set(value);
+    dialog().close();
+  }
+
+  const tile = (value: string, current: string) =>
+    `<button type="button" class="ip-tile${value === current ? ' on' : ''}" data-pick="${value}" title="${iconName(value)}" aria-label="${iconName(value)}">${picture(value)}<span>${iconName(value)}</span></button>`;
+
+  /** The grid: the suggestion first, then every icon by group, narrowed by the search. */
+  function fill() {
+    const el = dialog();
+    if (!data || !target) return;
+    const crossed = el.querySelector<HTMLInputElement>('[data-ip-crossed]')!.checked;
+    const q = el.querySelector<HTMLInputElement>('[data-ip-search]')!.value.trim().toLowerCase();
+    const current = target.value;
+    const as = (id: string) => (crossed ? `no:${id}` : id);
+    const suggested = target.suggestion();
+    const matches = (i: IconInfo) => !q || i.name.toLowerCase().includes(q) || i.words.some((w) => w.includes(q)) || data!.groups[i.group].toLowerCase().includes(q);
+    let html = '';
+    if (suggested && !q) html += `<h3>Suggested from the name</h3><div class="ip-grid">${tile(suggested, current)}</div>`;
+    for (const [group, name] of Object.entries(data.groups)) {
+      const icons = data.icons.filter((i) => i.group === group && matches(i));
+      if (icons.length) html += `<h3>${name}</h3><div class="ip-grid">${icons.map((i) => tile(as(i.id), current)).join('')}</div>`;
+    }
+    el.querySelector('[data-ip-body]')!.innerHTML = html || '<p class="muted">No icons match. Try another word.</p>';
+  }
+
+  class IconPick extends HTMLElement {
+    get input() {
+      return this.querySelector<HTMLInputElement>('input[name=icon]')!;
+    }
+    get value() {
+      return this.input.value;
+    }
+    /** From the size or extra's name, as typed now. */
+    suggestion() {
+      const name = this.input.form?.querySelector<HTMLInputElement>('input[name=name]')?.value ?? '';
+      return suggestIcon(name, this.dataset.context ?? '');
+    }
+    set(value: string) {
+      if (value === this.value) return;
+      this.input.value = value;
+      const btn = this.querySelector('button')!;
+      btn.classList.toggle('empty', !value);
+      btn.innerHTML = value ? picture(value) : '<span aria-hidden="true">+</span>';
+      this.input.form?.requestSubmit();
+    }
+    connectedCallback() {
+      this.querySelector('button')!.addEventListener('click', () => {
+        target = this;
+        const el = dialog();
+        el.querySelector<HTMLInputElement>('[data-ip-search]')!.value = '';
+        el.querySelector<HTMLInputElement>('[data-ip-crossed]')!.checked = this.value.startsWith('no:') || (!this.value && !!this.suggestion()?.startsWith('no:'));
+        fill();
+        el.showModal();
+      });
+    }
+  }
+  customElements.define('icon-pick', IconPick);
+</script>
+
+<style is:global>
+  .item-icon { position: relative; display: inline-grid; flex: none; --icon-gap: var(--surface); }
+  .item-icon > svg { width: 100%; height: 100%; display: block; }
+  .item-icon > .icon-slash { position: absolute; inset: 0; width: 100%; height: 100%; }
+  icon-pick { display: inline-flex; }
+  .ip-btn { width: 40px; height: 40px; padding: 3px; display: grid; place-items: center; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface); cursor: pointer; }
+  .ip-btn:hover { border-color: var(--ink); }
+  .ip-btn.empty { border-style: dashed; color: var(--muted); font-size: 18px; line-height: 1; }
+  .ip-btn .item-icon { width: 32px; height: 32px; }
+  .icon-dialog { width: min(760px, 94vw); height: fit-content; max-height: 88dvh; padding: 18px 20px; display: none; flex-direction: column; gap: 10px; border: 0; border-radius: var(--radius); background: var(--surface); color: var(--ink); }
+  .icon-dialog[open] { display: flex; }
+  .ip-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .ip-head h2 { margin: 0; font-size: 18px; }
+  .icon-dialog > p { margin: 0; }
+  .ip-tools { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+  .ip-tools input[type='search'] { flex: 1; min-width: 200px; }
+  .ip-body { overflow-y: auto; min-height: 0; }
+  .ip-body h3 { margin: 12px 0 6px; font-size: 13px; color: var(--muted); font-weight: 600; }
+  .ip-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; }
+  .ip-tile { display: grid; justify-items: center; gap: 4px; padding: 8px 4px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font: inherit; font-size: 12px; line-height: 1.25; text-align: center; cursor: pointer; }
+  .ip-tile:hover { border-color: var(--ink); }
+  .ip-tile.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft); }
+  .ip-tile .item-icon { width: 48px; height: 48px; }
+  .ip-foot { display: flex; justify-content: flex-start; }
+</style>

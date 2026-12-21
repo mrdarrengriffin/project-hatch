@@ -5,7 +5,7 @@ import { ctxFrom } from '~/server/context';
 import { imageUrl } from '~/server/media/images';
 import { ALLERGEN_SHORT, ALLERGENS } from '~/modules/catalogue/labels';
 import { loadBrandMenu } from '~/modules/catalogue/menu';
-import { hasFrom, onSale, toMenuData, wasFor } from '~/modules/catalogue/menu-data';
+import { hasFrom, menuIcons, onSale, toMenuData, wasFor } from '~/modules/catalogue/menu-data';
 import { formatPence } from '~/modules/catalogue/pricing/price-basket';
 import { getSettings } from '~/modules/settings/service';
 import { kioskSettings, orderingSettings } from '~/modules/settings/groups';
@@ -125,6 +125,7 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
       <p class="foot">Prices include VAT. Allergens are listed on each dish; ask at the hatch if you’re unsure.</p>
     </main>
     <script type="application/json" id="menu-data" set:html={json(menuData)} />
+    <script type="application/json" id="menu-icons" set:html={json(menuIcons(menuData))} />
     <script type="application/json" id="phone-config" set:html={json(config)} />
   </div>
 
@@ -154,7 +155,8 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
 
 <script>
   import { actions } from 'astro:actions';
-  import { Basket, type MenuData, type MenuDataItem } from '~/client/basket';
+  import { Basket, type MenuData, type MenuDataItem, type MenuIcons } from '~/client/basket';
+  import { iconHtml } from '~/modules/catalogue/item-icons/render';
   import { watchMenu } from '~/client/menu-live';
   import { combinedAllergens } from '~/modules/catalogue/pricing/price-basket';
   import type { Allergen } from '~/modules/catalogue/labels';
@@ -162,6 +164,13 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
   type Config = { basketKey: string; allergenNames: Record<Allergen, string>; allergenShort: Record<Allergen, string>; closed: boolean; closedMessage: string };
   const readJson = <T,>(id: string, doc: Document = document) => JSON.parse(doc.getElementById(id)?.textContent ?? 'null') as T;
   let menu = readJson<MenuData>('menu-data');
+  // Drawings for sizes and extras (#34): an icon id, or `no:` + id crossed out.
+  let drawings = readJson<MenuIcons>('menu-icons') ?? {};
+  const drawn = (value: string | null | undefined, cls: string) => {
+    const crossed = !!value?.startsWith('no:');
+    const svg = value ? drawings[crossed ? value.slice(3) : value] : undefined;
+    return svg ? iconHtml(svg, crossed, cls) : '';
+  };
   let config = readJson<Config>('phone-config');
   const basket = new Basket(config.basketKey, menu);
   const AVOID_KEY = 'phone-avoid';
@@ -282,14 +291,14 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
         <div class="contains${hit.length ? ' clash' : ''}"><b>${allergens.length ? 'Contains' : 'No listed allergens'}</b>
           ${allergens.map((a) => `<span class="${avoid.has(a) ? 'hit' : ''}">${esc(config.allergenNames[a])}</span>`).join('')}</div>
         ${item.variations.length > 1 ? `<fieldset class="group"><legend>Size <small>Required</small></legend><div class="sizes">${item.variations
-          .map((s) => `<label class="opt-card${s.soldOut ? ' off' : ''}"><input type="radio" name="size" value="${s.id}" ${s.id === v.id ? 'checked' : ''} ${s.soldOut ? 'disabled' : ''}><span>${esc(s.name)}</span><small>${s.soldOut ? 'Sold out' : money(s.pricePence)}</small></label>`)
+          .map((s) => `<label class="opt-card${s.soldOut ? ' off' : ''}"><input type="radio" name="size" value="${s.id}" ${s.id === v.id ? 'checked' : ''} ${s.soldOut ? 'disabled' : ''}>${drawn(s.icon, 'size-icon')}<span>${esc(s.name)}</span><small>${s.soldOut ? 'Sold out' : money(s.pricePence)}</small></label>`)
           .join('')}</div></fieldset>` : ''}
         ${item.lists.map((l) => `<fieldset class="group" data-list="${l.id}"><legend>${esc(l.name)} <small>${rule(l.minSelect, l.maxSelect)}</small></legend>
           ${l.description ? `<p class="mute small">${esc(l.description)}</p>` : ''}
           ${l.modifiers.map((m) => {
             const full = !open!.chosen.has(m.id) && l.maxSelect > 1 && l.modifiers.filter((x) => open!.chosen.has(x.id)).length >= l.maxSelect;
             return `<label class="mod${m.soldOut ? ' off' : ''}"><input type="${l.maxSelect === 1 ? 'radio' : 'checkbox'}" name="l-${l.id}" value="${m.id}" ${open!.chosen.has(m.id) ? 'checked' : ''} ${m.soldOut || full ? 'disabled' : ''}>
-              <span>${esc(m.name)}${clashes(m.allergens).length ? ' <em class="hit">contains ' + esc(clashes(m.allergens).map((a) => config.allergenNames[a].toLowerCase()).join(', ')) + '</em>' : ''}</span>
+              ${drawn(m.icon, 'mod-icon')}<span>${esc(m.name)}${clashes(m.allergens).length ? ' <em class="hit">contains ' + esc(clashes(m.allergens).map((a) => config.allergenNames[a].toLowerCase()).join(', ')) + '</em>' : ''}</span>
               <small>${m.soldOut ? 'Sold out' : m.pricePence ? `+${money(m.pricePence)}` : ''}</small></label>`;
           }).join('')}</fieldset>`).join('')}
       </div>
@@ -422,6 +431,7 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
     const fresh = doc.querySelector('[data-live]');
     if (!fresh) return;
     menu = readJson<MenuData>('menu-data', doc);
+    drawings = readJson<MenuIcons>('menu-icons', doc) ?? {};
     config = readJson<Config>('phone-config', doc);
     const dropped = basket.setMenu(menu);
     const y = scrollY;
@@ -546,6 +556,11 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
   .view :global(.mod:has(input:focus-visible)), .view :global(.opt-card:has(input:focus-visible)) { outline: 2px solid var(--brand); outline-offset: 2px; }
   .view :global(.mod span) { flex: 1; }
   .view :global(.mod small) { color: var(--mute); font-weight: 600; }
+  .view :global(.item-icon) { position: relative; display: inline-grid; flex: none; --icon-gap: #fff; }
+  .view :global(.item-icon > svg) { width: 100%; height: 100%; display: block; }
+  .view :global(.item-icon > .icon-slash) { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .view :global(.size-icon) { width: 48px; height: 48px; }
+  .view :global(.mod-icon) { width: 30px; height: 30px; }
   .view :global(.off) { opacity: .5; cursor: default; }
   .view :global(.foot-bar) { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 10px; padding: 12px 16px max(16px, env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid var(--line); }
   .view :global(.qty) { display: flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 16px; padding: 0 4px; }

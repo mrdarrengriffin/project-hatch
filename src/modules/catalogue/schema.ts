@@ -70,6 +70,8 @@ export const variations = sqliteTable(
     costPence: integer('cost_pence'),
     taxRateId: text('tax_rate_id').references(() => taxRates.id),
     sku: text('sku'),
+    /** A drawing shown on the kiosk's size tile (#34): an id from catalogue/icons, `no:` + id crossed out; null = none. */
+    icon: text('icon'),
     sort: sort(),
     archived: bool('archived', false),
   },
@@ -102,6 +104,8 @@ export const modifiers = sqliteTable(
     name: text('name').notNull(),
     shortDescription: text('short_description').notNull().default(''),
     imageKey: text('image_key'),
+    /** A drawing for this extra (#34), as on sizes; a photo, when there is one, shows instead in photo tiles. */
+    icon: text('icon'),
     /** Added to the variation price; 0 for free choices such as "No onion". */
     pricePence: integer('price_pence').notNull().default(0),
     costPence: integer('cost_pence'),

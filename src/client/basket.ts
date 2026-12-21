@@ -16,6 +16,8 @@ export interface MenuDataModifier {
   suits: Diet[];
   /** Photo URL, shown when the list uses photo tiles. */
   imageUrl: string | null;
+  /** Its drawing (#34): an icon id or `no:` + id; the page carries the drawings (`MenuIcons`). */
+  icon?: string | null;
 }
 
 export interface MenuDataList {
@@ -35,6 +37,8 @@ export interface MenuDataVariation {
   /** The usual price while this size is on sale (#19), else null. */
   wasPence?: number | null;
   soldOut: boolean;
+  /** Its drawing (#34), as on extras. */
+  icon?: string | null;
 }
 
 export interface MenuDataItem {
@@ -59,6 +63,9 @@ export interface MenuDataItem {
 
 /** Items by id. */
 export type MenuData = Record<string, MenuDataItem>;
+
+/** The drawings a menu's sizes and extras use (#34), by icon id. */
+export type MenuIcons = Record<string, string>;
 
 export function findVariation(menu: MenuData, variationId: string) {
   for (const item of Object.values(menu)) {

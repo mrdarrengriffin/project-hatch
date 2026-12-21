@@ -101,6 +101,26 @@ UPDATE modifiers SET diet = 'meat' WHERE tenant_id = 't_demo' AND id = 'm_bacon'
 -- On sale (#19): Pepperoni, with no end.
 UPDATE variations SET sale_price_pence = 800 WHERE tenant_id = 't_demo' AND id = 'v_pep_10';
 UPDATE variations SET sale_price_pence = 1000 WHERE tenant_id = 't_demo' AND id = 'v_pep_12';
+-- Icons for sizes and extras (#34).
+UPDATE variations SET icon = 'burger-1' WHERE tenant_id = 't_demo' AND id = 'v_classic_s';
+UPDATE variations SET icon = 'burger-2' WHERE tenant_id = 't_demo' AND id = 'v_classic_d';
+UPDATE variations SET icon = 'pizza-s' WHERE tenant_id = 't_demo' AND id IN ('v_margh_10', 'v_pep_10');
+UPDATE variations SET icon = 'pizza-l' WHERE tenant_id = 't_demo' AND id IN ('v_margh_12', 'v_pep_12');
+UPDATE variations SET icon = 'fries-m' WHERE tenant_id = 't_demo' AND id = 'v_fries_r';
+UPDATE variations SET icon = 'fries-l' WHERE tenant_id = 't_demo' AND id = 'v_fries_l';
+UPDATE modifiers SET icon = 'cheese' WHERE tenant_id = 't_demo' AND id = 'm_cheese';
+UPDATE modifiers SET icon = 'bacon' WHERE tenant_id = 't_demo' AND id = 'm_bacon';
+UPDATE modifiers SET icon = 'jalapeno' WHERE tenant_id = 't_demo' AND id = 'm_jalapenos';
+UPDATE modifiers SET icon = 'avocado' WHERE tenant_id = 't_demo' AND id = 'm_avocado';
+UPDATE modifiers SET icon = 'no:onion' WHERE tenant_id = 't_demo' AND id = 'm_no_onion';
+UPDATE modifiers SET icon = 'no:dip-mayo' WHERE tenant_id = 't_demo' AND id = 'm_no_sauce';
+UPDATE modifiers SET icon = 'can' WHERE tenant_id = 't_demo' AND id IN ('m_d_cola', 'm_d_lemon');
+UPDATE modifiers SET icon = 'bottle' WHERE tenant_id = 't_demo' AND id = 'm_d_water';
+UPDATE modifiers SET icon = 'crust-thin' WHERE tenant_id = 't_demo' AND id = 'm_thin';
+UPDATE modifiers SET icon = 'crust-classic' WHERE tenant_id = 't_demo' AND id = 'm_regular';
+UPDATE modifiers SET icon = 'crust-stuffed' WHERE tenant_id = 't_demo' AND id = 'm_stuffed';
+UPDATE modifiers SET icon = 'mushroom' WHERE tenant_id = 't_demo' AND id = 'm_mushrooms';
+UPDATE modifiers SET icon = 'spice-3' WHERE tenant_id = 't_demo' AND id = 'm_chillies';
 
 INSERT INTO item_modifier_lists (tenant_id, item_id, list_id, sort) VALUES
   ('t_demo', 'i_classic',   'ml_add',       1),

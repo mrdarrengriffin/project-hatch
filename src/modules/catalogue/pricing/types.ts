@@ -23,6 +23,8 @@ export interface CatalogModifier {
   isDefault: boolean;
   soldOut: boolean;
   imageKey?: string | null;
+  /** Its drawing (#34), as stored: an icon id or `no:` + id. */
+  icon?: string | null;
   recipe?: Recipe;
 }
 
@@ -47,6 +49,8 @@ export interface CatalogVariation {
   costPence: number | null;
   taxRateBp: number;
   soldOut: boolean;
+  /** Its drawing (#34), as stored. */
+  icon?: string | null;
   recipe?: Recipe;
 }
 

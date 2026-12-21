@@ -102,7 +102,7 @@ locally only.
 Products offer **option groups** (`option_groups`, `options`, linked by `product_option_groups`), each with
 `min_select` / `max_select`: `1/1` is a required single choice ("Choose your crust"), `0/3` is "up to 3"
 add-ons, free options cover removals ("No onion"). Groups belong to the tenant and are shared across products, so
-"Want a drink?" is defined once. Options can be sold out, pre-selected (`is_default`) or shown as photo tiles
+"Want a drink?" is defined once. Options can be sold out, pre-selected (`is_default`) or shown as picture tiles (a photo, else the option's drawn icon, #34)
 (`show_images`). The basket sends only option ids; `priceOptions` re-checks every rule on the server, and the
 order snapshot keeps each option with its group name. Allergens use the 14 UK categories
 (`src/server/menu/labels.ts`) and are stored per product. Option-level allergens and nested options

@@ -6,7 +6,7 @@ import { imageUrl } from '~/server/media/images';
 import { ALLERGEN_SHORT, ALLERGENS, DIETARY_TAGS } from '~/modules/catalogue/labels';
 import { ALLERGEN_ICONS, DIETARY_ICONS, iconSvg } from '~/modules/catalogue/icons';
 import { loadBrandMenu } from '~/modules/catalogue/menu';
-import { hasFrom, onSale, saleFor, toMenuData, wasFor } from '~/modules/catalogue/menu-data';
+import { hasFrom, menuIcons, onSale, saleFor, toMenuData, wasFor } from '~/modules/catalogue/menu-data';
 import { DIETS, dishSuits, extraSuits } from '~/modules/catalogue/diet';
 import { LANGUAGES, type Lang } from '~/modules/kiosk/words';
 import { offeredLanguages } from '~/modules/kiosk/languages';
@@ -445,12 +445,14 @@ const howPay = offer.howPay;
   </dialog>
 
   <script type="application/json" id="menu-data" set:html={JSON.stringify(menuData)} />
+  <script type="application/json" id="menu-icons" set:html={JSON.stringify(menuIcons(menuData))} />
   <script type="application/json" id="kiosk-config" set:html={JSON.stringify(config)} />
 </Base>
 
 <script>
   import { actions } from 'astro:actions';
-  import { Basket, type MenuData, type MenuDataItem, type MenuDataList } from '~/client/basket';
+  import { Basket, type MenuData, type MenuDataItem, type MenuDataList, type MenuIcons } from '~/client/basket';
+  import { iconHtml } from '~/modules/catalogue/item-icons/render';
   import { watchMenu } from '~/client/menu-live';
   import { isNight, londonTime, type ThemeSetting } from '~/client/theme';
   import { combinedAllergens } from '~/modules/catalogue/pricing/price-basket';
@@ -471,6 +473,14 @@ const howPay = offer.howPay;
     theme: { setting: ThemeSetting; nightFrom: string; dayFrom: string };
   };
   let menu: MenuData = JSON.parse(document.getElementById('menu-data')!.textContent!);
+  // The drawings for sizes and extras (#34), by icon id; a stored icon is an id, or `no:` + id crossed out.
+  let drawings: MenuIcons = JSON.parse(document.getElementById('menu-icons')!.textContent!);
+  const drawn = (value: string | null | undefined, cls: string) => {
+    const crossed = !!value?.startsWith('no:');
+    const svg = value ? drawings[crossed ? value.slice(3) : value] : undefined;
+    return svg ? iconHtml(svg, crossed, cls) : '';
+  };
+  const hasIcon = (value: string | null | undefined) => !!value && !!drawings[value.replace(/^no:/, '')];
 
   // ---- Language (#18): the kiosk is written in English. Marked text ([data-tr], [data-tr-ph] for placeholders and
   // labels) and what this script writes go through translate(); text without a translation stays as it is. Dishes
@@ -605,16 +615,18 @@ const howPay = offer.howPay;
   function renderSizes(item: MenuDataItem): string {
     if (item.variations.length < 2) return '';
     const first = item.variations.find((v) => !v.soldOut);
+    const pictures = item.variations.some((v) => hasIcon(v.icon));
     const choices = item.variations
       .map(
         (v) => `<label class="choice${v.soldOut ? ' is-out' : ''}">
           <input type="radio" name="size" value="${v.id}" ${v.id === first?.id ? 'checked' : ''} ${v.soldOut ? 'disabled' : ''}>
+          ${pictures ? drawn(v.icon, 'size-icon') || '<span class="size-icon"></span>' : ''}
           <span class="choice-name">${escapeHtml(tr(v.name))}</span>
           <span class="choice-price">${v.soldOut ? tr('Sold out') : v.wasPence ? `<span class="now">${fmt(v.pricePence)}</span> <s class="was">${fmt(v.wasPence)}</s>` : fmt(v.pricePence)}</span>
         </label>`,
       )
       .join('');
-    return `<fieldset class="sizes"><legend><span>${tr('Size')}</span><small>${tr('Choose 1')}</small></legend><div class="choices">${choices}</div></fieldset>`;
+    return `<fieldset class="sizes${pictures ? ' pictured' : ''}"><legend><span>${tr('Size')}</span><small>${tr('Choose 1')}</small></legend><div class="choices">${choices}</div></fieldset>`;
   }
 
   // ---- Dietary needs? (#17): what this customer eats (vegetarian or vegan) and the allergens they avoid; cleared
@@ -692,17 +704,19 @@ const howPay = offer.howPay;
 
   function renderList(l: MenuDataList): string {
     const single = l.maxSelect === 1;
+    // Picture tiles need a picture: a list where no extra has a photo or an icon shows as buttons instead.
+    const tiles = l.display === 'images' && l.modifiers.some((m) => m.imageUrl || hasIcon(m.icon));
     const choices = l.modifiers
       .map(
         (m) => `<label class="choice${m.soldOut ? ' is-out' : ''}${problems(m).length ? ' is-avoid' : ''}">
           <input type="${single ? 'radio' : 'checkbox'}" name="l_${l.id}" value="${m.id}" ${m.isDefault && !m.soldOut ? 'checked' : ''} ${m.soldOut ? 'disabled' : ''}>
-          ${m.imageUrl ? `<img class="choice-photo" src="${escapeHtml(m.imageUrl)}" alt="">` : `<span class="choice-ic">${single ? '' : svg(ICON.plus)}${svg(ICON.check)}</span>`}
+          ${m.imageUrl && tiles ? `<img class="choice-photo" src="${escapeHtml(m.imageUrl)}" alt="">` : drawn(m.icon, tiles ? 'tile-icon' : 'chip-icon') || (tiles ? '<span class="tile-icon"></span>' : `<span class="choice-ic">${single ? '' : svg(ICON.plus)}${svg(ICON.check)}</span>`)}
           <span class="choice-name">${escapeHtml(tr(m.name))}${problems(m).length ? `<small class="choice-warn">${escapeHtml(problems(m).join(' · '))}</small>` : ''}</span>
           <span class="choice-price">${m.soldOut ? tr('Sold out') : m.pricePence ? `+${fmt(m.pricePence)}` : ''}</span>
         </label>`,
       )
       .join('');
-    return `<fieldset class="group${l.display === 'images' ? ' tiles' : ''}" data-group="${l.id}">
+    return `<fieldset class="group${tiles ? ' tiles' : ''}" data-group="${l.id}">
       <legend><span>${escapeHtml(tr(l.name))}</span><small data-rule>${ruleText(l.minSelect, l.maxSelect)}</small></legend>
       ${l.description ? `<p class="list-desc">${escapeHtml(tr(l.description))}</p>` : ''}
       <div class="choices">${choices}</div>
@@ -892,6 +906,7 @@ const howPay = offer.howPay;
     }
     localise(); // the server's HTML is in English
     menu = JSON.parse(fresh);
+    drawings = JSON.parse(doc.getElementById('menu-icons')?.textContent ?? '{}');
     const dropped = basket.setMenu(menu);
     renderBasket();
     if (dropped.length) {
@@ -1516,6 +1531,15 @@ const howPay = offer.howPay;
   /* Options with photos (e.g. drinks): tiles with the photo on top. */
   .groups :global(.tiles .choice) { flex-direction: column; align-items: flex-start; min-width: 140px; padding: 8px 12px 10px; border-radius: 14px; gap: 2px; }
   .groups :global(.choice-photo) { width: 120px; aspect-ratio: 1; object-fit: cover; border-radius: 8px; margin-bottom: 4px; }
+  /* Drawn icons (#34): beside an extra's name, above a size, or filling a picture tile when there's no photo. */
+  .groups :global(.item-icon) { position: relative; display: inline-grid; flex: none; --icon-gap: var(--surface); }
+  .groups :global(.item-icon > svg) { width: 100%; height: 100%; display: block; }
+  .groups :global(.item-icon > .icon-slash) { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .groups :global(.chip-icon) { width: 36px; height: 36px; margin-left: -8px; }
+  .groups :global(.choice:has(input:checked) .chip-icon) { --icon-gap: var(--ink); }
+  .groups :global(.size-icon) { width: 64px; height: 64px; margin-bottom: 2px; }
+  .groups :global(.pictured .choice) { justify-content: flex-start; }
+  .groups :global(.tile-icon) { width: 120px; height: 120px; padding: 18px; margin-bottom: 4px; }
   .sh-f { display: flex; align-items: center; gap: 14px; padding: 16px 24px; border-top: 1px solid var(--line); }
   .qty { display: flex; align-items: center; gap: 6px; padding: 6px; border-radius: 999px; background: var(--soft); flex: none; }
   .qty button { width: 52px; height: 52px; border-radius: 50%; background: var(--surface); display: grid; place-items: center; }

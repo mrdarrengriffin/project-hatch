@@ -1,4 +1,6 @@
-import type { MenuData } from '~/client/basket';
+import type { MenuData, MenuIcons } from '~/client/basket';
+import { DRAWINGS } from './item-icons/drawings';
+import { iconParts } from './item-icons';
 import { imageUrl } from '~/server/media/images';
 import { DIETARY_TAGS } from './labels';
 import { saleWords } from './sale';
@@ -41,7 +43,7 @@ export function toMenuData(items: MenuItem[], opts: { quickAdd: boolean }): Menu
         quickAdd: i.quickAdd && opts.quickAdd && i.variations.length === 1 && i.lists.length === 0,
         soldOut: i.soldOut,
         imageUrl: imageUrl(i.imageKey),
-        variations: i.variations.map((v) => ({ id: v.id, name: v.name, pricePence: v.pricePence, wasPence: v.wasPence ?? null, soldOut: v.soldOut })),
+        variations: i.variations.map((v) => ({ id: v.id, name: v.name, pricePence: v.pricePence, wasPence: v.wasPence ?? null, soldOut: v.soldOut, icon: iconParts(v.icon) ? v.icon : null })),
         sale: saleFor(i, now),
         saleEndsAt: onSale(i) ? i.saleEndsAt : null,
         lists: i.lists.map((l) => ({
@@ -60,9 +62,20 @@ export function toMenuData(items: MenuItem[], opts: { quickAdd: boolean }): Menu
             allergens: m.allergens,
             suits: extraSuits(m.diet ?? 'vegan', m.allergens),
             imageUrl: l.display === 'images' ? imageUrl(m.imageKey) : null,
+            icon: iconParts(m.icon) ? m.icon : null,
           })),
         })),
       },
     ]),
   );
+}
+
+/** The drawings `menu` uses (#34), so the page sends only those. */
+export function menuIcons(menu: MenuData): MenuIcons {
+  const used = new Set<string>();
+  for (const item of Object.values(menu)) {
+    for (const v of item.variations) if (v.icon) used.add(iconParts(v.icon)!.id);
+    for (const l of item.lists) for (const m of l.modifiers) if (m.icon) used.add(iconParts(m.icon)!.id);
+  }
+  return Object.fromEntries([...used].map((id) => [id, DRAWINGS[id]!]));
 }

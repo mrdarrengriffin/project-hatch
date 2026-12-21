@@ -133,6 +133,7 @@ export async function loadBrandMenu(ctx: Ctx, brandId: string, menuId?: string |
           ...priceNow(v, item.saleEndsAt, now),
           costPence: v.costPence ?? recipeCost(recipe, costs),
           taxRateBp: v.taxRateId ? (rateById.get(v.taxRateId) ?? 0) : 0,
+          icon: v.icon,
           soldOut: itemOff || off('variation', v.id) || !variationInStock(recipe, stock),
           recipe,
         };
@@ -160,6 +161,7 @@ export async function loadBrandMenu(ctx: Ctx, brandId: string, menuId?: string |
                 isDefault: o?.isDefault ?? m.isDefault,
                 soldOut: off('modifier', m.id) || !itemVars.some((v) => modifierInStock(v.recipe, recipe, stock)),
                 imageKey: m.imageKey,
+                icon: m.icon,
                 recipe,
               },
             ];

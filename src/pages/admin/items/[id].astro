@@ -4,6 +4,7 @@ import { actions } from 'astro:actions';
 import AdminShell from '~/components/AdminShell.astro';
 import AdminIcon from '~/components/AdminIcon.astro';
 import PhotoInput from '~/components/PhotoInput.astro';
+import IconPicker from '~/components/IconPicker.astro';
 import PhotoEnhance from '~/components/PhotoEnhance.astro';
 import RecipeEditor from '~/components/RecipeEditor.astro';
 import { afterActions, noteFrom } from '~/server/admin/forms';
@@ -137,7 +138,7 @@ const margin = (price: number, cost: number | null) => (cost === null ? '' : `${
               picker on the kiosk.
             </p>
             {[err.price, err.salePrice, err.cost].filter(Boolean).map((m) => <p class="field-error">That size wasn't saved: {m}</p>)}
-            <div class="size-head" aria-hidden="true"><span>Size</span><span>Price</span><span>Sale price</span><span>Cost</span><span>VAT</span><span /></div>
+            <div class:list={['size-head', { pictured: item.variations.length > 1 }]} aria-hidden="true">{item.variations.length > 1 && <span />}<span>Size</span><span>Price</span><span>Sale price</span><span>Cost</span><span>VAT</span><span /></div>
             {item.variations.map((variation, i) => {
               const recipe = recipes.get(variation.id) ?? [];
               const fromRecipe = !stockOn ? null : recipeCost(recipe.map((r) => ({ ingredientId: r.ingredientId, qty: r.qty })), costs);
@@ -145,9 +146,10 @@ const margin = (price: number, cost: number | null) => (cost === null ? '' : `${
               const label = variation.name || 'size';
               return (
                 <div class="size">
-                  <form method="post" action={actions.menu.saveVariation} class="size-row">
+                  <form method="post" action={actions.menu.saveVariation} class:list={['size-row', { pictured: item.variations.length > 1 }]}>
                     <input type="hidden" name="id" value={variation.id} />
                     <input type="hidden" name="itemId" value={item.id} />
+                    {item.variations.length > 1 ? <IconPicker value={variation.icon} label={label} context={item.name} /> : <input type="hidden" name="icon" value={variation.icon ?? ''} />}
                     <input name="name" value={variation.name} maxlength="40" placeholder={item.variations.length > 1 ? 'e.g. Large' : '(only size)'} aria-label="Size name" />
                     <span class="cell" data-l="Price"><span class="money"><input name="price" value={penceToInput(variation.pricePence)} required inputmode="decimal" aria-label={`${label} price (£)`} /></span></span>
                     <span class="cell" data-l="Sale price"><span class="money"><input name="salePrice" value={variation.salePricePence === null ? '' : penceToInput(variation.salePricePence)} inputmode="decimal" placeholder="–" aria-label={`${label} sale price (£)`} /></span></span>
@@ -186,6 +188,7 @@ const margin = (price: number, cost: number | null) => (cost === null ? '' : `${
                 </div>
               );
             })}
+            {item.variations.length > 1 && <IconPicker dialog />}
             <details class="add">
               <summary><AdminIcon name="extras" />Add a size</summary>
               <form method="post" action={actions.menu.saveVariation} class="row">
@@ -369,6 +372,7 @@ const margin = (price: number, cost: number | null) => (cost === null ? '' : `${
   .col { display: grid; gap: 14px; min-width: 0; }
   .panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
   .size-head, .size-row { display: grid; grid-template-columns: minmax(72px, 1fr) repeat(3, minmax(64px, .8fr)) minmax(150px, 1.5fr) auto; gap: 8px; align-items: center; }
+  .size-head.pictured, .size-row.pictured { grid-template-columns: 40px minmax(72px, 1fr) repeat(3, minmax(64px, .8fr)) minmax(150px, 1.5fr) auto; }
   .size-head { font-size: 12px; color: var(--muted); font-weight: 500; margin-bottom: -6px; }
   .size { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
   .size-head + .size { border-top: 0; padding-top: 0; }
@@ -415,8 +419,9 @@ const margin = (price: number, cost: number | null) => (cost === null ? '' : `${
   }
   @media (max-width: 640px) {
     .size-head { display: none; }
-    .size-row { grid-template-columns: 1fr 1fr; }
+    .size-row, .size-row.pictured { grid-template-columns: 1fr 1fr; }
     .size-row > input[name='name'] { grid-column: 1 / -1; }
+    .size-row.pictured > input[name='name'] { grid-column: auto; }
     .cell::before { content: attr(data-l); display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 3px; }
     .size-row > .btn { grid-column: 1 / -1; }
     .savebar .hint { display: none; }

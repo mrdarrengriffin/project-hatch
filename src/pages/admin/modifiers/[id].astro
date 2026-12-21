@@ -3,6 +3,7 @@ import { EXTRA_DIETS } from '~/modules/catalogue/diet';
 import { actions } from 'astro:actions';
 import AdminShell from '~/components/AdminShell.astro';
 import PhotoInput from '~/components/PhotoInput.astro';
+import IconPicker from '~/components/IconPicker.astro';
 import RecipeEditor from '~/components/RecipeEditor.astro';
 import { afterActions, noteFrom } from '~/server/admin/forms';
 import { ctxFrom } from '~/server/context';
@@ -47,12 +48,13 @@ const allergenOptions = Object.entries(ALLERGENS) as [Allergen, string][];
         Show as
         <select name="display">
           <option value="chips" selected={list.display === 'chips'}>Buttons</option>
-          <option value="images" selected={list.display === 'images'}>Photo tiles</option>
+          <option value="images" selected={list.display === 'images'}>Picture tiles</option>
         </select>
       </label>
     </div>
     {err.minSelect && <span class="field-error">{err.minSelect}</span>}
     <label>Description (shown under the list name) <input name="description" value={list.description} maxlength="200" /></label>
+    <p class="muted small">Picture tiles show each extra's photo, or its icon when it has no photo. A list with neither shows as buttons.</p>
     <p><button class="btn btn-primary">Save list</button></p>
   </form>
 
@@ -69,6 +71,7 @@ const allergenOptions = Object.entries(ALLERGENS) as [Allergen, string][];
               <input type="hidden" name="listId" value={list.id} />
               <div class="row">
                 {imageUrl(m.imageKey) && <img class="thumb" src={imageUrl(m.imageKey)} alt="" />}
+                <span class="icon-field"><span>Icon</span><IconPicker value={m.icon} label={m.name} /></span>
                 <label>Name <input name="name" value={m.name} required maxlength="80" /></label>
                 <label>Price (£) <input name="price" value={penceToInput(m.pricePence)} required inputmode="decimal" /></label>
                 <label>Cost (£) <input name="cost" value={m.costPence === null ? '' : penceToInput(m.costPence)} inputmode="decimal" placeholder="from recipe" /></label>
@@ -124,6 +127,8 @@ const allergenOptions = Object.entries(ALLERGENS) as [Allergen, string][];
     </form>
   </section>
 
+  <IconPicker dialog />
+
   <form method="post" action={actions.menu.deleteList} class="panel" data-confirm={`Delete ${list.name}? It comes off every item.`}>
     <input type="hidden" name="id" value={list.id} />
     <p><button class="btn danger">Delete list</button></p>
@@ -133,4 +138,5 @@ const allergenOptions = Object.entries(ALLERGENS) as [Allergen, string][];
 <style>
   .option { border-top: 1px solid var(--line); padding-top: .75rem; display: grid; gap: .5rem; }
   .option input, .option select { margin: 0; }
+  .icon-field { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
 </style>

@@ -30,7 +30,7 @@ Feature-by-feature status is in `docs/features.md`; the reasons behind each part
 One feature at a time, in this order (agreed 2026-12-18). New ideas join the end of the list. Each issue holds the plan and where it stands.
 1. **Problems, logs and Report an issue** (#41, with #42): first pass built (logger and Console → Logs, grouped problems with Dealt with, Report an issue from the admin and kitchen display); waiting for the owner to try it. Left: request id on error pages, reading Workers Logs from the Console after the first deploy.
 2. **Compact item sheet** (#33): one narrow card for dishes with nothing to choose (lab option 1). Built; waiting for the owner to try it.
-3. **Icons for sizes and extras** (#34): Hatch's own drawn icons (pizza sizes, double burgers, drinks) owners can pick instead of photos.
+3. **Icons for sizes and extras** (#34): Hatch's own drawn icons (41, the flat style from two lab rounds) on sizes and extras, picked in the admin with a suggestion from the name, crossed out for "No …". Built; waiting for the owner to try it.
 4. **Admin search** (#36): one box that finds any page, item, order or setting.
 5. **Items: act on several, sold out per brand** (#37): tick items to mark sold out, move or put on sale; per-brand switches in the list.
 6. **Admin tidy-up** (#38): the parts of the admin that don't make sense yet, collected as they come up.

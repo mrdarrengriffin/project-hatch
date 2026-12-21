@@ -1,3 +1,4 @@
+import { isIconValue } from './item-icons';
 import { fromLondonInput } from '~/server/time';
 import { z } from 'astro/zod';
 import { ALLERGENS, BADGES, DIETARY_TAGS, type Allergen, type Badge, type DietaryTag } from '~/modules/catalogue/labels';
@@ -100,6 +101,16 @@ export const itemInput = z.object({
 });
 export type ItemInput = z.output<typeof itemInput>;
 
+/** A drawing for a size or extra (#34); blank = none. */
+const icon = z
+  .string()
+  .trim()
+  .max(40)
+  .transform((v) => v || null)
+  .refine((v) => v === null || isIconValue(v), { message: 'Pick an icon from the list.' })
+  .nullish()
+  .transform((v) => v ?? null);
+
 export const variationInput = z
   .object({
     id: id.nullish(),
@@ -111,6 +122,7 @@ export const variationInput = z
     cost: optionalPrice,
     taxRateId: id.nullish(),
     sku: optionalText(40),
+    icon,
   })
   .refine((v) => v.salePrice === null || v.salePrice < v.price, { message: 'The sale price must be less than the usual price.', path: ['salePrice'] });
 export type VariationInput = z.output<typeof variationInput>;
@@ -137,6 +149,7 @@ export const modifierInput = z.object({
   allergens: z.array(allergen).max(14).default([]),
   diet: z.enum(['vegan', 'vegetarian', 'meat']).default('vegan'),
   isDefault: z.boolean(),
+  icon,
   image: upload,
   removeImage: z.boolean(),
 });

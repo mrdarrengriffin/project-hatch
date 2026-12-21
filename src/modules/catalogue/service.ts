@@ -185,7 +185,7 @@ export async function saveVariation(ctx: Ctx, input: VariationInput): Promise<st
   }
   const others = item.variations.filter((v) => v.id !== input.id);
   if (others.length > 0 && !input.name) throw new AppError('Name each size when an item has more than one (e.g. Regular, Large).');
-  const fields = { name: input.name, pricePence: input.price, salePricePence: input.salePrice, costPence: input.cost, taxRateId: input.taxRateId ?? null, sku: input.sku || null };
+  const fields = { name: input.name, pricePence: input.price, salePricePence: input.salePrice, costPence: input.cost, taxRateId: input.taxRateId ?? null, sku: input.sku || null, icon: input.icon };
   if (input.id) {
     if (!item.variations.some((v) => v.id === input.id)) throw notFound('Size');
     await ctx.db.update(variations).set(fields).where(and(eq(variations.tenantId, ctx.tenantId), eq(variations.id, input.id)));
@@ -291,6 +291,7 @@ export async function saveModifier(ctx: Ctx, input: Omit<ModifierInput, 'image' 
     allergens: input.allergens,
     diet: input.diet,
     isDefault: input.isDefault,
+    icon: input.icon,
     ...(imageKey !== undefined && { imageKey }),
   };
   if (input.id) {
