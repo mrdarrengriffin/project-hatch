@@ -183,11 +183,3 @@ export function ticketHtml(t: TicketData, o: TicketOptions): string {
   return `<article class="${classes}" style="--s:${t.statusColour}" data-order="${t.id}">${header}${collect}<ol class="kt-lines">${lines}</ol>${footer}</article>`;
 }
 
-/**
- * Whether a ready order has shrunk to the Ready strip (D47): it's at the last open status, nothing is owed, and it
- * has been ready for at least `afterMinutes`. Staff can tap its number to open it again.
- */
-export function onReadyStrip(t: TicketData, readyStatus: string | null, now: number, afterMinutes: number): boolean {
-  if (!readyStatus || t.closed || t.statusName !== readyStatus || t.paymentState === 'awaiting_cash' || t.paymentState === 'awaiting_card' || t.paymentState === 'awaiting_payment') return false;
-  return now - (t.statusAt ?? 0) >= afterMinutes * 60_000;
-}

@@ -7,8 +7,7 @@ import type { ReasonKind } from '~/modules/orders/schema';
 export const DEFAULT_STATUSES = [
   { name: 'New', colour: '#f59e0b', alerting: true, closed: false },
   { name: 'Preparing', colour: '#dc2626', alerting: false, closed: false },
-  { name: 'Ready to collect', colour: '#16a34a', alerting: false, closed: false },
-  { name: 'Collected', colour: '#0f172a', alerting: false, closed: true },
+  { name: 'Collected', colour: '#16a34a', alerting: false, closed: true },
 ] as const;
 
 export const DEFAULT_REASONS: readonly { kind: ReasonKind; label: string }[] = [

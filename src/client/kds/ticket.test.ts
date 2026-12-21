@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { elapsed, kitchenExtras, onReadyStrip, refundText, ticketHtml, waited, type TicketData } from './ticket';
+import { elapsed, kitchenExtras, refundText, ticketHtml, waited, type TicketData } from './ticket';
 
 const base: TicketData = {
   id: 'o1', number: 12, customerName: 'Sam', channel: 'Kiosk', statusName: 'New', statusColour: '#000', alerting: false,
@@ -118,23 +118,5 @@ describe('ticket timer', () => {
     expect(waited(placed, after(7 * 60 + 42))).toBe('Waiting 7 minutes 42 seconds');
     expect(waited(placed, after(3600 + 60 + 30))).toBe('Waiting 1 hour 1 minute');
     expect(waited(placed, after(86400 + 2 * 3600))).toBe('Waiting 1 day 2 hours');
-  });
-});
-
-describe('Ready strip', () => {
-  const now = 1_000_000_000_000;
-  const ready = { ...base, statusName: 'Ready to collect', statusAt: now - 3 * 60_000 };
-  it('takes orders ready for long enough', () => {
-    expect(onReadyStrip(ready, 'Ready to collect', now, 2)).toBe(true);
-    expect(onReadyStrip(ready, 'Ready to collect', now, 5)).toBe(false);
-    expect(onReadyStrip({ ...ready, statusAt: now }, 'Ready to collect', now, 0)).toBe(true);
-  });
-  it('keeps cash still owed, other statuses and closed orders on the board', () => {
-    expect(onReadyStrip({ ...ready, paymentState: 'awaiting_cash' }, 'Ready to collect', now, 2)).toBe(false);
-    expect(onReadyStrip({ ...ready, paymentState: 'awaiting_card' }, 'Ready to collect', now, 2)).toBe(false);
-    expect(onReadyStrip({ ...ready, paymentState: 'awaiting_payment' }, 'Ready to collect', now, 2)).toBe(false);
-    expect(onReadyStrip({ ...ready, statusName: 'Preparing' }, 'Ready to collect', now, 2)).toBe(false);
-    expect(onReadyStrip({ ...ready, closed: true }, 'Ready to collect', now, 2)).toBe(false);
-    expect(onReadyStrip(ready, null, now, 2)).toBe(false);
   });
 });

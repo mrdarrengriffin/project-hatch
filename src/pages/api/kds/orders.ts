@@ -164,7 +164,6 @@ export const GET: APIRoute = async ({ locals, url }) => {
         // Day or night (D47); automatic uses the kiosk's night times.
         theme: { setting: kds.theme, nightFrom: kioskCfg.nightFrom, dayFrom: kioskCfg.dayFrom },
         lateAfterMinutes: kds.lateAfterMinutes,
-        readyStripAfterMinutes: kds.readyStripAfterMinutes,
       },
       // What this KDS may do with orders, set in Staff and access (D43).
       rules: { cancel: access.kdsCancel, refund: access.kdsRefund, comp: access.kdsComp, refundPin: access.kdsRefundPin, screenPin: !!access.kdsPinHash },

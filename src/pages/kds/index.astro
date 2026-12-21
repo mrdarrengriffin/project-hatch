@@ -21,7 +21,6 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
       <NoticeBanner message={null} />
       <div class="kb-wrap" data-bar></div>
     </div>
-    <div class="kds-ready" data-ready hidden></div>
     <main class="kds-board" data-board></main>
     <div class="kds-shade" data-shade hidden></div>
     <div class="kp" data-pop hidden></div>
@@ -33,7 +32,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
 
 <script>
   import { actions } from 'astro:actions';
-  import { elapsed, onReadyStrip, ticketHtml, urgency, waited, type TicketData } from '~/client/kds/ticket';
+  import { elapsed, ticketHtml, urgency, waited, type TicketData } from '~/client/kds/ticket';
   import { isNight, londonTime, type ThemeSetting } from '~/client/theme';
   import type { PrinterMake } from '~/modules/printing/service';
   import type { CardMachineMake } from '~/modules/payments/terminals';
@@ -49,7 +48,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     notice: string | null;
     settings: {
       sounds: boolean; showPrices: boolean; tabs: 'channel' | 'status'; compactTickets: boolean; pauseMinutes: number; autoPrint: boolean;
-      theme: { setting: ThemeSetting; nightFrom: string; dayFrom: string }; lateAfterMinutes: number; readyStripAfterMinutes: number;
+      theme: { setting: ThemeSetting; nightFrom: string; dayFrom: string }; lateAfterMinutes: number;
     };
     ordering: { state: 'open' | 'paused' | 'closed'; pausedUntil: number | null; locationId: string | null; finishing: string[]; busy: boolean };
     locations: { id: string; name: string }[];
@@ -90,7 +89,6 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
   const brandId = root.dataset.brandId!;
   const barEl = $('[data-bar]');
   const board = $('[data-board]');
-  const readyEl = $('[data-ready]');
   const pop = $('[data-pop]');
   const shade = $('[data-shade]');
   const toastEl = $('[data-toast]');
@@ -137,8 +135,6 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     confirmRemove: null as string | null,
     confirmClose: false,
     selected: null as string | null,
-    /** Ready orders opened again from the Ready strip (D47). */
-    opened: new Set<string>(),
     dismissed: new Set<string>(),
     sounds: true,
     prices: false,
@@ -588,27 +584,11 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     return { nextStatus: s?.name.replace(/ to collect$/, '') ?? null, nextColour: s?.colour ?? null };
   };
 
-  /** The last open status ("Ready to collect"): its orders shrink to the Ready strip after a while (D47). */
-  const readyStatus = (d: Data) => d.statuses.filter((s) => !s.closed).at(-1)?.name ?? null;
-
   function drawBoard(d: Data) {
     const f = ui.filter;
     const now = Date.now();
     const inFilter = d.orders.filter((o) => f === 'All' || (d.settings.tabs === 'status' ? o.statusName === f : o.channel === f));
-    const strip = inFilter.filter((o) => onReadyStrip(o, readyStatus(d), now, d.settings.readyStripAfterMinutes));
-    const shown = inFilter.filter((o) => !strip.includes(o) || ui.opened.has(o.id));
-    // Forget opened orders that have gone (collected, cancelled).
-    for (const id of ui.opened) if (!strip.some((o) => o.id === id)) ui.opened.delete(id);
-    readyEl.hidden = !strip.length;
-    readyEl.innerHTML = strip.length
-      ? `<b>Ready to collect<small>Tap a number to see the order</small></b>${strip
-          .map((o) => {
-            const mins = Math.max(0, Math.floor((now - (o.statusAt ?? now)) / 60_000));
-            const ago = mins < 60 ? `${mins}m` : `${Math.floor(mins / 60)}h`;
-            return `<button class="kr-chip${ui.opened.has(o.id) ? ' on' : ''}" data-open="${o.id}" aria-pressed="${ui.opened.has(o.id)}">${o.number ?? '—'}${o.customerName ? ` <span>${esc(o.customerName)}</span>` : ''}<small>${ago}</small></button>`;
-          })
-          .join('')}`
-      : '';
+    const shown = inFilter;
     board.innerHTML = shown.length
       ? shown
           .map((o) => ticketHtml(o, { density: ui.compact ? 'compact' : 'comfortable', showPrices: ui.prices, now, ...nextStatus(d, o), ...lateness(d) }))
@@ -845,12 +825,6 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
       return draw();
     }
     if (d.dismiss) return ui.dismissed.add(d.dismiss), draw();
-    if (d.open) {
-      // A number on the Ready strip: show its ticket on the board again, or put it back.
-      if (ui.opened.has(d.open)) ui.opened.delete(d.open);
-      else ui.opened.add(d.open);
-      return draw();
-    }
     if (d.more) return ui.selected === d.more ? closePop() : openPop(d.more);
     if (d.line) return run(() => actions.kds.toggleLine({ lineId: d.line! }));
     if (d.advance) return run(() => actions.kds.advance({ orderId: d.advance! }));

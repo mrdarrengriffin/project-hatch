@@ -102,7 +102,6 @@ export const kdsSettings = defineGroup({
     /** Minutes after which a ticket turns red. */
     lateAfterMinutes: z.number().int().min(1).max(120).default(10),
     /** Minutes a ready order stays a full ticket before moving to the Ready strip. */
-    readyStripAfterMinutes: z.number().int().min(0).max(60).default(2),
   }),
 });
 

@@ -88,7 +88,7 @@ export const SECTIONS: Section[] = [
     access: 'manager',
     parts: [
       { group: kdsSettings, heading: 'Screen', keys: ['theme', 'sounds', 'showPrices', 'tabs', 'compactTickets'] },
-      { group: kdsSettings, heading: 'Orders on the board', keys: ['lateAfterMinutes', 'readyStripAfterMinutes'] },
+      { group: kdsSettings, heading: 'Orders on the board', keys: ['lateAfterMinutes'] },
       { group: kdsSettings, heading: 'Finished orders', keys: ['hideClosedAfterSeconds'] },
     ],
   },
@@ -177,7 +177,6 @@ export const FIELD_TEXT: Record<string, { label: string; help?: string }> = {
   'kiosk.dayFrom': { label: 'Day starts at', help: 'Automatic only. 24-hour time, e.g. 06:00.' },
   'kds.theme': { label: 'Colours', help: 'Night is dark, day is light. Automatic switches at the kiosk night times (Settings → Kiosk).' },
   'kds.lateAfterMinutes': { label: 'An order is late after (minutes)', help: 'Late tickets turn red.' },
-  'kds.readyStripAfterMinutes': { label: 'Move ready orders to the Ready strip after (minutes)', help: 'Ready orders shrink to their number along the top, so the board shows what still needs making. 0 for straight away.' },
   'phone.enabled': { label: 'Take orders on phones', help: 'Customers who scan your QR code can order. Off: the page says you’re not taking phone orders. Pausing or closing on the kitchen display stops phone orders too.' },
   'phone.posterHeading': { label: 'Poster heading', help: 'The big words above the QR code.' },
   'phone.posterNote': { label: 'Poster note', help: 'One line under the QR code.' },

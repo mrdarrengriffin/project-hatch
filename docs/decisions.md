@@ -516,7 +516,7 @@ Console's Health page shows every business worst first, reusing the device summa
 and when the scheduled job last ran (a KV key it writes each run). No alerts yet: email for serious problems comes
 later (agreed 2026-12-17).
 
-### D47. KDS redesign: card tickets in Public Sans, neutral greys, red only when late, a Ready strip
+### D47. KDS redesign: card tickets in Public Sans, neutral greys, red only when late (Ready strip since removed)
 Chosen in the design lab (2026-12-18) from a review of the current KDS and a mixer of 10 fonts × 10 colour schemes ×
 10 layouts: **Public Sans** with a monospace for times, prices and quantities (JetBrains Mono, since **Roboto Mono**: the
 timer's font, round 4), **neutral greys** (white tickets on
@@ -537,8 +537,10 @@ so a truck on a weak signal still sees them. They are scoped to the KDS for now;
   The money line reads "Total: £16.00" (cash too, so "Cash due" is only on the cash strip); free and refunded orders say so.
   The timer is in Roboto Mono (round 4), stored in the app; it replaced JetBrains Mono everywhere on the KDS.
 - **"Cash taken"** on the cash strip, so it no longer reads like the "Collected" status button.
-- **Ready strip:** an order at the last open status, with nothing owed, shrinks to its number in a strip above the board
-  after a while (setting, default 2 minutes; 0 for straight away). Tap a number to show its ticket again.
+- ~~**Ready strip**~~ (removed 2026-12-21, #31): an order at the last open status shrank to its number in a strip above
+  the board. Removed, like the old system's KDS, which had no ready step: Collected takes an order off the board after
+  the hide delay, and new businesses start with New → Preparing → Collected. A business can still add a ready status;
+  it shows as a normal ticket.
 - **Day or night:** setting (night by default, day, or automatic at the kiosk's night times); each screen can switch
   from its menu ("Dark screen").
 - **Portrait:** the bar wraps with the tabs on their own row, and tickets fill two columns down the screen.

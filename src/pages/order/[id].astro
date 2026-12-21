@@ -28,18 +28,15 @@ const visible = statuses.filter((s) => s.customerVisible);
 const steps = [...visible.filter((s) => !s.closed), ...visible.filter((s) => s.closed).slice(0, 1)];
 const current = ticket.status;
 const at = current ? Math.max(0, steps.findIndex((s) => s.id === current.id)) : 0;
+// The last, closed status (e.g. Collected) means handed over; there's no separate "ready" step (#31).
 const finished = !!current?.closed;
-// "Ready" is the last step before the closing one (e.g. Ready to collect).
-const ready = !finished && steps.length > 1 && at === steps.filter((s) => !s.closed).length - 1 && at > 0;
-const wait = !finished && !ready && !cancelled ? await waitNow(ctx, brand.id, order.locationId) : null;
-const headline = cancelled ? 'Order cancelled' : refunded ? 'Order refunded' : finished ? 'Enjoy your food!' : ready ? 'Ready! Come to the hatch' : (current?.name ?? 'Order received');
+const wait = !finished && !cancelled ? await waitNow(ctx, brand.id, order.locationId) : null;
+const headline = cancelled ? 'Order cancelled' : refunded ? 'Order refunded' : finished ? 'Enjoy your food!' : (current?.name ?? 'Order received');
 const sub = cancelled
   ? 'Ask at the hatch if this isn’t right.'
   : finished || refunded
     ? `Thanks for ordering from ${brand.name}.`
-    : ready
-      ? `Show this screen and say your name${order.customerName ? `, ${order.customerName}` : ''}.`
-      : wait
+    : wait
         ? `Ready ${waitPhrase(wait.minutes)}. We’ll call your name.`
         : 'We’ll call your name.';
 const live = !cancelled && !refunded && !finished;
@@ -49,7 +46,7 @@ const live = !cancelled && !refunded && !finished;
   <Font cssVariable="--font-inter" preload slot="head" />
   <main class="page" data-live data-done={live ? undefined : ''}>
     <p class="brand">{brand.name}</p>
-    <div class:list={['ticket', { ready, cancelled }]}>
+    <div class:list={['ticket', { done: finished, cancelled }]} data-status={current?.id ?? ''}>
       <span>Order</span>
       <b>{order.number ?? '…'}</b>
     </div>
@@ -115,10 +112,10 @@ const live = !cancelled && !refunded && !finished;
       const fresh = new DOMParser().parseFromString(await res.text(), 'text/html').querySelector('[data-live]');
       const now = document.querySelector('[data-live]');
       if (!fresh || !now) return;
-      const wasReady = now.querySelector('.ticket.ready');
+      const was = now.querySelector<HTMLElement>('[data-status]')?.dataset.status;
       now.replaceWith(fresh);
-      // Ready: a buzz on phones that can.
-      if (!wasReady && fresh.querySelector('.ticket.ready')) navigator.vibrate?.([200, 100, 200]);
+      // The order moved on: a buzz on phones that can.
+      if (was !== fresh.querySelector<HTMLElement>('[data-status]')?.dataset.status) navigator.vibrate?.([200, 100, 200]);
     } catch {
       // Offline for a moment: the next event or tick tries again.
     }
@@ -136,7 +133,7 @@ const live = !cancelled && !refunded && !finished;
   .ticket { width: 150px; height: 150px; margin: 18px auto 0; border-radius: 50%; background: color-mix(in srgb, var(--brand) 10%, #fff); color: var(--brand); display: grid; place-content: center; }
   .ticket span { font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
   .ticket b { font-size: 60px; line-height: 1; letter-spacing: -.03em; }
-  .ticket.ready { background: #16794a; color: #fff; }
+  .ticket.done { background: #16794a; color: #fff; }
   .ticket.cancelled { background: var(--soft); color: var(--mute); }
   h1 { font-size: 24px; letter-spacing: -.02em; margin: 18px 0 0; }
   .sub { color: var(--mute); margin: 6px 0 0; }
