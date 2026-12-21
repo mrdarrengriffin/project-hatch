@@ -36,6 +36,7 @@ One feature at a time, in this order (agreed 2026-12-18). New ideas join the end
 6. **Admin tidy-up** (#38): the parts of the admin that don't make sense yet, collected as they come up.
 7. **Phone ordering: pay online** (#39): Apple Pay, Google Pay and card on the phone; waits for #24.
 8. **Phone ordering: languages and "Dietary needs?"** (#40): the kiosk's languages and dietary filter on the phone.
+9. **Test site on Cloudflare** (#43, D67): demo businesses on a test domain, simulated payments. Started early at the owner's request (2026-12-21): prepared and rehearsed (`docs/deploy.md`); waiting for a Cloudflare sign-in and the domain to deploy.
 
 Open question: how Hatch charges businesses (#23), helped by research comparing UK card providers (#24, a brief for another researcher).
 

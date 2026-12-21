@@ -848,3 +848,14 @@ bad it is in that area's own words, what happened and an optional photo. Hatch a
 request id, and keeps detailed logs on for an hour unless they untick it. Reports are numbered per business (R-1) and
 land in Console → Reported issues, where they move from Received to Looking into it to Fixed. Report an issue opens on the business's latest reports and their statuses, with a button for a new one. When it's stopping them working, the confirmation promises a call. The kiosk has
 no staff menu yet, so kiosk problems are reported from the admin or the kitchen display.
+
+### D67. The test site: a mode of the one config, resources made by the deploy, the domain from the environment
+Agreed 2026-12-21 (issue #43; the owner asked for demo businesses on a test domain). `cloudflare.config.ts` returns
+the local setup with no mode and the **test site** with `--mode test`: its own Worker (`hatch-test`), D1 database
+and R2 bucket (`hatch-test`, `hatch-test-media`), simulated payments, `workers.dev` off (one address can't name a
+business) and a route `*.<domain>/*` for every business and the Console. The database and bucket carry no ids: the
+first deploy creates them, so nothing about the account is written in this public repo; likewise the domain comes from
+`TEST_DOMAIN` when running a command, and test-mode commands refuse to run without it. The demo seed's passwords are
+public, so the test site's demo logins come from `scripts/test-site-seed.ts`, which gives each a new random password,
+and the Console's seed is never loaded there. Production will be another mode, made the same way. Steps:
+`docs/deploy.md`.

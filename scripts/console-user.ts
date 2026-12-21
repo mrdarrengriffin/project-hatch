@@ -1,6 +1,6 @@
 // Creates a Console (platform) user (issue #12): prints the SQL to run and a new random password, once.
 //   node scripts/console-user.ts <email> "<name>"
-//   then: cf d1 execute hatch --remote --command "<the printed SQL>"
+//   then: npx cf d1 query <database id> --sql "<the printed SQL>"   (the id: npx cf d1 list)
 // The password is shown here only; change it after signing in (click your name in the Console's sidebar).
 import { hashPassword } from '../src/server/auth/password.ts';
 
