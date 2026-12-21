@@ -96,7 +96,16 @@ const margin = (price: number, cost: number | null) => (cost === null ? '' : `${
   <form id="item" method="post" action={actions.menu.saveItem} enctype="multipart/form-data" hidden>
     {item && <input type="hidden" name="id" value={item.id} />}
   </form>
-  <div class="savebar" data-savebar>
+  {/* An item that exists: the bar waits, hidden, until a detail changes (no flash on load). Without JavaScript it
+       never shows, so a plain Save stands in. */}
+  {
+    item && (
+      <noscript>
+        <button class="btn btn-primary" form="item">Save</button>
+      </noscript>
+    )
+  }
+  <div class:list={['savebar', { waiting: item }]} data-savebar>
     <span class="dot" aria-hidden="true"></span>
     <strong>{item ? 'Unsaved changes' : 'New item'}</strong>
     <span class="muted hint">{item ? 'Sizes and extras save on their own.' : 'Add sizes and extras once it’s created.'}</span>
@@ -338,12 +347,11 @@ const margin = (price: number, cost: number | null) => (cost === null ? '' : `${
 
 <script>
   // The save bar (#28): for an item that exists it shows once a detail changes, with Discard and Save, and asks before
-  // leaving with changes unsaved. Without JavaScript it simply stays, so the details can always be saved.
+  // leaving with changes unsaved. It's rendered hidden (`waiting`); without JavaScript a plain Save stands in.
   const bar = document.querySelector<HTMLElement>('[data-savebar]');
   const form = document.querySelector<HTMLFormElement>('form#item');
   if (bar && form && form.querySelector('input[name=id]')) {
     let dirty = false;
-    bar.classList.add('waiting');
     const changed = (e: Event) => {
       const el = e.target as HTMLInputElement;
       if (el.form !== form || dirty) return;
