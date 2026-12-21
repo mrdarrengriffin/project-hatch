@@ -5,6 +5,7 @@
 
 export const AI_TASKS = {
   'image-edit': { name: 'Photo editing', description: 'Turns a staff photo into a studio-style menu photo.' },
+  translate: { name: 'Translation', description: 'Suggests menu translations for the owner to check.' },
 } as const;
 export type AiTask = keyof typeof AI_TASKS;
 
@@ -15,7 +16,7 @@ export interface AiModel {
   maker: string;
   /** The model's id on Cloudflare's AI Gateway. */
   gateway: string;
-  /** Returns a real transparent background. */
+  /** Returns a real transparent background (image models). */
   transparent: boolean;
   /** One line from the tests in `docs/ai-photos.md`. */
   note: string;
@@ -58,6 +59,25 @@ export const AI_MODELS: readonly AiModel[] = [
     transparent: true,
     note: 'Faithful; the only one with transparent backgrounds.',
   },
+  // Text models for translation (#32): Cloudflare's own, on the same token as the photo check.
+  {
+    id: 'llama-3.3-70b',
+    task: 'translate',
+    name: 'Llama 3.3 70B',
+    maker: 'Meta (on Cloudflare)',
+    gateway: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+    transparent: false,
+    note: 'Good with Polish, Spanish and French menus; a fraction of a penny per language.',
+  },
+  {
+    id: 'llama-4-scout',
+    task: 'translate',
+    name: 'Llama 4 Scout',
+    maker: 'Meta (on Cloudflare)',
+    gateway: '@cf/meta/llama-4-scout-17b-16e-instruct',
+    transparent: false,
+    note: 'Quicker and cheaper; the model the photo check uses.',
+  },
 ];
 
 export interface AiFeature {
@@ -75,10 +95,16 @@ export const AI_FEATURES: readonly AiFeature[] = [
     description: 'Staff turn their own photos into studio-style menu photos, and approve each one.',
     task: 'image-edit',
   },
+  {
+    id: 'menu-translations',
+    name: 'Menu translations',
+    description: 'Suggests the blank translations on the Translations page; the owner checks them and saves.',
+    task: 'translate',
+  },
 ];
 
 /** Used until the Console sets a default for a task. */
-export const STARTING_DEFAULTS: Record<AiTask, string> = { 'image-edit': 'flux-2-max' };
+export const STARTING_DEFAULTS: Record<AiTask, string> = { 'image-edit': 'flux-2-max', translate: 'llama-3.3-70b' };
 
 export const modelsFor = (task: AiTask) => AI_MODELS.filter((m) => m.task === task);
 export const findModel = (task: AiTask, id: string | null | undefined) => AI_MODELS.find((m) => m.task === task && m.id === id);

@@ -11,7 +11,7 @@ const auth = () => ({ authorization: `Bearer ${env.CLOUDFLARE_AI_TOKEN}` });
 
 export class AiUnavailable extends AppError {
   constructor() {
-    super('The photo service didn’t respond. Please try again in a minute.');
+    super('The AI service didn’t respond. Please try again in a minute.');
   }
 }
 

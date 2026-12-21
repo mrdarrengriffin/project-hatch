@@ -1,0 +1,54 @@
+/**
+ * Menu translation suggestions (#32): the request and reading the answer. Pure, so it can be tested. Only the menu's
+ * English wordings are sent: nothing about the business's customers or orders.
+ */
+
+/** Wordings per request: a long menu goes in a few requests, so each answer stays short enough to be complete. */
+export const BATCH = 40;
+
+export function translateMessages(languageName: string, texts: string[]) {
+  return [
+    {
+      role: 'system',
+      content:
+        `You translate a UK street food menu from English into ${languageName}, for customers ordering at a self-service kiosk. ` +
+        'Translate each wording naturally and briefly, as a menu in that language would say it. ' +
+        'Keep names that are names as they are: dish names that are proper names (e.g. Margherita, Pepperoni, Katsu), brands (e.g. Coca-Cola, Irn-Bru) and the business’s own names. ' +
+        'Keep numbers, sizes such as 12" and prices unchanged. Match the capitalisation style of the English. ' +
+        'Answer with one JSON object only: each key is an English wording exactly as given, each value its translation. No other text.',
+    },
+    { role: 'user', content: JSON.stringify(texts) },
+  ];
+}
+
+/**
+ * The suggestions in a model's answer: only for wordings that were asked, non-empty and of a sensible length. Some
+ * models wrap the JSON in a code fence or add a line before it.
+ */
+export function parseSuggestions(answer: unknown, asked: string[]): Record<string, string> {
+  let value: unknown = answer;
+  if (typeof answer === 'string') {
+    const json = answer.match(/\{[\s\S]*\}/)?.[0];
+    if (!json) return {};
+    try {
+      value = JSON.parse(json);
+    } catch {
+      return {};
+    }
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const wanted = new Set(asked);
+  const out: Record<string, string> = {};
+  for (const [source, text] of Object.entries(value as Record<string, unknown>)) {
+    if (!wanted.has(source) || typeof text !== 'string') continue;
+    const clean = text.trim();
+    if (clean && clean.length <= Math.max(200, source.length * 4)) out[source] = clean.slice(0, 500);
+  }
+  return out;
+}
+
+/** The answer's text: Cloudflare's models answer in `response` (sometimes already parsed), others OpenAI-style. */
+export function answerText(result: unknown): unknown {
+  const r = result as { response?: unknown; choices?: { message?: { content?: unknown } }[] } | null;
+  return r?.response ?? r?.choices?.[0]?.message?.content ?? null;
+}

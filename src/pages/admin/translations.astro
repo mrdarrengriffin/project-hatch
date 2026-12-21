@@ -9,6 +9,7 @@ import { kioskSettings } from '~/modules/settings/groups';
 import { menuTexts, menuWords } from '~/modules/catalogue/translations';
 import { offeredLanguages } from '~/modules/kiosk/languages';
 import { LANGUAGES } from '~/modules/kiosk/words';
+import { canSuggestTranslations } from '~/modules/ai/translate/service';
 
 /**
  * The menu in the kiosk's other languages (#18): every dish, size, extra and section once, with a box per language
@@ -20,7 +21,7 @@ const { redirect, problem } = afterActions(Astro, [[actions.menu.saveTranslation
 if (redirect) return Astro.redirect(redirect);
 
 const langs = offeredLanguages(await getSettings(ctx, kioskSettings), true).filter((l) => l !== 'en');
-const [groups, words] = await Promise.all([menuTexts(ctx), menuWords(ctx, langs)]);
+const [groups, words, suggest] = await Promise.all([menuTexts(ctx), menuWords(ctx, langs), canSuggestTranslations(ctx)]);
 const total = groups.reduce((n, g) => n + g.texts.length, 0);
 const missing = (l: (typeof langs)[number]) => groups.reduce((n, g) => n + g.texts.filter((t) => !words[l]?.[t]).length, 0);
 let n = 0;
@@ -38,9 +39,20 @@ let n = 0;
       </section>
     ) : (
       <form method="post" action={actions.menu.saveTranslations} class="panel tr-form">
-        <p class="small text-body-secondary">
+        <p class="small muted">
           {langs.map((l) => `${LANGUAGES[l].name}: ${missing(l) === 0 ? 'everything translated' : `${missing(l)} of ${total} left in English`}`).join(' · ')}
         </p>
+        {
+          suggest && langs.some((l) => missing(l) > 0) && (
+            <div class="suggest">
+              <span class="muted small">Let AI suggest the blank ones. Check each suggestion, change any you like, then save.</span>
+              <span class="suggest-buttons">
+                {langs.filter((l) => missing(l) > 0).map((l) => <button type="button" class="btn btn-sm" data-suggest={l}>Suggest {LANGUAGES[l].name}</button>)}
+              </span>
+              <p class="small" data-suggest-note role="status" hidden></p>
+            </div>
+          )
+        }
         <table class="table align-middle tr-table">
           <thead>
             <tr>
@@ -72,13 +84,57 @@ let n = 0;
             </tbody>
           ))}
         </table>
-        <p><button class="btn btn-primary">Save translations</button></p>
+        <p class="save-row"><button class="btn btn-primary">Save translations</button></p>
       </form>
     )
   }
 </AdminShell>
 
+<script>
+  import { actions } from 'astro:actions';
+
+  // AI suggestions (#32): fill only the empty boxes for that language, marked until the owner saves.
+  const note = document.querySelector<HTMLElement>('[data-suggest-note]');
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-suggest]')) {
+    button.addEventListener('click', async () => {
+      const lang = button.dataset.suggest as 'pl' | 'es' | 'fr';
+      const label = button.textContent;
+      button.disabled = true;
+      button.textContent = 'Suggesting…';
+      const { data, error } = await actions.menu.suggestTranslations({ lang });
+      button.disabled = false;
+      button.textContent = label;
+      if (!note) return;
+      note.hidden = false;
+      if (error) {
+        note.className = 'small field-error';
+        note.textContent = error.message;
+        return;
+      }
+      let filled = 0;
+      for (const source of document.querySelectorAll<HTMLInputElement>('input[name^="s:"]')) {
+        const text = data.suggestions[source.value];
+        const box = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[name="t:${lang}:${source.name.slice(2)}"]`);
+        if (!text || !box || box.value.trim()) continue;
+        box.value = text;
+        box.classList.add('suggested');
+        box.addEventListener('input', () => box.classList.remove('suggested'), { once: true });
+        filled++;
+      }
+      note.className = 'small';
+      note.textContent = filled
+        ? `${filled} suggested, shown in orange. Check them, then Save translations.${filled < data.asked ? ` ${data.asked - filled} came back empty: type those yourself.` : ''}`
+        : 'Nothing new was suggested. Try again, or type them yourself.';
+      if (filled) button.hidden = true;
+    });
+  }
+</script>
+
 <style>
+  .suggest { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--soft); }
+  .suggest-buttons { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+  .suggest p { width: 100%; margin: 0; }
+  .save-row { position: sticky; bottom: 0; padding: 10px 0; background: var(--surface); margin: 0; }
   .tr-table th[scope='col'] { white-space: nowrap; }
   .tr-src { width: 28%; font-weight: 500; }
   .tr-group th { padding-top: 1.25rem; font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); border-bottom: 0; }

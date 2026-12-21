@@ -43,16 +43,19 @@ describe('Console AI forms', () => {
 
   it('reads the business form: unticked boxes are off, an empty model is the default', () => {
     expect(businessAiInput.parse(businessAiFromForm(form({ 'model:menu-photos': '' })))).toEqual({
-      features: { 'menu-photos': { on: false, model: null } },
+      features: { 'menu-photos': { on: false, model: null }, 'menu-translations': { on: false, model: null } },
     });
     expect(businessAiInput.parse(businessAiFromForm(form({ 'on:menu-photos': 'on', 'model:menu-photos': 'flux-3.1' })))).toEqual({
-      features: { 'menu-photos': { on: true, model: 'flux-3.1' } },
+      features: { 'menu-photos': { on: true, model: 'flux-3.1' }, 'menu-translations': { on: false, model: null } },
     });
   });
 
   it('refuses models the catalogue does not have', () => {
     expect(businessAiInput.safeParse(businessAiFromForm(form({ 'model:menu-photos': 'gpt-anything' }))).success).toBe(false);
     expect(aiDefaultsInput.safeParse(aiDefaultsFromForm(form({ 'default:image-edit': 'gpt-anything' }))).success).toBe(false);
-    expect(aiDefaultsInput.parse(aiDefaultsFromForm(form({ 'default:image-edit': 'nano-banana-2' })))).toEqual({ 'image-edit': 'nano-banana-2' });
+    expect(aiDefaultsInput.parse(aiDefaultsFromForm(form({ 'default:image-edit': 'nano-banana-2', 'default:translate': 'llama-4-scout' })))).toEqual({
+      'image-edit': 'nano-banana-2',
+      translate: 'llama-4-scout',
+    });
   });
 });

@@ -203,6 +203,8 @@ body:has(> .admin), body:has(.admin) { background: #f7f7f5; }
 .admin .form-control-sm, .admin .form-select-sm, .admin select.form-select-sm { padding-top: 4px; padding-bottom: 4px; font-size: 13px; }
 .admin input:focus, .admin select:focus, .admin textarea:focus { border-color: var(--accent); outline: 0; box-shadow: var(--focus); }
 .admin input:disabled, .admin select:disabled, .admin textarea:disabled { background-color: var(--soft); color: var(--muted); }
+/* AI suggestions waiting to be checked (Translations, #32): the same weight as the box style above, plus one. */
+.admin input.suggested:not([type='checkbox']):not([type='radio']):not([type='hidden']):not([type='file']):not([type='color']), .admin textarea.suggested { border-color: var(--accent); background-color: var(--accent-soft); }
 .admin input[type='checkbox'], .admin input[type='radio'] { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); flex: none; }
 .admin input[type='number'] { max-width: 9rem; }
 .admin input[type='file'] { font: inherit; font-size: 13px; color: var(--muted); }

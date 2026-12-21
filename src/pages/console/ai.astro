@@ -62,7 +62,7 @@ const withAi = businesses
             <td>{m.name} {m.id === defaults[m.task].id && <span class="pill ms-1">Default</span>}<div class="muted small"><code>{m.gateway}</code></div></td>
             <td>{m.maker}</td>
             <td>{AI_TASKS[m.task].name}</td>
-            <td>{m.transparent ? 'Yes' : 'No'}</td>
+            <td>{m.task !== 'image-edit' ? '–' : m.transparent ? 'Yes' : 'No'}</td>
             <td>{m.note}</td>
           </tr>
         ))}

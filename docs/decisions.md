@@ -805,3 +805,15 @@ collected. The order page (`/order/<id>`, its random id the only key) shows the 
 the customer may see, the wait and what's due, and refreshes itself when the queue moves. Staff see the channel as
 "Phone" (`src/modules/orders/channels.ts`); the KDS keeps it under its Click & Collect tab. English only for now; the
 kiosk's languages and "Dietary needs?" can follow.
+
+### D65. AI translation suggestions: a Cloudflare text model, suggestions only, the owner saves
+Agreed 2026-12-21 (issue #32, after #18 and D60). On the Translations page, a business with both the languages and
+AI features (D58) gets **Suggest Polski / Español / Français** for each language with blank boxes. Only the menu's
+blank English wordings are sent, 40 to a request, to a **Cloudflare text model through the same AI Gateway token as
+the photos** (D52): Llama 3.3 70B by default, Llama 4 Scout as the cheaper choice, picked in the Console like the photo
+model (task `translate`, feature `menu-translations`). No new platform, account or dependency. The prompt keeps proper
+names, brands, numbers and sizes as they are. **Nothing is saved by AI:** suggestions fill only empty boxes, shown in
+orange until the owner edits them, and the owner presses Save as before. Each run is a row in `ai_generations`
+(subject `menu`, the language as its id), so it appears in the Console's AI usage and its cost is filled in by the cron.
+A failed or unreadable answer just leaves the boxes blank with a line saying so.
+
