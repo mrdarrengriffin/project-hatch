@@ -354,13 +354,14 @@ const howPay = offer.howPay;
     </div>
   </dialog>
 
-  {/* The item sheet: photo, description and allergens on the left; choices, quantity and Add on the right. */}
+  {/* The item sheet: photo, description and allergens on the left; choices, quantity and Add on the right. A dish
+      with nothing to choose gets the compact card instead (#33): one narrow column, its height fitting the content. */}
   <dialog id="product-dialog">
     <form method="dialog" class="isheet">
       <div class="sh-l">
         <img class="sh-ph" data-p-photo alt="" hidden />
         <div class="tx">
-          <h2 data-p-name></h2>
+          <div class="namerow"><h2 data-p-name></h2><span class="price unit" data-p-unit></span></div>
           <p class="desc" data-p-desc></p>
           <p class="saleline" data-p-sale hidden></p>
           <p class="tags" data-p-tags></p>
@@ -766,6 +767,11 @@ const howPay = offer.howPay;
     const item = menu[itemId]!;
     current = { itemId, qty: 1 };
     fillSheetText(item);
+    // Nothing to choose (one size, no extras): the compact card, with the price beside the name (#33).
+    const compact = item.variations.length <= 1 && !item.lists.length;
+    productDialog.classList.toggle('compact', compact);
+    productDialog.classList.toggle('no-photo', !item.imageUrl);
+    if (compact) $('[data-p-unit]', productDialog).textContent = fmt(basket.lineTotal({ variationId: item.variations[0]!.id, quantity: 1, modifierIds: [] }));
     sizesEl.innerHTML = renderSizes(item);
     groupsEl.innerHTML = item.lists.map(renderList).join('');
     refreshSheet();
@@ -1515,6 +1521,22 @@ const howPay = offer.howPay;
   .qty button { width: 52px; height: 52px; border-radius: 50%; background: var(--surface); display: grid; place-items: center; }
   .qty output { font-size: 20px; font-weight: 800; min-width: 30px; text-align: center; }
   .sh-f .go { flex: 1; height: 72px; }
+  .namerow { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
+  .namerow .unit { display: none; font-size: 26px; font-weight: 800; white-space: nowrap; }
+  /* Compact card (#33, lab option 1): photo, name and price, description, tags, allergens, then quantity and Add. */
+  #product-dialog.compact { width: min(640px, 94vw); height: fit-content; max-height: 92dvh; }
+  .compact .isheet { display: flex; flex-direction: column; height: auto; max-height: 92dvh; }
+  .compact .sh-l { flex: 0 1 auto; min-height: 0; max-height: none; background: var(--surface); }
+  .compact .sh-ph { height: 340px; }
+  .compact .sh-l .tx { padding: 24px 28px 22px; gap: 10px; }
+  .compact .namerow .unit { display: inline; }
+  .compact .sh-alg { margin-top: 6px; }
+  .compact .sh-r { position: static; flex: none; }
+  .compact .opts { display: none; }
+  .compact .sh-x { background: var(--surface); box-shadow: 0 2px 10px rgb(0 0 0 / .18); }
+  .compact.no-photo .sh-x { background: var(--soft); box-shadow: none; }
+  .compact.no-photo .sh-l .tx { padding-top: 30px; }
+  .compact.no-photo .namerow { padding-right: 64px; }
   @media (max-width: 900px) {
     .isheet { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
     .sh-ph { height: 200px; }
