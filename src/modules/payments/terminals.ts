@@ -12,6 +12,7 @@ import type { Device } from '~/modules/devices/service';
 import { currentBrand } from '~/modules/tenancy/service';
 import { activeEnvironment, listConnections, providerAccess } from './connections';
 import { windowOffer, type WindowOffer } from './window';
+import { log } from '~/server/log';
 
 /**
  * Card machines (D36, D40, D49): their own section in Devices, each from one of the brand's card providers (today
@@ -243,7 +244,7 @@ export async function syncTerminalHealth(ctx: Ctx): Promise<number> {
         await announce(ctx, t.brandId);
       }
     } catch (e) {
-      console.warn('card machine health:', t.id, e instanceof Error ? e.message : e);
+      log.warn('Card machine health check failed', { terminalId: t.id }, e);
     }
   }
   return changed;

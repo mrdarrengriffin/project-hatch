@@ -190,6 +190,13 @@
       "when": 1797701541179,
       "tag": "0026_billing",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "6",
+      "when": 1797856267598,
+      "tag": "0027_logs",
+      "breakpoints": true
     }
   ]
 }

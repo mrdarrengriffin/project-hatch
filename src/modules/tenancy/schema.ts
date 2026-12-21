@@ -1,5 +1,5 @@
 import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
-import { bool, createdAt, id, sort, tenantId } from '../../db/columns';
+import { bool, createdAt, id, sort, tenantId, timestamp } from '../../db/columns';
 
 export const BUSINESS_STATUSES = ['trial', 'active', 'paused', 'cancelled'] as const;
 export type BusinessStatus = (typeof BUSINESS_STATUSES)[number];
@@ -15,6 +15,8 @@ export const tenants = sqliteTable('tenants', {
   status: text('status').$type<BusinessStatus>().notNull().default('active'),
   /** The Console's own notes about the business; never shown to the business. */
   notes: text('notes').notNull().default(''),
+  /** Detailed logging (#41): every log line is kept until this time. Switched on in the Console for an hour. */
+  detailedLogsUntil: timestamp('detailed_logs_until'),
   createdAt: createdAt(),
 });
 

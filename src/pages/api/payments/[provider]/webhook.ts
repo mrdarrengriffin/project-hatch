@@ -7,6 +7,7 @@ import { paymentByCheckout, refundUpdated, settleCheckout } from '~/modules/paym
 import { devicePaired } from '~/modules/payments/terminals';
 import { notifyTruck } from '~/modules/live/notify';
 import { reportProblem } from '~/modules/problems/service';
+import { log } from '~/server/log';
 
 /**
  * Every business's webhooks from a payment provider (D34, D36, D49), on the platform host: the one notification URL
@@ -50,7 +51,7 @@ export const POST: APIRoute = async ({ request, url, params }) => {
       await markRevoked(db, provider, event.accountId);
       break;
     case 'ignored':
-      console.log(`${provider.id}: webhook`, event.name);
+      log.info(`${provider.id}: webhook`, { event: event.name });
   }
   return new Response('OK');
 };

@@ -1,4 +1,4 @@
-import type { MiddlewareNext } from 'astro';
+import type { APIContext, MiddlewareNext } from 'astro';
 import { defineMiddleware } from 'astro:middleware';
 import { loadPlatformUser, loadSessionUser } from '~/server/auth/auth';
 import { canAccess, isApiPath, isKdsPath, ruleFor } from '~/server/auth/guard';
@@ -12,6 +12,8 @@ import { DEVICE_COOKIE, deviceByToken, touchDevice } from '~/modules/devices/ser
 import { getSettings } from '~/modules/settings/service';
 import { accessSettings } from '~/modules/settings/groups';
 import { isLocked } from '~/modules/staff/service';
+import { isDetailed, log, updateLogScope, withLogScope } from '~/server/log';
+import { areaFor, isRoutineFile, requestIdFrom, safePath } from '~/modules/logs/rules';
 
 /** Runs the request; one that crashes is kept as a problem for the Console's health board (issue #12), then rethrown. */
 async function kept(next: MiddlewareNext, db: Db, tenantId: string | null, request: Request): Promise<Response> {
@@ -26,7 +28,29 @@ async function kept(next: MiddlewareNext, db: Db, tenantId: string | null, reque
 /** What a locked KDS may still reach: its own page (which shows the lock screen) and the unlock call. */
 const UNLOCKING = new Set(['/kds', '/api/kds/unlock']);
 
-export const onRequest = defineMiddleware(async (context, next) => {
+/**
+ * Every request runs in its own log scope (#41): lines logged anywhere while it runs carry its id, business, area and
+ * who is acting, and the request id goes back as `x-request-id`.
+ */
+export const onRequest = defineMiddleware((context, next) => {
+  const requestId = requestIdFrom(context.request.headers);
+  const path = context.url.pathname;
+  const scope = { requestId, tenantId: null, area: areaFor(path), source: `${context.request.method} ${safePath(path)}`, actor: null, detailed: false };
+  const started = Date.now();
+  return withLogScope(scope, async () => {
+    const res = await handle(context, next);
+    // With detailed logging on, every request is a line: what each screen was doing, and how long it took.
+    if (isDetailed() && !isRoutineFile(path)) log.info(`${res.status} in ${Date.now() - started} ms`);
+    try {
+      res.headers.set('x-request-id', requestId);
+    } catch {
+      // Some responses (redirects made with Response.redirect) can't be changed; the id is in the log anyway.
+    }
+    return res;
+  });
+});
+
+async function handle(context: APIContext, next: MiddlewareNext): Promise<Response> {
   const db = getDb();
   const slug = tenantSlugFromHost(context.url.hostname, DEV_FALLBACK_TENANT);
   // The platform host (`auth.<domain>`) isn't a business: it only serves payment providers' OAuth returns and webhooks
@@ -38,10 +62,12 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // The Console (`console.<domain>`, issue #12): platform users only, no business. Its pages have no `locals.tenant`.
   if (slug === CONSOLE_SLUG) {
     const page = consolePage(context.url.pathname);
+    updateLogScope({ area: 'console' });
     // Assets pass through; actions aren't served here yet (theirs all act on a business).
     if (!page) return context.url.pathname.startsWith('/_actions/') ? new Response('Not found', { status: 404 }) : next();
     const userId = await context.session?.get('userId');
     context.locals.user = userId ? await loadPlatformUser(db, userId) : null;
+    if (context.locals.user) updateLogScope({ actor: `platform:${context.locals.user.id}` });
     context.locals.device = null;
     if (!context.locals.user && consoleNeedsSignIn(page)) {
       return context.redirect(`/login?next=${encodeURIComponent(context.url.pathname + context.url.search)}`);
@@ -52,6 +78,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const tenant = slug ? await findTenantBySlug(db, slug) : null;
   if (!tenant) return new Response('Unknown truck', { status: 404 });
   context.locals.tenant = tenant;
+  updateLogScope({ tenantId: tenant.id, detailed: !!tenant.detailedLogsUntil && tenant.detailedLogsUntil.getTime() > Date.now() });
   // Staff and access (D43): what managers and staff may do, and the KDS's screen PIN. Read once, when needed.
   let access: ReturnType<typeof getSettings<typeof accessSettings>> | undefined;
   const accessOf = () => (access ??= getSettings(ctxForTenant(db, tenant), accessSettings));
@@ -71,6 +98,10 @@ export const onRequest = defineMiddleware(async (context, next) => {
     ? { tenantId: await context.session?.get('supportTenantId'), since: await context.session?.get('supportSince') }
     : undefined;
   context.locals.user = userId ? await loadSessionUser(db, tenant.id, userId, accessOf, support) : null;
+  const actingDevice = context.locals.device;
+  updateLogScope({
+    actor: context.locals.user ? `user:${context.locals.user.id} (${context.locals.user.role})` : actingDevice ? `device:${actingDevice.id} (${actingDevice.kind})` : null,
+  });
 
   if (!canAccess(path, { user: context.locals.user, kds: !!context.locals.device })) {
     const signedIn = !!context.locals.user;
@@ -92,4 +123,4 @@ export const onRequest = defineMiddleware(async (context, next) => {
     return isApiPath(path) ? Response.json({ error: 'locked' }, { status: 423 }) : context.redirect('/kds');
   }
   return kept(next, db, tenant.id, context.request);
-});
+}

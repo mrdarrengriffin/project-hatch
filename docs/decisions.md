@@ -823,3 +823,17 @@ orange until the owner edits them, and the owner presses Save as before. Each ru
 (subject `menu`, the language as its id), so it appears in the Console's AI usage and its cost is filled in by the cron.
 A failed or unreadable answer just leaves the boxes blank with a line saying so.
 
+
+### D66. Logs: one logger, Cloudflare's Workers Logs for everything, a capped table for the Console
+Agreed 2026-12-21 (issue #41; the owner chose "both" after the costs). **The logger** (`src/server/log.ts`):
+`log.debug/info/warn/error(message, context?)` from anywhere on the server. Each request (middleware) and scheduled job
+runs in a log scope (AsyncLocalStorage, which the Cloudflare adapter turns on), so every line carries the business, area,
+request id, source (`GET /kiosk`, a job's name) and who was acting (a user's id and role or a device; never a name or
+email) without being passed them. Context is redacted first: secrets, tokens, card numbers, customers' names, emails
+and phone numbers; printer keys in paths. **Cloudflare's Workers Logs** gets every line (top-level JSON keys are
+searchable), kept 7 days, with traces sampled at 10 % and query strings left out; at our volumes it costs nothing up to
+about 100 trucks. **Hatch's `logs` table** keeps what the Console shows, including in local development where Workers
+Logs doesn't exist: warnings and errors always (14 days), and everything while a business has **detailed logging** on
+(switched on in Console → Logs for an hour; each request then also logs its status and time; kept 3 days), at most 200
+lines per request and 200,000 in all (cron job "Clear old log lines"). Problems now carry their request id and link to
+its logs. Console → Logs filters by business, level, area, request and words, with a Live view (new lines every 3 s).

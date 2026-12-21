@@ -16,6 +16,8 @@ export const problems = sqliteTable(
     message: text('message').notNull(),
     /** The error's own message, if there was one. */
     detail: text('detail').notNull().default(''),
+    /** The request or job it happened in (#41): its log lines share this id. */
+    requestId: text('request_id'),
     at: createdAt(),
   },
   (t) => [index('problems_tenant_idx').on(t.tenantId, t.at), index('problems_at_idx').on(t.at)],

@@ -11,6 +11,7 @@ import { ProviderError, type CheckoutResult, type ProviderId, type RefundResult 
 import { providerAccess } from './connections';
 import { activeTerminal, cardSimulated } from './terminals';
 import { reportProblem } from '~/modules/problems/service';
+import { log } from '~/server/log';
 
 export type Payment = typeof payments.$inferSelect;
 
@@ -342,7 +343,7 @@ export async function syncPendingRefunds(ctx: Ctx, orderIds?: string[]): Promise
       const { provider, access } = await providerAccess(ctx, payment.brandId, providerOf(payment));
       const r = await need(provider, 'getRefund')(access, refund.providerRefundId);
       if (await refundUpdated(ctx.db, r)) changed++;
-      else console.log(`${provider.id}: refund still`, r.status, refund.id);
+      else log.info(`${provider.id}: refund still waiting`, { status: r.status, refundId: refund.id });
     } catch (err) {
       await reportProblem(ctx.db, ctx.tenantId, 'payments', 'Checking a refund with the card provider failed', err);
     }

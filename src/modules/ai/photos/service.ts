@@ -11,6 +11,7 @@ import { fetchResultImage, requestCost, runModel } from '../gateway';
 import { CHECK_MODEL, imageSize, parseCheck, planFor } from './check';
 import { CLOSEUP_PROMPT, studioPrompt } from './prompts';
 import { checkInput, checkText, dataUri, editInput, findImage } from './requests';
+import { log } from '~/server/log';
 
 /**
  * AI menu photos (issue #11, `docs/ai-photos.md`): check the photo, enhance it with the business's model, then staff
@@ -49,7 +50,7 @@ export async function enhanceItemPhoto(ctx: Ctx, itemId: string): Promise<Enhanc
   const check = await runModel(CHECK_MODEL, checkInput(image)).catch(() => null);
   if (check?.logId) logIds.push(check.logId);
   const answer = check ? parseCheck(checkText(check.result)) : null;
-  if (check && !answer) console.error('AI: photo check gave no usable answer', JSON.stringify(check.result).slice(0, 300));
+  if (check && !answer) log.warn('AI: photo check gave no usable answer', { reply: JSON.stringify(check.result).slice(0, 300) });
   const plan = planFor(imageSize(bytes, type), answer);
   if ('refused' in plan) {
     await record('refused', { message: plan.refused, logIds });
@@ -70,7 +71,7 @@ export async function enhanceItemPhoto(ctx: Ctx, itemId: string): Promise<Enhanc
     resultKey = newImageKey(ctx.tenantId, outType);
     await env.MEDIA.put(resultKey, out, { httpMetadata: { contentType: IMAGE_CONTENT_TYPES[outType] } });
   } catch (e) {
-    console.error('AI: enhance failed', model.id, e);
+    log.error('AI: enhance failed', e, { model: model.id, itemId });
     await record('failed', { prompt: plan.prompt, message: 'The photo service didn’t return a photo.', logIds });
     throw e instanceof AppError ? e : new AppError('The photo couldn’t be enhanced this time. Please try again.');
   }

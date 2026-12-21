@@ -42,6 +42,13 @@ export default defineConfig({
       // The scheduled jobs (`src/modules/jobs/`); keep EVERY_MINUTES in `src/modules/jobs/rules.ts` in step.
       triggers.scheduled({ schedule: '*/5 * * * *' }),
     ],
-    observability: { enabled: true },
+    // Logs and traces (#41, D66): every log line goes to Workers Logs (7 days); Hatch keeps warnings and errors itself.
+    // Traces sample a tenth of requests; query strings are left out, as they can hold pairing codes.
+    observability: {
+      enabled: true,
+      redactQueryString: true,
+      logs: { enabled: true, invocationLogs: true },
+      traces: { enabled: true, headSamplingRate: 0.1 },
+    },
   },
 });

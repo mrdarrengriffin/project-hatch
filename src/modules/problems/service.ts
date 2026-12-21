@@ -1,6 +1,7 @@
 import { and, count, desc, eq, gt, isNotNull, lt, type SQL } from 'drizzle-orm';
 import { problems, type ProblemSource } from '~/db/schema';
 import type { Db } from '~/server/db';
+import { currentRequestId, log } from '~/server/log';
 
 export type Problem = typeof problems.$inferSelect;
 
@@ -15,13 +16,13 @@ export function errorText(err: unknown): string {
 }
 
 /**
- * Logs a problem to the Worker's log and keeps it for the Console's health board (issue #12). Never throws: it is
+ * Logs a problem (an error line, #41) and keeps it for the Console's health board (issue #12). Never throws: it is
  * called from places that are already handling a failure.
  */
 export async function reportProblem(db: Db, tenantId: string | null, source: ProblemSource, message: string, err?: unknown): Promise<void> {
-  console.error(`${source}: ${message}`, ...(err === undefined ? [] : [err]));
+  log.error(`${source}: ${message}`, err, { problem: source });
   try {
-    await db.insert(problems).values({ tenantId, source, message: message.slice(0, 300), detail: errorText(err) });
+    await db.insert(problems).values({ tenantId, source, message: message.slice(0, 300), detail: errorText(err), requestId: currentRequestId() });
   } catch (e) {
     console.error('problems: could not record', e);
   }

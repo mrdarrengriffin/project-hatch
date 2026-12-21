@@ -13,6 +13,8 @@ import { markCronRun } from '~/modules/problems/heartbeat';
 import { purgeOldProblems, reportProblem } from '~/modules/problems/service';
 import { closeStaleSessions } from '~/modules/sessions/service';
 import { counted, jobRun, mergeRuns, type JobRun } from './rules';
+import { purgeLogs } from '~/modules/logs/service';
+import { currentRequestId, log, withLogScope } from '~/server/log';
 
 /**
  * The scheduled jobs (issue #12): the Worker's cron runs them all every 5 minutes (`cloudflare.config.ts`), and the
@@ -88,6 +90,13 @@ export const JOBS: readonly Job[] = [
     summary: () => 'Done',
   },
   {
+    id: 'clear-logs',
+    name: 'Clear old log lines',
+    description: 'Kept log lines are removed after 14 days (detailed ones after 3), and never more than 200,000 are kept.',
+    run: (db) => purgeLogs(db),
+    summary: () => 'Done',
+  },
+  {
     id: 'ai-costs',
     name: 'AI costs',
     description: 'What each AI run cost is read from the AI Gateway’s logs, for AI usage and costs.',
@@ -117,12 +126,19 @@ export const JOBS: readonly Job[] = [
   },
 ];
 
-async function runOne(db: Db, job: Job, manual: boolean): Promise<JobRun> {
+/** One job, in its own log scope (#41): its lines are listed under the job's name. */
+function runOne(db: Db, job: Job, manual: boolean): Promise<JobRun> {
+  // A job run from the Console shares the Console request's id, so the two can be read together.
+  const requestId = (manual && currentRequestId()) || crypto.randomUUID().replace(/-/g, '').slice(0, 16);
+  return withLogScope({ requestId, tenantId: null, area: 'cron', source: job.name, actor: manual ? 'console' : 'cron', detailed: false }, () => runJob(db, job, manual));
+}
+
+async function runJob(db: Db, job: Job, manual: boolean): Promise<JobRun> {
   const at = Date.now();
   try {
     const count = await job.run(db, manual);
     const run = jobRun(at, Date.now() - at, manual, { count, summary: job.summary });
-    if (run.text !== 'Nothing to do' && run.text !== 'Done') console.log(`${job.name}: ${run.text}`);
+    if (run.text !== 'Nothing to do' && run.text !== 'Done') log.info(`${job.name}: ${run.text}`);
     return run;
   } catch (error) {
     // Kept for the health board; one job failing never stops the rest.

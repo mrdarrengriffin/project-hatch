@@ -1,0 +1,203 @@
+---
+import ConsoleShell from '~/components/ConsoleShell.astro';
+import { getDb } from '~/server/db';
+import { listBusinesses } from '~/modules/console/service';
+import { listLogs, setDetailedLogging } from '~/modules/logs/service';
+import { DETAILED_FOR_MINUTES, KEEP_DAYS, LOG_AREAS, LOG_LEVELS } from '~/modules/logs/rules';
+import { logFilter, logRow, readLogQuery } from '~/modules/logs/view';
+import { log } from '~/server/log';
+
+/**
+ * Logs (#41, D66): the lines Hatch keeps, newest first. Warnings and errors always; everything while a business has
+ * detailed logging on, switched on here for an hour. Live pulls new lines every few seconds. The full log, with
+ * traces, is Cloudflare's Workers Logs once Hatch is deployed.
+ */
+const db = getDb();
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const tenantId = String(form.get('business') ?? '');
+  const on = form.get('detailed') === 'on';
+  const businesses = await listBusinesses(db);
+  if (businesses.some((b) => b.tenant.id === tenantId)) {
+    await setDetailedLogging(db, tenantId, on);
+    log.info(on ? 'Detailed logging switched on' : 'Detailed logging switched off', { business: tenantId });
+  }
+  return Astro.redirect(`/logs?business=${encodeURIComponent(tenantId)}&note=${on ? 'detailed-on' : 'detailed-off'}`);
+}
+
+const query = readLogQuery(Astro.url.searchParams);
+const [lines, businesses] = await Promise.all([listLogs(db, logFilter(query)), listBusinesses(db)]);
+const names = new Map(businesses.map((b) => [b.tenant.id, b.tenant.name]));
+const rows = lines.map((l) => logRow(l, names));
+const chosen = businesses.find((b) => b.tenant.id === query.business)?.tenant;
+const detailedUntil = chosen?.detailedLogsUntil && chosen.detailedLogsUntil.getTime() > Date.now() ? chosen.detailedLogsUntil : null;
+const untilText = detailedUntil?.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' });
+const notes: Record<string, string> = {
+  'detailed-on': `Detailed logging is on for ${DETAILED_FOR_MINUTES} minutes.`,
+  'detailed-off': 'Detailed logging is off.',
+};
+const note = notes[Astro.url.searchParams.get('note') ?? ''];
+const levelNames = { debug: 'Everything', info: 'Info and above', warn: 'Warnings and errors', error: 'Errors only' };
+const linkTo = (patch: Record<string, string>) => {
+  const p = new URLSearchParams(Astro.url.searchParams);
+  p.delete('note');
+  for (const [k, v] of Object.entries(patch)) v ? p.set(k, v) : p.delete(k);
+  return `/logs?${p}`;
+};
+---
+
+<ConsoleShell title="Logs" note={note}>
+  <section class="panel">
+    <form method="get" class="log-filters" data-filters>
+      <label>Business
+        <select name="business">
+          <option value="">Every business</option>
+          {businesses.map((b) => <option value={b.tenant.id} selected={b.tenant.id === query.business}>{b.tenant.name}</option>)}
+          <option value="none" selected={query.business === 'none'}>No business (Console, webhooks)</option>
+        </select>
+      </label>
+      <label>Level
+        <select name="level">
+          {[...LOG_LEVELS].reverse().map((l) => <option value={l} selected={l === query.level}>{levelNames[l]}</option>)}
+        </select>
+      </label>
+      <label>Area
+        <select name="area">
+          <option value="">Everywhere</option>
+          {Object.entries(LOG_AREAS).map(([k, v]) => <option value={k} selected={k === query.area}>{v}</option>)}
+        </select>
+      </label>
+      <label>Request <input name="request" value={query.request} placeholder="Request id" /></label>
+      <label>Search <input name="q" value={query.q} placeholder="Words in the message" /></label>
+      <span class="log-buttons">
+        <button class="btn btn-primary">Show</button>
+        <label class="live"><input type="checkbox" class="switch" role="switch" data-live /> Live</label>
+      </span>
+    </form>
+
+    {
+      chosen && (
+        <form method="post" class="detailed">
+          <input type="hidden" name="business" value={chosen.id} />
+          {detailedUntil ? (
+            <>
+              <span><strong>Detailed logging is on</strong> for {chosen.name} until {untilText}: every line is kept, not just warnings and errors.</span>
+              <button class="btn btn-sm" name="detailed" value="off">Switch off</button>
+            </>
+          ) : (
+            <>
+              <span class="muted">Only warnings and errors are kept for {chosen.name}. Switch detailed logging on while you look into a problem.</span>
+              <button class="btn btn-sm" name="detailed" value="on">Detailed logging for {DETAILED_FOR_MINUTES} minutes</button>
+            </>
+          )}
+        </form>
+      )
+    }
+  </section>
+
+  <section class="panel">
+    <table class="log-table" hidden={!rows.length} data-table>
+      <thead><tr><th>When</th><th>Level</th><th>Business</th><th>Where</th><th>What happened</th></tr></thead>
+      <tbody data-rows data-last={rows[0]?.id ?? 0}>
+        {rows.map((r) => (
+          <tr class={`lv-${r.level}`}>
+            <td class="text-nowrap small">{r.at}</td>
+            <td><span class={`pill lv lv-${r.level}`}>{r.level}</span></td>
+            <td class="small">{r.business || <span class="muted">–</span>}</td>
+            <td class="small">{r.area}<div class="muted">{r.source}</div></td>
+            <td>
+              {r.message}
+              <div class="muted small">
+                {r.actor && <span>{r.actor} · </span>}
+                {r.requestId && <a href={linkTo({ request: r.requestId, level: '', business: '', area: '', q: '' })}>request {r.requestId}</a>}
+              </div>
+              {r.context && <details><summary class="small">Details</summary><pre>{r.context}</pre></details>}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+    <p class="muted" hidden={!!rows.length} data-empty>No log lines match. Hatch keeps warnings and errors for {KEEP_DAYS.problems} days, and everything else only while detailed logging is on ({KEEP_DAYS.detail} days).</p>
+    <p class="muted small">Showing the newest 200. Once Hatch is deployed, every line (with traces) is also in Cloudflare’s Workers Logs for 7 days.</p>
+  </section>
+</ConsoleShell>
+
+<script>
+  // Live (#41): every 3 seconds, ask for lines newer than the newest shown and put them on top.
+  type Row = { id: number; at: string; level: string; business: string; area: string; source: string; message: string; actor: string; requestId: string; context: string };
+  const toggle = document.querySelector<HTMLInputElement>('[data-live]');
+  const filters = document.querySelector<HTMLFormElement>('[data-filters]');
+  const body = document.querySelector<HTMLElement>('[data-rows]');
+  let timer: number | undefined;
+
+  const el = (tag: string, cls?: string, text?: string) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  };
+
+  // appendChild rather than append: Cloudflare's own Element type clashes with the DOM's for append and prepend.
+  const add = (parent: Node, ...kids: Node[]) => {
+    for (const k of kids) parent.appendChild(k);
+    return parent;
+  };
+
+  function rowFor(r: Row): HTMLTableRowElement {
+    const tr = el('tr', `lv-${r.level} fresh`) as HTMLTableRowElement;
+    const where = add(el('td', 'small', r.area), el('div', 'muted', r.source));
+    const what = add(el('td', undefined, r.message), el('div', 'muted small', [r.actor, r.requestId && `request ${r.requestId}`].filter(Boolean).join(' · ')));
+    if (r.context) add(what, add(el('details'), el('summary', 'small', 'Details'), el('pre', undefined, r.context)));
+    add(tr, el('td', 'text-nowrap small', r.at), add(el('td'), el('span', `pill lv lv-${r.level}`, r.level)), el('td', 'small', r.business || '–'), where, what);
+    return tr;
+  }
+
+  async function pull() {
+    if (!filters) return;
+    const params = new URLSearchParams(new FormData(filters) as unknown as Record<string, string>);
+    params.set('after', body?.dataset.last ?? '0');
+    const res = await fetch(`/logs.json?${params}`).catch(() => null);
+    if (!res?.ok) return;
+    const { rows } = (await res.json()) as { rows: Row[] };
+    if (!rows.length) return;
+    if (!body) return;
+    document.querySelector<HTMLElement>('[data-table]')!.hidden = false;
+    document.querySelector<HTMLElement>('[data-empty]')!.hidden = true;
+    for (const r of [...rows].reverse()) body.insertBefore(rowFor(r), body.firstChild);
+    body.dataset.last = String(rows[0]!.id);
+    while (body.children.length > 300) body.lastElementChild?.remove();
+  }
+
+  toggle?.addEventListener('change', () => {
+    window.clearInterval(timer);
+    if (toggle.checked) {
+      void pull();
+      timer = window.setInterval(pull, 3000);
+    }
+    sessionStorage.setItem('logs-live', toggle.checked ? '1' : '');
+  });
+  if (toggle && sessionStorage.getItem('logs-live')) {
+    toggle.checked = true;
+    toggle.dispatchEvent(new Event('change'));
+  }
+</script>
+
+<style>
+  .log-filters { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; }
+  .log-filters label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
+  .log-filters input:not([type='checkbox']), .log-filters select { min-width: 150px; }
+  .log-buttons { display: flex; gap: 14px; align-items: center; }
+  .log-filters .live { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  .detailed { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 14px; padding: 10px 14px; border-radius: var(--radius-sm); background: var(--soft); }
+  .detailed span { flex: 1; min-width: 240px; font-size: 14px; }
+  .log-table td { vertical-align: top; }
+  .log-table pre { margin: 6px 0 0; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--soft); font-size: 12px; white-space: pre-wrap; word-break: break-word; max-width: 70ch; }
+  .lv { text-transform: uppercase; font-size: 11px; letter-spacing: .04em; }
+  .lv-error.lv { background: #fde8e8; color: #b42318; }
+  .lv-warn.lv { background: #fef3c7; color: #92400e; }
+  .lv-info.lv { background: #e0f2fe; color: #075985; }
+  .lv-debug.lv { background: var(--soft); color: var(--muted); }
+  :global(.fresh) { animation: fresh 2s ease-out; }
+  @keyframes fresh { from { background: var(--accent-soft); } to { background: transparent; } }
+</style>

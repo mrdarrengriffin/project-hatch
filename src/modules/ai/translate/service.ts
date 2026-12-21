@@ -7,6 +7,7 @@ import { LANGUAGES, type Lang } from '~/modules/kiosk/words';
 import { aiFeature } from '../service';
 import { runModel } from '../gateway';
 import { answerText, BATCH, parseSuggestions, translateInput } from './prompt';
+import { log } from '~/server/log';
 
 /**
  * AI translation suggestions (#32): the blank wordings of the menu in one language, suggested by the business's
@@ -39,10 +40,10 @@ export async function suggestTranslations(ctx: Ctx, lang: Lang): Promise<{ sugge
       const run = await runModel(model.gateway, translateInput(model.gateway, LANGUAGE_IN_ENGLISH[lang], texts));
       if (run.logId) logIds.push(run.logId);
       const got = parseSuggestions(answerText(run.result), texts);
-      if (!Object.keys(got).length) console.error('AI: translation gave no usable answer', JSON.stringify(run.result).slice(0, 300));
+      if (!Object.keys(got).length) log.warn('AI: translation gave no usable answer', { model: model.id, reply: JSON.stringify(run.result).slice(0, 300) });
       Object.assign(suggestions, got);
     } catch (e) {
-      console.error('AI: translation failed', model.id, e);
+      log.error('AI: translation failed', e, { model: model.id, lang });
       failed = true;
       break;
     }

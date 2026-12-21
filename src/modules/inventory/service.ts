@@ -17,6 +17,7 @@ import { notifyTruck } from '~/modules/live/notify';
 import type { IngredientInput, MovementInput, RecipeLineInput } from './inputs';
 import { crossedLowStock, type StockUse } from './stock';
 import { reportProblem } from '~/modules/problems/service';
+import { log } from '~/server/log';
 
 export type Ingredient = typeof ingredients.$inferSelect;
 type Batch = [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]];
@@ -212,7 +213,7 @@ export async function takeOrderStock(ctx: Ctx, brandId: string, orderId: string,
       .from(stockLevels)
       .innerJoin(ingredients, eq(ingredients.id, stockLevels.ingredientId))
       .where(and(eq(stockLevels.tenantId, ctx.tenantId), eq(stockLevels.brandId, brandId), inArray(stockLevels.ingredientId, used.map((u) => u.ingredientId))));
-    for (const a of after) if (a.quantity < 0) console.warn('Stock below zero after an order', { orderId, ingredient: a.name, quantity: a.quantity });
+    for (const a of after) if (a.quantity < 0) log.warn('Stock below zero after an order', { orderId, ingredient: a.name, quantity: a.quantity });
     const low = crossedLowStock(after, new Map(used.map((u) => [u.ingredientId, u.qty])));
     await notifyTruck(ctx.tenantId, { type: 'menu.changed' });
     if (low.length) {

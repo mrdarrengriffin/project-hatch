@@ -1,4 +1,5 @@
 import { AppError } from '~/server/errors';
+import { log } from '~/server/log';
 /** Largest photo the server accepts. The admin resizes photos in the browser first, so most are far smaller. */
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
@@ -68,6 +69,6 @@ export async function deleteImages(bucket: R2Bucket, keys: (string | null | unde
   try {
     await bucket.delete(list);
   } catch (e) {
-    console.error('Could not delete images', list, e);
+    log.error('Could not delete images', e, { keys: list });
   }
 }

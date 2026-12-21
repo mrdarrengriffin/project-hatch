@@ -25,6 +25,7 @@ const when = (d: Date) => d.toLocaleString('en-GB', { day: 'numeric', month: 'sh
             <td>
               {p.message}
               {p.detail && <div class="muted small">{p.detail}</div>}
+              {p.requestId && <div class="small"><a href={`/logs?request=${encodeURIComponent(p.requestId)}`}>See its logs</a></div>}
             </td>
           </tr>
         ))}

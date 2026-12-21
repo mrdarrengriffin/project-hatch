@@ -328,5 +328,9 @@ const statusLabel = (s: string) => s[0]!.toUpperCase() + s.slice(1);
   <section class="panel">
     <h2>Recent problems</h2>
     <ProblemList problems={problems} />
+    <p class="small">
+      <a href={`/logs?business=${encodeURIComponent(id)}`}>This business’s logs</a>
+      {business.tenant.detailedLogsUntil && business.tenant.detailedLogsUntil.getTime() > Date.now() && <span class="muted"> · detailed logging is on</span>}
+    </p>
   </section>
 </ConsoleShell>

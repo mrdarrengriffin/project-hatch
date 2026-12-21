@@ -23,6 +23,7 @@ const path = Astro.originPathname;
 const links = [
   { href: '/businesses', label: 'Businesses', icon: 'businesses', match: (p: string) => p === '/' || p.startsWith('/businesses') },
   { href: '/health', label: 'Health', icon: 'health', match: (p: string) => p.startsWith('/health') },
+  { href: '/logs', label: 'Logs', icon: 'logs', match: (p: string) => p.startsWith('/logs') },
   { href: '/jobs', label: 'Scheduled jobs', icon: 'jobs', match: (p: string) => p.startsWith('/jobs') },
   { href: '/ai', label: 'AI', icon: 'ai', match: (p: string) => p.startsWith('/ai') },
   { href: '/settings', label: 'Settings', icon: 'settings', match: (p: string) => p.startsWith('/settings') },
