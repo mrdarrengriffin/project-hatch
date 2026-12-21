@@ -3,7 +3,7 @@
 -- Dev sign-in: owner@demo.test / demo-password (owner), staff@demo.test / demo-password (staff).
 INSERT INTO tenants (id, slug, name) VALUES ('t_demo', 'demo', 'Demo Street Food');
 -- Optional features (D58): the demo has stock tracking.
-INSERT INTO business_features (tenant_id, feature) VALUES ('t_demo', 'stock'), ('t_demo', 'languages');
+INSERT INTO business_features (tenant_id, feature) VALUES ('t_demo', 'stock'), ('t_demo', 'languages'), ('t_demo', 'search');
 -- The demo kiosk offers all its languages (#18).
 INSERT INTO settings (tenant_id, scope, scope_id, "group", "values", updated_at) VALUES
   ('t_demo', 'account', 't_demo', 'kiosk', '{"offerPolish":true,"offerSpanish":true,"offerFrench":true}', 0);

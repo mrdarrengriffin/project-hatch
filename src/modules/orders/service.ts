@@ -299,6 +299,17 @@ export async function listOrders(ctx: Ctx, f: OrderFilters, limit = 200) {
     .limit(limit);
 }
 
+/** The most recent orders whose number starts with `digits` (admin search, #36), newest first. */
+export async function findOrdersByNumber(ctx: Ctx, digits: number, limit = 5) {
+  return ctx.db
+    .select({ order: orders, status: orderStatuses })
+    .from(orders)
+    .leftJoin(orderStatuses, eq(orders.statusId, orderStatuses.id))
+    .where(and(eq(orders.tenantId, ctx.tenantId), inArray(orders.paymentState, [...PLACED_STATES, 'refunded', 'voided']), sql`cast(${orders.number} as text) like ${`${digits}%`}`))
+    .orderBy(sql`${orders.number} <> ${digits}`, desc(orders.createdAt))
+    .limit(limit);
+}
+
 /** Everything about one order: lines, payments, adjustments and the audit trail. */
 export async function getOrderDetail(ctx: Ctx, orderId: string) {
   const ticket = await getTicket(ctx, orderId);

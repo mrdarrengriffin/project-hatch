@@ -12,6 +12,7 @@ import { reasonActions } from '~/modules/orders/reason-actions';
 import { taxRateActions } from '~/modules/catalogue/tax-rate-actions';
 import { photoActions } from '~/modules/ai/actions';
 import { issueActions } from '~/modules/issues/actions';
+import { searchActions } from '~/modules/search/actions';
 
 /**
  * Astro's action registry: each module defines its own actions; this only names them. The namespace sets the
@@ -30,4 +31,5 @@ export const server = {
   settings: { ...settingsActions, ...statusActions, ...receiptLogoActions, ...paymentConnectionActions, ...locationActions, ...reasonActions, ...taxRateActions },
   staff: staffActions,
   support: issueActions,
+  search: searchActions,
 };

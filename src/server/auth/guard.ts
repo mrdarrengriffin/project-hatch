@@ -57,6 +57,8 @@ const RULES: readonly Rule[] = [
   { prefix: '/_actions/menu.', need: 'menu' },
   { prefix: '/_actions/settings.', need: 'signedIn' },
   { prefix: '/_actions/staff.', need: 'owner' },
+  // Admin search (#36).
+  { prefix: '/_actions/search.', need: 'signedIn' },
   // Report an issue (#41): from the admin or the kitchen display.
   { prefix: '/_actions/support.', need: 'signedIn', kds: true },
 ];

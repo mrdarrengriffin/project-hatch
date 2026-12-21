@@ -19,6 +19,10 @@ export const FEATURES = {
     name: 'Kiosk languages',
     description: 'Customers can switch the kiosk to Polish, Spanish or French; the owner picks which, and types translations of the menu.',
   },
+  search: {
+    name: 'Admin search',
+    description: 'A search box in the admin (and the / key) that finds items, extras, orders, settings and pages, and, for a business with one brand, can mark an item sold out from the results.',
+  },
 } as const satisfies Record<string, { name: string; description: string }>;
 
 export type FeatureId = keyof typeof FEATURES;

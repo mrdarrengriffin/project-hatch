@@ -16,6 +16,7 @@ import NoticeBanner from './NoticeBanner.astro';
 import SupportBanner from './SupportBanner.astro';
 import TestModeBanner from './TestModeBanner.astro';
 import ReportIssue from './ReportIssue.astro';
+import AdminSearch from './AdminSearch.astro';
 
 /**
  * Frame for the back office (D63): a sidebar that fades back, the page title, a flash note and any form problem. On a
@@ -38,6 +39,8 @@ const ctx = ctxFrom(Astro.locals);
 // The optional features this business has been given (D58).
 const have = await features(ctx);
 const billed = allows(user, 'owner') && (await isBilled(ctx.db, ctx.tenantId));
+// Admin search (#36), where the Console has given it.
+const searchable = have.has('search');
 const allSections: { label?: string; links: Link[] }[] = [
   {
     links: [
@@ -92,6 +95,7 @@ const theme = themeCookie === 'day' || themeCookie === 'night' ? themeCookie : u
   <div class="admin" data-admin>
     <aside class="sidebar" id="admin-menu">
       <div class="brand"><span class="logo" aria-hidden="true">{initials}</span>{tenant.name}</div>
+      {searchable && <AdminSearch box />}
       <nav aria-label="Admin">
         {
           sections.map((s) => (
@@ -144,8 +148,17 @@ const theme = themeCookie === 'day' || themeCookie === 'night' ? themeCookie : u
           </a>
         ))
       }
+      {
+        searchable && (
+          <button type="button" data-search-open>
+            <AdminIcon name="search" />
+            Search
+          </button>
+        )
+      }
       <button type="button" data-menu aria-controls="admin-menu" aria-expanded="false"><AdminIcon name="more" />More</button>
     </nav>
+    {searchable && <AdminSearch />}
   </div>
 </Base>
 
@@ -156,7 +169,10 @@ const theme = themeCookie === 'day' || themeCookie === 'night' ? themeCookie : u
   // being sent (reloading then would throw away its result), or the page has work in hand (an element marked
   // data-busy, e.g. AI photo results waiting for a choice).
   let dirty = false;
-  document.addEventListener('input', () => (dirty = true));
+  // Typing in search (#36) isn't work in hand.
+  document.addEventListener('input', (e) => {
+    if (!(e.target as Element).closest('admin-search')) dirty = true;
+  });
   document.addEventListener('submit', () => (dirty = true));
   // Load the page again with a plain GET: reloading a page that came back from a form (an error shown) would post the
   // form again, and could save something twice.
