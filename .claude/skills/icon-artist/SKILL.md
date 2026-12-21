@@ -30,12 +30,18 @@ Known weak spots to design around (from round 2):
   Exaggerate the one thing that differs, or add a second cue.
 - `riso` and `cartoon` dark lines disappear on dark backgrounds: add a light sticker edge or lighten the ink for night.
 - `iso` must differ from `glossy`. Redraw from above with real thickness, don't just squash the glossy drawing.
+- Tall, thin things (cups, bottles, cans) look small next to round ones at 34 px: let them fill the box's height
+  and keep a set's sizes clearly different at button size.
+- Pale foods (mayo, garlic mayo, white pots) fade on a white tile: give them a darker shade edge or a ground shadow.
+- Keep under 6 KB: complex glossy, iso and riso drawings drift to 10–12 KB. Simplify the layers before adding more.
 - Cut lines and gaps should be true see-through gaps (mask), not painted background colour, so they work on light and dark.
 
 ## Rules for every icon
 
 - One standalone `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">…</svg>` string. No external images,
   fonts or CSS. `currentColor` only in `line`, `duotone` and `solid`.
+- `var(--accent)` doesn't work in a plain `fill=""` attribute. Use `style="fill:var(--accent, #ea580c)"`, which the
+  CSP allows because style attributes are permitted.
 - Every `id` (gradients, masks, clip paths, filters) is unique on the page: prefix it `<set>-<style>-<icon>-`.
 - Aim for under ~6 KB per SVG. It must read clearly at 34 px and look rich at 76 px.
 - **All your own drawing.** Study references for proportion, shading and how detail is simplified, but never copy path
