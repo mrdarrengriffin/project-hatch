@@ -128,7 +128,7 @@ export function listKind(name: string, single: boolean): string {
   return `${words(name).filter((w) => !FILLER.has(w)).join(' ')}|${single ? 1 : 0}`;
 }
 
-/** Two extras are the same one: the same name, or one name ending with the other at the same price ("Homemade Mango Pot" and "Mango Pot"). */
+/** Two extras are the same one: the same name, or one name ending with the other at the same price ("Homemade Lime Dip" and "Lime Dip"). */
 export function sameExtra(a: { name: string; pricePence: number }, b: { name: string; pricePence: number }): boolean {
   const x = words(a.name);
   const y = words(b.name);
