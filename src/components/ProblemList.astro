@@ -1,37 +1,77 @@
 ---
-import type { Problem } from '~/modules/problems/service';
+import type { ProblemGroup } from '~/modules/problems/service';
 
-/** Problems for the Console (issue #12), newest first. `names` adds a business column (the health board). */
+/**
+ * Problems for the Console (#12, #41): one row per kind, latest first, with how often and the latest one's details.
+ * "Dealt with" hides a kind until it happens again. `names` adds a business column (the health board).
+ */
 interface Props {
-  problems: Problem[];
+  groups: ProblemGroup[];
   names?: Map<string, string>;
+  /** Where "Dealt with" comes back to. */
+  back: string;
+  /** Whether notices are listed (the page's "Show notices" link). */
+  notices: boolean;
 }
-const { problems, names } = Astro.props;
+const { groups, names, back, notices } = Astro.props;
 const when = (d: Date) => d.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' });
+/** Plain names for where a problem came from. */
+const AREAS: Record<string, string> = { error: 'A page or request', payments: 'Payments', square: 'Payments', printing: 'Printing', stock: 'Stock', live: 'Live updates', cron: 'Scheduled jobs' };
+const backUrl = new URL(back, 'http://x');
+const toggle = new URLSearchParams(backUrl.search);
+notices ? toggle.delete('notices') : toggle.set('notices', '1');
+const toggleHref = `${backUrl.pathname}${toggle.size ? `?${toggle}` : ''}`;
 ---
 
+<p class="small problem-toggle">
+  {notices ? 'Faults and notices.' : 'Faults only.'} <a href={toggleHref}>{notices ? 'Hide notices' : 'Show notices too'}</a>
+  <span class="muted"> · A notice is something Hatch expected and handled, like a webhook with a bad signature.</span>
+</p>
 {
-  problems.length ? (
-    <table>
+  groups.length ? (
+    <table class="problems">
       <thead>
-        <tr><th>When</th>{names && <th>Business</th>}<th>Area</th><th>What happened</th></tr>
+        <tr><th>Last seen</th>{names && <th>Business</th>}<th>Area</th><th>What happened</th><th></th></tr>
       </thead>
       <tbody>
-        {problems.map((p) => (
-          <tr>
-            <td class="text-nowrap">{when(p.at)}</td>
-            {names && <td>{p.tenantId ? names.get(p.tenantId) ?? p.tenantId : <span class="muted">Not known</span>}</td>}
-            <td><span class="pill">{p.source}</span></td>
+        {groups.map((g) => (
+          <tr class={g.level}>
+            <td class="text-nowrap small">
+              {when(g.last.at)}
+              {g.count > 1 && <div class="muted">first {when(g.first)}</div>}
+            </td>
+            {names && <td>{g.tenantId ? names.get(g.tenantId) ?? g.tenantId : <span class="muted">Not known</span>}</td>}
+            <td class="small">{AREAS[g.source] ?? g.source}{g.level === 'notice' && <div><span class="pill">notice</span></div>}</td>
             <td>
-              {p.message}
-              {p.detail && <div class="muted small">{p.detail}</div>}
-              {p.requestId && <div class="small"><a href={`/logs?request=${encodeURIComponent(p.requestId)}`}>See its logs</a></div>}
+              {g.last.message}
+              {g.count > 1 && <strong class="times"> ×{g.count}</strong>}
+              <div class="small">
+                {g.last.requestId && <a href={`/logs?request=${encodeURIComponent(g.last.requestId)}`}>See its logs</a>}
+              </div>
+              {g.last.detail && <details><summary class="small">Details</summary><pre>{g.last.detail}</pre></details>}
+            </td>
+            <td>
+              <form method="post" action="/problems/dealt">
+                <input type="hidden" name="tenant" value={g.tenantId ?? ''} />
+                <input type="hidden" name="source" value={g.source} />
+                <input type="hidden" name="kind" value={g.kind} />
+                <input type="hidden" name="back" value={back} />
+                <button class="btn btn-sm" title="Hide this until it happens again">Dealt with</button>
+              </form>
             </td>
           </tr>
         ))}
       </tbody>
     </table>
   ) : (
-    <p class="muted">No problems in the last 30 days.</p>
+    <p class="muted">Nothing to look at: no {notices ? 'problems' : 'faults'} that haven’t been dealt with.</p>
   )
 }
+
+<style>
+  .problems td { vertical-align: top; }
+  .problems .times { color: var(--accent); }
+  .problems tr.notice td { color: var(--muted); }
+  .problems pre { margin: 6px 0 0; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--soft); font-size: 12px; white-space: pre-wrap; word-break: break-word; max-width: 70ch; }
+  .problem-toggle { margin-top: -4px; }
+</style>

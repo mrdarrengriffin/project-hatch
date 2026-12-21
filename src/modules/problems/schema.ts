@@ -1,5 +1,6 @@
 import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
-import { createdAt } from '../../db/columns';
+import { createdAt, timestamp } from '../../db/columns';
+import type { ProblemLevel } from './rules';
 import { tenants } from '../tenancy/schema';
 
 /**
@@ -18,6 +19,13 @@ export const problems = sqliteTable(
     detail: text('detail').notNull().default(''),
     /** The request or job it happened in (#41): its log lines share this id. */
     requestId: text('request_id'),
+    /** `fault` (Hatch failed) or `notice` (expected and handled); only faults count on the health board (#41). */
+    level: text('level').$type<ProblemLevel>().notNull().default('fault'),
+    /** The message without the parts that change each time: repeats share it, and are listed once (#41). */
+    kind: text('kind').notNull().default(''),
+    /** When someone in the Console marked it dealt with; it then leaves the lists until it happens again. */
+    dealtWithAt: timestamp('dealt_with_at'),
+    dealtWithBy: text('dealt_with_by'),
     at: createdAt(),
   },
   (t) => [index('problems_tenant_idx').on(t.tenantId, t.at), index('problems_at_idx').on(t.at)],

@@ -32,7 +32,8 @@ describe('health board checks', () => {
 
   it('counts recent problems', () => {
     expect(problemsCheck(0).level).toBe('ok');
-    expect(problemsCheck(3)).toEqual({ level: 'warn', text: '3 in 24 hours' });
+    expect(problemsCheck(3)).toEqual({ level: 'warn', text: '3 faults in 24 hours' });
+    expect(problemsCheck(1).text).toBe('1 fault in 24 hours');
   });
 
   it('puts the worst businesses first', () => {

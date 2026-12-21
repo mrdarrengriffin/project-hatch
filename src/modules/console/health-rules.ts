@@ -42,7 +42,7 @@ export function paymentsCheck(payments: 'simulated' | 'live', provider: Provider
 
 export function problemsCheck(count: number): Check {
   if (!count) return { level: 'ok', text: 'None' };
-  return { level: 'warn', text: `${count} in 24 hours` };
+  return { level: 'warn', text: `${count} ${count === 1 ? 'fault' : 'faults'} in 24 hours` };
 }
 
 /** When something last happened, short: minutes, then hours up to two days, then the date. */

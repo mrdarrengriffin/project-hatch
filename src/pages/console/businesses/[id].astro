@@ -2,7 +2,7 @@
 import ConsoleShell from '~/components/ConsoleShell.astro';
 import InviteLink from '~/components/InviteLink.astro';
 import ProblemList from '~/components/ProblemList.astro';
-import { recentProblems } from '~/modules/problems/service';
+import { problemGroups } from '~/modules/problems/service';
 import { AI_TASKS, modelsFor } from '~/modules/ai/catalogue';
 import { businessAiFromForm, businessAiInput } from '~/modules/ai/inputs';
 import { defaultModel, featureSettings } from '~/modules/ai/rules';
@@ -109,7 +109,7 @@ const origin = businessOrigin(Astro.url, tenant.slug);
 const thisMonth = londonMonth(new Date());
 const [account, invoiceRows] = await Promise.all([billingAccount(db, id), invoicesFor(db, id)]);
 const [problems, ai, defaults, usageGroups, grants] = await Promise.all([
-  recentProblems(db, { tenantId: id }),
+  problemGroups(db, { tenantId: id, notices: Astro.url.searchParams.has('notices') }),
   businessAiState(db, id),
   aiDefaults(db),
   aiUsage(db, { ...monthRange(thisMonth), tenantId: id }),
@@ -327,7 +327,7 @@ const statusLabel = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 
   <section class="panel">
     <h2>Recent problems</h2>
-    <ProblemList problems={problems} />
+    <ProblemList groups={problems} back={Astro.originPathname + Astro.url.search} notices={Astro.url.searchParams.has('notices')} />
     <p class="small">
       <a href={`/logs?business=${encodeURIComponent(id)}`}>This business’s logs</a>
       {business.tenant.detailedLogsUntil && business.tenant.detailedLogsUntil.getTime() > Date.now() && <span class="muted"> · detailed logging is on</span>}

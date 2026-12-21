@@ -4,12 +4,13 @@ import ProblemList from '~/components/ProblemList.astro';
 import { healthBoard } from '~/modules/console/health';
 import { agoText, cronCheck } from '~/modules/console/health-rules';
 import { lastCronRun } from '~/modules/problems/heartbeat';
-import { recentProblems } from '~/modules/problems/service';
+import { problemGroups } from '~/modules/problems/service';
 import { getDb } from '~/server/db';
 
 /** Every business at once, worst first (issue #12): devices, card payments, recent problems, and the scheduled job. */
 const db = getDb();
-const [rows, lastRun, problems] = await Promise.all([healthBoard(db), lastCronRun(), recentProblems(db, { limit: 30 })]);
+const notices = Astro.url.searchParams.has('notices');
+const [rows, lastRun, problems] = await Promise.all([healthBoard(db), lastCronRun(), problemGroups(db, { notices, limit: 30 })]);
 const cron = cronCheck(lastRun);
 const names = new Map(rows.map((r) => [r.tenant.id, r.name]));
 const tone = { ok: 'text-success', warn: 'text-warning-emphasis', bad: 'text-danger', off: 'text-body-secondary' } as const;
@@ -69,7 +70,7 @@ const needing = rows.filter((r) => r.level === 'bad' || r.level === 'warn').leng
 
   <section class="panel">
     <h2>Recent problems</h2>
-    <ProblemList problems={problems} names={names} />
+    <ProblemList groups={problems} names={names} back={Astro.originPathname + Astro.url.search} notices={notices} />
   </section>
 </ConsoleShell>
 

@@ -27,7 +27,7 @@ export const POST: APIRoute = async ({ request, url, params }) => {
   }
   const db = getDb();
   if (!event) {
-    await reportProblem(db, null, 'payments', `A ${provider.name} webhook with a bad signature was ignored`);
+    await reportProblem(db, null, 'payments', `A ${provider.name} webhook with a bad signature was ignored`, undefined, 'notice');
     return new Response('Bad signature', { status: 401 });
   }
   switch (event.type) {
