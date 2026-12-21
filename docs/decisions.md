@@ -853,7 +853,10 @@ no staff menu yet, so kiosk problems are reported from the admin or the kitchen 
 Agreed 2026-12-21 (issue #43; the owner asked for demo businesses on a test domain). `cloudflare.config.ts` returns
 the local setup with no mode and the **test site** with `--mode test`: its own Worker (`hatch-test`), D1 database
 and R2 bucket (`hatch-test`, `hatch-test-media`), simulated payments, `workers.dev` off (one address can't name a
-business) and a route `*.<domain>/*` for every business and the Console. The database and bucket carry no ids: the
+business) and routes for named addresses only: the Console at `hq.<domain>` (`CONSOLE_SUBDOMAIN`; `console.` stays the
+default) and each business in `TEST_BUSINESSES`, so the rest of the domain (a dev tunnel) is untouched. No secrets are
+declared there (a new Worker can't deploy until every declared secret is set; missing ones read as "not set up"), and
+builds leave out the design lab. The database and bucket carry no ids: the
 first deploy creates them, so nothing about the account is written in this public repo; likewise the domain comes from
 `TEST_DOMAIN` when running a command, and test-mode commands refuse to run without it. The demo seed's passwords are
 public, so the test site's demo logins come from `scripts/test-site-seed.ts`, which gives each a new random password,

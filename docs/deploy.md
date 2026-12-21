@@ -15,38 +15,41 @@ mode.
 | Photos (R2) | local `hatch-media` | `hatch-test-media`, created by the first deploy |
 | Sessions (KV) | local | created by the first deploy |
 | Payments | simulated | simulated (Approve / Decline on the kiosk) |
-| Addresses | `localhost`, `<slug>.localhost` | `<business>.<domain>`, `console.<domain>` |
+| Addresses | `localhost`, `<slug>.localhost`, `console.localhost` | named ones only: `hq.<domain>` (the Console) and each business in `TEST_BUSINESSES` |
+| Secrets | `.dev.vars` | none declared: no card provider or AI keys |
 
-The domain is never written in the repo: every test-mode command needs `TEST_DOMAIN=<domain>` set, and refuses to
-run without it. Every business is a subdomain of it (`demo.<domain>`, and the Console at `console.<domain>`).
+The domain and businesses are never written in the repo: every test-mode command needs `TEST_DOMAIN=<domain>` (it
+refuses to run without it) and `TEST_BUSINESSES=<slug>,<slug>`. Only those addresses are routed to the Worker, so the
+rest of the domain (a dev tunnel, say) keeps working. The Console is at `hq.` rather than `console.` there.
 
 ### First time
 
 1. **Sign in to Cloudflare:** `npx cf auth login` (opens the browser). `npx cf auth whoami` checks it.
-2. **The domain** must be a zone on the Cloudflare account. Add a **wildcard DNS record** for it: name `*`, type
-   `AAAA`, value `100::`, **proxied** (orange cloud). The Worker route answers every subdomain; the record only makes
-   the names resolve.
-3. **Rehearse:** `TEST_DOMAIN=<domain> npx cf deploy --mode test --dry-run` builds and lists the bindings without
-   uploading anything.
-4. **Deploy:** `TEST_DOMAIN=<domain> npx cf deploy --mode test`. The first deploy creates the database, bucket and
-   session store, and adds the route `*.<domain>/*`.
-5. **Tables:** find the new database's id with `npx cf d1 list`, then
+2. **R2** must be switched on for the account, once, in the dashboard (R2 → enable; free up to 10 GB, Cloudflare asks
+   for a payment method). Then `npx cf r2 buckets create --name hatch-test-media`.
+3. **The domain** must be a zone on the account, its names proxied (orange cloud). A proxied wildcard record that
+   already exists (such as a tunnel's) is enough: Worker routes take the named addresses before it.
+4. **Rehearse:** `TEST_DOMAIN=<domain> TEST_BUSINESSES=<slug> npx cf deploy --mode test --dry-run` builds and lists
+   the bindings without uploading anything.
+5. **Deploy:** the same without `--dry-run`. The first deploy creates the database and session store and adds the
+   routes.
+6. **Tables:** find the new database's id with `npx cf d1 list`, then
    `npx cf d1 migrations apply <database id>` (without `--local` it is the remote database).
-6. **The demo business:** `node scripts/test-site-seed.ts` writes the demo seed with **new random passwords** (the
-   seed's own password is in this public repo) and prints them once; keep them. Then
-   `npx cf d1 migrations apply <database id> --dir .cloudflare/test-site-seed --table seed_migrations`.
-   Never load `scripts/seed/0002_console.sql` here: its Console password is public too.
 7. **A Console login:** `node scripts/console-user.ts <email> "<name>"` prints the SQL and a password, once; run it
-   with `npx cf d1 query <database id> --sql "<the SQL>"`.
-8. **Check:** `https://console.<domain>`, `https://demo.<domain>/admin`, a kiosk paired from Devices, the kitchen
-   display, a simulated payment, and Console → Logs.
-
-Menu photos aren't in the seed (they were uploaded locally), so the demo's items start without photos. Upload some
-in the admin.
+   with `npx cf d1 query <database id> --sql "<the SQL>"`. Never load `scripts/seed/0002_console.sql` here: its
+   password is public.
+8. **Businesses:** add each in the Console at `https://hq.<domain>` with a slug from `TEST_BUSINESSES` (add a new
+   slug to it and deploy again first). For the made-up demo business instead, `node scripts/test-site-seed.ts` writes
+   the demo seed with new random passwords and prints them once; apply it with
+   `npx cf d1 migrations apply <database id> --dir .cloudflare/test-site-seed --table seed_migrations`, and list `demo`
+   in `TEST_BUSINESSES`.
+9. **Check:** the Console, the business's admin, a kiosk paired from Devices, the kitchen display, a simulated
+   payment, and Console → Logs.
 
 ### Optional secrets
 
-Set with `npx cf workers secrets update <NAME>` (it asks for the value; never put one in a file in the repo):
+The test site declares none. To try a card provider or AI there, set them with `npx cf workers secrets update <NAME>`
+(it asks for the value; never put one in a file in the repo):
 
 - `SQUARE_TOKEN_KEY` (`openssl rand -base64 32`): needed before connecting any card provider in Settings → Payments.
   Not needed for simulated payments.
@@ -55,8 +58,8 @@ Set with `npx cf workers secrets update <NAME>` (it asks for the value; never pu
 
 ### After that
 
-`TEST_DOMAIN=<domain> npx cf deploy --mode test` deploys the current code. When a change adds a migration, apply it
-first (step 5): the code expects its tables.
+`TEST_DOMAIN=<domain> TEST_BUSINESSES=<slugs> npx cf deploy --mode test` deploys the current code. When a change adds
+a migration, apply it first (step 6): the code expects its tables. Builds leave out the design lab (`public/lab/`).
 
 ## A legacy client's menu on the test site
 

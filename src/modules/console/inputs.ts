@@ -7,7 +7,7 @@ import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '~/server/auth/password
  * people or be useful later.
  */
 export const RESERVED_SLUGS = new Set([
-  'auth', 'console', 'www', 'admin', 'api', 'app', 'mail', 'email', 'help', 'support', 'status', 'docs', 'blog',
+  'auth', 'console', 'hq', 'www', 'admin', 'api', 'app', 'mail', 'email', 'help', 'support', 'status', 'docs', 'blog',
   'billing', 'static', 'assets', 'cdn', 'test', 'staging', 'dev', 'hatch',
 ]);
 

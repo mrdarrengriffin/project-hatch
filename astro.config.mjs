@@ -1,6 +1,8 @@
 // @ts-check
 import { defineConfig, fontProviders } from 'astro/config';
 import cloudflare from '@astrojs/cloudflare';
+import { rmSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 // Truck tablets (KDS, kiosk admin) should stay signed in across a few shifts.
 const SESSION_SECONDS = 14 * 24 * 60 * 60;
@@ -8,8 +10,21 @@ const SESSION_SECONDS = 14 * 24 * 60 * 60;
 /** Set by playwright.config.ts for the end-to-end server. */
 const E2E_STATE = process.env.HATCH_STATE_DIR;
 
+/**
+ * The design lab (`public/lab/`, git-ignored and throwaway) is for `astro dev` only: builds leave it out, so it is never
+ * deployed (it can hold work in progress and sample photos).
+ */
+const noLab = {
+  name: 'no-lab-in-builds',
+  hooks: {
+    /** @param {{ dir: URL }} options */
+    'astro:build:done': ({ dir }) => rmSync(fileURLToPath(new URL('lab/', dir)), { recursive: true, force: true }),
+  },
+};
+
 export default defineConfig({
   output: 'server',
+  integrations: [noLab],
   // `npm run e2e` runs a second dev server on its own local state, so tests never touch your dev data.
   adapter: cloudflare(E2E_STATE ? { persistState: { path: E2E_STATE } } : {}),
   server: { host: true, port: 4380 },
