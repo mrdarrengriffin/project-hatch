@@ -36,6 +36,7 @@ One feature at a time, in this order (agreed 2026-12-18). New ideas join the end
 6. **Phone ordering: pay online** (#39): Apple Pay, Google Pay and card on the phone; waits for #24.
 7. **Phone ordering: languages and "Dietary needs?"** (#40): the kiosk's languages and dietary filter on the phone.
 8. **Clearer Console problems** (#41): group repeats, mark as dealt with, faults vs notices, so old or harmless entries don't look like live bugs.
+9. **Logging and traces per business** (#42): a logger for the code, kept 7 days by Cloudflare's Workers Logs, detailed logging per business on demand, request ids linking problems to their logs.
 
 Open question: how Hatch charges businesses (#23), helped by research comparing UK card providers (#24, a brief for another researcher).
 
