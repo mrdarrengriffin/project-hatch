@@ -49,6 +49,10 @@ Known weak spots to design around (from round 2):
   logos or lettering).
 - **Sizes come in sets** (small / medium / large, single / double / triple): the same drawing grown or stacked, with
   line weights kept constant, so the set reads at a glance (whole pizzas at about 62 %, 80 % and 100 % of the box).
+- Draw food the way it really is; a fix that makes something more visible must still make sense. The owner turned
+  down a stuffed crust shown as a cheese stripe on the outside of the crust: the cheese is inside and only shows at
+  the cut end. Fix one thing at a time, and show the owner before and after
+  (`public/lab/kiosk/icons-fixes.html` did this).
 - Keep things neat: no tangles, nothing crossing awkwardly, a clear silhouette.
 - A removal ("No onion") is the icon plus a red diagonal slash, top-left to bottom-right, with a see-through gap cut
   around it (mask), so it works on light and dark backgrounds.
