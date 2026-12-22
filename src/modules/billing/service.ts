@@ -1,7 +1,9 @@
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, ne } from 'drizzle-orm';
 import { reportProblem } from '~/modules/problems/service';
 import { billingAccounts, invoices, tenants } from '~/db/schema';
 import { buildReport } from '~/modules/reports/service';
+import { getSettings } from '~/modules/settings/service';
+import { businessSettings } from '~/modules/settings/groups';
 import { platformSetting, savePlatformSetting } from '~/modules/platform/service';
 import { ctxForTenant, type Ctx } from '~/server/context';
 import type { Db } from '~/server/db';
@@ -79,11 +81,19 @@ export async function feeSoFar(ctx: Ctx, now = Date.now()): Promise<{ from: stri
 }
 
 /**
+ * How long after a business's day turns into a new month its invoice waits (#48, B6): a late card webhook or the
+ * last cash collected after midnight still counts in the month it belongs to.
+ */
+export const ISSUE_AFTER_MS = 2 * 3_600_000;
+
+/**
  * The scheduled job: last month's invoice for every business billed, once each (a business and month have one
- * invoice). Runs every 5 minutes, so it issues early on the 1st and catches up after an outage.
+ * invoice, unless the Console voided it: then it's issued again). Runs every 5 minutes, so each business's invoice
+ * goes out two hours after its own business day turns into the new month (its "Business day starts at"), and it
+ * catches up after an outage. A refund made after an invoice counts in the month it was made, so it's credited on
+ * the next invoice (D71).
  */
 export async function issueInvoices(db: Db, now = Date.now()): Promise<number> {
-  const period = previousMonth(businessDate(new Date(now)));
   const accounts = await db.select().from(billingAccounts).where(eq(billingAccounts.on, true));
   if (!accounts.length) return 0;
   const platform = await platformBilling(db);
@@ -91,7 +101,7 @@ export async function issueInvoices(db: Db, now = Date.now()): Promise<number> {
   for (const account of accounts) {
     // One business's failure (bad data, a timeout) is recorded against it and never stops the others' invoices (#48, B5).
     try {
-      if (await issueOne(db, account, period, platform, now)) issued++;
+      if (await issueOne(db, account, platform, now)) issued++;
     } catch (e) {
       await reportProblem(db, account.tenantId, 'cron', 'Couldn’t issue last month’s invoice for this business', e);
     }
@@ -100,14 +110,22 @@ export async function issueInvoices(db: Db, now = Date.now()): Promise<number> {
 }
 
 /** One business's invoice for the period, unless it has one or wasn't billed then. True when one was issued. */
-async function issueOne(db: Db, account: BillingAccount, period: string, platform: Awaited<ReturnType<typeof platformBilling>>, now: number): Promise<boolean> {
-  const done = await db.query.invoices.findFirst({ where: and(eq(invoices.tenantId, account.tenantId), eq(invoices.period, period)), columns: { id: true } });
+async function issueOne(db: Db, account: BillingAccount, platform: Awaited<ReturnType<typeof platformBilling>>, now: number): Promise<boolean> {
+  const tenant = await db.query.tenants.findFirst({ where: eq(tenants.id, account.tenantId) });
+  if (!tenant) return false;
+  const ctx = ctxForTenant(db, tenant);
+  const { dayStartsAt } = await getSettings(ctx, businessSettings);
+  const period = previousMonth(businessDate(new Date(now - ISSUE_AFTER_MS), dayStartsAt));
+  const done = await db.query.invoices.findFirst({
+    where: and(eq(invoices.tenantId, account.tenantId), eq(invoices.period, period), ne(invoices.status, 'void')),
+    columns: { id: true },
+  });
   if (done) return false;
   const dates = billedDates(period, account.billFrom);
   if (!dates) return false;
-  const tenant = await db.query.tenants.findFirst({ where: eq(tenants.id, account.tenantId) });
-  if (!tenant) return false;
-  const figures = monthFigures(await takings(ctxForTenant(db, tenant), dates.from, dates.to), { feeBp: account.feeBp, minimumPence: account.minimumPence, vatBp: platform.vatBp }, dates.partMonth);
+  // A paused business pays its share of what it took, but no minimum (agreed in #25, question 8).
+  const minimumPence = tenant.status === 'paused' ? null : account.minimumPence;
+  const figures = monthFigures(await takings(ctx, dates.from, dates.to), { feeBp: account.feeBp, minimumPence, vatBp: platform.vatBp }, dates.partMonth);
   const last = await db.select({ number: invoices.number }).from(invoices).orderBy(desc(invoices.number)).limit(1);
   const next = last[0] ? Number(last[0].number.replace(/\D/g, '')) + 1 : 1;
   const issuedAt = new Date(now);
@@ -119,7 +137,7 @@ async function issueOne(db: Db, account: BillingAccount, period: string, platfor
     toDate: dates.to,
     ...figures,
     feeBp: account.feeBp,
-    minimumPence: dates.partMonth ? null : account.minimumPence,
+    minimumPence: dates.partMonth ? null : minimumPence,
     vatBp: platform.vatBp,
     issuedAt,
     dueAt: new Date(now + DUE_DAYS * 86_400_000),

@@ -113,7 +113,7 @@ export const JOBS: readonly Job[] = [
   {
     id: 'issue-invoices',
     name: 'Issue invoices',
-    description: 'Last month’s invoice for every business with billing on, once each, early on the 1st (#26).',
+    description: 'Last month’s invoice for every business with billing on, once each, two hours after its business day turns on the 1st (#26, B6).',
     run: (db) => issueInvoices(db),
     summary: counted('invoice', 'invoices', 'issued'),
   },

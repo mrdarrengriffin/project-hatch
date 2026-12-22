@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { bool, createdAt, id, tenantId } from '../../db/columns';
 import { tenants } from '../tenancy/schema';
@@ -53,5 +54,5 @@ export const invoices = sqliteTable(
     buyerName: text('buyer_name').notNull(),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex('invoices_period_idx').on(t.tenantId, t.period), index('invoices_tenant_idx').on(t.tenantId, t.issuedAt)],
+  (t) => [uniqueIndex('invoices_period_idx').on(t.tenantId, t.period).where(sql`${t.status} <> 'void'`), index('invoices_tenant_idx').on(t.tenantId, t.issuedAt)],
 );

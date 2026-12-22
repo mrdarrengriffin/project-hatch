@@ -789,6 +789,12 @@ optional monthly minimum, billing from), so self-hosted installs charge nothing.
   photos this month. **Paying online waits for #23** (which payment service collects invoices); until then the Console
   marks an invoice paid (with a note) or cancels it. Overdue warnings and suspension come with #23.
 
+**Added 2026-12-22 (#48, B6, audit #25 question 8).** An invoice goes out **two hours after the business's own day
+turns** into the new month (its "Business day starts at"), not at midnight, so a late-night shift and a late card
+payment count in the right month. **A refund made after an invoice is credited on the next one**: takings count
+refunds when the money left (D71). **A paused business pays no minimum**, only its share of what it took. **A voided
+invoice is issued again** by the next run, with a new number (one invoice per business and month, voided ones aside).
+
 ### D63. The back office's own look; Bootstrap removed
 Agreed 2026-12-19 (#28), replacing D25. The admin and the Console share one stylesheet, `src/styles/admin.css`,
 with no CSS framework; the `bootstrap` dependency is gone. The look was chosen over three lab rounds (eight

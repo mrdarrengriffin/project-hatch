@@ -5,9 +5,18 @@ const londonDate = new Intl.DateTimeFormat('en-CA', {
   day: '2-digit',
 });
 
-/** The trading day an order belongs to, as YYYY-MM-DD in Europe/London. Order numbers reset on it. */
-export function businessDate(at: Date = new Date()): string {
-  return londonDate.format(at);
+/**
+ * The trading day a moment belongs to, as YYYY-MM-DD in Europe/London. With `dayStartsAt` (the business's "Business
+ * day starts at", e.g. "04:00"), a moment before that time on the London clock belongs to the day before, so a shift
+ * past midnight stays one day (#50, A4).
+ */
+export function businessDate(at: Date = new Date(), dayStartsAt = '00:00'): string {
+  const date = londonDate.format(at);
+  if (dayStartsAt === '00:00') return date;
+  const p = partsAt(at.getTime());
+  if (`${p.hour}:${p.minute}` >= dayStartsAt) return date;
+  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
 }
 
 const londonParts = new Intl.DateTimeFormat('en-GB', {

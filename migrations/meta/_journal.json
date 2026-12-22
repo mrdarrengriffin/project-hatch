@@ -253,6 +253,13 @@
       "when": 1797949807165,
       "tag": "0035_adjusting-claim",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1797950253295,
+      "tag": "0036_invoice-reissue",
+      "breakpoints": true
     }
   ]
 }
