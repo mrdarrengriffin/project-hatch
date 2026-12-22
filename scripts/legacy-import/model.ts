@@ -76,9 +76,18 @@ export function splitSize(title: string): { size: string | null; base: string } 
   return { size: null, base: title.trim() };
 }
 
-/** Legacy allergen terms → Hatch's 14. Wheat and barley are cereals containing gluten; dairy is milk. */
-export function allergenOf(term: string): Allergen | null {
+/**
+ * Legacy allergen terms → Hatch's 14. Wheat and barley are cereals containing gluten; dairy is milk. "Shellfish" on a
+ * UK label can mean crustaceans or molluscs, so it marks both (#46: safer to over-mark than to miss one).
+ */
+export function allergensOf(term: string): Allergen[] {
   const t = term.toLowerCase();
+  if (/shellfish/.test(t)) return ['crustaceans', 'molluscs'];
+  const one = allergenOf(t);
+  return one ? [one] : [];
+}
+
+function allergenOf(t: string): Allergen | null {
   if (/gluten|wheat|barley|rye|oat|spelt/.test(t)) return 'gluten';
   if (/dairy|milk|lactose/.test(t)) return 'milk';
   if (/egg/.test(t)) return 'eggs';
@@ -155,6 +164,7 @@ export function plain(html: string | null | undefined): string {
 
 export function buildCatalogue(t: Tables): Catalogue {
   const notes: string[] = [];
+  const unmapped = new Set<string>();
   const meta = new Map<string, Map<string, string>>();
   for (const r of t.postmeta) {
     const id = r.post_id!;
@@ -279,13 +289,17 @@ export function buildCatalogue(t: Tables): Catalogue {
     const existing = items.find(
       (i) => i.name.toLowerCase() === base.toLowerCase() && (size ? i.variations.every((v) => v.name !== size) : i.variations.length === 1 && i.variations[0]!.pricePence === price && !i.variations[0]!.name),
     );
+    const allergenTerms = terms.filter((x) => x.taxonomy === 'pa_allergens').map((x) => x.name);
+    for (const term of allergenTerms) if (!allergensOf(term).length) unmapped.add(term);
+    const allergens = [...new Set(allergenTerms.flatMap(allergensOf))];
     if (existing) {
       merged++;
+      // The same dish at another price or location keeps every allergen either listing names (#46).
+      existing.allergens = [...new Set([...existing.allergens, ...allergens])];
       if (size) existing.variations.push(variation);
       for (const l of locs) if (!existing.locations.includes(l)) existing.locations.push(l);
       continue;
     }
-    const allergens = [...new Set(terms.filter((x) => x.taxonomy === 'pa_allergens').map((x) => allergenOf(x.name)).filter((a): a is Allergen => !!a))];
     items.push({
       name: base,
       description: withoutInstructions(plain(p.post_excerpt) || plain(p.post_content)),
@@ -336,6 +350,7 @@ export function buildCatalogue(t: Tables): Catalogue {
 
   // Sizes smallest first, as the kiosk shows them.
   for (const i of items) i.variations.sort((a, b) => SIZE_WORDS.indexOf(a.name.toLowerCase()) - SIZE_WORDS.indexOf(b.name.toLowerCase()));
+  if (unmapped.size) notes.push(`Allergen terms that match none of the 14 were left off (check these dishes by hand): ${[...unmapped].join(', ')}.`);
   if (merged) notes.push(`${merged} products were folded into others: sizes of one item, or the same product listed for another location.`);
   const sized = items.filter((i) => i.variations.length > 1);
   if (sized.length) notes.push(`Items with sizes take the extras of their first size: ${sized.map((i) => i.name).join(', ')}.`);

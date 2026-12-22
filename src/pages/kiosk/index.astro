@@ -793,10 +793,14 @@ const howPay = offer.howPay;
     productDialog.scrollTop = 0;
   }
 
-  /** Quick add: the item's only size with its default choices. */
+  /**
+   * Quick add: the item's only size with its default choices. A dish the dietary filter marks opens its sheet instead,
+   * so the customer sees why before adding it (#46, B1).
+   */
   function quickAdd(itemId: string) {
     const item = menu[itemId];
     if (!item || item.soldOut) return;
+    if (problems(item).length) return openItem(itemId);
     const defaults = item.lists.flatMap((l) => l.modifiers.filter((m) => m.isDefault && !m.soldOut).map((m) => m.id));
     basket.add({ variationId: item.variations[0]!.id, quantity: 1, modifierIds: defaults });
     renderBasket();
@@ -859,6 +863,8 @@ const howPay = offer.howPay;
     }
     const fresh = doc.getElementById('menu-data')?.textContent;
     if (!fresh) return;
+    // The new menu first: the dietary marks below are worked out from it (#46, B1).
+    menu = JSON.parse(fresh);
     // Only what changed is redrawn: rebuilding an unchanged menu would make its photos flicker.
     const swap = (sel: string) => {
       const html = doc.querySelector(sel)?.innerHTML ?? '';
@@ -905,7 +911,6 @@ const howPay = offer.howPay;
       el.hidden = !note || note.hasAttribute('hidden');
     }
     localise(); // the server's HTML is in English
-    menu = JSON.parse(fresh);
     drawings = JSON.parse(doc.getElementById('menu-icons')?.textContent ?? '{}');
     const dropped = basket.setMenu(menu);
     renderBasket();

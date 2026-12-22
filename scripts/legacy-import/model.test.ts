@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseValues } from './dump.ts';
-import { allergenOf, buildCatalogue, listKind, pence, plain, sameExtra, splitSize, withoutInstructions, type Tables } from './model.ts';
+import { allergensOf, buildCatalogue, listKind, pence, plain, sameExtra, splitSize, withoutInstructions, type Tables } from './model.ts';
 
 // Made-up legacy data in the shape the WooCommerce plugins store it (docs/legacy-audit.md).
 const post = (ID: string, post_type: string, post_title: string, extra: Record<string, string> = {}) => ({ ID, post_type, post_title, post_status: 'publish', menu_order: '0', post_excerpt: '', post_content: '', ...extra });
@@ -48,11 +48,27 @@ describe('legacy import', () => {
     expect(pence('8.75')).toBe(875);
     expect(pence('.1')).toBe(10);
     expect(pence('')).toBeNull();
-    expect(allergenOf('Wheat')).toBe('gluten');
-    expect(allergenOf('Sesame Seeds')).toBe('sesame');
-    expect(allergenOf('Dairy')).toBe('milk');
+    expect(allergensOf('Wheat')).toEqual(['gluten']);
+    expect(allergensOf('Sesame Seeds')).toEqual(['sesame']);
+    expect(allergensOf('Dairy')).toEqual(['milk']);
+    // "Shellfish" isn't fish: on a UK label it can mean either kind of shellfish, so both (#46).
+    expect(allergensOf('Shellfish')).toEqual(['crustaceans', 'molluscs']);
+    expect(allergensOf('Fish')).toEqual(['fish']);
+    expect(allergensOf('Glitter')).toEqual([]);
     expect(plain('<p>Fish &amp; chips</p>')).toBe('Fish & chips');
     expect(withoutInstructions('Crispy. TAP CUSTOMISE TO CHOOSE EXTRAS.')).toBe('Crispy.');
+  });
+
+  it('keeps every allergen when products are folded together, and names terms it cannot place (#46)', () => {
+    const t = site();
+    // The second Cola (another location, folded into the first) lists an allergen the first doesn't, plus an unknown one.
+    (t.terms as { term_id: string; name: string }[]).push({ term_id: '3', name: 'Sulphites' }, { term_id: '4', name: 'Glitter' });
+    (t.term_taxonomy as Record<string, string>[]).push({ term_taxonomy_id: '3', term_id: '3', taxonomy: 'pa_allergens', count: '1' }, { term_taxonomy_id: '4', term_id: '4', taxonomy: 'pa_allergens', count: '1' });
+    (t.term_relationships as Record<string, string>[]).push({ object_id: '4', term_taxonomy_id: '3' }, { object_id: '4', term_taxonomy_id: '4' });
+    const c = buildCatalogue(t);
+    expect(c.items.filter((i) => i.name === 'Cola')).toHaveLength(1);
+    expect(c.items.find((i) => i.name === 'Cola')!.allergens).toEqual(['sulphites']);
+    expect(c.notes.some((n) => n.includes('Glitter'))).toBe(true);
   });
 
   it('tells near-copy lists and extras apart from different ones', () => {
