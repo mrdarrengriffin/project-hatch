@@ -35,7 +35,7 @@ passkeys (plan on #52) and the migration squash left.
 ## Next
 One feature at a time, in this order (agreed 2026-12-18). New ideas join the end of the list. Each issue holds the plan and where it stands.
 1. **Admin tidy-up** (#38): the parts of the admin that don't make sense yet, collected as they come up.
-2. **Phone ordering: pay online** (#39): Apple Pay, Google Pay and card on the phone; waits for #24.
+2. **Phone ordering: pay online** (#39): Apple Pay, Google Pay and card on the phone. The research (#24, `docs/research/payments.md`) suggests starting with Square's hosted payment page; waits for the owner's choice.
 3. **Phone ordering: languages and "Dietary needs?"** (#40): the kiosk's languages and dietary filter on the phone.
 4. **Test site on Cloudflare** (#43, D67): demo businesses on a test domain, simulated payments. Started early at the owner's request (2026-12-21): deployed with one demo business (`docs/deploy.md`). Left: its own domain without Cloudflare Access (the owner will get one), then the printer and kiosk tablets on it.
 5. **Prices per location** (#44): one item with a different price where the truck is, instead of a copy per location;
@@ -47,7 +47,7 @@ One feature at a time, in this order (agreed 2026-12-18). New ideas join the end
 8. **Receipt preview** (#53): see a receipt exactly as it prints, at the paper's real width, in the receipt
     settings and on an order; lab the look first.
 
-Open question: how Hatch charges businesses (#23), helped by research comparing UK card providers (#24, a brief for another researcher).
+Open question: how Hatch charges businesses (#23), helped by the research on UK payment options (#24, done 2026-12-22: `docs/research/payments.md`, section 5).
 
 Accepted by the owner 2026-12-22, to be covered by end-to-end tests later: #33, #34, #36, #37, #41, #46–#51. Left over from #41: a request id on error pages, and reading Workers Logs from the Console after the first deploy.
 
