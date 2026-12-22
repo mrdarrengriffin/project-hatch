@@ -4,7 +4,7 @@ import { startTestDb } from '~/test/d1';
 import type { Ctx } from '~/server/context';
 import { devices, printJobs, problems } from '~/db/schema';
 import { starPrinters } from '~/providers/printers/star';
-import { printerHooks } from './service';
+import { printerHooks, purgeOldPrintJobs } from './service';
 
 let t: Awaited<ReturnType<typeof startTestDb>>;
 let demo: Ctx;
@@ -41,5 +41,34 @@ describe('the print queue (#51), on a real local D1', () => {
     const [job] = await t.db.insert(printJobs).values({ tenantId: 't_demo', deviceId: printer!.id, kind: 'receipt', document: doc, state: 'sent', attempts: 1 }).returning();
     await printerHooks(demo, starPrinters).dropJob('00:11:62:00:00:02', job!.id, 'Couldn’t be laid out for this printer', new Error('bad'));
     expect((await t.db.query.printJobs.findFirst({ where: eq(printJobs.id, job!.id) }))?.state).toBe('failed');
+  });
+});
+
+describe('old print jobs (#51)', () => {
+  it('drops receipts not printed within 15 minutes, says how many, and prints the fresh one', async () => {
+    const [printer] = await t.db
+      .insert(devices)
+      .values({ tenantId: 't_demo', brandId: 'b_burgers', kind: 'printer', name: 'Night printer', status: 'active', externalId: '00:11:62:00:00:03' })
+      .returning();
+    const lastNight = new Date(Date.now() - 10 * 3_600_000);
+    await t.db.insert(printJobs).values([
+      { tenantId: 't_demo', deviceId: printer!.id, kind: 'receipt', document: doc, createdAt: lastNight },
+      { tenantId: 't_demo', deviceId: printer!.id, kind: 'receipt', document: doc, createdAt: lastNight },
+    ]);
+    const [fresh] = await t.db.insert(printJobs).values({ tenantId: 't_demo', deviceId: printer!.id, kind: 'receipt', document: doc }).returning();
+    const taken = await printerHooks(demo, starPrinters).takeJob('00:11:62:00:00:03', null);
+    expect(taken?.job.id).toBe(fresh!.id);
+    const old = await t.db.select().from(printJobs).where(and(eq(printJobs.deviceId, printer!.id), eq(printJobs.state, 'failed')));
+    expect(old).toHaveLength(2);
+    const reported = await t.db.select().from(problems).where(and(eq(problems.tenantId, 't_demo'), eq(problems.source, 'printing')));
+    expect(reported.some((p) => p.message.includes('Night printer: 2 receipts weren’t printed within 15 minutes'))).toBe(true);
+  });
+
+  it('deletes print jobs older than a week', async () => {
+    const [printer] = await t.db.select().from(devices).where(eq(devices.externalId, '00:11:62:00:00:03'));
+    const [old] = await t.db.insert(printJobs).values({ tenantId: 't_demo', deviceId: printer!.id, kind: 'test', document: doc, createdAt: new Date(Date.now() - 8 * 86_400_000) }).returning();
+    expect(await purgeOldPrintJobs(t.db)).toBeGreaterThanOrEqual(1);
+    expect(await t.db.query.printJobs.findFirst({ where: eq(printJobs.id, old!.id) })).toBeUndefined();
+    expect(await t.db.query.printJobs.findFirst({ where: eq(printJobs.deviceId, printer!.id) })).toBeDefined();
   });
 });

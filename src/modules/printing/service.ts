@@ -1,5 +1,6 @@
 import { channelName } from '~/modules/orders/channels';
-import { and, asc, count, eq, gte, inArray, isNull } from 'drizzle-orm';
+import { and, asc, count, eq, gte, inArray, isNull, lt } from 'drizzle-orm';
+import type { Db } from '~/server/db';
 import { devices, printJobs, receiptLogos, tenants } from '~/db/schema';
 import type { Ctx } from '~/server/context';
 import { AppError, notFound } from '~/server/errors';
@@ -23,6 +24,11 @@ const MAX_PENDING = 5;
 
 /** A job the printer fetched but never confirmed is offered again; after this many tries it's marked failed. */
 const MAX_ATTEMPTS = 3;
+
+/** A receipt not printed within this long is dropped, not printed late (#51, agreed in #25 question 9). */
+export const RECEIPT_STALE_MS = 15 * 60_000;
+/** Print jobs (customer names, logos) are deleted after this long. */
+export const KEEP_PRINT_JOBS_DAYS = 7;
 
 
 function randomKey(): string {
@@ -137,6 +143,7 @@ async function printerById(ctx: Ctx, printerId: string): Promise<Device | null> 
  * without a confirmation is given up (and reported), so it can't hold up the jobs behind it forever (#51).
  */
 async function takeJob(ctx: Ctx, device: Device, token: string | null): Promise<PrintJob | null> {
+  await dropStaleReceipts(ctx, device);
   for (let skipped = 0; skipped <= 5; skipped++) {
     const job = token
       ? await ctx.db.query.printJobs.findFirst({ where: and(eq(printJobs.id, token), eq(printJobs.deviceId, device.id)) })
@@ -151,6 +158,27 @@ async function takeJob(ctx: Ctx, device: Device, token: string | null): Promise<
     return job;
   }
   return null;
+}
+
+/**
+ * Receipts waiting longer than RECEIPT_STALE_MS are dropped (#51): a printer that was off overnight mustn't print
+ * yesterday's orders when it's switched on. One problem says how many, so staff know to reprint any still wanted.
+ */
+async function dropStaleReceipts(ctx: Ctx, device: Device, now = Date.now()) {
+  const dropped = await ctx.db
+    .update(printJobs)
+    .set({ state: 'failed', result: 'Not printed within 15 minutes, so dropped' })
+    .where(and(eq(printJobs.deviceId, device.id), eq(printJobs.kind, 'receipt'), inArray(printJobs.state, ['queued', 'sent']), lt(printJobs.createdAt, new Date(now - RECEIPT_STALE_MS))))
+    .returning({ id: printJobs.id });
+  if (dropped.length) {
+    await reportProblem(ctx.db, ctx.tenantId, 'printing', `${device.name}: ${dropped.length === 1 ? 'a receipt wasn’t' : `${dropped.length} receipts weren’t`} printed within 15 minutes, so ${dropped.length === 1 ? 'it was' : 'they were'} dropped. Reprint from the kitchen display if still wanted.`);
+  }
+}
+
+/** Scheduled job: print jobs older than a week are deleted (they keep customer names and logos). */
+export async function purgeOldPrintJobs(db: Db, now = Date.now()): Promise<number> {
+  const gone = await db.delete(printJobs).where(lt(printJobs.createdAt, new Date(now - KEEP_PRINT_JOBS_DAYS * 86_400_000))).returning({ id: printJobs.id });
+  return gone.length;
 }
 
 /** Stop trying a job: failed, with why, and on the health board. */

@@ -133,6 +133,11 @@ The printer **polls** Hatch; Hatch never connects to the printer. So it works be
 3. **DELETE** to report the result: `200 OK` printed; `510`–`521` couldn't print (wrong format, too big,
    download timed out). Hatch retries up to 3 times.
 
+**Jobs that don't print** (#51): a job fetched 3 times without a result, or one that can't be laid out, is failed
+and reported, and the next one prints. A receipt not printed within **15 minutes** is dropped rather than printed
+late (a printer that was off overnight doesn't print yesterday's orders); one problem says how many. Print jobs are
+deleted after **a week** (scheduled job "Clear old print jobs").
+
 **Job headers** (firmware 3.5+, with `X-Star-UseDeviceCommand: true`):
 
 | Header | Values | Hatch uses it for |

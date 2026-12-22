@@ -12,6 +12,7 @@ import { syncAllTerminalHealth } from '~/modules/payments/terminals';
 import { markCronRun } from '~/modules/problems/heartbeat';
 import { purgeOldProblems, reportProblem } from '~/modules/problems/service';
 import { closeStaleSessions } from '~/modules/sessions/service';
+import { purgeOldPrintJobs } from '~/modules/printing/service';
 import { counted, jobRun, mergeRuns, type JobRun } from './rules';
 import { purgeLogs } from '~/modules/logs/service';
 import { currentRequestId, log, withLogScope } from '~/server/log';
@@ -95,6 +96,13 @@ export const JOBS: readonly Job[] = [
     description: 'Kept log lines are removed after 14 days (detailed ones after 3), and never more than 200,000 are kept.',
     run: (db) => purgeLogs(db),
     summary: () => 'Done',
+  },
+  {
+    id: 'clear-print-jobs',
+    name: 'Clear old print jobs',
+    description: 'Print jobs are deleted after a week: they keep customer names and logos (#51).',
+    run: (db) => purgeOldPrintJobs(db),
+    summary: counted('print job', 'print jobs', 'deleted'),
   },
   {
     id: 'ai-costs',
