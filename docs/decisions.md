@@ -909,3 +909,15 @@ displays and none has been seen for 10 minutes: the truck has packed up without 
 the order. (Hatch has no opening hours; the nightly close still ends the day.) The business-wide cap on unpaid phone
 orders is checked after the insert (#47). **Not yet:** Turnstile or a rotating code in the QR; revisit if abuse happens.
 Settings fields named `…Pence` are typed and shown in pounds.
+
+### D71. What the reports mean: built from money
+Agreed 2026-12-22 (#49, A5, audit #25 question 3). Reports didn't reconcile after cancels and refunds, and billing
+charges a share of net sales (D62), so: a **sale** is an order that took money and kept some (paid, part refunded,
+refunded); an order paid then **cancelled or given free** is neither a sale nor a refund in net sales, though its money
+in and out shows under each payment type; money still due that is cancelled gets its own state, **Payment cancelled**
+(`payment_cancelled`), and is never a sale; **VAT** is reduced by each refund's share of its order's VAT; and
+**refunds count when the money left**: a report's refunds are those made in its period (a shift's, while it was open),
+whichever day the order was from, so a cash refund today is in today's cash-up and a closed one never changes. Item
+figures stay with the original order. Together: money taken − money given back = net sales. Billing's takings follow
+the same rule, so a refund after an invoice is credited on the next one (B6). The VAT treatment should be checked
+with whoever does the returns.

@@ -43,6 +43,7 @@ function paidBy(o: ReceiptOrder): Block {
   if (o.paymentState === 'awaiting_card') return { type: 'text', text: `CARD DUE ${money(o.totalPence)}`, align: 'center', bold: true, size: 2, invert: true };
   if (o.paymentState === 'comped') return { type: 'text', text: 'FREE - NO CHARGE', align: 'center', bold: true };
   if (o.paymentState === 'refunded') return { type: 'text', text: 'REFUNDED', align: 'center', bold: true };
+  if (o.paymentState === 'payment_cancelled') return { type: 'text', text: 'PAYMENT CANCELLED - NO CHARGE', align: 'center', bold: true };
   return { type: 'text', text: 'Paid by card', align: 'center' };
 }
 

@@ -1,9 +1,11 @@
-import { and, desc, eq, gte, inArray, isNotNull, lte, type SQL } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNotNull, lt, lte, type SQL } from 'drizzle-orm';
 import { adjustments, orderLines, orders, payments, refunds, tradingSessions } from '~/db/schema';
 import type { Ctx } from '~/server/context';
 import { notFound } from '~/server/errors';
+import { businessDate } from '~/server/time';
+import { inChunks } from '~/server/chunks';
 import { listOrders } from '~/modules/orders/service';
-import { expectedCash, splitTestOrders, summarise, type Summary } from './summarise';
+import { expectedCash, splitTestOrders, summarise, type ReportRefund, type Summary } from './summarise';
 import { dayFigures, weekBefore, type DayFigures } from './today';
 
 export interface ReportScope {
@@ -14,7 +16,7 @@ export interface ReportScope {
   to?: string | null;
 }
 
-/** Every figure for the orders that reached the kitchen in `scope` (see `summarise` for the definitions). */
+/** Every figure for the orders that reached the kitchen in `scope`, and the refunds made in it (see `summarise`). */
 export async function buildReport(ctx: Ctx, scope: ReportScope): Promise<Summary> {
   const where: SQL[] = [eq(orders.tenantId, ctx.tenantId), isNotNull(orders.placedAt)];
   if (scope.brandId) where.push(eq(orders.brandId, scope.brandId));
@@ -24,36 +26,46 @@ export async function buildReport(ctx: Ctx, scope: ReportScope): Promise<Summary
   // Test-mode orders (D44) are left out of every figure; the report says how many.
   const { real: rows, testOrders } = splitTestOrders(await ctx.db.select().from(orders).where(and(...where)));
   const ids = rows.map((o) => o.id);
-  if (!ids.length) return summarise({ orders: [], payments: [], refunds: [], adjustments: [], lines: [], testOrders });
-
-  // D1 limits bound parameters per query; chunk the id lists.
-  const chunks: string[][] = [];
-  for (let i = 0; i < ids.length; i += 90) chunks.push(ids.slice(i, i + 90));
   const t = ctx.tenantId;
-  const [pays, adjs, lines] = await Promise.all([
-    Promise.all(chunks.map((c) => ctx.db.select().from(payments).where(and(eq(payments.tenantId, t), inArray(payments.orderId, c))))).then((r) => r.flat()),
-    Promise.all(chunks.map((c) => ctx.db.select().from(adjustments).where(and(eq(adjustments.tenantId, t), inArray(adjustments.orderId, c))))).then((r) => r.flat()),
-    Promise.all(chunks.map((c) => ctx.db.select().from(orderLines).where(and(eq(orderLines.tenantId, t), inArray(orderLines.orderId, c))))).then((r) => r.flat()),
+  const [pays, adjs, lines, refundRows] = await Promise.all([
+    inChunks(ids, (c) => ctx.db.select().from(payments).where(and(eq(payments.tenantId, t), inArray(payments.orderId, c)))),
+    inChunks(ids, (c) => ctx.db.select().from(adjustments).where(and(eq(adjustments.tenantId, t), inArray(adjustments.orderId, c)))),
+    inChunks(ids, (c) => ctx.db.select().from(orderLines).where(and(eq(orderLines.tenantId, t), inArray(orderLines.orderId, c)))),
+    refundsMadeIn(ctx, scope),
   ]);
-  const payIds = pays.map((p) => p.id);
-  const refundRows = payIds.length
-    ? (
-        await Promise.all(
-          Array.from({ length: Math.ceil(payIds.length / 90) }, (_, i) =>
-            ctx.db.select().from(refunds).where(and(eq(refunds.tenantId, t), inArray(refunds.paymentId, payIds.slice(i * 90, i * 90 + 90)))),
-          ),
-        )
-      ).flat()
-    : [];
-  const tenderOf = new Map(pays.map((p) => [p.id, p.tender]));
-  return summarise({
-    orders: rows,
-    payments: pays,
-    refunds: refundRows.map((r) => ({ ...r, tender: tenderOf.get(r.paymentId) ?? 'unknown' })),
-    adjustments: adjs,
-    lines,
-    testOrders,
-  });
+  return summarise({ orders: rows, payments: pays, refunds: refundRows, adjustments: adjs, lines, testOrders });
+}
+
+/**
+ * Refunds made in the scope (#49, A5): by when the money left, not when the order was taken, so a cash refund today
+ * is in today's cash-up and never changes a closed one. A shift's are those made while it was open, on its brand.
+ */
+async function refundsMadeIn(ctx: Ctx, scope: ReportScope): Promise<ReportRefund[]> {
+  const where: SQL[] = [eq(refunds.tenantId, ctx.tenantId), eq(refunds.state, 'completed'), eq(orders.test, false)];
+  let brandId = scope.brandId ?? null;
+  if (scope.sessionId) {
+    const session = await ctx.db.query.tradingSessions.findFirst({ where: and(eq(tradingSessions.tenantId, ctx.tenantId), eq(tradingSessions.id, scope.sessionId)) });
+    if (!session) return [];
+    brandId = session.brandId;
+    where.push(gte(refunds.createdAt, session.openedAt));
+    if (session.closedAt) where.push(lt(refunds.createdAt, session.closedAt));
+  }
+  // Business dates to a window of instants a day wider each side; the exact day is checked below.
+  if (scope.from) where.push(gte(refunds.createdAt, new Date(Date.parse(`${scope.from}T00:00:00Z`) - 86_400_000)));
+  if (scope.to) where.push(lt(refunds.createdAt, new Date(Date.parse(`${scope.to}T00:00:00Z`) + 2 * 86_400_000)));
+  if (brandId) where.push(eq(payments.brandId, brandId));
+  const rows = await ctx.db
+    .select({ refund: refunds, tender: payments.tender, order: { paymentState: orders.paymentState, totalPence: orders.totalPence, taxPence: orders.taxPence } })
+    .from(refunds)
+    .innerJoin(payments, eq(payments.id, refunds.paymentId))
+    .innerJoin(orders, eq(orders.id, payments.orderId))
+    .where(and(...where));
+  return rows
+    .filter(({ refund }) => {
+      const day = businessDate(refund.createdAt);
+      return (!scope.from || day >= scope.from) && (!scope.to || day <= scope.to);
+    })
+    .map(({ refund, tender, order }) => ({ tender, amountPence: refund.amountPence, state: refund.state, order }));
 }
 
 export type Session = typeof tradingSessions.$inferSelect;

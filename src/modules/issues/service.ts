@@ -128,6 +128,7 @@ const STATE_WORDS: Partial<Record<PaymentState, string>> = {
   awaiting_payment: 'Due at the window',
   part_refunded: 'Part refunded',
   refunded: 'Refunded',
+  payment_cancelled: 'Payment cancelled',
   voided: 'Voided',
   comped: 'Free',
 };

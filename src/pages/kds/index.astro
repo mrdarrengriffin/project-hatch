@@ -353,7 +353,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
 
   function paidLabel(o: RecentOrder): string {
     if (o.refundPending) return 'Refund pending';
-    const labels: Record<string, string> = { voided: 'Cancelled', refunded: 'Refunded', part_refunded: 'Part refunded', comped: 'Free', awaiting_cash: 'Cash due', awaiting_card: 'Card due', awaiting_payment: 'Due at the window' };
+    const labels: Record<string, string> = { voided: 'Cancelled', refunded: 'Refunded', payment_cancelled: 'Payment cancelled', part_refunded: 'Part refunded', comped: 'Free', awaiting_cash: 'Cash due', awaiting_card: 'Card due', awaiting_payment: 'Due at the window' };
     return labels[o.paymentState] ?? (o.tender === 'cash' ? 'Paid cash' : 'Paid card');
   }
 
@@ -361,7 +361,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
   function recentActions(d: Data, o: RecentOrder): string {
     const reasons = (kind: 'void' | 'comp' | 'refund', cls: string) =>
       d.reasons.filter((r) => r.kind === kind).map((r) => `<button class="kp-item ${cls}" data-${kind}="${r.id}">${esc(r.label)}</button>`).join('');
-    const live = !['voided', 'refunded', 'comped'].includes(o.paymentState);
+    const live = !['voided', 'refunded', 'payment_cancelled', 'comped'].includes(o.paymentState);
     const parts = [];
     if (d.devices.printers.some((p) => p.status === 'active')) parts.push('<button class="kp-item" data-reprint>Reprint receipt</button>');
     if (live && !o.closed && d.rules.cancel) parts.push(`<p class="km-title">Cancel order (not made)</p><p class="kp-hint">Money back, or cash due cancelled. Leaves the kitchen.</p>${reasons('void', 'danger')}`);
@@ -689,14 +689,16 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     const reasons = (kind: 'void' | 'comp' | 'refund', cls: string) =>
       d.reasons.filter((r) => r.kind === kind).map((r) => `<button class="kp-item ${cls}" data-${kind}="${r.id}">${esc(r.label)}</button>`).join('');
     const reprint = d.devices.printers.some((p) => p.status === 'active') ? '<button class="kp-item" data-reprint>Reprint receipt</button>' : '';
+    // Refunded in full, or its money was due and cancelled: nothing left to give back.
+    const settled = o.paymentState === 'refunded' || o.paymentState === 'payment_cancelled';
     pop.innerHTML = `${reprint}<p class="km-title">Order ${o.number ?? ''} · set order status</p>${d.statuses
       .filter((s) => s.name !== o.statusName)
       .map((s) => `<button class="kp-item" data-set="${s.id}"><i style="--s:${s.colour}"></i>${esc(s.name)}</button>`)
       .join('')}
-      ${o.paymentState === 'refunded' ? '<p class="km-title">Refunded in full</p><button class="kp-item" data-remove-order>Remove from kitchen</button>' : ''}
-      ${o.paymentState === 'refunded' || !d.rules.cancel ? '' : `<p class="km-title">Cancel order (not made)</p><p class="kp-hint">Money back to the card, or cash due cancelled. Leaves the kitchen.</p>${reasons('void', 'danger')}`}
-      ${o.paymentState === 'comped' || o.paymentState === 'refunded' || !d.rules.refund ? '' : `<p class="km-title">Refund (keep the order)</p><p class="kp-hint">Money back, but the order is still made or kept: staff meal, unhappy customer.${d.rules.refundPin ? ' Needs an owner’s or manager’s PIN.' : ''}</p>${reasons('refund', '')}`}
-      ${o.paymentState === 'comped' || o.paymentState === 'refunded' || !d.rules.comp ? '' : `<p class="km-title">Free</p><p class="kp-hint">Given free. Any money taken goes back.</p>${reasons('comp', '')}`}`;
+      ${settled ? `<p class="km-title">${o.paymentState === 'refunded' ? 'Refunded in full' : 'Payment cancelled'}</p><button class="kp-item" data-remove-order>Remove from kitchen</button>` : ''}
+      ${settled || !d.rules.cancel ? '' : `<p class="km-title">Cancel order (not made)</p><p class="kp-hint">Money back to the card, or cash due cancelled. Leaves the kitchen.</p>${reasons('void', 'danger')}`}
+      ${o.paymentState === 'comped' || settled || !d.rules.refund ? '' : `<p class="km-title">Refund (keep the order)</p><p class="kp-hint">Money back, but the order is still made or kept: staff meal, unhappy customer.${d.rules.refundPin ? ' Needs an owner’s or manager’s PIN.' : ''}</p>${reasons('refund', '')}`}
+      ${o.paymentState === 'comped' || settled || !d.rules.comp ? '' : `<p class="km-title">Free</p><p class="kp-hint">Given free. Any money taken goes back.</p>${reasons('comp', '')}`}`;
     pop.hidden = false;
     const t = ticket.getBoundingClientRect();
     const sc = root.getBoundingClientRect();

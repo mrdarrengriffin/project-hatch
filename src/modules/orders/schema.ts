@@ -39,6 +39,8 @@ export type PaymentState =
   | 'paid'
   | 'part_refunded'
   | 'refunded'
+  /** Money still due was cancelled (a "refund" before it was paid, #49 A5): kept in the kitchen, never a sale. */
+  | 'payment_cancelled'
   | 'voided'
   | 'comped'
   | 'failed'

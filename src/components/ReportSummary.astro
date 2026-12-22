@@ -20,7 +20,7 @@ const pct = (part: number, whole: number) => (whole > 0 ? `${Math.round((part / 
     <tbody>
       <tr><th>Orders</th><td class="price">{s.orders} <span class="muted">({s.salesOrders} paid)</span></td></tr>
       <tr><th>Gross sales</th><td class="price">{formatPence(s.grossPence)}</td></tr>
-      <tr><th>Refunds</th><td class="price">−{formatPence(s.refundsPence)}</td></tr>
+      <tr><th>Refunds <span class="muted">(made in this period, on any day’s order)</span></th><td class="price">−{formatPence(s.refundsPence)}</td></tr>
       <tr><th>Net sales</th><td class="price"><strong>{formatPence(s.netPence)}</strong></td></tr>
       {vatRegistered && <tr><th>VAT included</th><td class="price">{formatPence(s.vatPence)}</td></tr>}
       <tr><th>Tips (not sales)</th><td class="price">{formatPence(s.tipsPence)}</td></tr>

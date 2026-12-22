@@ -118,6 +118,7 @@ export function kitchenExtras(mods: readonly TicketModifier[]): { text: string; 
 function paymentLabel(t: TicketData): string {
   if (t.paymentState === 'comped') return 'Free';
   if (t.paymentState === 'refunded') return 'Refunded';
+  if (t.paymentState === 'payment_cancelled') return 'Payment cancelled';
   if (t.paymentState === 'part_refunded') return `Part refunded ${money(t.totalPence)}`;
   return `Total: ${money(t.totalPence)}`;
 }

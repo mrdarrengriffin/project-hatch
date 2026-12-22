@@ -21,7 +21,7 @@ const { order, lines } = ticket;
 const [brand, statuses] = await Promise.all([getBrand(ctx, order.brandId), listStatuses(ctx)]);
 
 const cancelled = order.paymentState === 'voided';
-const refunded = order.paymentState === 'refunded';
+const refunded = order.paymentState === 'refunded' || order.paymentState === 'payment_cancelled';
 const due = order.paymentState === 'awaiting_payment';
 // The steps the customer sees: the business's statuses they may see, in order; the last closed one ends it.
 const visible = statuses.filter((s) => s.customerVisible);
@@ -31,7 +31,7 @@ const at = current ? Math.max(0, steps.findIndex((s) => s.id === current.id)) : 
 // The last, closed status (e.g. Collected) means handed over; there's no separate "ready" step (#31).
 const finished = !!current?.closed;
 const wait = !finished && !cancelled ? await waitNow(ctx, brand.id, order.locationId) : null;
-const headline = cancelled ? 'Order cancelled' : refunded ? 'Order refunded' : finished ? 'Enjoy your food!' : (current?.name ?? 'Order received');
+const headline = cancelled ? 'Order cancelled' : refunded ? (order.paymentState === 'refunded' ? 'Order refunded' : 'Payment cancelled') : finished ? 'Enjoy your food!' : (current?.name ?? 'Order received');
 const sub = cancelled
   ? 'Ask at the hatch if this isn’t right.'
   : finished || refunded

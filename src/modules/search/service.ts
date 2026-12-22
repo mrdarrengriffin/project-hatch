@@ -33,6 +33,7 @@ const STATES: Record<string, { text: string; tone: 'ok' | 'warn' | 'bad' }> = {
   paid: { text: 'Paid', tone: 'ok' },
   part_refunded: { text: 'Part refunded', tone: 'warn' },
   refunded: { text: 'Refunded', tone: 'bad' },
+  payment_cancelled: { text: 'Payment cancelled', tone: 'bad' },
   voided: { text: 'Cancelled', tone: 'bad' },
   comped: { text: 'Free', tone: 'ok' },
 };

@@ -141,6 +141,7 @@ async function placedOrder(ctx: Ctx, orderId: string): Promise<Order> {
   if (!order) throw notFound('Order');
   // Say what to do instead of a dead end (D38).
   if (order.paymentState === 'refunded') throw new AppError('Already refunded in full. Use “Remove from kitchen” to take it off the screen.', 'conflict');
+  if (order.paymentState === 'payment_cancelled') throw new AppError('Its payment was already cancelled. Use “Remove from kitchen” to take it off the screen.', 'conflict');
   if (order.paymentState === 'voided') throw new AppError('That order was already cancelled.', 'conflict');
   if (!PLACED_STATES.includes(order.paymentState)) throw new AppError('That order can’t be changed any more.', 'conflict');
   return order;
@@ -181,7 +182,8 @@ export async function refundOrder(ctx: Ctx, input: AdjustmentInput & { amountPen
     recordPence: amount,
     backPence: due ? 0 : amount,
     restock,
-    state: amount === refundable ? 'refunded' : 'part_refunded',
+    // What was due and cancelled isn't a refund of anything: its own state, never a sale (#49, A5).
+    state: due ? 'payment_cancelled' : amount === refundable ? 'refunded' : 'part_refunded',
     restockKind: 'refund_restock',
     close: false,
   });

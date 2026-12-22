@@ -39,6 +39,10 @@ type Batch = [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]];
 /** States in which an order is in (or has been through) the kitchen. */
 export const PLACED_STATES: readonly PaymentState[] = ['awaiting_cash', 'awaiting_card', 'awaiting_payment', 'paid', 'part_refunded', 'comped'];
 /** In the kitchen with the money still to take at the window: pay at the window (#1), cash, or a standalone card machine (D49). */
+/** In (or through) the kitchen, including those whose money is all back or was never taken. */
+export const KITCHEN_STATES: readonly PaymentState[] = [...PLACED_STATES, 'refunded', 'payment_cancelled'];
+/** In the kitchen, but no money left to give back or take: refunded in full, or what was due cancelled. */
+export const SETTLED_STATES: readonly PaymentState[] = ['refunded', 'payment_cancelled'];
 export const DUE_STATES: readonly PaymentState[] = ['awaiting_cash', 'awaiting_card', 'awaiting_payment'];
 
 export function eventValues(ctx: Ctx, orderId: string, kind: OrderEventKind, data?: Record<string, unknown>, deviceId?: string | null) {
@@ -218,7 +222,7 @@ export async function listKitchenOrders(ctx: Ctx, brandId: string, keepClosedSec
     .select({ order: orders, status: orderStatuses })
     .from(orders)
     .leftJoin(orderStatuses, eq(orders.statusId, orderStatuses.id))
-    .where(and(eq(orders.tenantId, ctx.tenantId), eq(orders.brandId, brandId), inArray(orders.paymentState, [...PLACED_STATES, 'refunded']), gte(orders.placedAt, new Date(Date.now() - 24 * 3600_000))))
+    .where(and(eq(orders.tenantId, ctx.tenantId), eq(orders.brandId, brandId), inArray(orders.paymentState, KITCHEN_STATES), gte(orders.placedAt, new Date(Date.now() - 24 * 3600_000))))
     .orderBy(asc(orders.placedAt));
   const cutoff = Date.now() - keepClosedSeconds * 1000;
   const visible = rows.filter((r) => !r.status?.closed || (r.order.statusChangedAt?.getTime() ?? 0) >= cutoff);
@@ -249,7 +253,7 @@ async function changeStatus(ctx: Ctx, order: Order, statusId: string) {
 async function kitchenOrder(ctx: Ctx, orderId: string): Promise<Order> {
   const order = await getOrder(ctx, orderId);
   if (!order) throw notFound('Order');
-  if (![...PLACED_STATES, 'refunded'].includes(order.paymentState)) throw new AppError('That order is not in the kitchen.', 'conflict');
+  if (!KITCHEN_STATES.includes(order.paymentState)) throw new AppError('That order is not in the kitchen.', 'conflict');
   return order;
 }
 
@@ -316,7 +320,7 @@ export async function listOrders(ctx: Ctx, f: OrderFilters, limit = 200) {
   if (f.brandId) where.push(eq(orders.brandId, f.brandId));
   if (f.date) where.push(eq(orders.businessDate, f.date));
   if (f.state) where.push(eq(orders.paymentState, f.state));
-  else where.push(or(inArray(orders.paymentState, [...PLACED_STATES, 'refunded', 'voided']))!);
+  else where.push(or(inArray(orders.paymentState, [...KITCHEN_STATES, 'voided']))!);
   return ctx.db
     .select({ order: orders, status: orderStatuses })
     .from(orders)
@@ -332,7 +336,7 @@ export async function findOrdersByNumber(ctx: Ctx, digits: number, limit = 5) {
     .select({ order: orders, status: orderStatuses })
     .from(orders)
     .leftJoin(orderStatuses, eq(orders.statusId, orderStatuses.id))
-    .where(and(eq(orders.tenantId, ctx.tenantId), inArray(orders.paymentState, [...PLACED_STATES, 'refunded', 'voided']), sql`cast(${orders.number} as text) like ${`${digits}%`}`))
+    .where(and(eq(orders.tenantId, ctx.tenantId), inArray(orders.paymentState, [...KITCHEN_STATES, 'voided']), sql`cast(${orders.number} as text) like ${`${digits}%`}`))
     .orderBy(sql`${orders.number} <> ${digits}`, desc(orders.createdAt))
     .limit(limit);
 }

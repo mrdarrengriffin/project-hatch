@@ -88,7 +88,7 @@ export async function learnWaitTimes(db: Db, manual: boolean, now = Date.now()):
     const placed = await db
       .select({ id: orders.id, placedAt: orders.placedAt })
       .from(orders)
-      .where(and(eq(orders.tenantId, tenantId), eq(orders.brandId, brandId), eq(orders.test, false), inArray(orders.paymentState, [...PLACED, 'refunded'] as never[]), gte(orders.placedAt, since), lt(orders.placedAt, new Date(now))));
+      .where(and(eq(orders.tenantId, tenantId), eq(orders.brandId, brandId), eq(orders.test, false), inArray(orders.paymentState, [...PLACED, 'refunded', 'payment_cancelled'] as never[]), gte(orders.placedAt, since), lt(orders.placedAt, new Date(now))));
     if (!placed.length) continue;
     const readyAt = new Map<string, number>();
     const ids = placed.map((o) => o.id);

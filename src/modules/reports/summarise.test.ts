@@ -29,7 +29,7 @@ const day = summarise({
     { orderId: 'part', tender: 'card_terminal', state: 'completed', amountPence: 1000, tipPence: 0 },
     { orderId: 'due', tender: 'cash', state: 'pending', amountPence: 450, tipPence: 0 },
   ],
-  refunds: [{ paymentId: 'p', tender: 'card_terminal', amountPence: 250, state: 'completed' }],
+  refunds: [{ tender: 'card_terminal', amountPence: 250, state: 'completed', order: { paymentState: 'part_refunded', totalPence: 1000, taxPence: 167 } }],
   adjustments: [
     { kind: 'void', reasonLabel: 'Accidental order', amountPence: 850 },
     { kind: 'refund', reasonLabel: 'Unsatisfied customer', amountPence: 250 },
@@ -51,12 +51,13 @@ describe('summarise', () => {
     expect(day.grossPence).toBe(2800);
     expect(day.refundsPence).toBe(250);
     expect(day.netPence).toBe(2550);
-    expect(day.vatPence).toBe(467);
+    // VAT less the refund's share of its order's VAT: 250 × 167 / 1000 ≈ 42.
+    expect(day.vatPence).toBe(467 - 42);
   });
 
   it('works out margin on net sales after VAT and cost', () => {
     expect(day.costOfSalesPence).toBe(900);
-    expect(day.marginPence).toBe(2550 - 467 - 900);
+    expect(day.marginPence).toBe(2550 - 425 - 900);
   });
 
   it('keeps voids, comps and cash still due apart from sales', () => {
@@ -114,5 +115,56 @@ describe('test orders', () => {
     const empty = { orders: [], payments: [], refunds: [], adjustments: [], lines: [] };
     expect(summarise({ ...empty, testOrders: 3 }).testOrders).toBe(3);
     expect(summarise(empty).testOrders).toBe(0);
+  });
+});
+
+describe('the agreed definitions (#49, A5)', () => {
+  const pay = (orderId: string, amountPence: number, tender = 'card_terminal') => ({ orderId, tender, state: 'completed', amountPence, tipPence: 0 });
+  const refund = (amountPence: number, order: { paymentState: string; totalPence: number; taxPence?: number }, tender = 'card_terminal') => ({
+    tender,
+    amountPence,
+    state: 'completed',
+    order: { taxPence: 0, ...order },
+  });
+  const none = { adjustments: [], lines: [] };
+  const taken = (s: ReturnType<typeof summarise>) => s.tenders.reduce((n, t) => n + t.takenPence - t.refundedPence, 0);
+
+  it('an order paid then cancelled is neither a sale nor a refund; its money shows in and out under tenders', () => {
+    const s = summarise({ ...none, orders: [order('v', 'voided', 850)], payments: [pay('v', 850)], refunds: [refund(850, { paymentState: 'voided', totalPence: 850 })] });
+    expect([s.grossPence, s.refundsPence, s.netPence, s.marginPence]).toEqual([0, 0, 0, 0]);
+    expect(s.tenders).toEqual([{ tender: 'card_terminal', takenPence: 850, refundedPence: 850, tipsPence: 0, count: 1 }]);
+  });
+
+  it('cancelled money that was still due is never a sale and has no tender', () => {
+    const s = summarise({ ...none, orders: [order('c', 'payment_cancelled', 600)], payments: [], refunds: [] });
+    expect([s.salesOrders, s.grossPence, s.netPence, s.cashOutstandingPence, s.windowOutstandingPence]).toEqual([0, 0, 0, 0, 0]);
+  });
+
+  it('a fully refunded order reports no VAT', () => {
+    const s = summarise({ ...none, orders: [order('r', 'refunded', 1200, 0, 200)], payments: [pay('r', 1200)], refunds: [refund(1200, { paymentState: 'refunded', totalPence: 1200, taxPence: 200 })] });
+    expect([s.netPence, s.vatPence]).toEqual([0, 0]);
+  });
+
+  it('a refund today on yesterday’s order counts today, against today’s cash; yesterday keeps its sale', () => {
+    const yesterday = summarise({ ...none, orders: [order('y', 'refunded', 500)], payments: [pay('y', 500, 'cash')], refunds: [] });
+    const today = summarise({ ...none, orders: [], payments: [], refunds: [refund(500, { paymentState: 'refunded', totalPence: 500 }, 'cash')] });
+    expect([yesterday.netPence, expectedCash(0, yesterday)]).toEqual([500, 500]);
+    expect([today.refundsPence, today.netPence, expectedCash(1000, today)]).toEqual([500, -500, 500]);
+  });
+
+  it('money taken − money given back = net, across every payment state', () => {
+    const s = summarise({
+      ...none,
+      orders: [order('p', 'paid', 1000), order('pr', 'part_refunded', 800), order('r', 'refunded', 600), order('v', 'voided', 400), order('c', 'comped', 300), order('pc', 'payment_cancelled', 200), order('d', 'awaiting_cash', 100)],
+      payments: [pay('p', 1000), pay('pr', 800, 'cash'), pay('r', 600), pay('v', 400, 'cash'), pay('c', 300), { ...pay('d', 100, 'cash'), state: 'pending' }],
+      refunds: [
+        refund(300, { paymentState: 'part_refunded', totalPence: 800 }, 'cash'),
+        refund(600, { paymentState: 'refunded', totalPence: 600 }),
+        refund(400, { paymentState: 'voided', totalPence: 400 }, 'cash'),
+        refund(300, { paymentState: 'comped', totalPence: 300 }),
+      ],
+    });
+    expect(s.netPence).toBe(1000 + 500);
+    expect(taken(s)).toBe(s.netPence);
   });
 });

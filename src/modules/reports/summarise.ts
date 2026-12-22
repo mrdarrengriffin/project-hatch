@@ -2,10 +2,15 @@
  * Report figures from raw rows: pure, so the definitions below are tested once and every report (end of day,
  * date range, CSV) agrees.
  *
- * - **Sales** are orders that took money: paid, part refunded or refunded. Voided and comped orders took none;
- *   cash still to collect is reported separately as outstanding.
- * - **Gross** is their total; **refunds** are completed refunds on them; **net** = gross − refunds.
- * - **VAT** is the VAT inside gross (refunds aren't split by rate yet).
+ * Agreed with the owner (#49, A5, audit #25 question 3):
+ * - **Sales** are orders that took money and kept it at least in part: paid, part refunded or refunded. An order paid
+ *   then cancelled or given free is neither a sale nor a refund (its money in and out still shows under tenders).
+ *   Money still due that was cancelled (`payment_cancelled`) is never a sale; cash still to collect is outstanding.
+ * - **Refunds count when the money left**: the refunds in a report are those made in its period (or shift), even on
+ *   an earlier day's order. Item figures stay with the original order.
+ * - **Gross** is the sales' total; **refunds** are completed refunds on sales; **net** = gross − refunds. So money
+ *   taken − money given back (every tender) = net, whatever happened to the orders.
+ * - **VAT** is the VAT inside gross, less each refund's share of its order's VAT.
  * - **Cost** counts everything that was made and handed over: sales and comps (voids were never made).
  * - **Margin** = net − VAT − cost of sales.
  * - **Test orders** (taken in test mode, D44) count in nothing: `splitTestOrders` takes them out first and
@@ -27,11 +32,12 @@ export interface ReportPayment {
   amountPence: number;
   tipPence: number;
 }
+/** A refund made in the report's period, with the order it belongs to (which may be from an earlier day). */
 export interface ReportRefund {
-  paymentId: string;
   tender: string;
   amountPence: number;
   state: string;
+  order: { paymentState: string; totalPence: number; taxPence: number };
 }
 export interface ReportAdjustment {
   kind: 'void' | 'refund' | 'comp';
@@ -91,10 +97,12 @@ export function summarise(input: {
   const madeIds = new Set(input.orders.filter((o) => MADE.has(o.paymentState)).map((o) => o.id));
   const done = input.payments.filter((p) => p.state === 'completed');
   const refunds = input.refunds.filter((r) => r.state === 'completed');
+  // A refund on an order that was cancelled or given free isn't a refund of a sale: the sale never counted.
+  const saleRefunds = refunds.filter((r) => SALES.has(r.order.paymentState));
 
   const grossPence = sum(sales, (o) => o.totalPence);
-  const refundsPence = sum(refunds, (r) => r.amountPence);
-  const vatPence = sum(sales, (o) => o.taxPence);
+  const refundsPence = sum(saleRefunds, (r) => r.amountPence);
+  const vatPence = sum(sales, (o) => o.taxPence) - sum(saleRefunds, (r) => (r.order.totalPence ? Math.round((r.amountPence * r.order.taxPence) / r.order.totalPence) : 0));
   const costOfSalesPence = sum(sales, (o) => o.costPence);
   const netPence = grossPence - refundsPence;
 
