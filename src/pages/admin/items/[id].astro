@@ -64,6 +64,7 @@ const v = {
   badge: item?.badge ?? '',
   saleEnds: item?.saleEndsAt ? toLondonInput(item.saleEndsAt) : '',
   quickAdd: item?.quickAdd ?? true,
+  allergensChecked: item?.allergensChecked ?? false,
   allergens: new Set<string>(item?.allergens ?? []),
   tags: new Set<string>(item?.tags ?? []),
 };
@@ -346,6 +347,10 @@ const margin = (price: number, cost: number | null) => (cost === null ? '' : `${
           <div class="chips">
             {(Object.entries(ALLERGENS) as [Allergen, string][]).map(([key, label]) => <label class="chip"><input form="item" type="checkbox" name="allergens" value={key} checked={v.allergens.has(key)} />{label}</label>)}
           </div>
+          <label class="check checked-tick">
+            <input form="item" type="checkbox" name="allergensChecked" checked={v.allergensChecked} />
+            <span>Allergens checked <span class="form-text">Tick once these are right, extras included. Until then, a customer avoiding allergens sees “Ask us” on this dish.</span></span>
+          </label>
         </div>
         <div class="field">
           <span class="field-label">Dietary</span>
@@ -461,8 +466,9 @@ const margin = (price: number, cost: number | null) => (cost === null ? '' : `${
   .chip input { position: absolute; opacity: 0; pointer-events: none; width: 1px; height: 1px; }
   .chip:has(input:checked) { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
   .chip:has(input:focus-visible) { box-shadow: var(--focus); }
-  .quick { align-items: flex-start; }
-  .quick > span { display: grid; gap: 1px; font-weight: 600; font-size: 13px; }
+  .quick, .checked-tick { align-items: flex-start; }
+  .checked-tick { margin-top: 10px; }
+  .quick > span, .checked-tick > span { display: grid; gap: 1px; font-weight: 600; font-size: 13px; }
   .more { position: relative; }
   .more summary { list-style: none; }
   .more summary::-webkit-details-marker { display: none; }

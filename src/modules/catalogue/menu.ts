@@ -31,6 +31,8 @@ export interface MenuItem extends CatalogItem {
   badge: Badge | null;
   tags: DietaryTag[];
   quickAdd: boolean;
+  /** Staff have checked its allergens (#46). */
+  allergensChecked: boolean;
   /** Every variation sold out (switched off, or not enough stock on this truck). */
   soldOut: boolean;
   /** Cheapest variation, for "from £x". */
@@ -188,6 +190,7 @@ export async function loadBrandMenu(ctx: Ctx, brandId: string, menuId?: string |
       badge: item.badge,
       tags: item.tags,
       quickAdd: item.quickAdd,
+      allergensChecked: item.allergensChecked,
       variations: itemVars,
       lists: itemLists,
       soldOut: itemVars.every((v) => v.soldOut),

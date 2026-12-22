@@ -4,7 +4,7 @@ import { iconParts } from './item-icons';
 import { imageUrl } from '~/server/media/images';
 import { DIETARY_TAGS } from './labels';
 import { saleWords } from './sale';
-import { dishSuits, extraSuits } from './diet';
+import { dishForFilter, dishSuits, extraSuits } from './diet';
 import { formatPence } from './pricing/price-basket';
 import type { MenuItem } from './menu';
 
@@ -30,14 +30,19 @@ export const hasFrom = (i: MenuItem) => i.variations.length > 1;
 export function toMenuData(items: MenuItem[], opts: { quickAdd: boolean }): MenuData {
   const now = Date.now();
   return Object.fromEntries(
-    items.map((i) => [
+    items.map((i) => {
+      const extras = (l: MenuItem['lists'][number]) => l.modifiers.map((m) => ({ ...m, suits: extraSuits(m.diet ?? 'unset', m.allergens) }));
+      const forFilter = dishForFilter({ allergens: i.allergens, suits: dishSuits(i.tags, i.allergens) }, i.lists.map((l) => ({ minSelect: l.minSelect, modifiers: extras(l) })));
+      return [
       i.id,
       {
         id: i.id,
         name: i.name,
         description: i.description,
         allergens: i.allergens,
-        suits: dishSuits(i.tags, i.allergens),
+        suits: forFilter.suits,
+        filterAllergens: forFilter.allergens,
+        checked: i.allergensChecked,
         tags: i.tags.map((t) => DIETARY_TAGS[t]),
         // Only when there is nothing to choose (fries, drinks, sauces): optional extras would be skipped otherwise.
         quickAdd: i.quickAdd && opts.quickAdd && i.variations.length === 1 && i.lists.length === 0,
@@ -60,13 +65,14 @@ export function toMenuData(items: MenuItem[], opts: { quickAdd: boolean }): Menu
             soldOut: m.soldOut,
             isDefault: m.isDefault,
             allergens: m.allergens,
-            suits: extraSuits(m.diet ?? 'vegan', m.allergens),
+            suits: extraSuits(m.diet ?? 'unset', m.allergens),
             imageUrl: l.display === 'images' ? imageUrl(m.imageKey) : null,
             icon: iconParts(m.icon) ? m.icon : null,
           })),
         })),
       },
-    ]),
+    ];
+    }),
   );
 }
 

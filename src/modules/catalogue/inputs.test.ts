@@ -35,7 +35,7 @@ describe('parsePricePence', () => {
 });
 
 describe('item and size inputs', () => {
-  const item = { categoryId: 'c1', name: ' Classic Burger ', description: null, badge: null, quickAdd: true, image: null, removeImage: false };
+  const item = { categoryId: 'c1', name: ' Classic Burger ', description: null, badge: null, quickAdd: true, allergensChecked: false, image: null, removeImage: false };
 
   it('takes the first size price only when creating, and trims text', () => {
     const parsed = itemInput.parse({ ...item, price: '8.50', allergens: ['gluten'] });

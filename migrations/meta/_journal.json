@@ -218,6 +218,13 @@
       "when": 1797867598438,
       "tag": "0030_item_icons",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "6",
+      "when": 1797945237346,
+      "tag": "0031_allergens-checked",
+      "breakpoints": true
     }
   ]
 }

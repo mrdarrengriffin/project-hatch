@@ -48,6 +48,9 @@ INSERT INTO items (id, tenant_id, category_id, name, description, badge, allerge
   ('i_lemon',    't_demo', 'c_drinks',  'Lemonade', 'Cloudy, 330ml can', NULL, '[]', '["vegan"]', 1, 2),
   ('i_water',    't_demo', 'c_drinks',  'Water', '500ml still', NULL, '[]', '["vegan"]', 1, 3);
 
+-- The demo's allergens have been checked (#46): no "Ask us" on its dishes.
+UPDATE items SET allergens_checked = 1 WHERE tenant_id = 't_demo';
+
 -- Sizes are variations: Single/Double burger, 10"/12" pizza, Regular/Large fries. Costs are made up;
 -- NULL cost = worked out from the recipe.
 INSERT INTO variations (id, tenant_id, item_id, name, price_pence, cost_pence, tax_rate_id, sort) VALUES
@@ -96,8 +99,11 @@ INSERT INTO modifiers (id, tenant_id, list_id, name, price_pence, cost_pence, al
   ('m_chillies',   't_demo', 'ml_toppings', 'Fresh chillies',      50,   10, '[]', 0, 3),
   ('m_cajun',      't_demo', 'ml_seasoning','Cajun salt',           0,    0, '["celery"]', 0, 1),
   ('m_truffle',    't_demo', 'ml_seasoning','Truffle & parmesan', 150,   40, '["milk"]', 0, 2);
--- Who an extra suits defaults to everyone; bacon suits neither vegans nor vegetarians.
+-- Who each extra suits (#46: a new extra starts as not set, which suits no diet). Bacon suits neither; cheese,
+-- stuffed crust and parmesan suit vegetarians (their milk rules vegans out anyway).
+UPDATE modifiers SET diet = 'vegan' WHERE tenant_id = 't_demo';
 UPDATE modifiers SET diet = 'meat' WHERE tenant_id = 't_demo' AND id = 'm_bacon';
+UPDATE modifiers SET diet = 'vegetarian' WHERE tenant_id = 't_demo' AND id IN ('m_cheese', 'm_stuffed', 'm_truffle');
 -- On sale (#19): Pepperoni, with no end.
 UPDATE variations SET sale_price_pence = 800 WHERE tenant_id = 't_demo' AND id = 'v_pep_10';
 UPDATE variations SET sale_price_pence = 1000 WHERE tenant_id = 't_demo' AND id = 'v_pep_12';

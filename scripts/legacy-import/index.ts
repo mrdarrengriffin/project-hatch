@@ -105,7 +105,7 @@ for (const l of cat.lists) {
     const mid = uid();
     modId.set(`${l.key}|${x.extraId}`, mid);
     sql.push(
-      `INSERT INTO modifiers (id, tenant_id, list_id, name, image_key, price_pence, is_default, sort) VALUES (${q(mid)}, ${T}, ${q(id)}, ${q(x.name)}, ${q(photo(x.photo))}, ${x.pricePence}, ${x.isDefault ? 1 : 0}, ${k + 1});`,
+      `INSERT INTO modifiers (id, tenant_id, list_id, name, image_key, price_pence, is_default, diet, sort) VALUES (${q(mid)}, ${T}, ${q(id)}, ${q(x.name)}, ${q(photo(x.photo))}, ${x.pricePence}, ${x.isDefault ? 1 : 0}, 'unset', ${k + 1});`,
     );
   });
 }

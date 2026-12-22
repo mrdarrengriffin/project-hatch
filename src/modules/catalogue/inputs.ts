@@ -95,6 +95,8 @@ export const itemInput = z.object({
   tags: z.array(dietaryTag).max(10).default([]),
   badge: badge.nullable(),
   quickAdd: z.boolean(),
+  /** Staff have checked the allergens (#46). */
+  allergensChecked: z.boolean(),
   /** When the sale prices stop, from a `datetime-local` field in London time; blank = no end. */
   saleEnds,
   /** Price of the first size, when creating an item. */
@@ -150,7 +152,7 @@ export const modifierInput = z.object({
   price,
   cost: optionalPrice,
   allergens: z.array(allergen).max(14).default([]),
-  diet: z.enum(['vegan', 'vegetarian', 'meat']).default('vegan'),
+  diet: z.enum(['unset', 'vegan', 'vegetarian', 'meat']).default('unset'),
   isDefault: z.boolean(),
   icon,
   image: upload,

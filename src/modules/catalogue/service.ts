@@ -126,6 +126,7 @@ export async function saveItem(ctx: Ctx, input: Omit<ItemInput, 'image' | 'remov
     badge: input.badge,
     saleEndsAt: input.saleEnds,
     quickAdd: input.quickAdd,
+    allergensChecked: input.allergensChecked,
     // A new photo (or none) also drops the original kept behind an enhanced one.
     ...(imageKey !== undefined && { imageKey, originalImageKey: null }),
   };

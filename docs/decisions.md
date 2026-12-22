@@ -865,3 +865,14 @@ first deploy creates them, so nothing about the account is written in this publi
 public, so the test site's demo logins come from `scripts/test-site-seed.ts`, which gives each a new random password,
 and the Console's seed is never loaded there. Production will be another mode, made the same way. Steps:
 `docs/deploy.md`.
+
+### D68. The dietary filter never guesses "suitable": unset diets, an allergens-checked tick, extras counted
+Agreed 2026-12-22 (#46, from the audit #25, B1). The kiosk's "Dietary needs?" (#17) must not show unsafe food as
+safe. **Extras:** an extra's diet starts as **not set**, which suits no diet; every existing extra was set to not set
+by migration 0031, so staff review them once. (The column's database default stays 'vegan' because changing a default
+in SQLite rebuilds the table; Hatch fills in 'unset' on every insert, and the seed and importer set it themselves.)
+**Dishes:** a dish has an **Allergens checked** tick, off for every existing dish. While it's off and a customer is
+avoiding allergens, the dish is dimmed with "Ask us about allergens"; an empty allergen list alone no longer reads as
+"free from". **Extras count:** the filter judges a dish on its own allergens and diet plus its default extras and
+anything every option of a required list has in common (`dishForFilter` in `src/modules/catalogue/diet.ts`). Sizes
+don't carry allergens for now. The quick-add "+" on a dish the filter marks opens its sheet instead of adding it.

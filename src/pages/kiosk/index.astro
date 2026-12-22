@@ -213,7 +213,7 @@ const howPay = offer.howPay;
                       {sale && <span class="saveline"><span data-tr>{sale.save}</span>{sale.ends && <> · <span data-tr>{sale.ends}</span></>}</span>}
                       <span class="warn" data-warn hidden></span>
                       <span class="algw">
-                        {i.allergens.length ? i.allergens.map((a) => <span data-a={a} data-tr><Fragment set:html={iconSvg(ALLERGEN_ICONS[a], 12)} />{ALLERGEN_SHORT[a]}</span>) : <span class="ok" data-tr>No declared allergens</span>}
+                        {(menuData[i.id]!.filterAllergens ?? i.allergens).length ? (menuData[i.id]!.filterAllergens ?? i.allergens).map((a) => <span data-a={a} data-tr><Fragment set:html={iconSvg(ALLERGEN_ICONS[a], 12)} />{ALLERGEN_SHORT[a]}</span>) : <span class="ok" data-tr>No declared allergens</span>}
                       </span>
                     </span>
                   </button>
@@ -635,21 +635,23 @@ const howPay = offer.howPay;
   let eats: 'vegetarian' | 'vegan' | null = null;
   const allergyDialog = $<HTMLDialogElement>('#allergy-dialog');
   const avoided = (allergens: readonly string[]) => allergens.filter((a) => avoid.has(a));
-  type Suitable = { allergens: readonly string[]; suits: readonly string[] };
-  /** Why a dish or extra doesn't suit: whether it's off the diet, and the avoided allergens it has. */
+  /** A dish also brings what comes with it whatever is picked, and whether its allergens were checked (#46). */
+  type Suitable = { allergens: readonly string[]; suits: readonly string[]; filterAllergens?: readonly string[]; checked?: boolean };
+  /** Why a dish or extra doesn't suit: off the diet, the avoided allergens it has, or allergens nobody has checked. */
   const why = (x: Suitable) => ({
     diet: eats && !x.suits.includes(eats) ? `Not ${eats}` : '',
-    names: avoided(x.allergens).map((a) => (cfg.allergenShort[a] ?? a).toLowerCase()),
+    names: avoided(x.filterAllergens ?? x.allergens).map((a) => (cfg.allergenShort[a] ?? a).toLowerCase()),
+    ask: x.checked === false && avoid.size > 0 ? 'Ask us about allergens' : '',
   });
   /** In full: "Not vegan · Contains gluten, milk"; empty when it suits. */
   const problems = (x: Suitable) => {
     const w = why(x);
-    return [w.diet, w.names.length ? `Contains ${w.names.join(', ')}` : ''].filter(Boolean).map(tr);
+    return [w.diet, w.names.length ? `Contains ${w.names.join(', ')}` : '', w.ask].filter(Boolean).map(tr);
   };
   /** Short, for a Popular card: the first reason and how many more ("Not vegan +1", "Contains milk +1"). */
   const problemShort = (x: Suitable) => {
     const w = why(x);
-    const all = [w.diet, ...w.names.map((n) => `Contains ${n}`)].filter(Boolean);
+    const all = [w.diet, ...w.names.map((n) => `Contains ${n}`), w.ask].filter(Boolean);
     return all.length ? `${tr(all[0]!)}${all.length > 1 ? ` +${all.length - 1}` : ''}` : '';
   };
 

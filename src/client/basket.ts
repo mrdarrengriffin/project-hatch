@@ -51,8 +51,12 @@ export interface MenuDataItem {
   sale?: { save: string; ends: string | null } | null;
   /** When its sale ends (UTC ms), so the kiosk can show the usual prices to the next customer. */
   saleEndsAt?: number | null;
-  /** The diets it suits, for "Dietary needs?". */
+  /** The diets it suits for "Dietary needs?", counting what comes with it whatever is picked (#46). */
   suits: Diet[];
+  /** The allergens "Dietary needs?" judges it on: its own plus what comes with it whatever is picked (#46). */
+  filterAllergens?: Allergen[];
+  /** Staff have checked its allergens; when false, a customer avoiding allergens sees "Ask us" (#46). */
+  checked?: boolean;
   quickAdd: boolean;
   soldOut: boolean;
   /** For the basket line's thumbnail. */

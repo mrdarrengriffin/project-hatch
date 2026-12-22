@@ -155,6 +155,7 @@ export const WORDS: Record<string, Entry> = {
   'Vegan +{n}': { pl: 'Wegańskie +{n}', es: 'Vegano +{n}', fr: 'Végan +{n}' },
   'Not vegetarian': { pl: 'Nie wegetariańskie', es: 'No vegetariano', fr: 'Non végétarien' },
   'Not vegan': { pl: 'Nie wegańskie', es: 'No vegano', fr: 'Non végan' },
+  'Ask us about allergens': { pl: 'Zapytaj nas o alergeny', es: 'Pregúntenos por los alérgenos', fr: 'Demandez-nous pour les allergènes' },
   'Contains {name}': { pl: 'Zawiera: {name}', es: 'Contiene {name}', fr: 'Contient : {name}' },
   // Idle
   'Are you still there?': { pl: 'Jesteś tam jeszcze?', es: '¿Sigues ahí?', fr: 'Vous êtes toujours là ?' },

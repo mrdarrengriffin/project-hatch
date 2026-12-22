@@ -48,6 +48,8 @@ export const items = sqliteTable(
     saleEndsAt: integer('sale_ends_at'),
     /** Offer "Add" straight from the menu as well as "Customise", when no choice is required. */
     quickAdd: bool('quick_add', true),
+    /** Staff have checked the allergens; until then a customer using the filter sees "Ask us" (#46, D68). */
+    allergensChecked: bool('allergens_checked', false),
     sort: sort(),
     archived: bool('archived', false),
   },
@@ -111,8 +113,12 @@ export const modifiers = sqliteTable(
     costPence: integer('cost_pence'),
     /** Allergens this choice adds (cheese → milk). */
     allergens: text('allergens', { mode: 'json' }).$type<Allergen[]>().notNull().default([]),
-    /** Who it suits (bacon: neither); allergens rule more out (cheese → not vegan). */
-    diet: text('diet').$type<ExtraDiet>().notNull().default('vegan'),
+    /**
+     * Who it suits (bacon: neither); allergens rule more out (cheese → not vegan). New extras start as not set (#46,
+     * D68): Hatch fills that in on insert. The column's own default stays 'vegan' because changing it would rebuild the
+     * table; raw SQL inserts (seed, importer) set it themselves.
+     */
+    diet: text('diet').$type<ExtraDiet>().notNull().default('vegan').$defaultFn(() => 'unset'),
     isDefault: bool('is_default', false),
     sort: sort(),
     archived: bool('archived', false),
