@@ -124,8 +124,6 @@ body:has(> .admin), body:has(.admin) { background: #f7f7f5; }
 .admin .who .avatar { width: 24px; height: 24px; border-radius: 50%; background: var(--soft); color: var(--ink); display: grid; place-items: center; font-weight: 700; font-size: 11px; flex: none; }
 .admin .who a { color: inherit; }
 .admin .who form { margin-left: auto; }
-.admin .source { display: block; padding: 6px 10px 0; color: var(--muted); font-size: 12px; text-decoration: none; }
-.admin .source:hover { text-decoration: underline; }
 .admin .who button { border: 0; background: none; color: var(--muted); font: inherit; font-size: 12.5px; padding: 2px 4px; cursor: pointer; }
 .admin .who button:hover { color: var(--ink); text-decoration: underline; }
 .admin .theme { display: flex; margin: 10px 8px 0; padding: 3px; gap: 2px; background: var(--soft); border-radius: var(--radius); }
