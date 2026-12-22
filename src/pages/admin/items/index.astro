@@ -5,7 +5,7 @@ import AdminIcon from '~/components/AdminIcon.astro';
 import { afterActions, noteFrom } from '~/server/admin/forms';
 import { ctxFrom } from '~/server/context';
 import { imageUrl } from '~/server/media/images';
-import { itemAvailability, listCategories, listItems } from '~/modules/catalogue/service';
+import { listCategories, listItems, soldOutItemIds } from '~/modules/catalogue/service';
 import { formatPence } from '~/modules/catalogue/pricing/price-basket';
 import { BADGES } from '~/modules/catalogue/labels';
 import { priceNow } from '~/modules/catalogue/sale';
@@ -30,23 +30,11 @@ const { redirect, problem } = afterActions(Astro, [
 if (redirect) return Astro.redirect(redirect);
 
 const ctx = ctxFrom(Astro.locals);
-const [cats, items, aiPhotos, avail] = await Promise.all([listCategories(ctx), listItems(ctx), aiFeature(ctx, AI_PHOTOS), itemAvailability(ctx)]);
+const [cats, items, aiPhotos, soldOutIds] = await Promise.all([listCategories(ctx), listItems(ctx), aiFeature(ctx, AI_PHOTOS), soldOutItemIds(ctx)]);
 const skipped = Astro.url.searchParams.get('skipped');
-const manyBrands = avail.brands.length > 1;
 const toEnhance = aiPhotos ? items.filter((i) => i.imageKey && !i.originalImageKey).length : 0;
 const now = Date.now();
 const range = (p: number[]) => (Math.min(...p) === Math.max(...p) ? formatPence(p[0]!) : `${formatPence(Math.min(...p))}–${formatPence(Math.max(...p))}`);
-/**
- * Sold out across the brands (#37, option C): the switch is off only when the item is sold out at every brand that
- * sells it (or, on no menu yet, at every brand); "Sold out at 1 of 2" when it's mixed.
- */
-const stockOf = (id: string) => {
-  const a = avail.byItem.get(id) ?? { sells: [], soldOutAt: [] };
-  const sells = a.sells.length ? a.sells : avail.brands.map((b) => b.id);
-  const out = sells.filter((b) => a.soldOutAt.includes(b)).length;
-  const all = out > 0 && out === sells.length;
-  return { out: out > 0, all, label: all ? 'Sold out' : out ? (manyBrands ? `Sold out at ${out} of ${sells.length}` : 'Sold out') : 'Available' };
-};
 const rows = items.map((i) => {
   const prices = i.variations.map((v) => priceNow(v, i.saleEndsAt, now));
   const onSale = prices.some((p) => p.wasPence !== null);
@@ -55,17 +43,17 @@ const rows = items.map((i) => {
     photo: imageUrl(i.imageKey),
     price: range(prices.map((p) => p.pricePence)),
     was: onSale ? range(i.variations.map((v) => v.pricePence)) : null,
-    stock: stockOf(i.id),
+    out: soldOutIds.has(i.id),
   };
 });
 const byCat = cats.map((c) => ({ ...c, items: rows.filter((r) => r.categoryId === c.id) }));
-const soldOutCount = rows.filter((r) => r.stock.out).length;
+const soldOutCount = rows.filter((r) => r.out).length;
 ---
 
 <AdminShell title="Items" note={noteFrom(Astro.url)} problem={problem}>
   <a slot="actions" class="btn btn-primary" href="/admin/items/new"><AdminIcon name="extras" />Add item</a>
   <p class="muted intro">
-    {items.length} {items.length === 1 ? 'item' : 'items'} every brand shares, in the order the kiosk shows them. Choose what each brand sells under <a href="/admin/menus">Menus</a>.
+    {items.length} {items.length === 1 ? 'item' : 'items'}, in the order the kiosk shows them. Choose what the kiosk sells under <a href="/admin/menus">Menus</a>.
   </p>
   {
     toEnhance > 0 && (
@@ -124,7 +112,7 @@ const soldOutCount = rows.filter((r) => r.stock.out).length;
               <tr class="empty"><td colspan="6" class="muted">No items yet.</td></tr>
             )}
             {c.items.map((i, ii) => (
-              <tr data-item data-name={i.name.toLowerCase()} data-out={i.stock.out ? '' : undefined}>
+              <tr data-item data-name={i.name.toLowerCase()} data-out={i.out ? '' : undefined}>
                 <td class="tick"><input type="checkbox" name="ids" value={i.id} form="bulk" aria-label={`Tick ${i.name}`} /></td>
                 <td class="pic">{i.photo ? <img class="thumb" src={i.photo} alt="" loading="lazy" /> : <span class="thumb none" title="No photo"><AdminIcon name="photo" /></span>}</td>
                 <td>
@@ -139,8 +127,8 @@ const soldOutCount = rows.filter((r) => r.stock.out).length;
                 </td>
                 <td class="stock">
                   <label class="avail">
-                    <input type="checkbox" class="switch" role="switch" checked={!i.stock.all} data-sold-out={i.id} aria-label={`${i.name} available`} />
-                    <span class:list={['state', { out: i.stock.out }]} data-state>{i.stock.label}</span>
+                    <input type="checkbox" class="switch" role="switch" checked={!i.out} data-sold-out={i.id} aria-label={`${i.name} available`} />
+                    <span class:list={['state', { out: i.out }]} data-state>{i.out ? 'Sold out' : 'Available'}</span>
                   </label>
                 </td>
                 <td class="actions">
@@ -165,8 +153,8 @@ const soldOutCount = rows.filter((r) => r.stock.out).length;
     <details class="pop">
       <summary class="btn btn-sm">Sold out ▾</summary>
       <div class="menu">
-        <button class="item" name="do" value="soldOut">Mark sold out{manyBrands && ' at every brand'}</button>
-        <button class="item" name="do" value="backOn">Back on{manyBrands && ' at every brand'}</button>
+        <button class="item" name="do" value="soldOut">Mark sold out</button>
+        <button class="item" name="do" value="backOn">Back on</button>
       </div>
     </details>
     <details class="pop">
@@ -308,7 +296,7 @@ const soldOutCount = rows.filter((r) => r.stock.out).length;
   sale.querySelector('[data-sale-close]')!.addEventListener('click', () => ((amount.required = false), sale.close()));
   sale.addEventListener('close', () => (amount.required = false));
 
-  // A row's switch: sold out (or back on) at every brand, saved straight away.
+  // A row's switch: sold out, or back on, saved straight away.
   list.addEventListener('change', async (e) => {
     const sw = e.target as HTMLInputElement;
     if (!sw.matches('[data-sold-out]')) return;

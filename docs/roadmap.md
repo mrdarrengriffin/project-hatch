@@ -32,7 +32,7 @@ One feature at a time, in this order (agreed 2026-12-18). New ideas join the end
 2. **Compact item sheet** (#33): one narrow card for dishes with nothing to choose (lab option 1). Built; waiting for the owner to try it.
 3. **Icons for sizes and extras** (#34): Hatch's own drawn icons (41, the flat style from two lab rounds) on sizes and extras, picked in the admin with a suggestion from the name, crossed out for "No …". Built; waiting for the owner to try it.
 4. **Admin search** (#36): one box that finds any page, item, order or setting (lab: box at the top of the sidebar, results in a centred box). An optional feature the Console gives (D58). Built; waiting for the owner to try it.
-5. **Items: act on several, sold out per brand** (#37): tick items to mark sold out, move or put on sale; a sold-out switch per row (every brand, "Sold out at 1 of 2" when mixed) and per brand on the item page; a Sold out tab (lab option C). Built; waiting for the owner to try it.
+5. **Items: act on several, sold out per brand** (#37): tick items to mark sold out, move or put on sale; a sold-out switch per row and on the item page; a Sold out tab (lab option C, without brands: one business is one brand, D35). Built; waiting for the owner to try it.
 6. **Admin tidy-up** (#38): the parts of the admin that don't make sense yet, collected as they come up.
 7. **Phone ordering: pay online** (#39): Apple Pay, Google Pay and card on the phone; waits for #24.
 8. **Phone ordering: languages and "Dietary needs?"** (#40): the kiosk's languages and dietary filter on the phone.

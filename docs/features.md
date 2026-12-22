@@ -17,12 +17,12 @@ current code.
 | Estimated waiting time and busy badge on the kiosk | Later | Core | Built (D59, #16): starting time plus a little per order waiting (staff's numbers or learned nightly); a green, amber or red badge with an editable headline and the wait; the Busy switch overrides it; live |
 | Kiosk pause ("catching up") and busy status | MVP | Core | Built: pause/resume/close from the KDS (D28) and the admin's Today (D54); a Busy switch on both shows the busy message on the kiosk |
 | Quick add vs customise per product | MVP | Core | Built |
-| Items, sizes, categories, pricing | MVP | Core | Built: items with sizes (variations), VAT rate per size. Several at once (#37): tick items to mark sold out or back on, move to a category, put on sale (% off, £ off or a new price, optional end) or take off sale; a sold-out switch on each row (every brand) and on the item page (per brand), and a Sold out tab |
+| Items, sizes, categories, pricing | MVP | Core | Built: items with sizes (variations), VAT rate per size. Several at once (#37): tick items to mark sold out or back on, move to a category, put on sale (% off, £ off or a new price, optional end) or take off sale; a sold-out switch on each row and on the item page, and a Sold out tab |
 | Modifier lists as a reusable library | MVP | Core | Built, with per-item price / default / hidden overrides and per-item min/max |
 | Allergens, dietary tags, badges | MVP | Core | Built, including allergens on modifiers, combined live on the kiosk and copied onto order lines |
 | Sales (sale price per size, optional end) and a Deals section on the kiosk | MVP | Core | Built (D61, #19): Sale and New flags, the old price struck through, "Save £1.50 · ends 3pm"; dietary labels as words under the description |
 | Cost of goods and margin | MVP | Core | Built: cost per size or from the recipe, copied onto order lines; margin shown in the item editor and in reports |
-| Several brands / Square accounts per business | MVP | Core | Built: brands with their own menus, stock, numbers and takings; each brand connects its own card providers (D34, D49) |
+| Several brands / Square accounts per business | MVP | Core | Not for now (D35, confirmed 2026-12-22): one business is one brand with one list of items; the data keeps the brand so it can come back later |
 | Locations (pitches), opening hours, closures | MVP | Core | Weekly hours (split sessions), closing days, current location, products per location; prices per location to do (#44) |
 | Square Terminal payments | MVP | Core | Device pairing, checkout, webhook result; optional tipping |
 | Square test mode | MVP | Core | Built (D44): a TEST MODE strip on kiosk, KDS and admin; orders taken in test mode are marked and left out of reports and takings |

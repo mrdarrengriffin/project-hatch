@@ -201,9 +201,8 @@ export const soldOutActions = {
   setItemSoldOut: defineAction({
     accept: 'form',
     input: itemSoldOutInput,
-    handler: menuWrite(kitchen('stock'), async ({ itemId, brandId, soldOut }, ctx) => {
-      if (brandId) await getBrand(ctx, brandId);
-      await cat.setItemsSoldOut(ctx, [itemId], soldOut === 'yes', brandId ?? undefined);
+    handler: menuWrite(kitchen('stock'), async ({ itemId, soldOut }, ctx) => {
+      await cat.setItemsSoldOut(ctx, [itemId], soldOut === 'yes');
     }),
   }),
   setSoldOut: defineAction({

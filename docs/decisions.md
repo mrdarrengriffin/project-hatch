@@ -339,6 +339,9 @@ The data model keeps `brand_id` everywhere (orders, menus, stock, devices, payme
 later is a UI change, not a migration. A business that really is two trucks with two Square accounts would be two
 businesses until then. Square connections are unique per brand and environment, so a business can hold a live and a
 test-mode (sandbox) connection and switch between them.
+**Confirmed 2026-12-22 (#37):** one business is one brand, with one list of items. A shop or truck that serves two
+kinds of food on different days is still one business, not two brands. Screens never name a brand or offer a choice
+of brand; sold out is one switch per item. Several brands can be built on top later.
 
 ### D36. Card machines pair to a kiosk from the KDS
 A Square Terminal is a device (kind `terminal`) linked to one kiosk (`kiosk_id`), paired from the KDS Devices panel.

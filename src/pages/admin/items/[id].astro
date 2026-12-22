@@ -12,7 +12,7 @@ import { ctxFrom } from '~/server/context';
 import { ALLERGENS, BADGES, DIETARY_TAGS, type Allergen, type DietaryTag } from '~/modules/catalogue/labels';
 import { penceToInput } from '~/modules/catalogue/inputs';
 import { formatPence } from '~/modules/catalogue/pricing/price-basket';
-import { getItem, itemAvailability, itemLists, itemOverrides, listCategories, listModifierLists, listTaxRates } from '~/modules/catalogue/service';
+import { getItem, itemLists, soldOutItemIds, itemOverrides, listCategories, listModifierLists, listTaxRates } from '~/modules/catalogue/service';
 import { listIngredients, recipesFor } from '~/modules/inventory/service';
 import { aiFeature } from '~/modules/ai/service';
 import { FEATURE as AI_PHOTOS } from '~/modules/ai/photos/service';
@@ -41,7 +41,7 @@ if (redirect) return Astro.redirect(redirect);
 
 const item = isNew ? null : await getItem(ctx, Astro.params.id!);
 if (!isNew && !item) return new Response('Item not found', { status: 404 });
-const [cats, rates, lists, links, overrides, ingredients, aiPhotos, stockOn, avail] = await Promise.all([
+const [cats, rates, lists, links, overrides, ingredients, aiPhotos, stockOn, soldOutIds] = await Promise.all([
   listCategories(ctx),
   listTaxRates(ctx),
   listModifierLists(ctx),
@@ -50,15 +50,9 @@ const [cats, rates, lists, links, overrides, ingredients, aiPhotos, stockOn, ava
   listIngredients(ctx),
   aiFeature(ctx, AI_PHOTOS),
   hasFeature(ctx, 'stock'),
-  item ? itemAvailability(ctx) : Promise.resolve(null),
+  item ? soldOutItemIds(ctx) : Promise.resolve(null),
 ]);
-// Sold out per brand (#37): a switch for each brand, or one when there's only one.
-const availability = item && avail
-  ? avail.brands.map((b) => {
-      const a = avail.byItem.get(item.id);
-      return { ...b, sells: !a?.sells.length || a.sells.includes(b.id), out: !!a?.soldOutAt.includes(b.id) };
-    })
-  : [];
+const isSoldOut = !!item && !!soldOutIds?.has(item.id);
 if (cats.length === 0) return Astro.redirect('/admin/items');
 const recipes = await recipesFor(ctx, 'variation', item?.variations.map((v) => v.id) ?? []);
 const costs = new Map(ingredients.map((i) => [i.id, { unit: i.unit, unitCostPence: i.unitCostPence }]));
@@ -313,18 +307,12 @@ const margin = (price: number, cost: number | null) => (cost === null ? '' : `${
       </section>
 
       {
-        availability.length > 0 && (
+        item && (
           <section class="panel availability" data-no-dirty data-availability>
-            <span class="field-label">Availability</span>
-            {availability.map((b) => (
-              <label class="avail">
-                <input type="checkbox" class="switch" role="switch" checked={!b.out} data-brand={b.id} data-item={item!.id} aria-label={availability.length > 1 ? `Available at ${b.name}` : 'Available'} />
-                <span>
-                  {availability.length > 1 && <b>{b.name}</b>} <span class:list={['state', { out: b.out }]} data-state>{b.out ? 'Sold out' : 'Available'}</span>
-                  {!b.sells && <span class="form-text">Not on this brand’s menus</span>}
-                </span>
-              </label>
-            ))}
+            <label class="avail">
+              <input type="checkbox" class="switch" role="switch" checked={!isSoldOut} data-item={item.id} aria-label="Available" />
+              <span><b>Available</b> <span class:list={['state', { out: isSoldOut }]} data-state>{isSoldOut ? 'Sold out' : 'On the kiosk'}</span></span>
+            </label>
           </section>
         )
       }
@@ -396,15 +384,14 @@ const margin = (price: number, cost: number | null) => (cost === null ? '' : `${
 <script>
   import { actions } from 'astro:actions';
 
-  // Sold out per brand (#37): each switch saves straight away.
+  // Sold out, or back on (#37): saves straight away.
   document.querySelector('[data-availability]')?.addEventListener('change', async (e) => {
     const sw = e.target as HTMLInputElement;
-    if (!sw.matches('[data-brand]')) return;
+    if (!sw.matches('[data-item]')) return;
     const panel = sw.closest<HTMLElement>('[data-availability]')!;
     const state = sw.closest('label')!.querySelector<HTMLElement>('[data-state]')!;
     const form = new FormData();
     form.set('itemId', sw.dataset.item!);
-    form.set('brandId', sw.dataset.brand!);
     form.set('soldOut', sw.checked ? 'no' : 'yes');
     sw.disabled = true;
     // Our own save comes back as "the menu changed": nothing to reload for.
@@ -418,7 +405,7 @@ const margin = (price: number, cost: number | null) => (cost === null ? '' : `${
       return;
     }
     state.classList.toggle('out', !sw.checked);
-    state.textContent = sw.checked ? 'Available' : 'Sold out';
+    state.textContent = sw.checked ? 'On the kiosk' : 'Sold out';
   });
 </script>
 
@@ -428,7 +415,6 @@ const margin = (price: number, cost: number | null) => (cost === null ? '' : `${
   .availability .avail b { font-weight: 600; }
   .availability .state { color: var(--muted); }
   .availability .state.out { color: var(--bad); font-weight: 600; }
-  .availability .form-text { display: block; }
   .savebar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 16px; margin: 0 0 -2px; border-radius: var(--radius); background: #18181b; color: #fff; box-shadow: 0 6px 20px rgb(0 0 0 / .15); }
   :root[data-theme='night'] .savebar { background: #ededef; color: #0b0b0c; }
   .savebar.waiting { display: none; }

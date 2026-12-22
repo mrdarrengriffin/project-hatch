@@ -231,4 +231,4 @@ export const bulkItemsInput = z.object({
 });
 
 /** One item's sold-out switch: at one brand, or at every brand when none is given. */
-export const itemSoldOutInput = z.object({ itemId: id, brandId: id.nullish(), soldOut: z.enum(['yes', 'no']) });
+export const itemSoldOutInput = z.object({ itemId: id, soldOut: z.enum(['yes', 'no']) });

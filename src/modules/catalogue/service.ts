@@ -2,7 +2,6 @@ import { and, asc, count, eq, inArray, max, type SQL } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
 import {
-  brands,
   categories,
   itemModifierLists,
   itemModifierOverrides,
@@ -21,6 +20,7 @@ import {
 } from '~/db/schema';
 import type { Ctx } from '~/server/context';
 import { salePriceFor, type SaleCut } from './sale';
+import { currentBrand } from '~/modules/tenancy/service';
 import { AppError, notFound } from '~/server/errors';
 import {
   defaultsProblem,
@@ -506,29 +506,13 @@ export async function clearSoldOut(ctx: Ctx, brandId: string) {
 
 // ---------- Several items at once (#37) ----------
 
-/** Each item's sold-out state across the brands: the brands whose menus list it, and those it's sold out at. */
-export interface Availability {
-  brands: { id: string; name: string }[];
-  byItem: Map<string, { sells: string[]; soldOutAt: string[] }>;
-}
-
-export async function itemAvailability(ctx: Ctx): Promise<Availability> {
-  const t = ctx.tenantId;
-  const [brandRows, listed, out] = await ctx.db.batch([
-    ctx.db.select({ id: brands.id, name: brands.name }).from(brands).where(eq(brands.tenantId, t)).orderBy(asc(brands.sort)),
-    ctx.db
-      .selectDistinct({ itemId: menuItems.itemId, brandId: menus.brandId })
-      .from(menuItems)
-      .innerJoin(menuSections, eq(menuItems.sectionId, menuSections.id))
-      .innerJoin(menus, eq(menuSections.menuId, menus.id))
-      .where(eq(menuItems.tenantId, t)),
-    ctx.db.select({ itemId: soldOut.targetId, brandId: soldOut.brandId }).from(soldOut).where(and(eq(soldOut.tenantId, t), eq(soldOut.target, 'item'))),
-  ]);
-  const byItem = new Map<string, { sells: string[]; soldOutAt: string[] }>();
-  const of = (id: string) => byItem.get(id) ?? (byItem.set(id, { sells: [], soldOutAt: [] }), byItem.get(id)!);
-  for (const r of listed) of(r.itemId).sells.push(r.brandId);
-  for (const r of out) of(r.itemId).soldOutAt.push(r.brandId);
-  return { brands: brandRows, byItem };
+/** The items marked sold out (one brand per business, D35; the table keeps the brand for later). */
+export async function soldOutItemIds(ctx: Ctx): Promise<Set<string>> {
+  const rows = await ctx.db
+    .select({ itemId: soldOut.targetId })
+    .from(soldOut)
+    .where(and(eq(soldOut.tenantId, ctx.tenantId), eq(soldOut.target, 'item')));
+  return new Set(rows.map((r) => r.itemId));
 }
 
 async function assertItems(ctx: Ctx, ids: string[]) {
@@ -540,13 +524,11 @@ async function assertItems(ctx: Ctx, ids: string[]) {
   return rows;
 }
 
-/** Sold out, or back on: at one brand, or (no brand) at every brand, which is what "sold out" nearly always means. */
-export async function setItemsSoldOut(ctx: Ctx, ids: string[], isSoldOut: boolean, brandId?: string) {
+/** Sold out, or back on (the business's brand, D35). */
+export async function setItemsSoldOut(ctx: Ctx, ids: string[], isSoldOut: boolean) {
   await assertItems(ctx, ids);
-  const all = await ctx.db.select({ id: brands.id }).from(brands).where(eq(brands.tenantId, ctx.tenantId));
-  const targets = brandId ? all.filter((b) => b.id === brandId) : all;
-  if (!targets.length) throw notFound('Brand');
-  for (const b of targets) for (const id of ids) await setSoldOut(ctx, b.id, 'item', id, isSoldOut);
+  const brand = await currentBrand(ctx);
+  for (const id of ids) await setSoldOut(ctx, brand.id, 'item', id, isSoldOut);
 }
 
 /** Move items to the end of another category, keeping their order. */
