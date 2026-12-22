@@ -377,6 +377,15 @@ refunded order shows **Remove from kitchen** instead of a dead end, and can stil
 refund it again explains what to do. (A refund doesn't stop an order: the legacy KDS removed every refunded order
 from the screen whatever the reason, which lost staff meals and kept-but-refunded orders.)
 
+**Amended 2026-12-22 (#49, A7): recorded first, then asked.** Asking Square first and recording after could lose a
+refund Square made if the Worker stopped in between, and two refunds at once could both pass. Now the order is
+**claimed** (one void, refund or comp at a time; a claim lapses after a minute), the adjustment and its refunds are
+recorded (card ones as `requested`), and then Square is asked with the refund's id as the idempotency key. A refusal
+removes the records and staff see Square's reason, as before; no answer leaves the refund `requested` ("Refund
+pending") and the cron asks again with the same key, so it settles without ever refunding twice. If an order paid two
+ways is only partly refunded, the part that went back is kept and staff are told about the rest. Money still due at
+the window can only be cancelled in full.
+
 ### D39. Recent orders on the KDS
 Closed orders leave the board after a minute (KDS setting), so the KDS has a **Recent orders** panel (clock button
 in the bar): every order in the trading session, or the last session until the next one opens, finished ones

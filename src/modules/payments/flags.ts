@@ -17,7 +17,7 @@ export type RefundFlag = 'pending' | 'failed';
  * the latest one failed (a later refund that went through clears it), otherwise nothing.
  */
 export function refundFlag(refunds: readonly { state: string; createdAt: Date | number }[]): RefundFlag | null {
-  if (refunds.some((r) => r.state === 'pending')) return 'pending';
+  if (refunds.some((r) => r.state === 'pending' || r.state === 'requested')) return 'pending';
   const latest = [...refunds].sort((a, b) => +b.createdAt - +a.createdAt)[0];
   return latest?.state === 'failed' ? 'failed' : null;
 }

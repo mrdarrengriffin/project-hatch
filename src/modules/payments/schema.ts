@@ -49,7 +49,11 @@ export const refunds = sqliteTable(
     paymentId: text('payment_id').notNull().references(() => payments.id),
     adjustmentId: text('adjustment_id').references(() => adjustments.id),
     amountPence: integer('amount_pence').notNull(),
-    state: text('state').$type<'pending' | 'completed' | 'failed'>().notNull().default('pending'),
+    /**
+     * `requested`: recorded before the provider was asked (#49, A7); its id is the provider's idempotency key, so asking
+     * again after a crash can't refund twice. `pending`: the provider accepted and is completing it.
+     */
+    state: text('state').$type<'requested' | 'pending' | 'completed' | 'failed'>().notNull().default('pending'),
     providerRefundId: text('provider_refund_id'),
     createdAt: createdAt(),
   },

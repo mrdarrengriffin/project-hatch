@@ -77,6 +77,8 @@ export const orders = sqliteTable(
      * of making a second (#47, A8). Unique per business.
      */
     checkoutKey: text('checkout_key'),
+    /** Set while a void, refund or comp is under way, so a second at the same moment is refused (#49, A7). */
+    adjustingAt: timestamp('adjusting_at'),
     createdAt: createdAt(),
     /** When it reached the kitchen (paid, cash ordered, or comped). */
     placedAt: timestamp('placed_at'),

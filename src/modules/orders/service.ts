@@ -358,7 +358,7 @@ export async function ordersWithPendingRefunds(ctx: Ctx, orderIds: string[]): Pr
       .select({ orderId: payments.orderId })
       .from(refunds)
       .innerJoin(payments, eq(payments.id, refunds.paymentId))
-      .where(and(eq(refunds.tenantId, ctx.tenantId), eq(refunds.state, 'pending'), inArray(payments.orderId, ids))),
+      .where(and(eq(refunds.tenantId, ctx.tenantId), inArray(refunds.state, ['pending', 'requested']), inArray(payments.orderId, ids))),
   );
   return new Set(rows.map((r) => r.orderId));
 }

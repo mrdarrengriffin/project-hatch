@@ -1,6 +1,6 @@
 import { and, eq, inArray, lt } from 'drizzle-orm';
 import { need, paymentProvider } from '~/providers/payments';
-import { orderEvents, orders, payments, refunds, tenants } from '~/db/schema';
+import { adjustments, orderEvents, orders, payments, refunds, tenants } from '~/db/schema';
 import { ctxForTenant, type Ctx } from '~/server/context';
 import { AppError, notFound } from '~/server/errors';
 import { notifyTruck } from '~/modules/live/notify';
@@ -268,25 +268,24 @@ export async function listPayments(ctx: Ctx, orderId: string): Promise<Payment[]
   return ctx.db.select().from(payments).where(and(eq(payments.tenantId, ctx.tenantId), eq(payments.orderId, orderId)));
 }
 
-/** Refunds worked out and, for card payments, already accepted by the provider: saved once the adjustment exists. */
-export interface PreparedRefunds {
+/** What giving money back on an order will do, worked out before anything is recorded or asked of a provider. */
+export interface RefundPlan {
   /** Payments still due at the window (cash, or a standalone card machine): cancelled, nothing to hand back. */
   cancelDue: string[];
   /** Some card money goes back by hand (a standalone card machine, or a card taken elsewhere): staff are told to. */
   onMachine: boolean;
-  rows: { id: string; paymentId: string; amountPence: number; state: 'pending' | 'completed'; providerRefundId: string | null }[];
+  /** One refund per payment. `card`: through the payment's provider; otherwise done once recorded (cash, by hand). */
+  rows: { id: string; paymentId: string; amountPence: number; card: boolean }[];
 }
 
 /**
- * Give `amountPence` back across the order's completed payments (card first, then cash); money still due at the
- * window is cancelled instead. Card refunds go to the provider **first**, so if it refuses nothing is recorded and
- * staff see its reason (D38). Pending refunds complete by the provider's webhook (or Hatch asking). A provider whose
- * refunds are by hand (a standalone card machine) is recorded as refunded: staff refund it on the machine, and the
- * screens say so. Otherwise only the simulator's own payments are refunded without a provider.
+ * Plan giving `amountPence` back across the order's completed payments (card first, then cash); money still due at
+ * the window is cancelled instead. A provider whose refunds are by hand (a standalone card machine) counts as done:
+ * staff refund it on the machine, and the screens say so. The simulator's payments are refunded without a provider.
  */
-export async function prepareRefunds(ctx: Ctx, orderId: string, amountPence: number, reason: string): Promise<PreparedRefunds> {
+export async function planRefunds(ctx: Ctx, orderId: string, amountPence: number): Promise<RefundPlan> {
   const pays = await listPayments(ctx, orderId);
-  const prepared: PreparedRefunds = { cancelDue: pays.filter(dueAtWindow).map((p) => p.id), onMachine: false, rows: [] };
+  const plan: RefundPlan = { cancelDue: pays.filter(dueAtWindow).map((p) => p.id), onMachine: false, rows: [] };
   const refunded = await refundsFor(ctx, pays.map((p) => p.id));
   let left = amountPence;
   const done = pays.filter((p) => p.state === 'completed').sort((a, b) => (a.tender === 'cash' ? 1 : 0) - (b.tender === 'cash' ? 1 : 0));
@@ -295,35 +294,65 @@ export async function prepareRefunds(ctx: Ctx, orderId: string, amountPence: num
     const already = refunded.filter((r) => r.paymentId === p.id && r.state !== 'failed').reduce((s, r) => s + r.amountPence, 0);
     const take = Math.min(left, p.amountPence - already);
     if (take <= 0) continue;
-    const id = crypto.randomUUID();
     // By hand: a card taken at the window on a phone or another machine, or a provider whose refunds are by hand.
     const byHand = p.tender === 'card_elsewhere' || (p.tender !== 'cash' && !simulated(p) && paymentProvider(providerOf(p))?.capabilities.refunds === 'manual');
-    if (p.tender === 'cash' || simulated(p) || byHand) {
-      prepared.rows.push({ id, paymentId: p.id, amountPence: take, state: 'completed', providerRefundId: null });
-      if (byHand) prepared.onMachine = true;
-    } else if (p.providerPaymentId) {
-      const { provider, access } = await providerAccess(ctx, p.brandId, providerOf(p));
-      let r: RefundResult;
-      try {
-        // The refund row's id as the idempotency key: retrying never refunds twice.
-        r = await need(provider, 'refund')(access, { idempotencyKey: id, paymentId: p.providerPaymentId, amountPence: take, reason });
-      } catch (e) {
-        throw new AppError(e instanceof ProviderError ? `${provider.name} didn't refund it: ${e.message}` : `Couldn't reach ${provider.name}, so nothing was refunded. Please try again.`, 'conflict');
-      }
-      if (r.status === 'failed') throw new AppError(`${provider.name} ${r.rejected ? 'rejected' : "couldn't complete"} the refund, so nothing was refunded.`, 'conflict');
-      prepared.rows.push({ id, paymentId: p.id, amountPence: take, state: r.status, providerRefundId: r.id });
-    } else {
-      throw new AppError('This card payment has no record at the card provider, so Hatch can’t refund it. Refund it there.', 'conflict');
-    }
+    const card = !(p.tender === 'cash' || simulated(p) || byHand);
+    if (card && !p.providerPaymentId) throw new AppError('This card payment has no record at the card provider, so Hatch can’t refund it. Refund it there.', 'conflict');
+    if (byHand) plan.onMachine = true;
+    plan.rows.push({ id: crypto.randomUUID(), paymentId: p.id, amountPence: take, card });
     left -= take;
   }
-  return prepared;
+  return plan;
 }
 
-/** Save prepared refunds against their adjustment. */
-export async function saveRefunds(ctx: Ctx, prepared: PreparedRefunds, adjustmentId: string) {
-  for (const id of prepared.cancelDue) await ctx.db.update(payments).set({ state: 'cancelled' }).where(eq(payments.id, id));
-  if (prepared.rows.length) await ctx.db.insert(refunds).values(prepared.rows.map((r) => ({ ...r, tenantId: ctx.tenantId, adjustmentId })));
+/**
+ * Carry out a plan against its adjustment (#49, A7, amending D38). Every refund is **recorded first**, card ones as
+ * `requested`; then each card refund goes to its provider with the row's id as the idempotency key, and the row
+ * becomes pending, completed or failed. A crash in between leaves a `requested` row, which the cron asks about again
+ * with the same key, so a refund the provider made is never lost and never made twice. Stops at the first refusal:
+ * returns how much went back and, if not all, the provider's reason.
+ */
+export async function carryOutRefunds(ctx: Ctx, plan: RefundPlan, adjustmentId: string, reason: string): Promise<{ backPence: number; refusal: string | null }> {
+  for (const id of plan.cancelDue) await ctx.db.update(payments).set({ state: 'cancelled' }).where(eq(payments.id, id));
+  if (!plan.rows.length) return { backPence: 0, refusal: null };
+  await ctx.db.insert(refunds).values(
+    plan.rows.map((r) => ({ id: r.id, tenantId: ctx.tenantId, paymentId: r.paymentId, adjustmentId, amountPence: r.amountPence, state: r.card ? ('requested' as const) : ('completed' as const) })),
+  );
+  let backPence = plan.rows.filter((r) => !r.card).reduce((s, r) => s + r.amountPence, 0);
+  for (const row of plan.rows.filter((r) => r.card)) {
+    const payment = (await ctx.db.query.payments.findFirst({ where: eq(payments.id, row.paymentId) }))!;
+    const refusal = await askProvider(ctx, payment, row.id, row.amountPence, reason);
+    if (refusal) return { backPence, refusal };
+    backPence += row.amountPence;
+  }
+  return { backPence, refusal: null };
+}
+
+/** Ask the payment's provider for a recorded refund, and record its answer. Returns why it refused, if it did. */
+async function askProvider(ctx: Ctx, payment: Payment, refundId: string, amountPence: number, reason: string): Promise<string | null> {
+  let provider, access;
+  try {
+    ({ provider, access } = await providerAccess(ctx, payment.brandId, providerOf(payment)));
+  } catch (e) {
+    await ctx.db.update(refunds).set({ state: 'failed' }).where(eq(refunds.id, refundId));
+    return e instanceof AppError ? e.message : 'The card provider isn’t connected, so nothing was refunded.';
+  }
+  let r: RefundResult;
+  try {
+    r = await need(provider, 'refund')(access, { idempotencyKey: refundId, paymentId: payment.providerPaymentId!, amountPence, reason });
+  } catch (e) {
+    if (e instanceof ProviderError) {
+      await ctx.db.update(refunds).set({ state: 'failed' }).where(eq(refunds.id, refundId));
+      return `${provider.name} didn't refund it: ${e.message}`;
+    }
+    // No answer: it may have gone through. The row stays `requested` (screens say "Refund pending") and the cron asks
+    // again with the same key within a few minutes, which settles it either way.
+    await reportProblem(ctx.db, ctx.tenantId, 'payments', `${provider.name} didn’t answer a refund request; Hatch will ask again`, e);
+    return null;
+  }
+  await ctx.db.update(refunds).set({ state: r.status, providerRefundId: r.id }).where(eq(refunds.id, refundId));
+  if (r.status === 'failed') return `${provider.name} ${r.rejected ? 'rejected' : "couldn't complete"} the refund, so nothing was refunded.`;
+  return null;
 }
 
 /** Webhook (platform route) or a direct check: a provider's refund completed or failed. */
@@ -358,6 +387,24 @@ export async function syncPendingRefunds(ctx: Ctx, orderIds?: string[]): Promise
   const conditions = [eq(refunds.tenantId, ctx.tenantId), eq(refunds.state, 'pending'), lt(refunds.createdAt, new Date(Date.now() - 5000))];
   const rows = await ctx.db.select({ refund: refunds, payment: payments }).from(refunds).innerJoin(payments, eq(payments.id, refunds.paymentId)).where(and(...conditions));
   let changed = 0;
+  // Recorded, but the provider's answer never arrived (a crash or timeout part-way): ask again with the same key, which
+  // returns the refund it made, if it made one, and never makes a second (#49, A7).
+  const stranded = await ctx.db
+    .select({ refund: refunds, payment: payments })
+    .from(refunds)
+    .innerJoin(payments, eq(payments.id, refunds.paymentId))
+    .where(and(eq(refunds.tenantId, ctx.tenantId), eq(refunds.state, 'requested'), lt(refunds.createdAt, new Date(Date.now() - 60_000))));
+  for (const { refund, payment } of stranded) {
+    if (orderIds && !orderIds.includes(payment.orderId)) continue;
+    try {
+      const adjustment = refund.adjustmentId ? await ctx.db.query.adjustments.findFirst({ where: eq(adjustments.id, refund.adjustmentId) }) : null;
+      const refusal = await askProvider(ctx, payment, refund.id, refund.amountPence, adjustment?.reasonLabel ?? 'Refund');
+      if (refusal) await reportProblem(ctx.db, ctx.tenantId, 'payments', `A refund recorded earlier was refused when asked again: ${refusal}`);
+      changed++;
+    } catch (err) {
+      await reportProblem(ctx.db, ctx.tenantId, 'payments', 'Asking the card provider again about a recorded refund failed', err);
+    }
+  }
   for (const { refund, payment } of rows) {
     if (!refund.providerRefundId || (orderIds && !orderIds.includes(payment.orderId))) continue;
     try {
@@ -374,7 +421,7 @@ export async function syncPendingRefunds(ctx: Ctx, orderIds?: string[]): Promise
 
 /** Cron: every business's card refunds still pending after a minute (missed or slow webhooks). */
 export async function syncAllPendingRefunds(db: Ctx['db']): Promise<number> {
-  const due = await db.selectDistinct({ tenantId: refunds.tenantId }).from(refunds).where(and(eq(refunds.state, 'pending'), lt(refunds.createdAt, new Date(Date.now() - 60_000))));
+  const due = await db.selectDistinct({ tenantId: refunds.tenantId }).from(refunds).where(and(inArray(refunds.state, ['pending', 'requested']), lt(refunds.createdAt, new Date(Date.now() - 60_000))));
   let n = 0;
   for (const { tenantId } of due) {
     const tenant = await db.query.tenants.findFirst({ where: eq(tenants.id, tenantId) });

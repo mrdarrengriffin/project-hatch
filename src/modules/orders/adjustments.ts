@@ -1,10 +1,11 @@
-import { and, asc, eq } from 'drizzle-orm';
-import { adjustments, orderEvents, orders, orderStatuses, reasons, type AdjustmentKind, type ReasonKind } from '~/db/schema';
+import { and, asc, eq, isNull, lt, or } from 'drizzle-orm';
+import { adjustments, orderEvents, orders, orderStatuses, reasons, refunds, type AdjustmentKind, type ReasonKind } from '~/db/schema';
 import type { Ctx } from '~/server/context';
 import { AppError, notFound } from '~/server/errors';
 import { restockOrder } from '~/modules/inventory/service';
 import { notifyTruck } from '~/modules/live/notify';
-import { prepareRefunds, refundableAmount, saveRefunds } from '~/modules/payments/service';
+import { log } from '~/server/log';
+import { carryOutRefunds, planRefunds, refundableAmount } from '~/modules/payments/service';
 import { eventValues, getOrder, placeOrder, PLACED_STATES, type Order } from './service';
 
 export type Reason = typeof reasons.$inferSelect;
@@ -34,25 +35,98 @@ interface AdjustmentInput {
   restock?: boolean;
 }
 
-async function record(ctx: Ctx, order: Order, kind: AdjustmentKind, reason: Reason, amountPence: number, input: AdjustmentInput, restock: boolean) {
+/** The adjustment's row, before any money moves (#49, A7): the refunds hang off it. */
+async function recordAdjustment(ctx: Ctx, order: Order, kind: AdjustmentKind, reason: Reason, amountPence: number, input: AdjustmentInput, restock: boolean) {
   const adjustmentId = crypto.randomUUID();
-  await ctx.db.batch([
-    ctx.db.insert(adjustments).values({
-      id: adjustmentId,
-      tenantId: ctx.tenantId,
-      orderId: order.id,
-      kind,
-      amountPence,
-      reasonId: reason.id,
-      reasonLabel: reason.label,
-      note: input.note ?? '',
-      restock,
-      userId: ctx.user?.id ?? null,
-      at: new Date(),
-    }),
-    ctx.db.insert(orderEvents).values(eventValues(ctx, order.id, kind === 'void' ? 'voided' : kind === 'refund' ? 'refunded' : 'comped', { amountPence, reason: reason.label })),
-  ]);
+  await ctx.db.insert(adjustments).values({
+    id: adjustmentId,
+    tenantId: ctx.tenantId,
+    orderId: order.id,
+    kind,
+    amountPence,
+    reasonId: reason.id,
+    reasonLabel: reason.label,
+    note: input.note ?? '',
+    restock,
+    userId: ctx.user?.id ?? null,
+    at: new Date(),
+  });
   return adjustmentId;
+}
+
+/** A claim lasts this long at most: a request that died mid-way doesn't lock the order for good. */
+const CLAIM_MS = 60_000;
+
+/**
+ * One void, refund or comp at a time per order (#49, A7): the KDS and the admin acting together, or a double tap,
+ * can't both give money back. The order must still be as it was read. Returns the release.
+ */
+async function claim(ctx: Ctx, order: Order): Promise<() => Promise<void>> {
+  const now = Date.now();
+  const [got] = await ctx.db
+    .update(orders)
+    .set({ adjustingAt: new Date(now) })
+    .where(
+      and(
+        eq(orders.tenantId, ctx.tenantId),
+        eq(orders.id, order.id),
+        eq(orders.paymentState, order.paymentState),
+        or(isNull(orders.adjustingAt), lt(orders.adjustingAt, new Date(now - CLAIM_MS))),
+      ),
+    )
+    .returning({ id: orders.id });
+  if (!got) throw new AppError('Someone else is changing this order right now. Check it again in a moment.', 'conflict');
+  return async () => {
+    await ctx.db.update(orders).set({ adjustingAt: null }).where(eq(orders.id, order.id));
+  };
+}
+
+interface GiveBack {
+  kind: AdjustmentKind;
+  reason: Reason;
+  input: AdjustmentInput;
+  /** What the adjustment says (a void or comp names the order's total). */
+  recordPence: number;
+  /** Money taken that goes back (0 when the money was still due: that's cancelled instead). */
+  backPence: number;
+  restock: boolean;
+  state: Order['paymentState'];
+  restockKind: 'void_restock' | 'refund_restock';
+  close: boolean;
+}
+
+/**
+ * Void, refund or comp: claim the order, record the adjustment and its refunds, then ask the providers (#49, A7,
+ * amending D38). If a provider refuses and nothing went back, nothing is counted: the records are removed and staff
+ * see the reason. If part went back (an order paid two ways), that part is kept and staff are told about the rest.
+ */
+async function giveBack(ctx: Ctx, order: Order, g: GiveBack) {
+  const release = await claim(ctx, order);
+  try {
+    const plan = await planRefunds(ctx, order.id, g.backPence);
+    const planned = plan.rows.reduce((n, r) => n + r.amountPence, 0);
+    if (planned < g.backPence) throw new AppError(`You can refund up to £${(planned / 100).toFixed(2)}.`);
+    const adjustmentId = await recordAdjustment(ctx, order, g.kind, g.reason, g.recordPence, g.input, g.restock);
+    const { backPence, refusal } = await carryOutRefunds(ctx, plan, adjustmentId, g.reason.label);
+    const kindEvent = g.kind === 'void' ? 'voided' : g.kind === 'refund' ? 'refunded' : 'comped';
+    if (refusal && backPence === 0 && !plan.cancelDue.length) {
+      log.warn('A refund was refused; nothing recorded', { orderId: order.id, refusal });
+      await ctx.db.delete(refunds).where(eq(refunds.adjustmentId, adjustmentId));
+      await ctx.db.delete(adjustments).where(eq(adjustments.id, adjustmentId));
+      throw new AppError(refusal, 'conflict');
+    }
+    if (refusal) {
+      await ctx.db.update(adjustments).set({ amountPence: backPence }).where(eq(adjustments.id, adjustmentId));
+      await ctx.db.insert(orderEvents).values(eventValues(ctx, order.id, kindEvent, { amountPence: backPence, reason: g.reason.label }));
+      await finish(ctx, order, 'part_refunded', g.restock, g.restockKind, false);
+      throw new AppError(`£${(backPence / 100).toFixed(2)} went back, but not the rest. ${refusal}`, 'conflict');
+    }
+    await ctx.db.insert(orderEvents).values(eventValues(ctx, order.id, kindEvent, { amountPence: g.recordPence, reason: g.reason.label }));
+    await finish(ctx, order, g.state, g.restock, g.restockKind, g.close);
+    return { onMachine: plan.onMachine };
+  } finally {
+    await release();
+  }
 }
 
 async function finish(ctx: Ctx, order: Order, paymentState: Order['paymentState'], restock: boolean, restockKind: 'void_restock' | 'refund_restock', close: boolean) {
@@ -80,11 +154,7 @@ export async function voidOrder(ctx: Ctx, input: AdjustmentInput) {
   const order = await placedOrder(ctx, input.orderId);
   const reason = await reasonFor(ctx, 'void', input.reasonId);
   const restock = input.restock ?? true;
-  // Money back first (if the provider refuses, nothing is recorded), then the record.
-  const prepared = await prepareRefunds(ctx, order.id, await refundableAmount(ctx, order.id), reason.label);
-  await saveRefunds(ctx, prepared, await record(ctx, order, 'void', reason, order.totalPence, input, restock));
-  await finish(ctx, order, 'voided', restock, 'void_restock', true);
-  return { onMachine: prepared.onMachine };
+  return giveBack(ctx, order, { kind: 'void', reason, input, recordPence: order.totalPence, backPence: await refundableAmount(ctx, order.id), restock, state: 'voided', restockKind: 'void_restock', close: true });
 }
 
 /**
@@ -100,22 +170,27 @@ export async function refundOrder(ctx: Ctx, input: AdjustmentInput & { amountPen
   const refundable = due ? order.totalPence : await refundableAmount(ctx, order.id);
   const amount = input.amountPence ?? refundable;
   if (amount <= 0 || amount > refundable) throw new AppError(`You can refund up to £${(refundable / 100).toFixed(2)}.`);
+  // Money not yet taken can only be cancelled in full: a part of it isn't a refund of anything (#49, A7).
+  if (due && amount !== refundable) throw new AppError('This order hasn’t been paid yet, so it can only be cancelled in full.');
   const restock = input.restock ?? false;
-  // Money still due is just cancelled; only money actually taken goes back, card refunds through the provider first.
-  const prepared = await prepareRefunds(ctx, order.id, due ? 0 : amount, reason.label);
-  await saveRefunds(ctx, prepared, await record(ctx, order, 'refund', reason, amount, input, restock));
-  await finish(ctx, order, amount === refundable ? 'refunded' : 'part_refunded', restock, 'refund_restock', false);
-  // A standalone card machine's payment: recorded here, but the money goes back on the machine.
-  return { onMachine: prepared.onMachine };
+  // A standalone card machine's payment: recorded here, but the money goes back on the machine (`onMachine`).
+  return giveBack(ctx, order, {
+    kind: 'refund',
+    reason,
+    input,
+    recordPence: amount,
+    backPence: due ? 0 : amount,
+    restock,
+    state: amount === refundable ? 'refunded' : 'part_refunded',
+    restockKind: 'refund_restock',
+    close: false,
+  });
 }
 
 /** Comp after payment (e.g. complimentary): money back, reported as comp value, stock stays used. */
 export async function compOrder(ctx: Ctx, input: AdjustmentInput) {
   const order = await placedOrder(ctx, input.orderId);
   const reason = await reasonFor(ctx, 'comp', input.reasonId);
-  const prepared = await prepareRefunds(ctx, order.id, await refundableAmount(ctx, order.id), reason.label);
-  await saveRefunds(ctx, prepared, await record(ctx, order, 'comp', reason, order.totalPence, input, false));
-  await finish(ctx, order, 'comped', false, 'refund_restock', false);
-  return { onMachine: prepared.onMachine };
+  return giveBack(ctx, order, { kind: 'comp', reason, input, recordPence: order.totalPence, backPence: await refundableAmount(ctx, order.id), restock: false, state: 'comped', restockKind: 'refund_restock', close: false });
 }
 
