@@ -876,3 +876,15 @@ avoiding allergens, the dish is dimmed with "Ask us about allergens"; an empty a
 "free from". **Extras count:** the filter judges a dish on its own allergens and diet plus its default extras and
 anything every option of a required list has in common (`dishForFilter` in `src/modules/catalogue/diet.ts`). Sizes
 don't carry allergens for now. The quick-add "+" on a dish the filter marks opens its sheet instead of adding it.
+
+### D69. Service tests run against a real local D1, through Miniflare
+Agreed 2026-12-22 (#49, from the audit #25, question 10: "tests first"). Unit tests cover pure code; money and
+concurrency bugs live in the services and their SQL, so those now have tests against a real D1. **How:** a test file
+named `*.db.test.ts` calls `startTestDb()` (`src/test/d1.ts`), which starts **Miniflare** (Cloudflare's local
+simulator, the one the dev server already runs on), applies every migration and the demo seed, and hands back a `Ctx`
+for a business. `cloudflare:workers` is replaced in tests by a small stand-in (`src/test/cloudflare-workers.ts`):
+`env.DB` is the test's database and live updates to the screens do nothing. A file takes a couple of seconds. They run
+with the rest under `npm test`, and in CI. **Dependency:** `miniflare` as a dev dependency, pinned to the version the
+Cloudflare adapter already installs, so nothing new is downloaded. **Not Cloudflare's vitest pool**, which the owner
+agreed to first: it supports only vitest 4 (Hatch is on 5) and brings a second Wrangler and Miniflare. Miniflare
+directly gives the same database with less.

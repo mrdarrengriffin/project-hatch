@@ -35,7 +35,7 @@ Status and next steps: `docs/roadmap.md`. Read this file, then only the doc the 
   edit one that's been pushed.
 - **Git:** commits carry only the owner as author (no AI co-author trailers or "Generated with" footers). Stage files by
   path, never `git add -A`.
-- **Checking work:** unit tests beside the code (`npm test`), `npx tsc --noEmit`, and a look at new UI in the browser.
+- **Checking work:** unit tests beside the code (`npm test`; service tests against a local D1 are `*.db.test.ts`, D69), `npx tsc --noEmit`, and a look at new UI in the browser.
   The Playwright e2e suite is paused: don't run or update it.
 - **Hatch is a placeholder name** (#35): any new stored or outside-facing name containing it (a cookie, storage key,
   prefix, account, domain, provider app) goes on #35's list. "The hatch" (the truck's serving window) is just a word.
