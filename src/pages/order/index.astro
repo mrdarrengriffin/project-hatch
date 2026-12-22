@@ -1,4 +1,5 @@
 ---
+import { jsonForScript } from '~/server/json-script';
 import { Font } from 'astro:assets';
 import Base from '~/layouts/Base.astro';
 import { ctxFrom } from '~/server/context';
@@ -52,7 +53,6 @@ const status = closed === 'paused' ? 'Paused' : closed === 'closed' || closed ==
 const menuData = toMenuData(items, { quickAdd: kiosk.quickAdd });
 const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGENS, allergenShort: ALLERGEN_SHORT, closed: !!closed, closedMessage: phone.message };
 // JSON in a <script> tag: `<` escaped so a dish name can never close the tag.
-const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
 ---
 
 <Base title={`${brand.name} · Order`}>
@@ -124,9 +124,9 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
       }
       <p class="foot">Prices include VAT. Allergens are listed on each dish; ask at the hatch if you’re unsure.</p>
     </main>
-    <script type="application/json" id="menu-data" set:html={json(menuData)} />
-    <script type="application/json" id="menu-icons" set:html={json(menuIcons(menuData))} />
-    <script type="application/json" id="phone-config" set:html={json(config)} />
+    <script type="application/json" id="menu-data" set:html={jsonForScript(menuData)} />
+    <script type="application/json" id="menu-icons" set:html={jsonForScript(menuIcons(menuData))} />
+    <script type="application/json" id="phone-config" set:html={jsonForScript(config)} />
   </div>
 
   <button type="button" class="bbar" data-basket-open hidden>
@@ -156,6 +156,8 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
 <script>
   import { actions } from 'astro:actions';
   import { Basket, type MenuData, type MenuDataItem, type MenuIcons } from '~/client/basket';
+  import { CheckoutKey } from '~/client/checkout-key';
+  const checkoutKey = new CheckoutKey();
   import { iconHtml } from '~/modules/catalogue/item-icons/render';
   import { watchMenu } from '~/client/menu-live';
   import { combinedAllergens } from '~/modules/catalogue/pricing/price-basket';
@@ -392,9 +394,20 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
     const customerName = nameInput.value.trim();
     if (!customerName) return nameInput.focus();
     localStorage.setItem(NAME_KEY, customerName);
+    if (place.disabled) return;
     place.disabled = true;
     place.textContent = 'Placing your order…';
-    const { data, error } = await actions.phoneCheckout({ lines: basket.lines, customerName });
+    const order = { lines: basket.lines, customerName };
+    let answer;
+    try {
+      // A repeat after no answer reuses the key, so it can't place a second order (#47, A8).
+      answer = await actions.phoneCheckout({ ...order, checkoutKey: checkoutKey.for(order) });
+    } catch {
+      renderBasket('No signal right now. Please try again: it won’t place your order twice.');
+      return;
+    }
+    checkoutKey.answered();
+    const { data, error } = answer;
     if (error) {
       renderBasket(error.message || 'That didn’t work. Please try again, or order at the hatch.');
       return;

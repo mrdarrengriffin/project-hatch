@@ -225,6 +225,13 @@
       "when": 1797945237346,
       "tag": "0031_allergens-checked",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 1797946038511,
+      "tag": "0032_checkout-key",
+      "breakpoints": true
     }
   ]
 }

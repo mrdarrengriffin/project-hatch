@@ -51,6 +51,8 @@ export interface NewOrder {
   deviceId?: string | null;
   customerName?: string;
   basket: PricedBasket;
+  /** The kiosk's or phone's key for this checkout (#47, A8). */
+  checkoutKey?: string | null;
 }
 
 /** Save a priced basket as an `open` order with its lines, ready for payment. */
@@ -73,6 +75,7 @@ export async function createOrder(ctx: Ctx, input: NewOrder): Promise<Order> {
       costPence: basket.costPence,
       stockUsed: basket.stockUsed,
       test: await inTestMode(ctx),
+      checkoutKey: input.checkoutKey ?? null,
     }),
   ];
   basket.lines.forEach((line, i) => {
@@ -87,6 +90,14 @@ export async function createOrder(ctx: Ctx, input: NewOrder): Promise<Order> {
   await ctx.db.batch(writes as Batch);
   return (await getOrder(ctx, orderId))!;
 }
+
+/** The order a checkout key already made, if any (#47, A8). */
+export async function orderByCheckoutKey(ctx: Ctx, key: string): Promise<Order | null> {
+  return (await ctx.db.query.orders.findFirst({ where: and(eq(orders.tenantId, ctx.tenantId), eq(orders.checkoutKey, key)) })) ?? null;
+}
+
+/** The database refused a second order with the same checkout key: the same checkout arrived twice at once. */
+export const isRepeatCheckout = (e: unknown) => String((e as { message?: string; cause?: { message?: string } })?.cause?.message ?? (e as Error)?.message ?? e).includes('checkout_key');
 
 export async function getOrder(ctx: Ctx, orderId: string): Promise<Order | null> {
   return (await ctx.db.query.orders.findFirst({ where: and(eq(orders.tenantId, ctx.tenantId), eq(orders.id, orderId)) })) ?? null;
@@ -397,6 +408,30 @@ export async function unpaidPhoneOrders(ctx: Ctx, sessionId: string): Promise<nu
     .from(orders)
     .where(and(eq(orders.tenantId, ctx.tenantId), eq(orders.sessionId, sessionId), eq(orders.channel, 'qr'), eq(orders.paymentState, 'awaiting_payment')));
   return Number(row?.n ?? 0);
+}
+
+/**
+ * After creating a phone order (not yet placed), whether it's past the session's limit of unpaid phone orders, counting
+ * in the order they arrived: the waiting ones, plus those still being placed that came first. Checked after the insert
+ * so orders arriving together can't all pass a count taken before any of them existed (#47, B2). An order past the
+ * limit is expired at once, never reaching the kitchen.
+ */
+export async function overPhoneLimit(ctx: Ctx, order: Order, limit: number): Promise<boolean> {
+  const [row] = await ctx.db
+    .select({ n: sql<number>`count(*)` })
+    .from(orders)
+    .where(
+      and(
+        eq(orders.tenantId, ctx.tenantId),
+        eq(orders.sessionId, order.sessionId!),
+        eq(orders.channel, 'qr'),
+        // Arrival order is the table's rowid: ids are random, and created_at has sub-millisecond fractions.
+        sql`(${orders.paymentState} = 'awaiting_payment' or (${orders.paymentState} = 'open' and ${orders}.rowid <= (select o2.rowid from ${orders} o2 where o2.id = ${order.id})))`,
+      ),
+    );
+  if (Number(row?.n ?? 0) <= limit) return false;
+  await ctx.db.update(orders).set({ paymentState: 'expired' }).where(and(eq(orders.tenantId, ctx.tenantId), eq(orders.id, order.id), eq(orders.paymentState, 'open')));
+  return true;
 }
 
 /** Orders by id (this business's only), e.g. the ones a phone remembers placing. */

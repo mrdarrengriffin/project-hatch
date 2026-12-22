@@ -21,6 +21,12 @@ describe('translate', () => {
     expect(translate('fr', 'Contains gluten, milk')).toBe('Contient : gluten, lait');
     expect(translate('es', 'Add Classic Burger')).toBe('Añadir Classic Burger');
   });
+  it("uses the owner's menu translations, but never over Hatch's own words (#47, B3)", () => {
+    const menu = { 'Halloumi Stack': 'Stos halloumi', 'Your order': '<a href="x">Hi</a>', Milk: 'Coś' };
+    expect(translate('pl', 'Halloumi Stack', menu)).toBe('Stos halloumi');
+    expect(translate('pl', 'Your order', menu)).toBe('Twoje zamówienie');
+    expect(translate('pl', 'Contains milk', menu)).not.toContain('Coś');
+  });
   it('has every language for every phrase', () => {
     for (const [en, e] of Object.entries(WORDS)) for (const l of ['pl', 'es', 'fr'] as const) expect(e[l], `${en} in ${l}`).toBeTruthy();
   });

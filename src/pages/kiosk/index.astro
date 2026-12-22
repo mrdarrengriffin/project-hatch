@@ -1,4 +1,5 @@
 ---
+import { jsonForScript } from '~/server/json-script';
 import { Font } from 'astro:assets';
 import Base from '~/layouts/Base.astro';
 import { ctxFrom } from '~/server/context';
@@ -444,14 +445,15 @@ const howPay = offer.howPay;
     </div>
   </dialog>
 
-  <script type="application/json" id="menu-data" set:html={JSON.stringify(menuData)} />
-  <script type="application/json" id="menu-icons" set:html={JSON.stringify(menuIcons(menuData))} />
-  <script type="application/json" id="kiosk-config" set:html={JSON.stringify(config)} />
+  <script type="application/json" id="menu-data" set:html={jsonForScript(menuData)} />
+  <script type="application/json" id="menu-icons" set:html={jsonForScript(menuIcons(menuData))} />
+  <script type="application/json" id="kiosk-config" set:html={jsonForScript(config)} />
 </Base>
 
 <script>
   import { actions } from 'astro:actions';
   import { Basket, type MenuData, type MenuDataItem, type MenuDataList, type MenuIcons } from '~/client/basket';
+  import { CheckoutKey } from '~/client/checkout-key';
   import { iconHtml } from '~/modules/catalogue/item-icons/render';
   import { watchMenu } from '~/client/menu-live';
   import { isNight, londonTime, type ThemeSetting } from '~/client/theme';
@@ -545,6 +547,8 @@ const howPay = offer.howPay;
   const fmt = (p: number) => `£${(p / 100).toFixed(2)}`;
   const $ = <T = HTMLElement,>(sel: string, el: { querySelector(s: string): unknown } = document) => el.querySelector(sel) as T;
   const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  /** A translated word, safe to put in HTML: owner translations are typed by people (#47, B3). */
+  const trh = (s: string) => escapeHtml(tr(s));
 
   // ---- Basket panel
   const svg = (d: string, size = 18) =>
@@ -565,9 +569,9 @@ const howPay = offer.howPay;
           ${photo ? `<img src="${escapeHtml(photo)}" alt="">` : '<span class="ln-ph"></span>'}
           <div><b>${escapeHtml(basket.lineName(l, tr))}</b>${names.length ? `<small>${names.map(escapeHtml).join(' · ')}</small>` : ''}
             <div class="step">
-              <button data-step="-1" data-line="${i}" aria-label="${tr(l.quantity > 1 ? 'One fewer' : 'Remove')}">${svg(l.quantity > 1 ? ICON.minus : ICON.trash)}</button>
+              <button data-step="-1" data-line="${i}" aria-label="${trh(l.quantity > 1 ? 'One fewer' : 'Remove')}">${svg(l.quantity > 1 ? ICON.minus : ICON.trash)}</button>
               <em>${l.quantity}</em>
-              <button data-step="1" data-line="${i}" aria-label="${tr('One more')}">${svg(ICON.plus)}</button>
+              <button data-step="1" data-line="${i}" aria-label="${trh('One more')}">${svg(ICON.plus)}</button>
             </div>
           </div>
           <span class="price">${fmt(basket.lineTotal(l))}</span>
@@ -622,11 +626,11 @@ const howPay = offer.howPay;
           <input type="radio" name="size" value="${v.id}" ${v.id === first?.id ? 'checked' : ''} ${v.soldOut ? 'disabled' : ''}>
           ${pictures ? drawn(v.icon, 'size-icon') || '<span class="size-icon"></span>' : ''}
           <span class="choice-name">${escapeHtml(tr(v.name))}</span>
-          <span class="choice-price">${v.soldOut ? tr('Sold out') : v.wasPence ? `<span class="now">${fmt(v.pricePence)}</span> <s class="was">${fmt(v.wasPence)}</s>` : fmt(v.pricePence)}</span>
+          <span class="choice-price">${v.soldOut ? trh('Sold out') : v.wasPence ? `<span class="now">${fmt(v.pricePence)}</span> <s class="was">${fmt(v.wasPence)}</s>` : fmt(v.pricePence)}</span>
         </label>`,
       )
       .join('');
-    return `<fieldset class="sizes${pictures ? ' pictured' : ''}"><legend><span>${tr('Size')}</span><small>${tr('Choose 1')}</small></legend><div class="choices">${choices}</div></fieldset>`;
+    return `<fieldset class="sizes${pictures ? ' pictured' : ''}"><legend><span>${trh('Size')}</span><small>${trh('Choose 1')}</small></legend><div class="choices">${choices}</div></fieldset>`;
   }
 
   // ---- Dietary needs? (#17): what this customer eats (vegetarian or vegan) and the allergens they avoid; cleared
@@ -714,12 +718,12 @@ const howPay = offer.howPay;
           <input type="${single ? 'radio' : 'checkbox'}" name="l_${l.id}" value="${m.id}" ${m.isDefault && !m.soldOut ? 'checked' : ''} ${m.soldOut ? 'disabled' : ''}>
           ${m.imageUrl && tiles ? `<img class="choice-photo" src="${escapeHtml(m.imageUrl)}" alt="">` : drawn(m.icon, tiles ? 'tile-icon' : 'chip-icon') || (tiles ? '<span class="tile-icon"></span>' : `<span class="choice-ic">${single ? '' : svg(ICON.plus)}${svg(ICON.check)}</span>`)}
           <span class="choice-name">${escapeHtml(tr(m.name))}${problems(m).length ? `<small class="choice-warn">${escapeHtml(problems(m).join(' · '))}</small>` : ''}</span>
-          <span class="choice-price">${m.soldOut ? tr('Sold out') : m.pricePence ? `+${fmt(m.pricePence)}` : ''}</span>
+          <span class="choice-price">${m.soldOut ? trh('Sold out') : m.pricePence ? `+${fmt(m.pricePence)}` : ''}</span>
         </label>`,
       )
       .join('');
     return `<fieldset class="group${tiles ? ' tiles' : ''}" data-group="${l.id}">
-      <legend><span>${escapeHtml(tr(l.name))}</span><small data-rule>${ruleText(l.minSelect, Math.min(l.maxSelect, l.modifiers.length))}</small></legend>
+      <legend><span>${escapeHtml(tr(l.name))}</span><small data-rule>${escapeHtml(ruleText(l.minSelect, Math.min(l.maxSelect, l.modifiers.length)))}</small></legend>
       ${l.description ? `<p class="list-desc">${escapeHtml(tr(l.description))}</p>` : ''}
       <div class="choices">${choices}</div>
     </fieldset>`;
@@ -773,7 +777,7 @@ const howPay = offer.howPay;
     const allergens = combinedAllergens(item.allergens, mods.map((m) => m.allergens));
     $('[data-p-allergens]', productDialog).innerHTML = allergens.length
       ? `<ul>${allergens.map((k) => `<li${avoid.has(k) ? ' class="hit"' : ''}>${cfg.allergenIcons[k] ? svg(cfg.allergenIcons[k]!, 20) : ''}${escapeHtml(tr(cfg.allergenNames[k] ?? k))}</li>`).join('')}</ul>`
-      : `<p class="none">${tr('No declared allergens.')}</p>`;
+      : `<p class="none">${trh('No declared allergens.')}</p>`;
     $('[data-p-price]', productDialog).textContent = fmt(basket.lineTotal({ variationId: variation.id, quantity: current.qty, modifierIds: ids }));
     $('[data-p-qty]', productDialog).textContent = String(current.qty);
     $<HTMLButtonElement>('[data-p-add]', productDialog).disabled = !ok;
@@ -1031,7 +1035,7 @@ const howPay = offer.howPay;
           const photo = basket.item(l)?.imageUrl;
           return `<li>${photo ? `<img src="${escapeHtml(photo)}" alt="">` : '<span></span>'}${l.quantity} × ${escapeHtml(basket.lineName(l, tr))}<b>${fmt(basket.lineTotal(l))}</b></li>`;
         })
-        .join('') + `<li class="sum">${tr('Total')}<b>${fmt(basket.total)}</b></li>`;
+        .join('') + `<li class="sum">${trh('Total')}<b>${fmt(basket.total)}</b></li>`;
     setPayState('paid');
     orderId = null;
     basket.clear();
@@ -1040,19 +1044,39 @@ const howPay = offer.howPay;
     polling = window.setTimeout(resetKiosk, cfg.returnAfterSeconds * 1000);
   }
 
+  // One checkout at a time, whichever button was tapped; a repeat after no answer reuses its key (#47, A8).
+  const checkoutKey = new CheckoutKey();
+  let checkingOut = false;
   document.querySelectorAll<HTMLButtonElement>('[data-checkout]').forEach((btn) =>
     btn.addEventListener('click', async () => {
+      if (checkingOut) return;
       if (!navigator.onLine) return notify('No connection right now. Please ask at the window.');
       const tender = btn.dataset.checkout as 'card' | 'window';
-      btn.disabled = true;
-      const { data, error } = await actions.checkout({
+      const order = {
         lines: basket.lines,
         tender,
         customerName: document.querySelector<HTMLInputElement>('[data-customer-name]')?.value || undefined,
-        // Staff paused or closed while this customer was ordering: they still get to pay (D42).
-        finishing: $('.kiosk').dataset.ordering !== 'open',
-      });
-      btn.disabled = false;
+      };
+      checkingOut = true;
+      const buttons = document.querySelectorAll<HTMLButtonElement>('[data-checkout]');
+      buttons.forEach((b) => (b.disabled = true));
+      let answer;
+      try {
+        answer = await actions.checkout({
+          ...order,
+          // Staff paused or closed while this customer was ordering: they still get to pay (D42).
+          finishing: $('.kiosk').dataset.ordering !== 'open',
+          checkoutKey: checkoutKey.for(order),
+        });
+      } catch {
+        // No answer (the signal dropped): the same tap again repeats this checkout, never a second order.
+        return notify('No connection right now. Please try again, or ask at the window.');
+      } finally {
+        checkingOut = false;
+        buttons.forEach((b) => (b.disabled = basket.lines.length === 0));
+      }
+      checkoutKey.answered();
+      const { data, error } = answer;
       if (error) return notify(error.message);
       if (data.tender === 'window') return showNumber(data.number, { pence: data.totalPence, how: btn.dataset.dueHow ?? '' });
       // A standalone card machine: no waiting at the card machine here; staff take the card at the window.

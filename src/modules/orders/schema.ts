@@ -72,6 +72,11 @@ export const orders = sqliteTable(
     stockUsed: text('stock_used', { mode: 'json' }).$type<StockUse[]>().notNull().default([]),
     /** Taken in test mode (the card provider's test account, D44): no real money, left out of reports and takings. */
     test: bool('test', false),
+    /**
+     * A key the kiosk or phone makes for one checkout, so a request repeated on weak signal returns this order instead
+     * of making a second (#47, A8). Unique per business.
+     */
+    checkoutKey: text('checkout_key'),
     createdAt: createdAt(),
     /** When it reached the kitchen (paid, cash ordered, or comped). */
     placedAt: timestamp('placed_at'),
@@ -81,6 +86,7 @@ export const orders = sqliteTable(
     index('orders_brand_state_idx').on(t.tenantId, t.brandId, t.paymentState),
     index('orders_session_idx').on(t.sessionId),
     uniqueIndex('orders_brand_number_idx').on(t.brandId, t.businessDate, t.number),
+    uniqueIndex('orders_checkout_key_idx').on(t.tenantId, t.checkoutKey),
   ],
 );
 

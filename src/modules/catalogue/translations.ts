@@ -47,8 +47,10 @@ export async function menuWords(ctx: Ctx, langs: Lang[]): Promise<MenuWords> {
 /** Replace the translations given: a blank one is removed (the kiosk shows the English). */
 export async function saveMenuWords(ctx: Ctx, words: MenuWords) {
   const t = ctx.tenantId;
+  // Only the menu's own wording can be translated, not Hatch's words ("Total", allergen names) (#47, B3).
+  const onMenu = new Set((await menuTexts(ctx)).flatMap((g) => g.texts));
   const writes = Object.entries(words).flatMap(([lang, map]) =>
-    Object.entries(map ?? {}).map(([source, text]) => {
+    Object.entries(map ?? {}).filter(([source, text]) => onMenu.has(source) || !text.trim()).map(([source, text]) => {
       const where = and(eq(menuTranslations.tenantId, t), eq(menuTranslations.lang, lang), eq(menuTranslations.source, source));
       const clean = text.trim().slice(0, 500);
       return clean

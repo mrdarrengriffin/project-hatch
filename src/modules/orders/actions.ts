@@ -5,7 +5,7 @@ import { AppError } from '~/server/errors';
 import { loadBrandMenu } from '~/modules/catalogue/menu';
 import { SALE_GRACE_MS } from '~/modules/catalogue/sale';
 import { MAX_LINE_QUANTITY, priceBasket, PricingError } from '~/modules/catalogue/pricing/price-basket';
-import { cancelTerminalPayment, collectPayment, payAtWindow, startTerminalPayment } from '~/modules/payments/service';
+import { cancelTerminalPayment, collectPayment, listPayments, payAtWindow, startTerminalPayment, type TerminalCheckout } from '~/modules/payments/service';
 import { kioskPayment } from '~/modules/payments/terminals';
 import { closeSession, openSession, pauseOrdering, resumeOrdering, sessionForOrder, setBusy } from '~/modules/sessions/service';
 import { getSettings } from '~/modules/settings/service';
@@ -16,7 +16,7 @@ import { clearSoldOut } from '~/modules/catalogue/service';
 import { getBrand } from '~/modules/tenancy/service';
 import { DEVICE_COOKIE, deviceByToken, midOrder } from '~/modules/devices/service';
 import { compOrder, refundOrder, voidOrder } from './adjustments';
-import { advanceStatus, createOrder, getOrder, ordersByIds, removeFromKitchen, setStatus, toggleLineDone, unpaidPhoneOrders } from './service';
+import { advanceStatus, createOrder, getOrder, isRepeatCheckout, orderByCheckoutKey, ordersByIds, overPhoneLimit, removeFromKitchen, setStatus, toggleLineDone, unpaidPhoneOrders, type NewOrder, type Order } from './service';
 import { BUSINESS_UNPAID_LIMIT, PHONE_ORDERS_COOKIE, PHONE_UNPAID_LIMIT, phoneOrdering, readOrderIds, rememberOrder } from './phone';
 import { statusInput } from './inputs';
 import { deleteStatus, moveStatus, saveStatus } from './statuses';
@@ -28,6 +28,38 @@ const basketLine = z.object({
 });
 
 const id = z.string().min(1);
+/** A key the kiosk or phone makes for one checkout and repeats only when it got no answer (#47, A8). */
+const checkoutKey = z.string().uuid().optional();
+
+/**
+ * Create the order, unless this checkout key already made one: then that order, so a request repeated on weak signal
+ * (or two taps arriving together) never makes a second order. `repeat` says which happened.
+ */
+async function createOnce(ctx: Ctx, input: NewOrder): Promise<{ order: Order; repeat: boolean }> {
+  const key = input.checkoutKey;
+  const prior = key ? await orderByCheckoutKey(ctx, key) : null;
+  if (prior) return { order: prior, repeat: true };
+  try {
+    return { order: await createOrder(ctx, input), repeat: false };
+  } catch (e) {
+    const raced = key && isRepeatCheckout(e) ? await orderByCheckoutKey(ctx, key) : null;
+    if (raced) return { order: raced, repeat: true };
+    throw e;
+  }
+}
+
+/** A repeated kiosk checkout's answer: what the first request answered, from the order and its card payment. */
+async function kioskAnswer(ctx: Ctx, o: Order) {
+  const pay = (await listPayments(ctx, o.id)).filter((p) => p.tender === 'card_terminal').at(-1);
+  if (!pay) return { orderId: o.id, totalPence: o.totalPence, tender: 'window' as const, number: o.number, payment: null };
+  const payment: TerminalCheckout =
+    pay.provider === 'simulator'
+      ? { mode: 'simulated', paymentId: pay.id, checkoutId: pay.providerCheckoutId ?? '' }
+      : pay.providerCheckoutId
+        ? { mode: 'provider', paymentId: pay.id, checkoutId: pay.providerCheckoutId }
+        : { mode: 'standalone', paymentId: pay.id, checkoutId: '', number: o.number };
+  return { orderId: o.id, totalPence: o.totalPence, tender: 'card' as const, number: payment.number ?? null, payment };
+}
 const adjustment = z.object({
   orderId: id,
   reasonId: id,
@@ -48,12 +80,16 @@ export const orderActions = {
       customerName: z.string().trim().max(40).optional(),
       /** The kiosk is finishing a customer who started before staff paused or closed (D42). */
       finishing: z.boolean().default(false),
+      checkoutKey,
     }),
     handler: (input, context) =>
       guarded('public', async (_: typeof input, ctx) => {
       // Only an accepted kiosk can take orders; its brand comes from its device record (D32).
       const device = await deviceByToken(ctx.db, ctx.tenantId, context.cookies.get(DEVICE_COOKIE)?.value);
       if (!device || device.kind !== 'kiosk' || device.status !== 'active' || !device.brandId) throw new AppError('This kiosk is not set up or is offline.', 'forbidden');
+      // A repeat of a checkout that already made its order: that order, before any check that could now refuse it.
+      const prior = input.checkoutKey ? await orderByCheckoutKey(ctx, input.checkoutKey) : null;
+      if (prior) return kioskAnswer(ctx, prior);
       const brand = await getBrand(ctx, device.brandId);
       // Finishing: the kiosk knows it was mid-order when staff paused, or its last report says a customer was ordering
       // (it may not have heard about the pause yet).
@@ -73,14 +109,16 @@ export const orderActions = {
         if (e instanceof PricingError) throw new AppError(e.message);
         throw e;
       }
-      const order = await createOrder(ctx, {
+      const { order, repeat } = await createOnce(ctx, {
         brandId: brand.id,
         session,
         channel: 'kiosk',
         deviceId: device.id,
         customerName: input.customerName,
         basket,
+        checkoutKey: input.checkoutKey,
       });
+      if (repeat) return kioskAnswer(ctx, order);
       if (input.tender === 'window') {
         const placed = await payAtWindow(ctx, order);
         return { orderId: order.id, totalPence: order.totalPence, tender: 'window' as const, number: placed.number, payment: null };
@@ -100,9 +138,26 @@ export const orderActions = {
     input: z.object({
       lines: z.array(basketLine).min(1).max(50),
       customerName: z.string().trim().min(1, 'Add your name, so we can call you.').max(40),
+      checkoutKey,
     }),
     handler: (input, context) =>
       guarded('public', async (_: typeof input, ctx) => {
+        // A repeat of a checkout that already made its order: that order, before the limits now count it.
+        // The phone remembers its order (its cookie) on a repeat too: the first answer may never have arrived.
+        const remember = (orderId: string) =>
+          context.cookies.set(PHONE_ORDERS_COOKIE, JSON.stringify(rememberOrder(context.cookies.get(PHONE_ORDERS_COOKIE)?.value, orderId)), {
+            path: '/',
+            httpOnly: true,
+            sameSite: 'lax',
+            secure: context.url.protocol === 'https:',
+            maxAge: 60 * 60 * 16,
+          });
+        const prior = input.checkoutKey ? await orderByCheckoutKey(ctx, input.checkoutKey) : null;
+        if (prior?.paymentState === 'expired') throw new AppError('We’re very busy. Please order at the hatch.', 'conflict');
+        if (prior) {
+          remember(prior.id);
+          return { orderId: prior.id, number: prior.number };
+        }
         const phone = await phoneOrdering(ctx);
         if (phone.closed || !phone.state.session) throw new AppError(phone.message, 'conflict');
         const { brand, state } = phone;
@@ -121,15 +176,15 @@ export const orderActions = {
           if (e instanceof PricingError) throw new AppError(e.message);
           throw e;
         }
-        const order = await createOrder(ctx, { brandId: brand.id, session, channel: 'qr', customerName: input.customerName, basket });
+        const { order, repeat } = await createOnce(ctx, { brandId: brand.id, session, channel: 'qr', customerName: input.customerName, basket, checkoutKey: input.checkoutKey });
+        if (repeat) {
+          if (order.paymentState === 'expired') throw new AppError('We’re very busy. Please order at the hatch.', 'conflict');
+          remember(order.id);
+          return { orderId: order.id, number: order.number };
+        }
+        if (await overPhoneLimit(ctx, order, BUSINESS_UNPAID_LIMIT)) throw new AppError('We’re very busy. Please order at the hatch.', 'conflict');
         const placed = await payAtWindow(ctx, order);
-        context.cookies.set(PHONE_ORDERS_COOKIE, JSON.stringify(rememberOrder(context.cookies.get(PHONE_ORDERS_COOKIE)?.value, order.id)), {
-          path: '/',
-          httpOnly: true,
-          sameSite: 'lax',
-          secure: context.url.protocol === 'https:',
-          maxAge: 60 * 60 * 16,
-        });
+        remember(order.id);
         return { orderId: order.id, number: placed.number };
       })(input, context),
   }),

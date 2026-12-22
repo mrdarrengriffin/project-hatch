@@ -1,4 +1,5 @@
 ---
+import { jsonForScript } from '~/server/json-script';
 import { DRAWINGS } from '~/modules/catalogue/item-icons/drawings';
 import { ICON_GROUPS, ICONS, iconName, iconParts } from '~/modules/catalogue/item-icons';
 import { iconHtml } from '~/modules/catalogue/item-icons/render';
@@ -39,7 +40,7 @@ const data = dialog ? { icons: ICONS, groups: ICON_GROUPS, drawings: DRAWINGS } 
       <div class="ip-foot">
         <button type="button" class="btn btn-sm" data-ip-none>No icon</button>
       </div>
-      <script type="application/json" id="item-icons" set:html={JSON.stringify(data)} />
+      <script type="application/json" id="item-icons" set:html={jsonForScript(data)} />
     </dialog>
   ) : (
     <icon-pick data-context={context}>

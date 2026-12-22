@@ -259,10 +259,11 @@ function pick(forms: Forms, lang: string, n: number | undefined): string {
  */
 export function translate(lang: Lang, english: string, menu?: Record<string, string>): string {
   if (lang === 'en' || !english) return english;
-  // The owner's menu translations first (a dish, a size, an extra), then Hatch's own words.
-  if (menu?.[english]) return menu[english];
+  // Hatch's own words first, so an owner's translation can't change "Total" or an allergen's name (#47, B3); then the
+  // owner's menu translations (a dish, a size, an extra).
   const exact = WORDS[english];
   if (exact) return pick(exact[lang], lang, undefined);
+  if (menu?.[english]) return menu[english];
   for (const t of TEMPLATES) {
     const m = t.re.exec(english);
     if (!m) continue;
@@ -274,9 +275,8 @@ export function translate(lang: Lang, english: string, menu?: Record<string, str
       return v
         .split(', ')
         .map((part) => {
-          if (menu?.[part]) return menu[part];
           const known = WORDS[part] ?? WORDS[part.charAt(0).toUpperCase() + part.slice(1)];
-          if (!known) return part;
+          if (!known) return menu?.[part] ?? part;
           const word = pick(known[lang], lang, undefined);
           return part === part.toLowerCase() ? word.toLowerCase() : word;
         })
