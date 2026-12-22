@@ -73,6 +73,8 @@ const CONSOLE: Record<LogLevel, (...a: unknown[]) => void> = { debug: console.de
 
 function write(level: LogLevel, message: string, context?: Record<string, unknown>, err?: unknown): void {
   const s = storage.getStore();
+  // The message too, not only the details: a card number typed into a note can end up in either (#48, B9).
+  message = redact(message) as string;
   const safe = context ? (redact(context) as Record<string, unknown>) : undefined;
   const error = errorFields(err);
   // To the Worker's log: an object, whose top-level keys Workers Logs indexes for search. In development a line a

@@ -25,6 +25,17 @@ describe('logs', () => {
     expect(
       redact({ orderId: 'o1', password: 'x', accessToken: 'y', customerName: 'Sam', phone: '07', nested: { email: 'a@b.c', note: 'card 4111 1111 1111 1111' } }),
     ).toEqual({ orderId: 'o1', password: '[hidden]', accessToken: '[hidden]', customerName: '[hidden]', phone: '[hidden]', nested: { email: '[hidden]', note: 'card [card number]' } });
+    expect(redact({ key: 'k', printerKey: 'k', pin_hash: 'h', pairingCode: 'c', name: 'Sam', errorCode: 'E1', statusCode: 500, monkey: 'ok', shipping: 'ok' })).toEqual({
+      key: '[hidden]',
+      printerKey: '[hidden]',
+      pin_hash: '[hidden]',
+      pairingCode: '[hidden]',
+      name: '[hidden]',
+      errorCode: 'E1',
+      statusCode: 500,
+      monkey: 'ok',
+      shipping: 'ok',
+    });
     expect(redact({ totalPence: 1250, items: ['a'] })).toEqual({ totalPence: 1250, items: ['a'] });
   });
 
@@ -43,6 +54,8 @@ describe('logs', () => {
   it('hides printer keys in paths and skips routine files', () => {
     expect(safePath('/api/cloudprnt/uLIYW7Zt4pkU')).toBe('/api/cloudprnt/[key]');
     expect(safePath('/admin/items/i_classic')).toBe('/admin/items/i_classic');
+    expect(safePath('/api/printers/star/uLIYW7Zt4pkU')).toBe('/api/printers/star/[key]');
+    expect(safePath('/api/print/uLIYW7Zt4pkU')).toBe('/api/print/[key]');
     expect(isRoutineFile('/_astro/fonts/inter.woff2')).toBe(true);
     expect(isRoutineFile('/media/abc.jpg')).toBe(true);
     expect(isRoutineFile('/admin/items')).toBe(false);

@@ -20,7 +20,7 @@ async function kept(next: MiddlewareNext, db: Db, tenantId: string | null, reque
   try {
     return await next();
   } catch (err) {
-    await reportProblem(db, tenantId, 'error', `${request.method} ${new URL(request.url).pathname} failed`, err);
+    await reportProblem(db, tenantId, 'error', `${request.method} ${safePath(new URL(request.url).pathname)} failed`, err);
     throw err;
   }
 }

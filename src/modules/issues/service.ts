@@ -110,7 +110,8 @@ export async function reportIssue(ctx: Ctx, input: NewIssue): Promise<{ ref: str
     }
   }
   if (input.keepLogs) await setDetailedLogging(ctx.db, ctx.tenantId, true).catch((err) => log.warn('Detailed logging couldn’t be switched on', undefined, err));
-  log.warn(`Staff reported an issue: ${AREA_NAMES[input.area]}`, { ref: issueRef(number), severity: severityName(input.area, input.severity), order: orderLabel });
+  // The order's number only: the label also has the customer's name, which stays out of logs (#48, B9).
+  log.warn(`Staff reported an issue: ${AREA_NAMES[input.area]}`, { ref: issueRef(number), severity: severityName(input.area, input.severity), order: orderLabel?.split(' ')[0] ?? null });
   return { ref: issueRef(number), mine: await recentIssues(ctx) };
 }
 

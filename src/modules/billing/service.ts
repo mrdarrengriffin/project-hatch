@@ -1,4 +1,5 @@
 import { and, desc, eq } from 'drizzle-orm';
+import { reportProblem } from '~/modules/problems/service';
 import { billingAccounts, invoices, tenants } from '~/db/schema';
 import { buildReport } from '~/modules/reports/service';
 import { platformSetting, savePlatformSetting } from '~/modules/platform/service';
@@ -88,34 +89,44 @@ export async function issueInvoices(db: Db, now = Date.now()): Promise<number> {
   const platform = await platformBilling(db);
   let issued = 0;
   for (const account of accounts) {
-    const done = await db.query.invoices.findFirst({ where: and(eq(invoices.tenantId, account.tenantId), eq(invoices.period, period)), columns: { id: true } });
-    if (done) continue;
-    const dates = billedDates(period, account.billFrom);
-    if (!dates) continue;
-    const tenant = await db.query.tenants.findFirst({ where: eq(tenants.id, account.tenantId) });
-    if (!tenant) continue;
-    const figures = monthFigures(await takings(ctxForTenant(db, tenant), dates.from, dates.to), { feeBp: account.feeBp, minimumPence: account.minimumPence, vatBp: platform.vatBp }, dates.partMonth);
-    const last = await db.select({ number: invoices.number }).from(invoices).orderBy(desc(invoices.number)).limit(1);
-    const next = last[0] ? Number(last[0].number.replace(/\D/g, '')) + 1 : 1;
-    const issuedAt = new Date(now);
-    await db.insert(invoices).values({
-      tenantId: account.tenantId,
-      number: invoiceNumber(next),
-      period,
-      fromDate: dates.from,
-      toDate: dates.to,
-      ...figures,
-      feeBp: account.feeBp,
-      minimumPence: dates.partMonth ? null : account.minimumPence,
-      vatBp: platform.vatBp,
-      issuedAt,
-      dueAt: new Date(now + DUE_DAYS * 86_400_000),
-      seller: { name: platform.name, address: platform.address, vatNumber: platform.vatNumber },
-      buyerName: tenant.name,
-    });
-    issued++;
+    // One business's failure (bad data, a timeout) is recorded against it and never stops the others' invoices (#48, B5).
+    try {
+      if (await issueOne(db, account, period, platform, now)) issued++;
+    } catch (e) {
+      await reportProblem(db, account.tenantId, 'cron', 'Couldn’t issue last month’s invoice for this business', e);
+    }
   }
   return issued;
+}
+
+/** One business's invoice for the period, unless it has one or wasn't billed then. True when one was issued. */
+async function issueOne(db: Db, account: BillingAccount, period: string, platform: Awaited<ReturnType<typeof platformBilling>>, now: number): Promise<boolean> {
+  const done = await db.query.invoices.findFirst({ where: and(eq(invoices.tenantId, account.tenantId), eq(invoices.period, period)), columns: { id: true } });
+  if (done) return false;
+  const dates = billedDates(period, account.billFrom);
+  if (!dates) return false;
+  const tenant = await db.query.tenants.findFirst({ where: eq(tenants.id, account.tenantId) });
+  if (!tenant) return false;
+  const figures = monthFigures(await takings(ctxForTenant(db, tenant), dates.from, dates.to), { feeBp: account.feeBp, minimumPence: account.minimumPence, vatBp: platform.vatBp }, dates.partMonth);
+  const last = await db.select({ number: invoices.number }).from(invoices).orderBy(desc(invoices.number)).limit(1);
+  const next = last[0] ? Number(last[0].number.replace(/\D/g, '')) + 1 : 1;
+  const issuedAt = new Date(now);
+  await db.insert(invoices).values({
+    tenantId: account.tenantId,
+    number: invoiceNumber(next),
+    period,
+    fromDate: dates.from,
+    toDate: dates.to,
+    ...figures,
+    feeBp: account.feeBp,
+    minimumPence: dates.partMonth ? null : account.minimumPence,
+    vatBp: platform.vatBp,
+    issuedAt,
+    dueAt: new Date(now + DUE_DAYS * 86_400_000),
+    seller: { name: platform.name, address: platform.address, vatNumber: platform.vatNumber },
+    buyerName: tenant.name,
+  });
+  return true;
 }
 
 /** A business's invoices, newest first. */

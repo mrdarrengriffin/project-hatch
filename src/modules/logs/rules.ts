@@ -46,7 +46,10 @@ export function areaFor(path: string): LogArea {
 
 /** A path safe to log: secrets that live in addresses (a printer's key) are hidden. */
 export function safePath(path: string): string {
-  return path.replace(/^(\/api\/(?:cloudprnt|print(?:ers?)?))\/[^/?#]+/, '$1/[key]').slice(0, 200);
+  return path
+    .replace(/^(\/api\/printers\/[^/?#]+)\/[^/?#]+/, '$1/[key]') // /api/printers/<provider>/<key> (#48, B8)
+    .replace(/^(\/api\/(?:cloudprnt|print(?!ers\/)(?:er)?))\/[^/?#]+/, '$1/[key]')
+    .slice(0, 200);
 }
 
 /** Requests too routine for a line of their own even with detailed logging: built files, photos, icons. */
@@ -64,6 +67,11 @@ export const atLeast = (level: LogLevel, min: LogLevel) => LOG_LEVELS.indexOf(le
 /** Keys never written to a log, at any depth: secrets, card details and customers' personal details. */
 const SECRET_KEY = /pass(word)?|secret|token|authori[sz]ation|cookie|api_?key|card_?(number|no)|\bpan\b|cvv|cvc|email|phone|customer_?name|^name_?on_?card$/i;
 /** A card number written out anywhere in a value (13 to 19 digits, maybe spaced). */
+/**
+ * Field names, case kept, for keys, PINs, codes and names: `key`, `printerKey`, `pin_hash`, `pairingCode`, `name`
+ * (#48, B9). Not `errorCode` or `statusCode`, which help with problems and reveal nothing.
+ */
+const PRIVATE_FIELD = /^(key|pin|code|name)$|_(key|pin|code)$|^pin|(?<!error|status)(Key|Pin|Code)$/;
 const CARD_NUMBER = /\b(?:\d[ -]?){12,18}\d\b/g;
 const MAX_CONTEXT_CHARS = 4000;
 
@@ -75,7 +83,7 @@ export function redact(value: unknown, depth = 0): unknown {
   if (value instanceof Date) return value.toISOString();
   if (Array.isArray(value)) return value.slice(0, 50).map((v) => redact(v, depth + 1));
   const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(value)) out[k] = SECRET_KEY.test(k) ? '[hidden]' : redact(v, depth + 1);
+  for (const [k, v] of Object.entries(value)) out[k] = SECRET_KEY.test(k) || PRIVATE_FIELD.test(k) ? '[hidden]' : redact(v, depth + 1);
   return out;
 }
 
