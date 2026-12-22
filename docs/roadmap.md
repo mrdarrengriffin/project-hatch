@@ -39,6 +39,8 @@ One feature at a time, in this order (agreed 2026-12-18). New ideas join the end
 9. **Test site on Cloudflare** (#43, D67): demo businesses on a test domain, simulated payments. Started early at the owner's request (2026-12-21): prepared and rehearsed (`docs/deploy.md`); waiting for a Cloudflare sign-in and the domain to deploy.
 10. **Prices per location** (#44): one item with a different price where the truck is, instead of a copy per location;
     the legacy importer then merges such products.
+11. **AI photos: scenes, warm style, option photos** (#15): choose a scene when enhancing (studio, oak table, dark
+    slate, at the truck…), the warm style, photos for options; lab the scenes first.
 
 Open question: how Hatch charges businesses (#23), helped by research comparing UK card providers (#24, a brief for another researcher).
 
