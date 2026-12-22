@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { and, eq } from 'drizzle-orm';
 import { startTestDb } from '~/test/d1';
 import type { Ctx } from '~/server/context';
 import { tenants } from '~/db/schema';
@@ -63,5 +64,20 @@ describe('orders, on a real local D1', () => {
     expect(await overPhoneLimit(demo, first, 1)).toBe(false);
     expect(await overPhoneLimit(demo, second, 1)).toBe(true);
     expect((await getOrder(demo, second.id))?.paymentState).toBe('expired');
+  });
+});
+
+describe('phone ordering stops when the kitchen goes quiet (#47)', () => {
+  it('closes phone ordering once the brand has kitchen displays and none has been seen for 10 minutes', async () => {
+    const { phoneOrdering } = await import('./phone');
+    const { businessFeatures, devices, settings } = await import('~/db/schema');
+    await t.db.insert(businessFeatures).values({ tenantId: 't_demo', feature: 'phone' }).onConflictDoNothing();
+    await t.db.delete(settings).where(and(eq(settings.tenantId, 't_demo'), eq(settings.group, 'phone')));
+    await t.db.insert(settings).values({ tenantId: 't_demo', scope: 'account', scopeId: 't_demo', group: 'phone', values: { enabled: true }, updatedAt: new Date() });
+    await sessionForOrder(demo, 'b_burgers');
+    const [kds] = await t.db.insert(devices).values({ tenantId: 't_demo', brandId: 'b_burgers', kind: 'kds', name: 'Test KDS', status: 'active', lastSeenAt: new Date() }).returning();
+    expect((await phoneOrdering(demo)).closed).toBeNull();
+    await t.db.update(devices).set({ lastSeenAt: new Date(Date.now() - 11 * 60_000) }).where(eq(devices.id, kds!.id));
+    expect((await phoneOrdering(demo)).closed).toBe('kitchenQuiet');
   });
 });

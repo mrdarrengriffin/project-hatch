@@ -68,6 +68,16 @@ const id = (group: string, key: string) => `s-${group}-${key}`;
               </div>
             );
           }
+          if (f.input.kind === 'money') {
+            return (
+              <div class="setting">
+                {text}
+                <span class="setting-money">
+                  £<input id={fid} name={name} type="number" step="0.01" min="0" inputmode="decimal" value={typeof value === 'number' ? (value / 100).toFixed(2) : ''} class="setting-control number" />
+                </span>
+              </div>
+            );
+          }
           const isNumber = f.input.kind === 'number';
           return (
             <div class:list={['setting', { wide: !isNumber }]}>
@@ -93,6 +103,7 @@ const id = (group: string, key: string) => `s-${group}-${key}`;
   .setting-text .form-text { font-size: 13px; }
   .setting-control { width: auto !important; min-width: 180px; max-width: 280px; flex: none; }
   .setting-control.number { min-width: 0; width: 96px !important; text-align: right; }
+  .setting-money { display: inline-flex; align-items: center; gap: 6px; flex: none; color: var(--muted); }
   .setting.wide .setting-control { min-width: 240px; }
   .settings-save { display: flex; justify-content: flex-end; }
   @media (max-width: 640px) {

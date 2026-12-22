@@ -79,7 +79,10 @@ export const SECTIONS: Section[] = [
     description: 'Customers scan a QR code to order on their own phone, then pay at the window.',
     access: 'manager',
     feature: 'phone',
-    parts: [{ group: phoneSettings, heading: 'Phone ordering', keys: ['enabled', 'posterHeading', 'posterNote'], feature: 'phone' }],
+    parts: [
+      { group: phoneSettings, heading: 'Phone ordering', keys: ['enabled', 'posterHeading', 'posterNote'], feature: 'phone' },
+      { group: phoneSettings, heading: 'Biggest phone order', keys: ['maxItems', 'maxOrderPence'], feature: 'phone' },
+    ],
   },
   {
     id: 'kitchen-display',
@@ -180,6 +183,8 @@ export const FIELD_TEXT: Record<string, { label: string; help?: string }> = {
   'phone.enabled': { label: 'Take orders on phones', help: 'Customers who scan your QR code can order. Off: the page says you’re not taking phone orders. Pausing or closing on the kitchen display stops phone orders too.' },
   'phone.posterHeading': { label: 'Poster heading', help: 'The big words above the QR code.' },
   'phone.posterNote': { label: 'Poster note', help: 'One line under the QR code.' },
+  'phone.maxItems': { label: 'Most items in one order', help: 'A bigger order is asked to order at the hatch.' },
+  'phone.maxOrderPence': { label: 'Most one order can come to', help: 'Orders are paid at the window, so this limits what one person can order without paying.' },
   'kiosk.askCustomerName': { label: 'Ask for the customer\'s name', help: 'Shown on the kitchen display and receipt so you can call it out.' },
   'kiosk.showLocation': { label: 'Show where you are trading', help: 'e.g. "Today at Market Square" on the kiosk.' },
   'kiosk.quickAdd': { label: 'One tap to add simple items', help: 'Items with one size and no extras to choose (drinks, sauces) get a + that adds them straight to the basket.' },

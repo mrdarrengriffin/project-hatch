@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cleanOverrides } from './resolve';
 import { fieldsOf, humanize, readSettingsForm } from './form';
-import { kioskSettings, orderingSettings } from './groups';
+import { kioskSettings, orderingSettings, phoneSettings } from './groups';
 
 const form = (entries: Record<string, string>) => {
   const f = new FormData();
@@ -33,5 +33,13 @@ describe('settings forms', () => {
   it('at a narrower scope, only overrides what was set', () => {
     const values = readSettingsForm(kioskSettings, form({ askCustomerName: 'yes', splash: 'inherit', inactivityMinutes: '' }), false);
     expect(values).toEqual({ askCustomerName: true });
+  });
+});
+
+describe('money settings (#47)', () => {
+  it('shows a field ending in Pence as money, and reads pounds typed into it as pence', () => {
+    expect(fieldsOf(phoneSettings, ['maxOrderPence'])[0]!.input).toEqual({ kind: 'money' });
+    expect(readSettingsForm(phoneSettings, form({ 'maxOrderPence': '149.99' }), true, ['maxOrderPence'])).toEqual({ maxOrderPence: 14_999 });
+    expect(readSettingsForm(phoneSettings, form({ 'maxOrderPence': '£1,200' }), true, ['maxOrderPence'])).toEqual({ maxOrderPence: 120_000 });
   });
 });

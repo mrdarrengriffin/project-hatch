@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readOrderIds, rememberOrder } from './phone-rules';
+import { readOrderIds, rememberOrder, tooBigForPhone } from './phone-rules';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
@@ -15,5 +15,14 @@ describe('the phone’s remembered orders', () => {
     expect(readOrderIds('not json')).toEqual([]);
     expect(readOrderIds('{"a":1}')).toEqual([]);
     expect(readOrderIds(JSON.stringify(['x', id(1), 3]))).toEqual([id(1)]);
+  });
+});
+
+describe('the biggest phone order (#47)', () => {
+  const limits = { maxItems: 20, maxOrderPence: 15_000 };
+  it('allows an order up to both limits, and names them when it goes over either', () => {
+    expect(tooBigForPhone(20, 15_000, limits)).toBeNull();
+    expect(tooBigForPhone(21, 1_000, limits)).toContain('up to 20 items or £150.00');
+    expect(tooBigForPhone(3, 15_001, limits)).not.toBeNull();
   });
 });

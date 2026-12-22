@@ -48,7 +48,7 @@ const cover = [...popular, ...items].map((i) => imageUrl(i.imageKey)).find(Boole
 const initials = brand.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
 // The wait, as the kiosk works it out (D59); the Busy switch says busy instead of a time.
 const waitWords = orderingCfg.busyStatus === 'busy' ? (badge?.headline ?? 'Busier than usual') : `Ready ${waitPhrase(wait.minutes)}`;
-const status = closed === 'paused' ? 'Paused' : closed === 'closed' || closed === 'notTrading' ? 'Closed' : closed === 'off' ? 'Not taking phone orders' : 'Open';
+const status = closed === 'paused' ? 'Paused' : closed === 'closed' || closed === 'notTrading' || closed === 'kitchenQuiet' ? 'Closed' : closed === 'off' ? 'Not taking phone orders' : 'Open';
 
 const menuData = toMenuData(items, { quickAdd: kiosk.quickAdd });
 const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGENS, allergenShort: ALLERGEN_SHORT, closed: !!closed, closedMessage: phone.message };

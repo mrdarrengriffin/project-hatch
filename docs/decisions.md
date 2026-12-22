@@ -888,3 +888,15 @@ with the rest under `npm test`, and in CI. **Dependency:** `miniflare` as a dev 
 Cloudflare adapter already installs, so nothing new is downloaded. **Not Cloudflare's vitest pool**, which the owner
 agreed to first: it supports only vitest 4 (Hatch is on 5) and brings a second Wrangler and Miniflare. Miniflare
 directly gives the same database with less.
+
+### D70. Phone ordering's limits: Cloudflare's rate-limit binding, an order ceiling, a quiet kitchen stops it
+Agreed 2026-12-22 (#47, from the audit #25, question 6). Phone orders are paid at the window, so the poster could be
+used to flood a kitchen. **Per address:** Cloudflare's **rate-limit binding** (`PHONE_ORDER_LIMIT`, five phone orders a
+minute per business and address); a binding of the platform Hatch already runs on, so no new provider. Tests and a dev
+server started before the binding existed simply skip it. **Per order:** the owner sets the most items and the most
+money one phone order can have (default 20 items or £150; Settings → Phone ordering), and a bigger order is asked to
+come to the hatch. **When:** besides a closed or paused session, phone ordering stops when the brand has kitchen
+displays and none has been seen for 10 minutes: the truck has packed up without pressing Close, and nobody would see
+the order. (Hatch has no opening hours; the nightly close still ends the day.) The business-wide cap on unpaid phone
+orders is checked after the insert (#47). **Not yet:** Turnstile or a rotating code in the QR; revisit if abuse happens.
+Settings fields named `…Pence` are typed and shown in pounds.

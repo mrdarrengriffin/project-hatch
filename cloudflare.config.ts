@@ -27,6 +27,9 @@ export default defineConfig(({ mode }) => {
         // Placeholder id for local dev; replace with the id from `cf d1 create hatch` before deploying.
         // The test site's database has no id here: the first deploy creates it (its id stays in Cloudflare).
         DB: test ? bindings.d1({ name: 'hatch-test' }) : bindings.d1({ name: 'hatch', id: '00000000-0000-4000-8000-00000000d1d1' }),
+        // Phone orders per address per minute (#47, D70): a flood of orders from one address is turned away. The namespace
+        // is any number unique in the Cloudflare account; the test site has its own.
+        PHONE_ORDER_LIMIT: bindings.rateLimit({ namespace: test ? '4702' : '4701', simple: { limit: 5, period: 60 } }),
         // simulated (development: no card provider is called) or live.
         PAYMENTS_MODE: bindings.text('simulated'),
         // The Console's subdomain: `console` unless set (the test site's is `hq`).

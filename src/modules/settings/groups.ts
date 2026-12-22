@@ -189,6 +189,9 @@ export const phoneSettings = defineGroup({
     enabled: z.boolean().default(false),
     posterHeading: text(60, 'Order on your phone'),
     posterNote: text(120, 'Scan, order, then pay at the window. We’ll call your name.'),
+    /** Limits on one phone order (#47): a bigger order is asked to come to the hatch. */
+    maxItems: z.number().int().min(1).max(200).default(20),
+    maxOrderPence: z.number().int().min(100).max(100_000).default(15_000),
   }),
 });
 

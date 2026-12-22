@@ -1,4 +1,5 @@
 import { defineAction } from 'astro:actions';
+import { env } from 'cloudflare:workers';
 import { z } from 'astro/zod';
 import { can, guarded, kitchen } from '~/server/actions';
 import { AppError } from '~/server/errors';
@@ -17,7 +18,7 @@ import { getBrand } from '~/modules/tenancy/service';
 import { DEVICE_COOKIE, deviceByToken, midOrder } from '~/modules/devices/service';
 import { compOrder, refundOrder, voidOrder } from './adjustments';
 import { advanceStatus, createOrder, getOrder, isRepeatCheckout, orderByCheckoutKey, ordersByIds, overPhoneLimit, removeFromKitchen, setStatus, toggleLineDone, unpaidPhoneOrders, type NewOrder, type Order } from './service';
-import { BUSINESS_UNPAID_LIMIT, PHONE_ORDERS_COOKIE, PHONE_UNPAID_LIMIT, phoneOrdering, readOrderIds, rememberOrder } from './phone';
+import { BUSINESS_UNPAID_LIMIT, PHONE_ORDERS_COOKIE, PHONE_UNPAID_LIMIT, phoneOrdering, readOrderIds, rememberOrder, tooBigForPhone } from './phone';
 import { statusInput } from './inputs';
 import { deleteStatus, moveStatus, saveStatus } from './statuses';
 
@@ -162,6 +163,12 @@ export const orderActions = {
         if (phone.closed || !phone.state.session) throw new AppError(phone.message, 'conflict');
         const { brand, state } = phone;
         const session = state.session!;
+        // A few orders a minute from one address at most (D70): a script can't flood the kitchen. Missing in tests.
+        const limiter = env.PHONE_ORDER_LIMIT as RateLimit | undefined;
+        const address = context.request.headers.get('cf-connecting-ip') ?? 'unknown';
+        if (limiter && !(await limiter.limit({ key: `${ctx.tenantId}:${address}` })).success) {
+          throw new AppError('That’s a lot of orders from one phone. Please wait a minute, or order at the hatch.', 'conflict');
+        }
         const mine = readOrderIds(context.cookies.get(PHONE_ORDERS_COOKIE)?.value);
         const [unpaidHere, unpaidAll] = await Promise.all([ordersByIds(ctx, mine), unpaidPhoneOrders(ctx, session.id)]);
         if (unpaidHere.filter((o) => o.paymentState === 'awaiting_payment').length >= PHONE_UNPAID_LIMIT)
@@ -176,6 +183,9 @@ export const orderActions = {
           if (e instanceof PricingError) throw new AppError(e.message);
           throw e;
         }
+        // The owner's limits on one phone order (#47): it's paid at the window, so nobody orders a lot without paying.
+        const tooBig = tooBigForPhone(input.lines.reduce((n, l) => n + l.quantity, 0), basket.totalPence, phone.phone);
+        if (tooBig) throw new AppError(tooBig);
         const { order, repeat } = await createOnce(ctx, { brandId: brand.id, session, channel: 'qr', customerName: input.customerName, basket, checkoutKey: input.checkoutKey });
         if (repeat) {
           if (order.paymentState === 'expired') throw new AppError('We’re very busy. Please order at the hatch.', 'conflict');

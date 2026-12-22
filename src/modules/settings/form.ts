@@ -6,6 +6,8 @@ import { FIELD_TEXT } from './sections';
 export type FieldKind =
   | { kind: 'boolean' }
   | { kind: 'number' }
+  /** A number field whose name ends in `Pence`: typed and shown in pounds, stored in pence. */
+  | { kind: 'money' }
   | { kind: 'string'; nullable: boolean }
   | { kind: 'enum'; options: string[] };
 
@@ -58,7 +60,8 @@ export function fieldsOf(group: SettingsGroup, keys?: readonly string[]): Field[
     .filter((key) => key in shape)
     .map((key) => {
       const text = FIELD_TEXT[`${group.id}.${key}`];
-      return { key, label: text?.label ?? humanize(key), help: text?.help, input: kindOf(shape[key]!) };
+      const kind = kindOf(shape[key]!);
+      return { key, label: text?.label ?? humanize(key), help: text?.help, input: kind.kind === 'number' && key.endsWith('Pence') ? { kind: 'money' as const } : kind };
     });
 }
 
@@ -78,9 +81,10 @@ export function readSettingsForm(group: SettingsGroup, form: FormData, base: boo
     }
     if (!base && (text === '' || text === 'inherit')) continue;
     // A blank number, choice or formatted text (e.g. a time) can't be stored; leaving it out keeps the default.
-    if (text === '' && (f.input.kind === 'number' || f.input.kind === 'enum')) continue;
+    if (text === '' && (f.input.kind === 'number' || f.input.kind === 'money' || f.input.kind === 'enum')) continue;
     if (text === '' && f.input.kind === 'string' && !f.input.nullable && !shapeOf(group)[f.key]!.safeParse('').success) continue;
     if (f.input.kind === 'number') out[f.key] = Number(text);
+    else if (f.input.kind === 'money') out[f.key] = Math.round(Number(text.replace(/[£,\s]/g, '')) * 100);
     else if (f.input.kind === 'string' && f.input.nullable && text === '') out[f.key] = null;
     else out[f.key] = text;
   }

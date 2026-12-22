@@ -21,3 +21,12 @@ export function readOrderIds(cookie: string | undefined): string[] {
     return [];
   }
 }
+
+/**
+ * Why one phone order is too big for the owner's limits (#47), or null. Phone orders are paid at the window, so the
+ * limits stop one person ordering a lot without paying.
+ */
+export function tooBigForPhone(itemCount: number, totalPence: number, limits: { maxItems: number; maxOrderPence: number }): string | null {
+  if (itemCount <= limits.maxItems && totalPence <= limits.maxOrderPence) return null;
+  return `That’s a big order for a phone. Please order at the hatch (up to ${limits.maxItems} items or £${(limits.maxOrderPence / 100).toFixed(2)} here).`;
+}
