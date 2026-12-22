@@ -10,6 +10,8 @@ declare namespace App {
   }
   interface SessionData {
     userId: string;
+    /** The user's session epoch when this session signed in (#48); missing on sessions from before, read as 0. */
+    epoch: number;
     /** A platform user's support visit (issue #12): the business it is for, and when it started (ms). */
     supportTenantId: string;
     supportSince: number;

@@ -87,7 +87,8 @@ export function isKdsPath(path: string): boolean {
 
 /** Where to go after sign-in: only same-site paths, never `//host` or a full URL. */
 export function safeNextPath(next: string | null | undefined, fallback = '/admin'): string {
-  if (!next || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\')) return fallback;
+  // Control characters too: browsers drop a tab or newline, so "/\t/evil.example" would become "//evil.example" (#48).
+  if (!next || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\') || /[\x00-\x1f\x7f]/.test(next)) return fallback;
   return next;
 }
 

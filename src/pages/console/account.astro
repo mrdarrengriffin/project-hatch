@@ -1,4 +1,5 @@
 ---
+import { startSession } from '~/server/auth/auth';
 import ConsoleShell from '~/components/ConsoleShell.astro';
 import { passwordChangeInput } from '~/modules/console/inputs';
 import { changePlatformPassword } from '~/modules/console/service';
@@ -21,8 +22,7 @@ if (Astro.request.method === 'POST') {
   else {
     try {
       await changePlatformPassword(getDb(), user.id, parsed.data.current, parsed.data.password);
-      await Astro.session?.regenerate(); // a fresh session id once the password changes
-      Astro.session?.set('userId', user.id);
+      await startSession(Astro.session, getDb(), user.id); // a new session id, and the password's epoch (#48)
       return Astro.redirect('/account?note=saved');
     } catch (e) {
       if (!(e instanceof AppError)) throw e;

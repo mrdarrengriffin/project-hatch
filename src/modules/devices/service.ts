@@ -1,4 +1,4 @@
-import { and, asc, count, eq, gt, inArray, lt } from 'drizzle-orm';
+import { and, asc, count, eq, gt, inArray, like, lt } from 'drizzle-orm';
 import { devices, loginFailures, orders, printJobs, type DeviceKind, type DeviceStatus, type KioskReport } from '~/db/schema';
 import type { Ctx } from '~/server/context';
 import type { Db } from '~/server/db';
@@ -15,6 +15,11 @@ export const DEVICE_COOKIE = 'hatch-device';
 export const PAIR_TTL_MS = 10 * 60_000;
 /** Wrong codes allowed from one address in that time, so nobody can guess their way in. */
 export const MAX_WRONG_CODES = 10;
+/**
+ * Wrong codes for the whole business in 10 minutes, from any address (#48): many addresses can't guess a 6-digit code
+ * between them. Staff pairing a tablet only meet it under such an attack.
+ */
+export const MAX_WRONG_CODES_BUSINESS = 50;
 
 /** Devices paired by a code typed on the device itself. */
 export type PairableKind = Extract<DeviceKind, 'kiosk' | 'kds'>;
@@ -84,11 +89,12 @@ export async function listPairing(ctx: Ctx): Promise<Device[]> {
  */
 export async function pairWithCode(ctx: Ctx, code: string, caller: string): Promise<{ device: Device; token: string }> {
   const subject = `pair:${ctx.tenantId}:${caller}`;
-  const [recent] = await ctx.db
-    .select({ n: count() })
-    .from(loginFailures)
-    .where(and(eq(loginFailures.subject, subject), gt(loginFailures.at, new Date(Date.now() - PAIR_TTL_MS))));
-  if ((recent?.n ?? 0) >= MAX_WRONG_CODES) throw new AppError('Too many wrong codes. Wait 10 minutes, then try again.', 'forbidden');
+  const since = new Date(Date.now() - PAIR_TTL_MS);
+  const [[mine], [all]] = await ctx.db.batch([
+    ctx.db.select({ n: count() }).from(loginFailures).where(and(eq(loginFailures.subject, subject), gt(loginFailures.at, since))),
+    ctx.db.select({ n: count() }).from(loginFailures).where(and(like(loginFailures.subject, `pair:${ctx.tenantId}:%`), gt(loginFailures.at, since))),
+  ]);
+  if ((mine?.n ?? 0) >= MAX_WRONG_CODES || (all?.n ?? 0) >= MAX_WRONG_CODES_BUSINESS) throw new AppError('Too many wrong codes. Wait 10 minutes, then try again.', 'forbidden');
   const token = newToken();
   const [device] = await ctx.db
     .update(devices)

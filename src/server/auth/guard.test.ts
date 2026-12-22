@@ -68,6 +68,8 @@ describe('safeNextPath', () => {
     ['//evil.example', '/admin'],
     ['/\\evil.example', '/admin'],
     ['admin', '/admin'],
+    ['/\t/evil.example', '/admin'],
+    ['/\n/evil.example', '/admin'],
   ])('%j → %s', (next, expected) => {
     expect(safeNextPath(next)).toBe(expected);
   });

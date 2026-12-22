@@ -239,6 +239,13 @@
       "when": 1797946357432,
       "tag": "0033_one-live-session",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "6",
+      "when": 1797946785608,
+      "tag": "0034_session-epoch",
+      "breakpoints": true
     }
   ]
 }

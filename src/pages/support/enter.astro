@@ -1,4 +1,6 @@
 ---
+import { getDb } from '~/server/db';
+import { startSession } from '~/server/auth/auth';
 import AuthCard from '~/components/AuthCard.astro';
 import Base from '~/layouts/Base.astro';
 import { redeemSupportTicket } from '~/modules/console/support';
@@ -7,8 +9,7 @@ import { redeemSupportTicket } from '~/modules/console/support';
 const { tenant } = Astro.locals;
 const userId = await redeemSupportTicket(Astro.url.searchParams.get('token') ?? '', tenant.id);
 if (userId) {
-  await Astro.session?.regenerate();
-  Astro.session?.set('userId', userId);
+  await startSession(Astro.session, getDb(), userId); // a new session id, and the password's epoch (#48)
   Astro.session?.set('supportTenantId', tenant.id);
   Astro.session?.set('supportSince', Date.now());
   return Astro.redirect('/admin');

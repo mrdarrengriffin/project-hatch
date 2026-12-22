@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { safeNextPath } from '~/server/auth/guard';
 import { getDb } from '~/server/db';
 import { log } from '~/server/log';
 import { ISSUE_STATUSES, type IssueStatus } from '~/modules/issues/rules';
@@ -13,6 +14,5 @@ export const POST: APIRoute = async ({ request, locals, redirect }) => {
   if (!id || !ISSUE_STATUSES.includes(status)) return new Response('Bad request', { status: 400 });
   await setIssueStatus(getDb(), id, status);
   log.info('Reported issue status changed', { issue: id, status });
-  const back = String(form.get('back') ?? '');
-  return redirect(back.startsWith('/') && !back.startsWith('//') ? back : '/issues');
+  return redirect(safeNextPath(String(form.get('back') ?? ''), '/issues'));
 };

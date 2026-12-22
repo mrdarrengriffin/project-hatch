@@ -66,7 +66,7 @@ async function handle(context: APIContext, next: MiddlewareNext): Promise<Respon
     // Assets pass through; actions aren't served here yet (theirs all act on a business).
     if (!page) return context.url.pathname.startsWith('/_actions/') ? new Response('Not found', { status: 404 }) : next();
     const userId = await context.session?.get('userId');
-    context.locals.user = userId ? await loadPlatformUser(db, userId) : null;
+    context.locals.user = userId ? await loadPlatformUser(db, userId, await context.session?.get('epoch')) : null;
     if (context.locals.user) updateLogScope({ actor: `platform:${context.locals.user.id}` });
     context.locals.device = null;
     if (!context.locals.user && consoleNeedsSignIn(page)) {
@@ -97,7 +97,7 @@ async function handle(context: APIContext, next: MiddlewareNext): Promise<Respon
   const support = userId
     ? { tenantId: await context.session?.get('supportTenantId'), since: await context.session?.get('supportSince') }
     : undefined;
-  context.locals.user = userId ? await loadSessionUser(db, tenant.id, userId, accessOf, support) : null;
+  context.locals.user = userId ? await loadSessionUser(db, tenant.id, userId, accessOf, support, await context.session?.get('epoch')) : null;
   const actingDevice = context.locals.device;
   updateLogScope({
     actor: context.locals.user ? `user:${context.locals.user.id} (${context.locals.user.role})` : actingDevice ? `device:${actingDevice.id} (${actingDevice.kind})` : null,

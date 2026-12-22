@@ -1,4 +1,5 @@
-import { and, count, eq, gt, isNull, lt, type SQL } from 'drizzle-orm';
+import { and, count, eq, gt, isNull, lt, sql, type SQL } from 'drizzle-orm';
+import type { AstroSession } from 'astro';
 import { loginFailures, users, type Role } from '~/db/schema';
 import type { Db } from '~/server/db';
 import { decoyHash, hashPassword, verifyPassword } from '~/server/auth/password';
@@ -70,6 +71,26 @@ async function checkPassword(db: Db, subject: string, password: string, who: SQL
 }
 
 /**
+ * Sign this user in on this session: a new session id (no session fixation) and their session epoch, so a later
+ * password change ends this session (#48).
+ */
+export async function startSession(session: AstroSession | undefined, db: Db, userId: string) {
+  const u = await db.query.users.findFirst({ where: eq(users.id, userId), columns: { sessionEpoch: true } });
+  await session?.regenerate();
+  session?.set('userId', userId);
+  session?.set('epoch', u?.sessionEpoch ?? 0);
+}
+
+/** A new password: every session this user started before now ends. Returns the new epoch. */
+export async function endOtherSessions(db: Db, userId: string): Promise<number> {
+  const [row] = await db.update(users).set({ sessionEpoch: sql`${users.sessionEpoch} + 1` }).where(eq(users.id, userId)).returning({ epoch: users.sessionEpoch });
+  return row?.epoch ?? 0;
+}
+
+/** Whether a session's epoch is the user's current one (sessions from before epochs read as 0). */
+const epochMatches = (user: User, epoch: number | undefined) => user.sessionEpoch === (epoch ?? 0);
+
+/**
  * The signed-in user for this request, or null if the session's user is gone, disabled or from another truck. A
  * platform user counts only during a support visit to this business opened from the Console (issue #12). `chosen` is what the business
  * lets managers and staff do (its Staff and access settings).
@@ -80,9 +101,10 @@ export async function loadSessionUser(
   userId: string,
   chosen: () => Promise<Record<'manager' | 'staff', RolePermissions>>,
   support?: { tenantId?: string; since?: number },
+  epoch?: number,
 ): Promise<SessionUser | null> {
   const user = await db.query.users.findFirst({ where: eq(users.id, userId) });
-  if (!user || user.disabled) return null;
+  if (!user || user.disabled || !epochMatches(user, epoch)) return null;
   if (user.role === 'platform') {
     if (support?.tenantId !== tenantId || !supportIsOpen(support.since)) return null;
   } else if (user.tenantId !== tenantId) return null;
@@ -98,9 +120,9 @@ export async function loadSessionUser(
 }
 
 /** The signed-in Console user, or null if the session's user is gone, disabled or not a platform user. */
-export async function loadPlatformUser(db: Db, userId: string): Promise<SessionUser | null> {
+export async function loadPlatformUser(db: Db, userId: string, epoch?: number): Promise<SessionUser | null> {
   const user = await db.query.users.findFirst({ where: eq(users.id, userId) });
-  if (!user || user.disabled || user.role !== 'platform' || user.tenantId !== null) return null;
+  if (!user || user.disabled || !epochMatches(user, epoch) || user.role !== 'platform' || user.tenantId !== null) return null;
   return { id: user.id, name: user.name, email: user.email, role: user.role, tenantId: null, can: [] };
 }
 

@@ -3,7 +3,7 @@ import { inChunks } from '~/server/chunks';
 import { brands, businessFeatures, invites, locations, orderStatuses, reasons, settings, taxRates, tenants, users, type BusinessStatus } from '~/db/schema';
 import type { Db } from '~/server/db';
 import { AppError, notFound } from '~/server/errors';
-import { authenticatePlatform } from '~/server/auth/auth';
+import { authenticatePlatform, endOtherSessions } from '~/server/auth/auth';
 import { hashPassword } from '~/server/auth/password';
 import type { Tenant } from '~/modules/tenancy/service';
 import { sortWithinKind } from '~/modules/tenancy/defaults';
@@ -116,4 +116,5 @@ export async function changePlatformPassword(db: Db, userId: string, current: st
     );
   }
   await db.update(users).set({ passwordHash: await hashPassword(password) }).where(eq(users.id, userId));
+  await endOtherSessions(db, userId); // the page signs this session in again (#48)
 }

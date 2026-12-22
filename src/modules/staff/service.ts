@@ -2,7 +2,7 @@ import { and, asc, count, eq, gt, inArray, isNotNull } from 'drizzle-orm';
 import { devices, loginFailures, users, type Role } from '~/db/schema';
 import type { Ctx } from '~/server/context';
 import { AppError, notFound } from '~/server/errors';
-import { createUser, normaliseEmail, type User } from '~/server/auth/auth';
+import { createUser, normaliseEmail, type User, endOtherSessions } from '~/server/auth/auth';
 import { hashPassword, verifyPassword } from '~/server/auth/password';
 import { getOverrides, getSettings, saveOverrides } from '~/modules/settings/service';
 import { accessSettings } from '~/modules/settings/groups';
@@ -62,9 +62,11 @@ export async function setStaffDisabled(ctx: Ctx, id: string, disabled: boolean) 
   await ctx.db.update(users).set({ disabled }).where(eq(users.id, id));
 }
 
+/** A new password for someone: they're signed out everywhere (#48). */
 export async function setStaffPassword(ctx: Ctx, id: string, password: string) {
   await getStaff(ctx, id);
   await ctx.db.update(users).set({ passwordHash: await hashPassword(password) }).where(eq(users.id, id));
+  await endOtherSessions(ctx.db, id);
 }
 
 /** Owners' and managers' PINs (they approve refunds on the KDS when the business asks): unique, so they say who. */
@@ -85,9 +87,12 @@ async function pinHolder(ctx: Ctx, pin: string, except?: string): Promise<User |
   return null;
 }
 
-/** Count a wrong PIN on this KDS; refuse once there have been too many. */
-async function guardPinTries<T>(ctx: Ctx, device: Device, check: () => Promise<T | null>): Promise<T> {
-  const subject = `pin:${ctx.tenantId}:${device.id}`;
+/**
+ * Count a wrong PIN on this KDS; refuse once there have been too many. Each PIN has its own count: the screen PIN,
+ * which all staff know, must not clear the count of wrong manager PINs (#48).
+ */
+async function guardPinTries<T>(ctx: Ctx, device: Device, kind: 'screen' | 'manager', check: () => Promise<T | null>): Promise<T> {
+  const subject = `pin:${kind}:${ctx.tenantId}:${device.id}`;
   const [recent] = await ctx.db
     .select({ n: count() })
     .from(loginFailures)
@@ -105,7 +110,7 @@ async function guardPinTries<T>(ctx: Ctx, device: Device, check: () => Promise<T
 /** A refund on the KDS needs a manager's PIN (D43): who approved it, or an error. */
 export async function approverByPin(ctx: Ctx, device: Device, pin: string | undefined): Promise<User> {
   if (!pin) throw new AppError('An owner or manager needs to enter their PIN to refund.', 'forbidden');
-  return guardPinTries(ctx, device, () => pinHolder(ctx, pin));
+  return guardPinTries(ctx, device, 'manager', () => pinHolder(ctx, pin));
 }
 
 /** Set or clear the KDS screen PIN (one for the business). */
@@ -125,7 +130,7 @@ export function isLocked(device: Device, pinHash: string | null): boolean {
 export async function unlockKds(ctx: Ctx, device: Device, pin: string) {
   const { kdsPinHash } = await getSettings(ctx, accessSettings);
   if (!kdsPinHash) return;
-  await guardPinTries(ctx, device, async () => ((await verifyPassword(pin, kdsPinHash)) ? true : null));
+  await guardPinTries(ctx, device, 'screen', async () => ((await verifyPassword(pin, kdsPinHash)) ? true : null));
   await ctx.db.update(devices).set({ info: { ...device.info, unlockedUntil: new Date(Date.now() + UNLOCK_MS).toISOString() } }).where(eq(devices.id, device.id));
 }
 

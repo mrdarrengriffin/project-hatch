@@ -23,6 +23,8 @@ export const users = sqliteTable(
     disabled: bool('disabled', false),
     createdAt: createdAt(),
     lastLoginAt: timestamp('last_login_at'),
+    /** Goes up when the password changes: sessions started before then no longer count (#48). */
+    sessionEpoch: integer('session_epoch').notNull().default(0),
   },
   (t) => [uniqueIndex('users_tenant_email_idx').on(t.tenantId, t.email)],
 );

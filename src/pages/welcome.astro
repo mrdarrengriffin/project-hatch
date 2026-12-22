@@ -1,4 +1,5 @@
 ---
+import { startSession } from '~/server/auth/auth';
 import AuthCard from '~/components/AuthCard.astro';
 import Base from '~/layouts/Base.astro';
 import { acceptInvite, findInvite } from '~/modules/staff/invites';
@@ -27,8 +28,7 @@ if (invite && Astro.request.method === 'POST') {
   else {
     try {
       const user = await acceptInvite(db, invite, { name, password });
-      await Astro.session?.regenerate();
-      Astro.session?.set('userId', user.id);
+      await startSession(Astro.session, db, user.id); // a new session id, and the password's epoch (#48)
       return Astro.redirect('/admin');
     } catch (e) {
       if (!(e instanceof AppError)) throw e;

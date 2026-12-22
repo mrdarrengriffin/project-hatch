@@ -1,7 +1,7 @@
 ---
 import AuthCard from '~/components/AuthCard.astro';
 import Base from '~/layouts/Base.astro';
-import { authenticatePlatform } from '~/server/auth/auth';
+import { authenticatePlatform, startSession } from '~/server/auth/auth';
 import { safeNextPath } from '~/server/auth/guard';
 import { getDb } from '~/server/db';
 
@@ -18,8 +18,7 @@ if (Astro.request.method === 'POST') {
   const password = String(form.get('password') ?? '').slice(0, 200);
   const result = await authenticatePlatform(getDb(), email, password);
   if (result.ok) {
-    await Astro.session?.regenerate(); // new session id on sign-in: no session fixation
-    Astro.session?.set('userId', result.user.id);
+    await startSession(Astro.session, getDb(), result.user.id); // a new session id, and the password's epoch (#48)
     return Astro.redirect(safeNextPath(String(form.get('next') ?? ''), next));
   }
   Astro.response.status = result.reason === 'locked' ? 429 : 401;
