@@ -28,14 +28,14 @@ Feature-by-feature status is in `docs/features.md`; the reasons behind each part
 
 ## Now: audit fixes (#25)
 Taken on at the owner's request (2026-12-22), before #38, which waits for a second audit. Split by group, in this order;
-#25 is the index. Tests against a local D1 come before the money fixes.
-1. **Dietary filter can show unsafe food as safe** (#46, B1).
-2. **Phone ordering and translations** before they go to a real business (#47, B2, B3).
-3. **Small certain fixes** (#48): D1's 100-parameter limit, KDS beep, one live session, logs redaction, security, CI.
-4. **Money correctness, tests first** (#49): reports, half-placed orders, refunds, double checkout, invoices.
-5. **Business day and waiting time** (#50, A4, B4).
-6. **Stuck and late print jobs** (#51, A10).
-7. **Before the first production deploy** (#52): payments mode, Console sign-in, migrations, `SECURITY.md`.
+#25 is the index. Built 2026-12-22 (each waits for the owner to try it; the latest aren't on the test site yet):
+1. **Dietary filter can show unsafe food as safe** (#46, B1). Built.
+2. **Phone ordering and translations** before they go to a real business (#47, B2, B3; D70). Built.
+3. **Small certain fixes** (#48): D1's 100-parameter limit, KDS beep, one live session, logs redaction, security, CI. Built.
+4. **Money correctness, tests first** (#49): refunds recorded first, reports built from money (D71), invoices (D62). Built.
+5. **Business day and waiting time** (#50, A4, B4; D72). Built.
+6. **Stuck and late print jobs** (#51, A10). Built.
+7. **Before the first production deploy** (#52; D73): live payments, sign-in throttling and `SECURITY.md` built; passkeys (plan on #52) and the migration squash left.
 
 ## Next
 One feature at a time, in this order (agreed 2026-12-18). New ideas join the end of the list. Each issue holds the plan and where it stands.
