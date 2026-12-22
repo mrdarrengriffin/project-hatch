@@ -108,10 +108,10 @@ async function handle(context: APIContext, next: MiddlewareNext): Promise<Respon
     // The KDS pages: a screen that isn't paired (or was removed) goes to pairing, whoever is signed in.
     if (!isApiPath(path) && ruleFor(path)?.need === null) return context.redirect('/pair');
     if (isApiPath(path)) {
-      return Response.json(
-        { error: signedIn ? 'forbidden' : 'unauthorised' },
-        { status: signedIn ? 403 : 401 },
-      );
+      // The KDS's own requests too: a screen removed while open is told it isn't paired, even in a browser that's
+      // also signed in to the admin, so it goes to pairing at once instead of showing the old board until a refresh.
+      const forbidden = signedIn && ruleFor(path)?.need !== null;
+      return Response.json({ error: forbidden ? 'forbidden' : 'unauthorised' }, { status: forbidden ? 403 : 401 });
     }
     if (signedIn) return new Response('You do not have access to this page.', { status: 403 });
     return context.redirect(`/login?next=${encodeURIComponent(path + context.url.search)}`);
