@@ -28,6 +28,8 @@ export default defineConfig({
   // `npm run e2e` runs a second dev server on its own local state, so tests never touch your dev data.
   adapter: cloudflare(E2E_STATE ? { persistState: { path: E2E_STATE } } : {}),
   server: { host: true, port: 4380 },
+  // Astro's dev toolbar floats over the admin's bottom bar and the kiosk: off.
+  devToolbar: { enabled: false },
   // Local test domains: *.hatch-app.dev through the Cloudflare Tunnel (https), *.hatch.test on the LAN (AdGuard
   // DNS), <slug>.localhost on this machine. Each subdomain is a business.
   vite: {
