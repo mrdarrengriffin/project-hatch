@@ -938,3 +938,12 @@ its business's own day has turned, and the admin's "today" (Today, Orders, Repor
 status": with New, Preparing, Collected that was Preparing, so ten orders on the grill read as no wait. Only orders in
 the open session count, so a ticket left from last night doesn't. The nightly learning uses the same rule, so it now
 learns time to hand over.
+
+### D73. Before production: live payments by default, sign-in throttled by address
+Agreed 2026-12-22 (#52, audit #25 questions 1 and 11). **Payments are live unless a build says otherwise**: only the
+dev server, the test site and a local build made with `SIMULATE_PAYMENTS=yes` are simulated (`cloudflare.config.ts`),
+and a missing or mistyped setting means live, so production can never take pretend payments. **Sign-in is throttled
+by email and address together** (10 wrong passwords in 15 minutes) **and by address alone** (50, any email): someone
+guessing from elsewhere locks only themselves out, never the owner. Applies to businesses' sign-in and the Console.
+Still to come before production: a **passkey** for platform users (second factor) and squashing the migrations
+(docs/deploy.md, Production).

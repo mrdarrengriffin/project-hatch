@@ -16,6 +16,9 @@ export default defineConfig(({ mode }) => {
   const businesses = (process.env.TEST_BUSINESSES ?? '').split(',').map((s) => s.trim()).filter(Boolean);
   if (test && !domain) throw new Error('Set TEST_DOMAIN to the test site’s domain (see docs/deploy.md).');
   const hosts = ['hq', ...businesses].map((h) => `${h}.${domain}`);
+  // Simulated card payments (#52, A1): only the dev server, the test site, or a local build made with
+  // SIMULATE_PAYMENTS=yes (for `npm run preview`). Every other build, production included, takes real payments.
+  const simulated = test || mode === 'development' || process.env.SIMULATE_PAYMENTS === 'yes';
   return {
     worker: {
       name: test ? 'hatch-test' : 'hatch',
@@ -30,8 +33,8 @@ export default defineConfig(({ mode }) => {
         // Phone orders per address per minute (#47, D70): a flood of orders from one address is turned away. The namespace
         // is any number unique in the Cloudflare account; the test site has its own.
         PHONE_ORDER_LIMIT: bindings.rateLimit({ namespace: test ? '4702' : '4701', simple: { limit: 5, period: 60 } }),
-        // simulated (development: no card provider is called) or live.
-        PAYMENTS_MODE: bindings.text('simulated'),
+        // simulated (no card provider is called) or live; see `simulated` above.
+        PAYMENTS_MODE: bindings.text(simulated ? 'simulated' : 'live'),
         // The Console's subdomain: `console` unless set (the test site's is `hq`).
         ...(test ? { CONSOLE_SUBDOMAIN: bindings.text('hq') } : {}),
         // The test site has no card provider or AI keys: it runs on simulated payments, and Cloudflare won't make a new

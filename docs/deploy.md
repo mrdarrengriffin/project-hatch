@@ -67,6 +67,30 @@ own (it asks for the value; never put one in a file in the repo). The secret wor
 `TEST_DOMAIN=<domain> TEST_BUSINESSES=<slugs> npx cf deploy --mode test` deploys the current code. When a change adds
 a migration, apply it first (step 6): the code expects its tables. Builds leave out the design lab (`public/lab/`).
 
+## Production (before the first deploy)
+
+Production is the default mode (`npx cf deploy` with no `--mode`). Not done yet; the checklist, from the audit (#25,
+#52):
+
+1. **Payments are live.** Every build except the dev server, the test site and a local build made with
+   `SIMULATE_PAYMENTS=yes` takes real card payments, and the simulator's route answers 404 (#52 A1). Set the Square
+   secrets and `SQUARE_TOKEN_KEY` before connecting a business.
+2. **Squash the migrations** to one fresh start (as D27 did), since none has reached production: delete `migrations/`,
+   `npm run db:generate -- --name init`, then `npm run db:reset:local` and run the tests. The test site's database is
+   then recreated from the new start (export anything worth keeping first).
+3. **The database id**: create it (`npx cf d1 create hatch`) and put its id in `cloudflare.config.ts` in place of
+   the placeholder.
+4. **Before every migration after that**: note the time (or a Time Travel bookmark: `npx cf d1 time-travel`), then
+   apply migrations, then deploy. To roll back, deploy the previous version (Cloudflare keeps them) and, if a
+   migration has to be undone, restore the database to that moment with Time Travel (any moment in the last 30
+   days).
+5. **Photos** live in the R2 bucket `hatch-media`: copy it somewhere else from time to time; R2 doesn't keep old
+   versions.
+6. **Console sign-in**: a passkey for every platform user (#52) before the Console is reachable from the internet.
+7. **`SECURITY.md`** is in place (private reports through GitHub); #25 stays public.
+
+To try a production build locally with pretend payments: `SIMULATE_PAYMENTS=yes npm run build && npm run preview`.
+
 ## A legacy client's menu on the test site
 
 To show a client their own menu in Hatch, the legacy importer (#9, first pass) copies a WooCommerce site's catalogue

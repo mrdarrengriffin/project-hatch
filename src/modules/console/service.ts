@@ -108,7 +108,8 @@ export async function inviteOwner(db: Db, tenantId: string, input: { name: strin
 export async function changePlatformPassword(db: Db, userId: string, current: string, password: string): Promise<void> {
   const user = await db.query.users.findFirst({ where: and(eq(users.id, userId), eq(users.role, 'platform')) });
   if (!user) throw notFound('Account');
-  const check = await authenticatePlatform(db, user.email, current);
+  // The signed-in user's own account: counted under its own subject, never locking out their sign-in.
+  const check = await authenticatePlatform(db, user.email, current, `account:${userId}`);
   if (!check.ok) {
     throw new AppError(
       check.reason === 'locked' ? 'Too many attempts. Please wait 15 minutes and try again.' : 'That isn’t your current password.',

@@ -16,7 +16,7 @@ if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
   email = String(form.get('email') ?? '').slice(0, 200);
   const password = String(form.get('password') ?? '').slice(0, 200);
-  const result = await authenticatePlatform(getDb(), email, password);
+  const result = await authenticatePlatform(getDb(), email, password, Astro.request.headers.get('cf-connecting-ip') ?? 'unknown');
   if (result.ok) {
     await startSession(Astro.session, getDb(), result.user.id); // a new session id, and the password's epoch (#48)
     return Astro.redirect(safeNextPath(String(form.get('next') ?? ''), next));

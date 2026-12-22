@@ -14,16 +14,20 @@ export type SessionUser = Pick<User, 'id' | 'name' | 'email' | 'role' | 'tenantI
   supporting?: true;
 };
 
+/** Wrong passwords for one email from one address before it waits (#52): a stranger elsewhere can't lock you out. */
 export const MAX_FAILURES = 10;
+/** Wrong passwords from one address, any email, before it waits: one address can't try account after account. */
+export const MAX_ADDRESS_FAILURES = 50;
 export const FAILURE_WINDOW_MS = 15 * 60 * 1000;
 
 export function normaliseEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
-function failureSubject(tenantId: string, email: string) {
-  return `${tenantId}:${email}`;
+function failureSubject(tenantId: string, email: string, address: string) {
+  return `${tenantId}:${email}:${address}`;
 }
+const addressSubject = (address: string) => `address:${address}`;
 
 export type AuthResult = { ok: true; user: User } | { ok: false; reason: 'invalid' | 'locked' };
 
@@ -32,34 +36,47 @@ export type AuthResult = { ok: true; user: User } | { ok: false; reason: 'invali
  * come in from the Console (issue #12). Unknown emails still cost a full hash so timing
  * doesn't reveal them.
  */
-export async function authenticate(db: Db, tenantId: string, rawEmail: string, password: string): Promise<AuthResult> {
+export async function authenticate(db: Db, tenantId: string, rawEmail: string, password: string, address = 'unknown'): Promise<AuthResult> {
   const email = normaliseEmail(rawEmail);
-  return checkPassword(db, failureSubject(tenantId, email), password, and(eq(users.email, email), eq(users.tenantId, tenantId)));
+  return checkPassword(db, failureSubject(tenantId, email, address), address, password, and(eq(users.email, email), eq(users.tenantId, tenantId)));
 }
 
 /** Sign-in to the Console (issue #12): platform users only. */
-export async function authenticatePlatform(db: Db, rawEmail: string, password: string): Promise<AuthResult> {
+export async function authenticatePlatform(db: Db, rawEmail: string, password: string, address = 'unknown'): Promise<AuthResult> {
   const email = normaliseEmail(rawEmail);
-  return checkPassword(db, failureSubject('platform', email), password, and(
+  return checkPassword(db, failureSubject('platform', email, address), address, password, and(
     eq(users.email, email),
     isNull(users.tenantId),
     eq(users.role, 'platform'),
   ));
 }
 
-async function checkPassword(db: Db, subject: string, password: string, who: SQL | undefined): Promise<AuthResult> {
-  const now = Date.now();
+/** Wrong passwords for a subject in the last FAILURE_WINDOW_MS. */
+async function recentFailures(db: Db, subject: string, now: number): Promise<number> {
   const [recent] = await db
     .select({ n: count() })
     .from(loginFailures)
     .where(and(eq(loginFailures.subject, subject), gt(loginFailures.at, new Date(now - FAILURE_WINDOW_MS))));
-  if ((recent?.n ?? 0) >= MAX_FAILURES) return { ok: false, reason: 'locked' };
+  return recent?.n ?? 0;
+}
+
+/**
+ * Throttled by email and address together, and by address alone (#52, agreed in #25 question 11): someone guessing
+ * from elsewhere locks only themselves out, never the owner.
+ */
+async function checkPassword(db: Db, subject: string, address: string, password: string, who: SQL | undefined): Promise<AuthResult> {
+  const now = Date.now();
+  const [mine, fromAddress] = await Promise.all([recentFailures(db, subject, now), recentFailures(db, addressSubject(address), now)]);
+  if (mine >= MAX_FAILURES || fromAddress >= MAX_ADDRESS_FAILURES) return { ok: false, reason: 'locked' };
 
   const user = await db.query.users.findFirst({ where: who });
 
   const valid = await verifyPassword(password, user?.passwordHash ?? (await decoyHash()));
   if (!user || !valid || user.disabled) {
-    await db.insert(loginFailures).values({ subject, at: new Date(now) });
+    await db.insert(loginFailures).values([
+      { subject, at: new Date(now) },
+      { subject: addressSubject(address), at: new Date(now) },
+    ]);
     return { ok: false, reason: 'invalid' };
   }
 

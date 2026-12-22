@@ -20,12 +20,12 @@ export const PLATFORM_SLUG = 'auth';
 export const CONSOLE_SLUG: string = ((env as unknown as Record<string, unknown>).CONSOLE_SUBDOMAIN as string | undefined) || 'console';
 
 /**
- * `live`: card payments go through the business's card provider (D49). `simulated` (the default, for development):
- * no provider is called, and a card payment completes from the kiosk's dev button. `square` is the old name for live.
+ * `live` (the default): card payments go through the business's card provider (D49). `simulated`: no provider is
+ * called, and a card payment completes from the kiosk's dev button; only the dev server and the test site are built
+ * with it (`cloudflare.config.ts`, #52 A1), so a missing or mistyped setting can never mean pretend payments.
  */
 export function paymentsMode(): 'simulated' | 'live' {
-  const mode = env.PAYMENTS_MODE as string;
-  return mode === 'live' || mode === 'square' ? 'live' : 'simulated';
+  return (env as unknown as Record<string, unknown>).PAYMENTS_MODE === 'simulated' ? 'simulated' : 'live';
 }
 
 /**

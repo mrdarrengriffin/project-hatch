@@ -14,7 +14,7 @@ Status and next steps: `docs/roadmap.md`. Read this file, then only the doc the 
 - **Dependencies:** runtime `astro`, `@astrojs/cloudflare`, `drizzle-orm`. Prefer the platform
   (`fetch`, Web Crypto, `astro/zod`); call vendor REST APIs with `fetch`, never SDKs.
 - **Content Security Policy (D48):** no inline handlers (`onclick=""`), no `<script is:inline>`, no `javascript:` links.
-  Not enforced in dev: check script changes with `npm run build && npm run preview`.
+  Not enforced in dev: check script changes with `SIMULATE_PAYMENTS=yes npm run build && npm run preview`.
 - **Money is integer pence;** rates in basis points. **Every tenant row has `tenant_id`** and every query filters by it;
   the tenant comes from the subdomain or the signed-in user, never from client input.
 - **Orders snapshot at payment** (lines, prices, discounts, taxes as JSON); order statuses are per-tenant data. Payment
