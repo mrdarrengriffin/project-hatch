@@ -26,6 +26,17 @@ Feature-by-feature status is in `docs/features.md`; the reasons behind each part
 - **2026-12-19:** the standalone card machine (any card machine; card due like cash) and no Square names left in core
   (#10, D49); pay at the window (#1, D53); pause, close and busy from the admin (#8, D54); optional features given per business in the Console (#5, D58); estimated waiting time and busy badge on the kiosk (#16 with #27, D59); "Dietary needs?" on the kiosk (#17); kiosk languages (#18, D60); sales and dish labels, with a Deals section (#19, D61); a smaller, muted "from" before prices (#20); billing in the admin without online paying (#26, D62); the admin redesign: its own look with Day/Night, and Today, Items, an item and Settings rebuilt (#28, D63); QR ordering from phones, paying at the window (#29, D64); the KDS without a ready step or Ready strip, like the old system (#31); AI translation suggestions on the Translations page (#32, D65).
 
+## Now: audit fixes (#25)
+Taken on at the owner's request (2026-12-22), before #38, which waits for a second audit. Split by group, in this order;
+#25 is the index. Tests against a local D1 come before the money fixes.
+1. **Dietary filter can show unsafe food as safe** (#46, B1).
+2. **Phone ordering and translations** before they go to a real business (#47, B2, B3).
+3. **Small certain fixes** (#48): D1's 100-parameter limit, KDS beep, one live session, logs redaction, security, CI.
+4. **Money correctness, tests first** (#49): reports, half-placed orders, refunds, double checkout, invoices.
+5. **Business day and waiting time** (#50, A4, B4).
+6. **Stuck and late print jobs** (#51, A10).
+7. **Before the first production deploy** (#52): payments mode, Console sign-in, migrations, `SECURITY.md`.
+
 ## Next
 One feature at a time, in this order (agreed 2026-12-18). New ideas join the end of the list. Each issue holds the plan and where it stands.
 1. **Problems, logs and Report an issue** (#41, with #42): first pass built (logger and Console → Logs, grouped problems with Dealt with, Report an issue from the admin and kitchen display); waiting for the owner to try it. Left: request id on error pages, reading Workers Logs from the Console after the first deploy.
