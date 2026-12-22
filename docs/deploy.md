@@ -53,8 +53,9 @@ rest of the domain (a dev tunnel, say) keeps working. The Console is at `hq.` ra
 
 ### Optional secrets
 
-The test site declares none. To try a card provider or AI there, set them with `npx cf workers secrets update <NAME>`
-(it asks for the value; never put one in a file in the repo):
+The test site declares none. To try a card provider or AI there, set them with
+`TEST_DOMAIN=<domain> TEST_BUSINESSES=<slugs> npx cf workers secrets update <NAME> --mode test`, in a terminal of your
+own (it asks for the value; never put one in a file in the repo). The secret works at once, with no redeploy:
 
 - `SQUARE_TOKEN_KEY` (`openssl rand -base64 32`): needed before connecting any card provider in Settings → Payments.
   Not needed for simulated payments.
