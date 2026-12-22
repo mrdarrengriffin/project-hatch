@@ -1,11 +1,12 @@
 ---
+import { businessToday } from '~/modules/settings/service';
 import { actions } from 'astro:actions';
 import AdminShell from '~/components/AdminShell.astro';
 import AdminIcon from '~/components/AdminIcon.astro';
 import HourChart from '~/components/HourChart.astro';
 import { afterActions, noteFrom } from '~/server/admin/forms';
 import { ctxFrom } from '~/server/context';
-import { businessDate, greeting, londonTime } from '~/server/time';
+import { greeting, londonTime } from '~/server/time';
 import { formatPence } from '~/modules/catalogue/pricing/price-basket';
 import { todayGlance } from '~/modules/reports/service';
 import { percentChange, type DayFigures } from '~/modules/reports/today';
@@ -38,7 +39,7 @@ const runsTheTruck = allows(user, 'settings');
 // Takings are for people who may see takings and reports (D43).
 const seesTakings = allows(user, 'reports');
 const now = new Date();
-const today = businessDate(now);
+const today = await businessToday(ctx, now);
 // One brand per business for now (D35): Today shows the business's own brand.
 const [brands, locations] = await Promise.all([currentBrand(ctx).then((b) => [b]), listLocations(ctx)]);
 

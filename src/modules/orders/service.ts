@@ -11,6 +11,7 @@ import {
   orderStatuses,
   payments,
   refunds,
+  tradingSessions,
   type Channel,
   type OrderEventKind,
   type PaymentState,
@@ -18,7 +19,7 @@ import {
 import type { Ctx } from '~/server/context';
 import type { Db } from '~/server/db';
 import { AppError, notFound } from '~/server/errors';
-import { businessDate } from '~/server/time';
+import { businessToday } from '~/modules/settings/service';
 import type { PricedBasket } from '~/modules/catalogue/pricing/types';
 import { takeOrderStock } from '~/modules/inventory/service';
 import { notifyTruck } from '~/modules/live/notify';
@@ -127,7 +128,10 @@ export async function placeOrder(ctx: Ctx, orderId: string, state: 'paid' | 'awa
   if (!current) throw notFound('Order');
   const claimable: PaymentState[] = state === 'paid' ? ['open', 'expired'] : ['open'];
   if (!claimable.includes(current.paymentState)) return current;
-  const date = businessDate();
+  // The order's trading session owns the business day and its run of numbers (#50, A4): an order at 00:30 in a shift
+  // that opened at 6pm is that day's next number, not 1.
+  const session = current.sessionId ? await ctx.db.query.tradingSessions.findFirst({ where: and(eq(tradingSessions.tenantId, ctx.tenantId), eq(tradingSessions.id, current.sessionId)) }) : null;
+  const date = session?.businessDate ?? (await businessToday(ctx));
   const first = (await listStatuses(ctx)).find((s) => !s.closed);
   const claimableNow = and(eq(orders.tenantId, ctx.tenantId), eq(orders.id, orderId), inArray(orders.paymentState, claimable));
   const now = new Date();

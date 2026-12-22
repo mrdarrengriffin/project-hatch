@@ -1,10 +1,11 @@
 import { env } from 'cloudflare:workers';
+import { businessToday } from '~/modules/settings/service';
 import { and, desc, eq, inArray, max, ne, sql } from 'drizzle-orm';
 import type { Db } from '~/server/db';
 import type { Ctx } from '~/server/context';
 import { AppError } from '~/server/errors';
 import { currentRequestId, log } from '~/server/log';
-import { londonTime, businessDate } from '~/server/time';
+import { londonTime } from '~/server/time';
 import { storeImage } from '~/server/media/images';
 import { formatPence } from '~/modules/catalogue/pricing/price-basket';
 import { orderLines, orders, type PaymentState } from '~/modules/orders/schema';
@@ -149,7 +150,7 @@ export async function ordersToReport(ctx: Ctx, limit = 60): Promise<PickableOrde
   const rows = await ctx.db
     .select()
     .from(orders)
-    .where(and(eq(orders.tenantId, ctx.tenantId), eq(orders.businessDate, businessDate()), inArray(orders.paymentState, Object.keys(STATE_WORDS) as PaymentState[])))
+    .where(and(eq(orders.tenantId, ctx.tenantId), eq(orders.businessDate, await businessToday(ctx)), inArray(orders.paymentState, Object.keys(STATE_WORDS) as PaymentState[])))
     .orderBy(desc(orders.createdAt))
     .limit(limit);
   if (!rows.length) return [];

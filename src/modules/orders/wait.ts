@@ -66,11 +66,13 @@ export function fitWait(samples: { waiting: number; minutes: number }[]): WaitMo
   return { baseMinutes: half(base), perOrderMinutes: half(per) };
 }
 
-/** Status ids that count as made: the ready status (the last one before a closed one, as on the KDS) and after. */
+/**
+ * Status ids that count as made: the closed ones (agreed in #25, question 7). An order is waiting until it's handed
+ * over; "the last open status" used to count, but with New, Preparing, Collected that was Preparing, so ten orders on
+ * the grill read as no wait (#50, B4).
+ */
 export function madeStatusIds(statuses: { id: string; sort: number; closed: boolean }[]): Set<string> {
-  const sorted = [...statuses].sort((a, b) => a.sort - b.sort);
-  const ready = sorted.filter((s) => !s.closed).at(-1);
-  return new Set(sorted.filter((s) => s.closed || (ready && s.sort >= ready.sort)).map((s) => s.id));
+  return new Set(statuses.filter((s) => s.closed).map((s) => s.id));
 }
 
 export type BusyLevel = 'quiet' | 'normal' | 'busy';

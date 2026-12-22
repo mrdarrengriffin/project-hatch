@@ -43,14 +43,13 @@ describe('waiting time', () => {
     expect(fitWait(samples)).toEqual({ baseMinutes: 8, perOrderMinutes: 0 });
   });
 
-  it('treats the ready status and anything after it as made', () => {
+  it('counts an order as made only once it reaches a closed status (#50, B4)', () => {
     const ids = madeStatusIds([
       { id: 'new', sort: 1, closed: false },
-      { id: 'cooking', sort: 2, closed: false },
-      { id: 'ready', sort: 3, closed: false },
-      { id: 'collected', sort: 4, closed: true },
+      { id: 'preparing', sort: 2, closed: false },
+      { id: 'collected', sort: 3, closed: true },
     ]);
-    expect([...ids].sort()).toEqual(['collected', 'ready']);
+    expect([...ids]).toEqual(['collected']);
   });
 
 });

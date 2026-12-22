@@ -3,6 +3,8 @@ import { settings, type SettingsScope } from '~/db/schema';
 import type { Ctx } from '~/server/context';
 import { AppError } from '~/server/errors';
 import { cleanOverrides, resolveSettings, SCOPES, type SettingsGroup, type SettingsOf } from './resolve';
+import { businessSettings } from './groups';
+import { businessDate } from '~/server/time';
 
 /** Where a reading applies: the brand, location and device it is for (each optional). */
 export interface ScopeChain {
@@ -82,4 +84,14 @@ export async function saveOverrides(
       target: [settings.tenantId, settings.scope, settings.scopeId, settings.group],
       set: { values: clean, updatedBy: ctx.user?.id ?? null, updatedAt: new Date() },
     });
+}
+
+/** The business's "Business day starts at" (#50, A4): before it, the London clock still counts as the day before. */
+export async function dayStartsAt(ctx: Ctx): Promise<string> {
+  return (await getSettings(ctx, businessSettings)).dayStartsAt;
+}
+
+/** The business's trading day now (or at `at`): what "today" means in its admin, reports and order numbers. */
+export async function businessToday(ctx: Ctx, at: Date = new Date()): Promise<string> {
+  return businessDate(at, await dayStartsAt(ctx));
 }

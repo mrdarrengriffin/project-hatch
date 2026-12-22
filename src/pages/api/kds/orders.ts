@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { businessToday } from '~/modules/settings/service';
 import { ctxFrom } from '~/server/context';
 import type { TicketData } from '~/client/kds/ticket';
 import { listStock } from '~/modules/inventory/service';
@@ -18,7 +19,6 @@ import { cardMachineMakes } from '~/modules/payments/terminals';
 import { paymentProvider } from '~/providers/payments';
 import { currentNotice } from '~/modules/platform/service';
 import { canTakeCard, cardSimulated, listTerminals } from '~/modules/payments/terminals';
-import { businessDate } from '~/server/time';
 import { KDS_CHANNEL_TABS } from '~/modules/orders/channels';
 const kdsTab = (c: string) => KDS_CHANNEL_TABS[c as keyof typeof KDS_CHANNEL_TABS] ?? c;
 
@@ -59,7 +59,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
   const [queued, printed, kioskOrders, terminals, mode, pay, screens, pairing, access] = await Promise.all([
     waitingJobs(ctx, printerIds),
     printStats(ctx, printerIds, new Date(Date.now() - 24 * 3600_000)),
-    ordersByKiosk(ctx, businessDate()),
+    businessToday(ctx).then((today) => ordersByKiosk(ctx, today)),
     listTerminals(ctx),
     activeEnvironment(ctx),
     getSettings(ctx, paymentSettings, chain),

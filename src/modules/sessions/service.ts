@@ -7,7 +7,9 @@ import { AppError } from '~/server/errors';
 import { businessDate } from '~/server/time';
 import { notifyTruck } from '~/modules/live/notify';
 import { getLocation } from '~/modules/tenancy/service';
-import { getOverrides, getSettings, saveOverrides } from '~/modules/settings/service';
+import { businessToday, dayStartsAt, getOverrides, getSettings, saveOverrides } from '~/modules/settings/service';
+import { tenants } from '~/db/schema';
+import { ctxForTenant } from '~/server/context';
 import { orderingSettings } from '~/modules/settings/groups';
 
 export type TradingSession = typeof tradingSessions.$inferSelect;
@@ -69,7 +71,7 @@ export async function orderingState(ctx: Ctx, brandId: string, now = new Date())
   const session = await currentSession(ctx, brandId, now);
   if (session) return { state: session.state === 'paused' ? 'paused' : 'open', session, pausedUntil: session.pausedUntil };
   const last = await lastSession(ctx, brandId);
-  const closedToday = last?.state === 'closed' && last.businessDate === businessDate(now) && last.closedBy !== null;
+  const closedToday = last?.state === 'closed' && last.businessDate === (await businessToday(ctx, now)) && last.closedBy !== null;
   return { state: closedToday ? 'closed' : 'open', session: null, pausedUntil: null };
 }
 
@@ -88,7 +90,8 @@ export async function openSession(ctx: Ctx, brandId: string, locationId: string 
       tenantId: ctx.tenantId,
       brandId,
       locationId,
-      businessDate: businessDate(),
+      // The session owns its business day (#50, A4): its orders take this date and one run of numbers, even past midnight.
+      businessDate: await businessToday(ctx),
       openedAt: new Date(),
       openedBy: auto ? null : (ctx.user?.id ?? null),
       openingFloatPence: floatPence,
@@ -170,13 +173,25 @@ export async function closeSession(ctx: Ctx, brandId: string, countedCashPence: 
   return closed!;
 }
 
-/** Cron: close sessions left open from an earlier business day (closedBy null = closed by the system). */
-export async function closeStaleSessions(db: Db, today = businessDate()): Promise<number> {
-  const stale = await db
-    .update(tradingSessions)
-    .set({ state: 'closed', pausedUntil: null, closedAt: new Date() })
-    .where(and(ne(tradingSessions.state, 'closed'), lt(tradingSessions.businessDate, today)))
-    .returning({ id: tradingSessions.id, tenantId: tradingSessions.tenantId });
+/**
+ * Cron: close sessions left open from an earlier business day (closedBy null = closed by the system). Each business's
+ * day turns at its own "Business day starts at" (#50, A4), so a shift past midnight isn't cut in two.
+ */
+export async function closeStaleSessions(db: Db, now = new Date()): Promise<number> {
+  const open = await db.selectDistinct({ tenantId: tradingSessions.tenantId }).from(tradingSessions).where(ne(tradingSessions.state, 'closed'));
+  const stale: { id: string; tenantId: string }[] = [];
+  for (const { tenantId } of open) {
+    const tenant = await db.query.tenants.findFirst({ where: eq(tenants.id, tenantId) });
+    if (!tenant) continue;
+    const today = businessDate(now, await dayStartsAt(ctxForTenant(db, tenant)));
+    stale.push(
+      ...(await db
+        .update(tradingSessions)
+        .set({ state: 'closed', pausedUntil: null, closedAt: new Date() })
+        .where(and(eq(tradingSessions.tenantId, tenantId), ne(tradingSessions.state, 'closed'), lt(tradingSessions.businessDate, today)))
+        .returning({ id: tradingSessions.id, tenantId: tradingSessions.tenantId })),
+    );
+  }
   // In parts: many businesses' sessions would pass D1's limit of values in one statement (#48, A2).
   for (const part of insertParts(stale.map((s) => ({ tenantId: s.tenantId, sessionId: s.id, kind: 'auto_closed' as const, at: new Date() })))) {
     await db.insert(sessionEvents).values(part);

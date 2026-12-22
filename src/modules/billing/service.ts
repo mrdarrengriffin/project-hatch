@@ -2,8 +2,7 @@ import { and, desc, eq, ne } from 'drizzle-orm';
 import { reportProblem } from '~/modules/problems/service';
 import { billingAccounts, invoices, tenants } from '~/db/schema';
 import { buildReport } from '~/modules/reports/service';
-import { getSettings } from '~/modules/settings/service';
-import { businessSettings } from '~/modules/settings/groups';
+import { dayStartsAt } from '~/modules/settings/service';
 import { platformSetting, savePlatformSetting } from '~/modules/platform/service';
 import { ctxForTenant, type Ctx } from '~/server/context';
 import type { Db } from '~/server/db';
@@ -71,7 +70,7 @@ async function takings(ctx: Ctx, from: string, to: string): Promise<number> {
 export async function feeSoFar(ctx: Ctx, now = Date.now()): Promise<{ from: string; to: string; figures: MonthFigures; account: BillingAccount; vatBp: number } | null> {
   const account = await billingAccount(ctx.db, ctx.tenantId);
   if (!account?.on) return null;
-  const today = businessDate(new Date(now));
+  const today = businessDate(new Date(now), await dayStartsAt(ctx));
   const dates = billedDates(today.slice(0, 7), account.billFrom);
   if (!dates || dates.from > today) return null;
   const { vatBp } = await platformBilling(ctx.db);
@@ -114,8 +113,7 @@ async function issueOne(db: Db, account: BillingAccount, platform: Awaited<Retur
   const tenant = await db.query.tenants.findFirst({ where: eq(tenants.id, account.tenantId) });
   if (!tenant) return false;
   const ctx = ctxForTenant(db, tenant);
-  const { dayStartsAt } = await getSettings(ctx, businessSettings);
-  const period = previousMonth(businessDate(new Date(now - ISSUE_AFTER_MS), dayStartsAt));
+  const period = previousMonth(businessDate(new Date(now - ISSUE_AFTER_MS), await dayStartsAt(ctx)));
   const done = await db.query.invoices.findFirst({
     where: and(eq(invoices.tenantId, account.tenantId), eq(invoices.period, period), ne(invoices.status, 'void')),
     columns: { id: true },

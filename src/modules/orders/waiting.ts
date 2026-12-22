@@ -6,22 +6,26 @@ import { getSettings } from '~/modules/settings/service';
 import { orderingSettings } from '~/modules/settings/groups';
 import { inTestMode } from '~/modules/payments/connections';
 import { londonHour } from '~/server/time';
+import { currentSession } from '~/modules/sessions/service';
 import { busyBadge, estimateMinutes, fitWait, madeStatusIds, samplesFrom, type Badge, type MadeOrder, type WaitModel } from './wait';
 
-/** Orders still being made count as waiting if they were placed within this long. */
-const WAITING_WINDOW_MS = 12 * 3600_000;
 /** How far back the learning looks. */
 const LEARN_DAYS = 28;
 /** A brand's learned numbers are refreshed once they're this old (the job runs every few minutes). */
 const RELEARN_AFTER_MS = 20 * 3600_000;
 const PLACED: string[] = ['awaiting_cash', 'awaiting_card', 'awaiting_payment', 'paid', 'part_refunded', 'comped'];
 
-/** Orders in the kitchen right now: placed, not yet at the ready status or later. */
+/**
+ * Orders in the kitchen right now: placed in the trading session that's open, not yet at a closed status (#50, B4).
+ * A ticket left from last night doesn't count this morning, and only today's orders are read.
+ */
 export async function ordersWaiting(ctx: Ctx, brandId: string): Promise<number> {
-  const [statuses, test] = await Promise.all([
+  const [statuses, test, session] = await Promise.all([
     ctx.db.select({ id: orderStatuses.id, sort: orderStatuses.sort, closed: orderStatuses.closed }).from(orderStatuses).where(eq(orderStatuses.tenantId, ctx.tenantId)),
     inTestMode(ctx),
+    currentSession(ctx, brandId),
   ]);
+  if (!session) return 0;
   const made = [...madeStatusIds(statuses)];
   const rows = await ctx.db
     .select({ id: orders.id })
@@ -30,9 +34,9 @@ export async function ordersWaiting(ctx: Ctx, brandId: string): Promise<number> 
       and(
         eq(orders.tenantId, ctx.tenantId),
         eq(orders.brandId, brandId),
+        eq(orders.sessionId, session.id),
         eq(orders.test, test),
         inArray(orders.paymentState, PLACED as never[]),
-        gte(orders.placedAt, new Date(Date.now() - WAITING_WINDOW_MS)),
         ...(made.length ? [notInArray(orders.statusId, made)] : []),
       ),
     );

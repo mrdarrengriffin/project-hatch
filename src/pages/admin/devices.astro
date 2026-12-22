@@ -1,4 +1,5 @@
 ---
+import { businessToday } from '~/modules/settings/service';
 import AdminShell from '~/components/AdminShell.astro';
 import { ctxFrom } from '~/server/context';
 import { isOnline, listDevices, listKiosks, listPairing, listPending, ordersByKiosk, PAIR_TTL_MS } from '~/modules/devices/service';
@@ -12,7 +13,6 @@ import { orderingState } from '~/modules/sessions/service';
 import { getSettings } from '~/modules/settings/service';
 import { paymentSettings } from '~/modules/settings/groups';
 import { signalWord } from '~/providers/payments/health';
-import { businessDate } from '~/server/time';
 import { currentBrand } from '~/modules/tenancy/service';
 
 /**
@@ -38,7 +38,7 @@ const printerIds = printers.map((p) => p.id);
 const [queued, printed, kioskOrders, ordering, makes, cardMakes] = await Promise.all([
   waitingJobs(ctx, printerIds),
   printStats(ctx, printerIds, new Date(Date.now() - 24 * 3600_000)),
-  ordersByKiosk(ctx, businessDate()),
+  businessToday(ctx).then((today) => ordersByKiosk(ctx, today)),
   orderingState(ctx, brand.id),
   printerMakes(ctx, Astro.url.origin),
   cardMachineMakes(ctx, provider),

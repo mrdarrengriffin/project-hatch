@@ -3,6 +3,7 @@ import { adjustments, orderLines, orders, payments, refunds, tradingSessions } f
 import type { Ctx } from '~/server/context';
 import { notFound } from '~/server/errors';
 import { businessDate } from '~/server/time';
+import { dayStartsAt } from '~/modules/settings/service';
 import { inChunks } from '~/server/chunks';
 import { listOrders } from '~/modules/orders/service';
 import { expectedCash, splitTestOrders, summarise, type ReportRefund, type Summary } from './summarise';
@@ -60,9 +61,10 @@ async function refundsMadeIn(ctx: Ctx, scope: ReportScope): Promise<ReportRefund
     .innerJoin(payments, eq(payments.id, refunds.paymentId))
     .innerJoin(orders, eq(orders.id, payments.orderId))
     .where(and(...where));
+  const startsAt = await dayStartsAt(ctx);
   return rows
     .filter(({ refund }) => {
-      const day = businessDate(refund.createdAt);
+      const day = businessDate(refund.createdAt, startsAt);
       return (!scope.from || day >= scope.from) && (!scope.to || day <= scope.to);
     })
     .map(({ refund, tender, order }) => ({ tender, amountPence: refund.amountPence, state: refund.state, order }));

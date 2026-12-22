@@ -927,3 +927,14 @@ whichever day the order was from, so a cash refund today is in today's cash-up a
 figures stay with the original order. Together: money taken − money given back = net sales. Billing's takings follow
 the same rule, so a refund after an invoice is credited on the next one (B6). The VAT treatment should be checked
 with whoever does the returns.
+
+### D72. The business day is real; an order waits until it's handed over
+Agreed 2026-12-22 (#50, A4 and B4, audit #25 questions 2 and 7). **"Business day starts at"** (default 04:00) now
+does what it says: before it, the London clock still counts as the day before. A **trading session owns its business
+date** and its run of order numbers: its orders take its date, so a shift that opens at 6pm and trades past midnight
+is one day, one run of numbers (they never restart mid-shift) and one cash-up. The night close shuts a session once
+its business's own day has turned, and the admin's "today" (Today, Orders, Reports, Devices) follows the same day.
+**The waiting time** counts an order as waiting until it reaches a **closed** status (Collected), not "the last open
+status": with New, Preparing, Collected that was Preparing, so ten orders on the grill read as no wait. Only orders in
+the open session count, so a ticket left from last night doesn't. The nightly learning uses the same rule, so it now
+learns time to hand over.
