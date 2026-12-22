@@ -41,6 +41,8 @@ One feature at a time, in this order (agreed 2026-12-18). New ideas join the end
     the legacy importer then merges such products.
 11. **AI photos: scenes, warm style, option photos** (#15): choose a scene when enhancing (studio, oak table, dark
     slate, at the truck…), the warm style, photos for options; lab the scenes first.
+12. **Device status live, and notifications** (#45): device status updates by itself in the admin and on the KDS;
+    one set of notifications shown as a log in the admin and as alerts on the KDS during service.
 
 Open question: how Hatch charges businesses (#23), helped by research comparing UK card providers (#24, a brief for another researcher).
 
