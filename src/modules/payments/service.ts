@@ -4,7 +4,7 @@ import { orderEvents, orders, payments, refunds, tenants } from '~/db/schema';
 import { ctxForTenant, type Ctx } from '~/server/context';
 import { AppError, notFound } from '~/server/errors';
 import { notifyTruck } from '~/modules/live/notify';
-import { eventValues, getOrder, markOrderFailed, placeOrder, type Order } from '~/modules/orders/service';
+import { eventValues, getOrder, markOrderFailed, placeOrder, PLACED_STATES, type Order } from '~/modules/orders/service';
 import { getSettings } from '~/modules/settings/service';
 import { paymentSettings } from '~/modules/settings/groups';
 import { ProviderError, type CheckoutResult, type ProviderId, type RefundResult } from '~/providers/payments/types';
@@ -92,10 +92,29 @@ export async function completeTerminalPayment(ctx: Ctx, orderId: string, provide
     .set({ state: 'completed', providerPaymentId, tipPence, completedAt: new Date() })
     .where(and(eq(payments.tenantId, ctx.tenantId), eq(payments.orderId, orderId), eq(payments.tender, 'card_terminal'), eq(payments.state, 'pending')))
     .returning();
-  if (!payment) return getOrder(ctx, orderId);
+  if (!payment) {
+    // Already recorded (a repeated webhook, or the kiosk's check). If the last attempt stopped before the order reached
+    // the kitchen, this one finishes it (#49, A6).
+    const done = await ctx.db.query.payments.findFirst({
+      where: and(eq(payments.tenantId, ctx.tenantId), eq(payments.orderId, orderId), eq(payments.tender, 'card_terminal'), eq(payments.state, 'completed')),
+    });
+    return done ? placePaid(ctx, orderId) : getOrder(ctx, orderId);
+  }
   if (tipPence) await ctx.db.update(orders).set({ tipPence }).where(eq(orders.id, orderId));
   await ctx.db.insert(orderEvents).values(eventValues(ctx, orderId, 'paid', { tender: 'card_terminal', amountPence: payment.amountPence, tipPence }));
-  return placeOrder(ctx, orderId, 'paid');
+  return placePaid(ctx, orderId);
+}
+
+/**
+ * Send a card-paid order to the kitchen. If it can't go (the kiosk had already given up on it as failed), the money
+ * was still taken: that's reported, so someone can serve or refund the customer (#49, A6).
+ */
+async function placePaid(ctx: Ctx, orderId: string) {
+  const order = await placeOrder(ctx, orderId, 'paid');
+  if (!PLACED_STATES.includes(order.paymentState)) {
+    await reportProblem(ctx.db, ctx.tenantId, 'payments', `A card payment went through for an order that isn’t in the kitchen (it’s marked ${order.paymentState}): serve or refund the customer`);
+  }
+  return order;
 }
 
 export async function failTerminalPayment(ctx: Ctx, orderId: string, state: 'failed' | 'cancelled') {
@@ -112,6 +131,8 @@ export async function failTerminalPayment(ctx: Ctx, orderId: string, state: 'fai
  * the kiosk offers the basket again. Pending: still in progress. Idempotent.
  */
 export async function settleCheckout(ctx: Ctx, payment: Payment, checkout: CheckoutResult) {
+  // Recorded already: make sure its order reached the kitchen (a failure part-way last time), then nothing more (#49, A6).
+  if (payment.state === 'completed' && checkout.status === 'completed') return void (await completeTerminalPayment(ctx, payment.orderId, checkout.paymentId));
   if (payment.state !== 'pending') return;
   if (checkout.status === 'completed') {
     let tipPence = 0;

@@ -105,18 +105,6 @@ export async function getOrder(ctx: Ctx, orderId: string): Promise<Order | null>
   return (await ctx.db.query.orders.findFirst({ where: and(eq(orders.tenantId, ctx.tenantId), eq(orders.id, orderId)) })) ?? null;
 }
 
-async function allocateOrderNumber(ctx: Ctx, brandId: string, date: string): Promise<number> {
-  const [row] = await ctx.db
-    .insert(orderCounters)
-    .values({ tenantId: ctx.tenantId, brandId, businessDate: date, last: 1 })
-    .onConflictDoUpdate({
-      target: [orderCounters.brandId, orderCounters.businessDate],
-      set: { last: sql`CASE WHEN ${orderCounters.last} >= ${MAX_ORDER_NUMBER} THEN 1 ELSE ${orderCounters.last} + 1 END` },
-    })
-    .returning({ last: orderCounters.last });
-  return row!.last;
-}
-
 export async function listStatuses(ctx: Ctx): Promise<OrderStatus[]> {
   return ctx.db.select().from(orderStatuses).where(eq(orderStatuses.tenantId, ctx.tenantId)).orderBy(asc(orderStatuses.sort));
 }
@@ -125,36 +113,57 @@ export async function listStatuses(ctx: Ctx): Promise<OrderStatus[]> {
  * Send an `open` order to the kitchen as paid (card), awaiting cash or card at the window, or comped: number it, give it the first
  * status, take its stock, tell the KDS. Idempotent: only the first call for an open order does anything, so a
  * repeated webhook is harmless. Returns the order either way.
+ *
+ * The claim, its number and its status are one batch (one transaction in D1), so a failure part-way can't leave an
+ * order taken but unnumbered (#49, A6). A card payment that completes late may also place an order the cron expired
+ * while the customer waited: the money was taken, so the food is owed.
  */
 export async function placeOrder(ctx: Ctx, orderId: string, state: 'paid' | 'awaiting_cash' | 'awaiting_card' | 'awaiting_payment' | 'comped', opts: { print?: boolean } = {}): Promise<Order> {
-  const claimed = await ctx.db
-    .update(orders)
-    .set({ paymentState: state, placedAt: new Date() })
-    .where(and(eq(orders.tenantId, ctx.tenantId), eq(orders.id, orderId), eq(orders.paymentState, 'open')))
-    .returning();
-  const order = claimed[0];
-  if (!order) {
-    const existing = await getOrder(ctx, orderId);
-    if (!existing) throw notFound('Order');
-    return existing;
-  }
+  const current = await getOrder(ctx, orderId);
+  if (!current) throw notFound('Order');
+  const claimable: PaymentState[] = state === 'paid' ? ['open', 'expired'] : ['open'];
+  if (!claimable.includes(current.paymentState)) return current;
   const date = businessDate();
-  const number = await allocateOrderNumber(ctx, order.brandId, date);
   const first = (await listStatuses(ctx)).find((s) => !s.closed);
-  const [placed] = await ctx.db.batch([
+  const claimableNow = and(eq(orders.tenantId, ctx.tenantId), eq(orders.id, orderId), inArray(orders.paymentState, claimable));
+  const now = new Date();
+  const [, claimed] = await ctx.db.batch([
+    // The next number for the brand's day, taken only if the order can still be claimed: a repeat skips no number.
+    ctx.db
+      .insert(orderCounters)
+      .select(
+        ctx.db
+          .select({ tenantId: sql<string>`${ctx.tenantId}`.as('tenant_id'), brandId: sql<string>`${current.brandId}`.as('brand_id'), businessDate: sql<string>`${date}`.as('business_date'), last: sql<number>`1`.as('last') })
+          .from(orders)
+          .where(claimableNow),
+      )
+      .onConflictDoUpdate({
+        target: [orderCounters.brandId, orderCounters.businessDate],
+        set: { last: sql`CASE WHEN ${orderCounters.last} >= ${MAX_ORDER_NUMBER} THEN 1 ELSE ${orderCounters.last} + 1 END` },
+      }),
     ctx.db
       .update(orders)
-      .set({ number, businessDate: date, statusId: first?.id ?? null, statusChangedAt: new Date() })
-      .where(eq(orders.id, orderId))
+      .set({
+        paymentState: state,
+        placedAt: now,
+        number: sql`(SELECT ${orderCounters.last} FROM ${orderCounters} WHERE ${orderCounters.brandId} = ${current.brandId} AND ${orderCounters.businessDate} = ${date})`,
+        businessDate: date,
+        statusId: first?.id ?? null,
+        statusChangedAt: now,
+      })
+      .where(claimableNow)
       .returning(),
-    ctx.db.insert(orderEvents).values(eventValues(ctx, orderId, 'placed', { as: state, number })),
   ]);
-  // Optional features that react to a placed order hook in here (D55).
+  const order = claimed[0];
+  // Another request placed it a moment ago.
+  if (!order) return (await getOrder(ctx, orderId))!;
+  await ctx.db.insert(orderEvents).values(eventValues(ctx, orderId, 'placed', { as: state, number: order.number, ...(current.paymentState === 'expired' && { revived: true }) }));
+  // Optional features that react to a placed order hook in here (D55). Each records its own failure.
   await takeOrderStock(ctx, order.brandId, orderId, order.stockUsed);
   // Dev sample orders skip the printer (a real one may be polling the dev server).
   if (opts.print !== false) await printNewOrder(ctx, orderId, order.brandId);
   await notifyTruck(ctx.tenantId, { type: 'order.changed', brandId: order.brandId, orderId });
-  return placed[0]!;
+  return order;
 }
 
 /** A card payment failed or was cancelled: the order never reaches the kitchen. */
