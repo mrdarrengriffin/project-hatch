@@ -54,6 +54,8 @@ One feature at a time, in this order (agreed 2026-12-18). New ideas join the end
     slate, at the truck…), the warm style, photos for options; lab the scenes first.
 12. **Device status live, and notifications** (#45): device status updates by itself in the admin and on the KDS;
     one set of notifications shown as a log in the admin and as alerts on the KDS during service.
+13. **Receipt preview** (#53): see a receipt exactly as it prints, at the paper's real width, in the receipt
+    settings and on an order; lab the look first.
 
 Open question: how Hatch charges businesses (#23), helped by research comparing UK card providers (#24, a brief for another researcher).
 
