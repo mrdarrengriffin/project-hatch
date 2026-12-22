@@ -102,7 +102,7 @@ what went wrong in each round:
 **No special settings per photo**: every decision about a photo is made automatically.
 
 1. **Check the photo first** (cheap vision model, fractions of a penny; tested below): is the whole dish in view or is it a
-   close-up? Is it too small (under 600 px) or blurry? Small or blurry photos get a friendly "a larger, sharper
+   close-up? Is it too small (under 400 px) or blurry? Small or blurry photos get a friendly "a larger, sharper
    photo will give a much better result" instead of a poor enhancement (and don't use up an allowance).
 2. **Pick the prompt from the check:** normal photo, studio prompt (white, or transparent on models that support
    it); close-up, the close-up prompt.
@@ -133,9 +133,10 @@ The 11 photos plus two made blurry on purpose, three Cloudflare vision models, o
   1,200 tokens a check, well under a penny; 1-6 s (once 19 s).
 - Mistral Small 3.1 is quicker (about 1 s) but got 10 of 13 (it called the plantain and the patty on steel cut off).
   Gemma 4 spent its whole answer thinking and gave no JSON.
-- **Size** is read from the file's header in code. The shorter side must be at least **600 px** (not 800): stored
-  photos are at most 1,200 px on the long side, so a 4:3 phone photo is 1,200 × 900; the photos that came back with
-  invented texture were 456-531 px.
+- **Size** is read from the file's header in code. The shorter side must be at least **400 px**: stored photos are
+  at most 1,200 px on the long side, so a 4:3 phone photo is 1,200 × 900. The photos that came back with invented
+  texture were 456-531 px, so the limit was 600 px at first; lowered to 400 px (2026-12-22) because imported menus
+  had many photos of 420-540 px, and the owner sees the result before keeping it.
 
 ## As built (2026-12-18, D52)
 

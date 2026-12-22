@@ -9,8 +9,11 @@ import type { ImageType } from '~/server/media/images';
 /** The vision model for the check: right on 12 of 13 test photos, about £0.0003 a check (`docs/ai-photos.md`). */
 export const CHECK_MODEL = '@cf/meta/llama-4-scout-17b-16e-instruct';
 
-/** Shorter side, in pixels, below which models invent texture (the 456 px stew in the tests). */
-export const MIN_PHOTO_SIDE = 600;
+/**
+ * Shorter side, in pixels, below which a photo is turned away. Models invent some texture from about 530 px down (the
+ * 456 px stew in the tests), but the owner sees the result before keeping it, so only the tiniest are refused.
+ */
+export const MIN_PHOTO_SIDE = 400;
 
 export interface PhotoCheck {
   food: boolean;
