@@ -76,6 +76,8 @@ export interface PrinterHooks {
   takeJob(printerId: string, jobId: string | null): Promise<{ data: PrinterData; job: PrinterJob } | null>;
   /** The printer says how a job went; a failure is tried again a few times. */
   finishJob(printerId: string, jobId: string | null, ok: boolean, result: string): Promise<void>;
+  /** A job that can't be printed at all (it won't render): failed now, not tried again, and reported (#51). */
+  dropJob(printerId: string, jobId: string, reason: string, err: unknown): Promise<void>;
   /** Keep a failure for the health board (it never stops printing). */
   problem(message: string, err: unknown): Promise<void>;
 }

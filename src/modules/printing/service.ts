@@ -108,6 +108,10 @@ export function printerHooks(ctx: Ctx, provider: PrinterProvider): PrinterHooks 
       const device = await printerById(ctx, printerId);
       if (device) await finishJob(ctx, device, jobId, ok, result);
     },
+    async dropJob(printerId, jobId, reason, err) {
+      const device = await printerById(ctx, printerId);
+      if (device) await giveUp(ctx, device, jobId, reason, err);
+    },
     problem: (message, err) => reportProblem(ctx.db, ctx.tenantId, 'printing', message, err),
   };
 }
@@ -128,14 +132,35 @@ async function printerById(ctx: Ctx, printerId: string): Promise<Device | null> 
   return (await ctx.db.query.devices.findFirst({ where: and(eq(devices.tenantId, ctx.tenantId), eq(devices.kind, 'printer'), eq(devices.externalId, printerId)) })) ?? null;
 }
 
-/** The printer fetches a job: the one named by its token, else its next one. */
+/**
+ * The printer fetches a job: the one named by its token, else its next one. A job already sent MAX_ATTEMPTS times
+ * without a confirmation is given up (and reported), so it can't hold up the jobs behind it forever (#51).
+ */
 async function takeJob(ctx: Ctx, device: Device, token: string | null): Promise<PrintJob | null> {
-  const job = token
-    ? await ctx.db.query.printJobs.findFirst({ where: and(eq(printJobs.id, token), eq(printJobs.deviceId, device.id)) })
-    : await nextJob(ctx, device);
-  if (!job || !['queued', 'sent'].includes(job.state)) return null;
-  await ctx.db.update(printJobs).set({ state: 'sent', attempts: job.attempts + 1 }).where(eq(printJobs.id, job.id));
-  return job;
+  for (let skipped = 0; skipped <= 5; skipped++) {
+    const job = token
+      ? await ctx.db.query.printJobs.findFirst({ where: and(eq(printJobs.id, token), eq(printJobs.deviceId, device.id)) })
+      : await nextJob(ctx, device);
+    if (!job || !['queued', 'sent'].includes(job.state)) return null;
+    if (job.attempts >= MAX_ATTEMPTS) {
+      await giveUp(ctx, device, job.id, `Sent ${job.attempts} times without the printer confirming it`);
+      if (token) return null;
+      continue;
+    }
+    await ctx.db.update(printJobs).set({ state: 'sent', attempts: job.attempts + 1 }).where(eq(printJobs.id, job.id));
+    return job;
+  }
+  return null;
+}
+
+/** Stop trying a job: failed, with why, and on the health board. */
+async function giveUp(ctx: Ctx, device: Device, jobId: string, reason: string, err?: unknown) {
+  const [job] = await ctx.db
+    .update(printJobs)
+    .set({ state: 'failed', result: reason.slice(0, 200) })
+    .where(and(eq(printJobs.id, jobId), eq(printJobs.deviceId, device.id), inArray(printJobs.state, ['queued', 'sent'])))
+    .returning({ kind: printJobs.kind, orderId: printJobs.orderId });
+  if (job) await reportProblem(ctx.db, ctx.tenantId, 'printing', `${device.name}: a ${job.kind} wasn’t printed. ${reason}.`, err);
 }
 
 /** The printer reports how the job went (its provider says whether it printed). Failures are retried, up to MAX_ATTEMPTS. */

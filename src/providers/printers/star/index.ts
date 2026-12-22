@@ -68,7 +68,15 @@ export const starPrinters: PrinterProvider = {
     if (request.method !== 'GET') return new Response(null, { status: 405 });
     const taken = await hooks.takeJob(mac, token);
     if (!taken) return new Response(null, { status: 404 });
-    const { contentType, body, headers } = renderJob(taken.job.document, star(taken.data), url.searchParams.get('type'));
+    let rendered;
+    try {
+      rendered = renderJob(taken.job.document, star(taken.data), url.searchParams.get('type'));
+    } catch (err) {
+      // Rendering is the same every time: fail the job now so the ones behind it print (#51).
+      await hooks.dropJob(mac, taken.job.id, 'Couldn’t be laid out for this printer', err);
+      return new Response(null, { status: 404 });
+    }
+    const { contentType, body, headers } = rendered;
     return new Response(body as Uint8Array<ArrayBuffer>, { headers: { ...headers, 'Content-Type': contentType, 'Cache-Control': 'no-store' } });
   },
 };

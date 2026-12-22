@@ -25,6 +25,9 @@ function fakeCore(opts: { job?: PrinterJob | null; fail?: boolean } = {}) {
     async finishJob(id, jobId, ok, result) {
       calls.push(`finishJob ${id} ${jobId} ${ok} ${result}`);
     },
+    async dropJob(id, jobId, reason) {
+      calls.push(`dropJob ${id} ${jobId} ${reason}`);
+    },
     async problem(message) {
       calls.push(`problem ${message}`);
     },
@@ -63,6 +66,12 @@ describe('Star CloudPRNT protocol', () => {
     expect((await starPrinters.handle(new Request(`${BASE}?mac=${MAC}&token=job-1`), fakeCore({ job: null }).hooks)).status).toBe(404);
   });
 
+  it("drops a job that can't be laid out, so the ones behind it print (#51)", async () => {
+    const core = fakeCore({ job: { id: 'job-bad', document: null as never } });
+    const res = await starPrinters.handle(new Request(`${BASE}?mac=${MAC}&token=job-bad&type=text/plain`), core.hooks);
+    expect(res.status).toBe(404);
+    expect(core.calls).toEqual([`takeJob ${MAC} job-bad`, `dropJob ${MAC} job-bad Couldn’t be laid out for this printer`]);
+  });
   it('reports how a job printed, by DELETE or by GET with delete', async () => {
     const core = fakeCore();
     await starPrinters.handle(new Request(`${BASE}?mac=${MAC}&token=job-1&code=200%20OK`, { method: 'DELETE' }), core.hooks);
