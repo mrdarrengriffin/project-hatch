@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, gte, inArray, isNotNull, lt, or, sql, type SQL } from 'drizzle-orm';
+import { inChunks, insertParts } from '~/server/chunks';
 import type { BatchItem } from 'drizzle-orm/batch';
 import {
   adjustments,
@@ -82,8 +83,9 @@ export async function createOrder(ctx: Ctx, input: NewOrder): Promise<Order> {
     const lineId = crypto.randomUUID();
     const { modifiers, ...fields } = line;
     writes.push(ctx.db.insert(orderLines).values({ id: lineId, tenantId: ctx.tenantId, orderId, sort: i, ...fields }));
-    if (modifiers.length) {
-      writes.push(ctx.db.insert(orderLineModifiers).values(modifiers.map((m, j) => ({ tenantId: ctx.tenantId, lineId, sort: j, ...m }))));
+    // In parts: a line with many extras would pass D1's limit of values in one statement (#48, A2).
+    for (const part of insertParts(modifiers.map((m, j) => ({ tenantId: ctx.tenantId, lineId, sort: j, ...m })))) {
+      writes.push(ctx.db.insert(orderLineModifiers).values(part));
     }
   });
   writes.push(ctx.db.insert(orderEvents).values(eventValues(ctx, orderId, 'created', { channel: input.channel }, input.deviceId)));
@@ -97,7 +99,7 @@ export async function orderByCheckoutKey(ctx: Ctx, key: string): Promise<Order |
 }
 
 /** The database refused a second order with the same checkout key: the same checkout arrived twice at once. */
-export const isRepeatCheckout = (e: unknown) => String((e as { message?: string; cause?: { message?: string } })?.cause?.message ?? (e as Error)?.message ?? e).includes('checkout_key');
+export const isRepeatCheckout = (e: unknown) => /UNIQUE constraint failed: [^\n]*checkout_key/.test(String((e as { cause?: unknown })?.cause ?? e));
 
 export async function getOrder(ctx: Ctx, orderId: string): Promise<Order | null> {
   return (await ctx.db.query.orders.findFirst({ where: and(eq(orders.tenantId, ctx.tenantId), eq(orders.id, orderId)) })) ?? null;
@@ -176,15 +178,20 @@ export interface Ticket {
 
 async function linesFor(ctx: Ctx, orderIds: string[]) {
   if (!orderIds.length) return new Map<string, TicketLine[]>();
-  const [lines, mods] = await ctx.db.batch([
-    ctx.db.select().from(orderLines).where(and(eq(orderLines.tenantId, ctx.tenantId), inArray(orderLines.orderId, orderIds))).orderBy(asc(orderLines.sort)),
-    ctx.db
-      .select({ m: orderLineModifiers })
-      .from(orderLineModifiers)
-      .innerJoin(orderLines, eq(orderLines.id, orderLineModifiers.lineId))
-      .where(and(eq(orderLineModifiers.tenantId, ctx.tenantId), inArray(orderLines.orderId, orderIds)))
-      .orderBy(asc(orderLineModifiers.sort)),
+  // A busy KDS can show more orders than D1 takes values in one statement: in parts (#48, A2).
+  const parts = await inChunks(orderIds, async (ids) => [
+    await ctx.db.batch([
+      ctx.db.select().from(orderLines).where(and(eq(orderLines.tenantId, ctx.tenantId), inArray(orderLines.orderId, ids))).orderBy(asc(orderLines.sort)),
+      ctx.db
+        .select({ m: orderLineModifiers })
+        .from(orderLineModifiers)
+        .innerJoin(orderLines, eq(orderLines.id, orderLineModifiers.lineId))
+        .where(and(eq(orderLineModifiers.tenantId, ctx.tenantId), inArray(orderLines.orderId, ids)))
+        .orderBy(asc(orderLineModifiers.sort)),
+    ]),
   ]);
+  const lines = parts.flatMap((p) => p[0]);
+  const mods = parts.flatMap((p) => p[1]);
   const byOrder = new Map<string, TicketLine[]>();
   for (const l of lines) {
     const withMods = { ...l, modifiers: mods.filter((m) => m.m.lineId === l.id).map((m) => m.m) };
@@ -337,22 +344,26 @@ export async function getOrderDetail(ctx: Ctx, orderId: string) {
 /** Of these orders, the ones with a card refund the provider hasn't completed yet (admin and KDS show "Refund pending"). */
 export async function ordersWithPendingRefunds(ctx: Ctx, orderIds: string[]): Promise<Set<string>> {
   if (!orderIds.length) return new Set();
-  const rows = await ctx.db
-    .select({ orderId: payments.orderId })
-    .from(refunds)
-    .innerJoin(payments, eq(payments.id, refunds.paymentId))
-    .where(and(eq(refunds.tenantId, ctx.tenantId), eq(refunds.state, 'pending'), inArray(payments.orderId, orderIds)));
+  const rows = await inChunks(orderIds, (ids) =>
+    ctx.db
+      .select({ orderId: payments.orderId })
+      .from(refunds)
+      .innerJoin(payments, eq(payments.id, refunds.paymentId))
+      .where(and(eq(refunds.tenantId, ctx.tenantId), eq(refunds.state, 'pending'), inArray(payments.orderId, ids))),
+  );
   return new Set(rows.map((r) => r.orderId));
 }
 
 /** Of these orders, those whose card refund is pending or failed (the KDS ticket says so). */
 export async function refundFlags(ctx: Ctx, orderIds: string[]): Promise<Map<string, RefundFlag>> {
   if (!orderIds.length) return new Map();
-  const rows = await ctx.db
-    .select({ orderId: payments.orderId, state: refunds.state, createdAt: refunds.createdAt })
-    .from(refunds)
-    .innerJoin(payments, eq(payments.id, refunds.paymentId))
-    .where(and(eq(refunds.tenantId, ctx.tenantId), inArray(payments.orderId, orderIds)));
+  const rows = await inChunks(orderIds, (ids) =>
+    ctx.db
+      .select({ orderId: payments.orderId, state: refunds.state, createdAt: refunds.createdAt })
+      .from(refunds)
+      .innerJoin(payments, eq(payments.id, refunds.paymentId))
+      .where(and(eq(refunds.tenantId, ctx.tenantId), inArray(payments.orderId, ids))),
+  );
   const flags = new Map<string, RefundFlag>();
   for (const id of new Set(rows.map((r) => r.orderId))) {
     const flag = refundFlag(rows.filter((r) => r.orderId === id));
@@ -389,10 +400,12 @@ export async function listSessionOrders(ctx: Ctx, sessionId: string): Promise<Re
     .orderBy(desc(orders.placedAt));
   if (!rows.length) return [];
   const ids = rows.map((r) => r.order.id);
-  const pays = await ctx.db.select().from(payments).where(and(eq(payments.tenantId, ctx.tenantId), inArray(payments.orderId, ids)));
-  const pending = pays.length
-    ? await ctx.db.select({ paymentId: refunds.paymentId }).from(refunds).where(and(eq(refunds.tenantId, ctx.tenantId), inArray(refunds.paymentId, pays.map((p) => p.id)), eq(refunds.state, 'pending')))
-    : [];
+  // A full day's orders pass D1's limit of values in one statement: in parts (#48, A2).
+  const pays = await inChunks(ids, (part) => ctx.db.select().from(payments).where(and(eq(payments.tenantId, ctx.tenantId), inArray(payments.orderId, part))));
+  const pending = await inChunks(
+    pays.map((p) => p.id),
+    (part) => ctx.db.select({ paymentId: refunds.paymentId }).from(refunds).where(and(eq(refunds.tenantId, ctx.tenantId), inArray(refunds.paymentId, part), eq(refunds.state, 'pending'))),
+  );
   const pendingPay = new Set(pending.map((p) => p.paymentId));
   return rows.map((r) => {
     const mine = pays.filter((p) => p.orderId === r.order.id);

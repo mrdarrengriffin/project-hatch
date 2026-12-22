@@ -232,6 +232,13 @@
       "when": 1797946038511,
       "tag": "0032_checkout-key",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1797946357432,
+      "tag": "0033_one-live-session",
+      "breakpoints": true
     }
   ]
 }

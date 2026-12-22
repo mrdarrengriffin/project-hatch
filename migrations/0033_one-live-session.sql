@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX `trading_sessions_one_live_idx` ON `trading_sessions` (`brand_id`) WHERE "trading_sessions"."state" <> 'closed';

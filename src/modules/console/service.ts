@@ -1,4 +1,5 @@
 import { and, asc, eq, inArray } from 'drizzle-orm';
+import { inChunks } from '~/server/chunks';
 import { brands, businessFeatures, invites, locations, orderStatuses, reasons, settings, taxRates, tenants, users, type BusinessStatus } from '~/db/schema';
 import type { Db } from '~/server/db';
 import { AppError, notFound } from '~/server/errors';
@@ -26,11 +27,14 @@ export interface BusinessRow {
 
 async function ownersOf(db: Db, tenantIds: string[]) {
   if (!tenantIds.length) return [];
-  return db
-    .select({ tenantId: users.tenantId, name: users.name, email: users.email, lastLoginAt: users.lastLoginAt })
-    .from(users)
-    .where(and(eq(users.role, 'owner'), inArray(users.tenantId, tenantIds)))
-    .orderBy(asc(users.name));
+  // In parts, under D1's limit of values in one statement (#48, A2); sorted by name across them.
+  const rows = await inChunks(tenantIds, (part) =>
+    db
+      .select({ tenantId: users.tenantId, name: users.name, email: users.email, lastLoginAt: users.lastLoginAt })
+      .from(users)
+      .where(and(eq(users.role, 'owner'), inArray(users.tenantId, part))),
+  );
+  return rows.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export async function listBusinesses(db: Db): Promise<BusinessRow[]> {

@@ -1,4 +1,5 @@
-import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { sql } from 'drizzle-orm';
+import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { id, tenantId, timestamp } from '../../db/columns';
 import { brands, locations, tenants } from '../tenancy/schema';
 
@@ -27,7 +28,11 @@ export const tradingSessions = sqliteTable(
     countedCashPence: integer('counted_cash_pence'),
     notes: text('notes').notNull().default(''),
   },
-  (t) => [index('trading_sessions_brand_idx').on(t.tenantId, t.brandId, t.state)],
+  (t) => [
+    index('trading_sessions_brand_idx').on(t.tenantId, t.brandId, t.state),
+    // One live session per brand, even when two kiosks open it at once (#48, A9).
+    uniqueIndex('trading_sessions_one_live_idx').on(t.brandId).where(sql`${t.state} <> 'closed'`),
+  ],
 );
 
 export type SessionEventKind = 'opened' | 'paused' | 'resumed' | 'closed' | 'auto_opened' | 'auto_closed';

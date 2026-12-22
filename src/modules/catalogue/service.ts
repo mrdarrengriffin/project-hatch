@@ -1,4 +1,5 @@
 import { and, asc, count, eq, inArray, max, type SQL } from 'drizzle-orm';
+import { chunk, inChunks } from '~/server/chunks';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
 import {
@@ -268,12 +269,11 @@ export async function deleteModifierList(ctx: Ctx, id: string): Promise<string[]
   await ctx.db.batch([
     ctx.db.delete(itemModifierLists).where(and(eq(itemModifierLists.tenantId, t), eq(itemModifierLists.listId, id))),
     ctx.db.update(modifiers).set({ archived: true, imageKey: null }).where(and(eq(modifiers.tenantId, t), eq(modifiers.listId, id))),
-    ...(ids.length
-      ? [
-          ctx.db.delete(modifierRecipes).where(and(eq(modifierRecipes.tenantId, t), inArray(modifierRecipes.modifierId, ids))),
-          ctx.db.delete(itemModifierOverrides).where(and(eq(itemModifierOverrides.tenantId, t), inArray(itemModifierOverrides.modifierId, ids))),
-        ]
-      : []),
+    // In parts: a long list's extras would pass D1's limit of values in one statement (#48, A2).
+    ...chunk(ids).flatMap((part) => [
+      ctx.db.delete(modifierRecipes).where(and(eq(modifierRecipes.tenantId, t), inArray(modifierRecipes.modifierId, part))),
+      ctx.db.delete(itemModifierOverrides).where(and(eq(itemModifierOverrides.tenantId, t), inArray(itemModifierOverrides.modifierId, part))),
+    ]),
   ]);
   return list.modifiers.flatMap((m) => (m.imageKey ? [m.imageKey] : []));
 }
@@ -517,10 +517,13 @@ export async function soldOutItemIds(ctx: Ctx): Promise<Set<string>> {
 }
 
 async function assertItems(ctx: Ctx, ids: string[]) {
-  const rows = await ctx.db
-    .select({ id: items.id, name: items.name, categoryId: items.categoryId, sort: items.sort })
-    .from(items)
-    .where(and(eq(items.tenantId, ctx.tenantId), inArray(items.id, ids), eq(items.archived, false)));
+  // The bulk actions can tick a whole menu: in parts, under D1's limit of values in one statement (#48, A2).
+  const rows = await inChunks(ids, (part) =>
+    ctx.db
+      .select({ id: items.id, name: items.name, categoryId: items.categoryId, sort: items.sort })
+      .from(items)
+      .where(and(eq(items.tenantId, ctx.tenantId), inArray(items.id, part), eq(items.archived, false))),
+  );
   if (rows.length !== new Set(ids).size) throw notFound('Item');
   return rows;
 }
@@ -548,7 +551,7 @@ export async function moveItemsTo(ctx: Ctx, ids: string[], categoryId: string) {
  */
 export async function putItemsOnSale(ctx: Ctx, ids: string[], cut: SaleCut, endsAt: number | null): Promise<{ done: number; skipped: string[] }> {
   const rows = await assertItems(ctx, ids);
-  const vars = await ctx.db.select().from(variations).where(and(eq(variations.tenantId, ctx.tenantId), inArray(variations.itemId, ids), eq(variations.archived, false)));
+  const vars = await inChunks(ids, (part) => ctx.db.select().from(variations).where(and(eq(variations.tenantId, ctx.tenantId), inArray(variations.itemId, part), eq(variations.archived, false))));
   const writes: BatchItem<'sqlite'>[] = [];
   const skipped: string[] = [];
   for (const r of rows) {
@@ -569,8 +572,10 @@ export async function putItemsOnSale(ctx: Ctx, ids: string[], cut: SaleCut, ends
 export async function takeItemsOffSale(ctx: Ctx, ids: string[]) {
   await assertItems(ctx, ids);
   const t = ctx.tenantId;
-  await ctx.db.batch([
-    ctx.db.update(variations).set({ salePricePence: null }).where(and(eq(variations.tenantId, t), inArray(variations.itemId, ids))),
-    ctx.db.update(items).set({ saleEndsAt: null }).where(and(eq(items.tenantId, t), inArray(items.id, ids))),
-  ]);
+  await ctx.db.batch(
+    chunk(ids).flatMap((part) => [
+      ctx.db.update(variations).set({ salePricePence: null }).where(and(eq(variations.tenantId, t), inArray(variations.itemId, part))),
+      ctx.db.update(items).set({ saleEndsAt: null }).where(and(eq(items.tenantId, t), inArray(items.id, part))),
+    ]) as unknown as Batch,
+  );
 }

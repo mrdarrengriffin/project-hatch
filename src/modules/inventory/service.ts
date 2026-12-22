@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { inChunks } from '~/server/chunks';
 import { hasFeature } from '~/modules/features/service';
 import type { BatchItem } from 'drizzle-orm/batch';
 import {
@@ -84,12 +85,16 @@ export async function recipesFor(ctx: Ctx, target: 'variation' | 'modifier', ids
   if (!ids.length) return out;
   const table = target === 'variation' ? variationRecipes : modifierRecipes;
   const key = target === 'variation' ? variationRecipes.variationId : modifierRecipes.modifierId;
-  const rows = await ctx.db
-    .select({ targetId: key, ingredientId: table.ingredientId, name: ingredients.name, unit: ingredients.unit, qty: table.qty })
-    .from(table)
-    .innerJoin(ingredients, eq(ingredients.id, table.ingredientId))
-    .where(and(eq(table.tenantId, ctx.tenantId), inArray(key, ids)))
-    .orderBy(asc(ingredients.name));
+  // In parts, under D1's limit of values in one statement (#48, A2); by ingredient name across them.
+  const rows = (
+    await inChunks(ids, (part) =>
+      ctx.db
+        .select({ targetId: key, ingredientId: table.ingredientId, name: ingredients.name, unit: ingredients.unit, qty: table.qty })
+        .from(table)
+        .innerJoin(ingredients, eq(ingredients.id, table.ingredientId))
+        .where(and(eq(table.tenantId, ctx.tenantId), inArray(key, part))),
+    )
+  ).sort((a, b) => a.name.localeCompare(b.name));
   for (const { targetId, ...r } of rows) out.set(targetId, [...(out.get(targetId) ?? []), r]);
   return out;
 }

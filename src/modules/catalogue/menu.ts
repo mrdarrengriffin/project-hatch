@@ -1,4 +1,5 @@
 import { priceNow } from './sale';
+import { inChunks } from '~/server/chunks';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { hasFeature } from '~/modules/features/service';
 import {
@@ -216,6 +217,6 @@ export async function loadBrandMenu(ctx: Ctx, brandId: string, menuId?: string |
 /** Items by id for a set of ids (admin and reports). */
 export async function itemNames(ctx: Ctx, ids: string[]) {
   if (!ids.length) return new Map<string, string>();
-  const rows = await ctx.db.select({ id: items.id, name: items.name }).from(items).where(and(eq(items.tenantId, ctx.tenantId), inArray(items.id, ids)));
+  const rows = await inChunks(ids, (part) => ctx.db.select({ id: items.id, name: items.name }).from(items).where(and(eq(items.tenantId, ctx.tenantId), inArray(items.id, part))));
   return new Map(rows.map((r) => [r.id, r.name]));
 }

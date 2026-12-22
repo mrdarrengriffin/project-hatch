@@ -184,7 +184,8 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
       ui.prices = pref('prices', ui.data.settings.showPrices);
       ui.compact = pref('compact', ui.data.settings.compactTickets);
     }
-    const fresh = ui.data.orders.filter((o) => ui.known.size > 0 && !ui.known.has(o.id));
+    // Not on the first load; after that, any order not seen before, even one arriving on an empty board (#48, A3).
+    const fresh = first ? [] : ui.data.orders.filter((o) => !ui.known.has(o.id));
     if (fresh.length) beep();
     ui.known = new Set(ui.data.orders.map((o) => o.id));
     ui.updated = new Date();

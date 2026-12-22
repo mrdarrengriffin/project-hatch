@@ -1,4 +1,5 @@
 import { and, desc, eq, inArray, lt, ne } from 'drizzle-orm';
+import { insertParts } from '~/server/chunks';
 import { sessionEvents, tradingSessions, type SessionEventKind } from '~/db/schema';
 import type { Ctx } from '~/server/context';
 import type { Db } from '~/server/db';
@@ -92,7 +93,12 @@ export async function openSession(ctx: Ctx, brandId: string, locationId: string 
       openedBy: auto ? null : (ctx.user?.id ?? null),
       openingFloatPence: floatPence,
     })
-    .returning();
+    .returning()
+    .catch((e: unknown) => {
+      // Another request opened it a moment ago (the one-live-session index, #48 A9).
+      if (String((e as { cause?: unknown })?.cause ?? e).includes('UNIQUE constraint failed: trading_sessions')) throw new AppError('Ordering is already open.', 'conflict');
+      throw e;
+    });
   await logEvent(ctx, session!.id, auto ? 'auto_opened' : 'opened');
   await announce(ctx, brandId);
   return session!;
@@ -171,8 +177,9 @@ export async function closeStaleSessions(db: Db, today = businessDate()): Promis
     .set({ state: 'closed', pausedUntil: null, closedAt: new Date() })
     .where(and(ne(tradingSessions.state, 'closed'), lt(tradingSessions.businessDate, today)))
     .returning({ id: tradingSessions.id, tenantId: tradingSessions.tenantId });
-  if (stale.length) {
-    await db.insert(sessionEvents).values(stale.map((s) => ({ tenantId: s.tenantId, sessionId: s.id, kind: 'auto_closed' as const, at: new Date() })));
+  // In parts: many businesses' sessions would pass D1's limit of values in one statement (#48, A2).
+  for (const part of insertParts(stale.map((s) => ({ tenantId: s.tenantId, sessionId: s.id, kind: 'auto_closed' as const, at: new Date() })))) {
+    await db.insert(sessionEvents).values(part);
   }
   return stale.length;
 }
