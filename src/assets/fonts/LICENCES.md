@@ -11,4 +11,6 @@ Stored in the app so screens look right without a signal (docs/decisions.md D47)
   times, prices, quantities and codes.
   https://github.com/googlefonts/RobotoMono
 
-All downloaded from Google Fonts. The licence allows bundling and redistributing the fonts with software.
+All downloaded from Google Fonts. The licence allows bundling and redistributing the fonts with software, as long as
+its text goes with them: each font's licence, as its project publishes it, is beside it (`OFL-inter.txt`,
+`OFL-public-sans.md`, `OFL-roboto-mono.txt`).

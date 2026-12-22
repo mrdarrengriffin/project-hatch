@@ -1,4 +1,4 @@
-# Every push: types, unit tests and the migration sequence.
+# Every push: types (.ts and .astro), unit tests, the migration sequence and a production build.
 name: Checks
 on: push
 jobs:
@@ -14,5 +14,8 @@ jobs:
       - run: npm run generate-types
       - run: npx astro sync
       - run: npx tsc --noEmit
+      # Types in .astro files too, which tsc doesn't read (#48).
+      - run: npm run check
       - run: npm test
       - run: node scripts/check-migrations.ts
+      - run: npm run build

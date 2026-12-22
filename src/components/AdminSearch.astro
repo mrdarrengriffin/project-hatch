@@ -105,6 +105,9 @@ const { box = false } = Astro.props;
 <script>
   import { actions } from 'astro:actions';
 
+  /** `append` with the browser's meaning: Cloudflare's server types give `Element.append` another one, for type checks. */
+  const put = (parent: Node, ...kids: (Node | string)[]) => (parent as unknown as ParentNode).append(...kids);
+
   type Result = {
     kind: 'do' | 'item' | 'extra' | 'order' | 'setting' | 'page';
     title: string;
@@ -139,7 +142,7 @@ const { box = false } = Astro.props;
     if (cls) s.setAttribute('class', cls);
     const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     p.setAttribute('d', d);
-    s.append(p);
+    put(s, p);
     return s;
   };
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
@@ -229,7 +232,7 @@ const { box = false } = Astro.props;
 
     empty(text: string, hint?: string) {
       const box = el('div', 'as-empty', text);
-      if (hint) box.append(el('br'), Object.assign(el('small', undefined, hint)));
+      if (hint) put(box, el('br'), Object.assign(el('small', undefined, hint)));
       this.list.replaceChildren(box);
     }
 
@@ -265,26 +268,26 @@ const { box = false } = Astro.props;
         img.src = r.photo;
         img.alt = '';
         img.loading = 'lazy';
-        lead.append(img);
-      } else lead.append(svg(ICONS[r.kind]!));
+        put(lead, img);
+      } else put(lead, svg(ICONS[r.kind]!));
       const txt = el('span', 'as-txt');
       const t = el('span', 'as-t');
       t.style.display = 'block';
-      t.append(...marked(r.title, q));
+      put(t, ...marked(r.title, q));
       const s = el('span', 'as-s', r.sub);
       s.style.display = 'block';
-      txt.append(t, s);
+      put(txt, t, s);
       const end = el('span', 'as-end');
       if (r.soldOut) {
         const sw = el('button', 'as-sw');
         sw.type = 'button';
         sw.setAttribute('role', 'switch');
         this.setSwitch(sw, r);
-        end.append(sw);
+        put(end, sw);
       }
-      if (r.pill) end.append(el('span', `as-pill ${r.pill.tone}`, r.pill.text));
-      end.append(svg(ICONS.chev!, 'as-go'));
-      a.append(lead, txt, end);
+      if (r.pill) put(end, el('span', `as-pill ${r.pill.tone}`, r.pill.text));
+      put(end, svg(ICONS.chev!, 'as-go'));
+      put(a, lead, txt, end);
       return a;
     }
 

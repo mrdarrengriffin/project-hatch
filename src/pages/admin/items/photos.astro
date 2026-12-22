@@ -137,7 +137,7 @@ const items = (await listItems(ctx)).filter((i) => i.imageKey && !i.originalImag
 
   function alertIn(card: HTMLElement, text: string) {
     let p = card.querySelector<HTMLElement>('.field-error');
-    if (!p) card.append((p = Object.assign(document.createElement('p'), { className: 'field-error' })));
+    if (!p) (card as unknown as ParentNode).append((p = Object.assign(document.createElement('p'), { className: 'field-error' })));
     p.textContent = text;
   }
 

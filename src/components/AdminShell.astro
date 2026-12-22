@@ -11,6 +11,7 @@ import { inTestMode } from '~/modules/payments/connections';
 import { currentNotice } from '~/modules/platform/service';
 import { features } from '~/modules/features/service';
 import { isBilled } from '~/modules/billing/service';
+import { SOURCE_URL } from '~/server/config';
 import type { FeatureId } from '~/modules/features/catalogue';
 import NoticeBanner from './NoticeBanner.astro';
 import SupportBanner from './SupportBanner.astro';
@@ -126,6 +127,7 @@ const theme = themeCookie === 'day' || themeCookie === 'night' ? themeCookie : u
           </div>
         )
       }
+      <a class="source" href={SOURCE_URL} target="_blank" rel="noopener">Source code</a>
     </aside>
     <main class="content">
       <header class="page-head">

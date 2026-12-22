@@ -31,9 +31,9 @@
     "@astrojs/check": "^0.9.12",
     "@playwright/test": "^1.66.0",
     "cf": "^1.1.0",
-    "drizzle-kit": "latest",
+    "drizzle-kit": "^0.31.11",
     "typescript": "^5.9.0",
-    "vitest": "latest"
+    "vitest": "^5.1.2"
   },
   "allowScripts": {
     "esbuild@0.18.20": true,

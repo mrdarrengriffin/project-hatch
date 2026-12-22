@@ -29,7 +29,7 @@ const basketLine = z.object({
 
 const id = z.string().min(1);
 /** A key the kiosk or phone makes for one checkout and repeats only when it got no answer (#47, A8). */
-const checkoutKey = z.string().uuid().optional();
+const checkoutKey = z.uuid().optional();
 
 /**
  * Create the order, unless this checkout key already made one: then that order, so a request repeated on weak signal
