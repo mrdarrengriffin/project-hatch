@@ -1106,3 +1106,13 @@ Agreed with the owner 2026-12-23 (#58; the spec is `docs/time-slots.md`). Phone 
 - **The kitchen gets a strip of slots** along the top and an Upcoming tab; later orders become tickets when it's time to start.
 - **The menu says the earliest collection,** with a banner only when times are low or gone.
 - Not yet decided: asking for a phone number on orders for a later day.
+
+### D86. The kitchen display is never the only way to do something
+Agreed with the owner 2026-12-23. Anything staff can do on the kitchen display, someone with the right access can also do in
+the admin: a tablet can be flat, broken or at the truck when the owner isn't, and a small truck may not use one.
+- **Opening ordering is on Today** (location and cash float, as on the kitchen display), for owners and anyone who may change
+  settings, when ordering is closed or phones are waiting for someone to open.
+- The same rules apply in both places: one service does the work.
+- Ticking off dishes and clearing the screen's own alerts belong to the screen, so they stay there.
+- Still only on the kitchen display, to add (#38): printing a receipt again, clearing a printer's queue, and taking an order
+  off the kitchen's screen.

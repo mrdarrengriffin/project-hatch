@@ -10,8 +10,8 @@ import { greeting, londonTime } from '~/server/time';
 import { formatPence } from '~/modules/catalogue/pricing/price-basket';
 import { todayGlance } from '~/modules/reports/service';
 import { percentChange, type DayFigures } from '~/modules/reports/today';
-import { phonesWaiting } from '~/modules/orders/phone';
-import { isBusy, orderingState } from '~/modules/sessions/service';
+import { phoneOrdering } from '~/modules/orders/phone';
+import { isBusy, lastLocationId, orderingState } from '~/modules/sessions/service';
 import { kiosksMidOrder } from '~/modules/devices/service';
 import { waitNow } from '~/modules/orders/waiting';
 import { waitPhrase } from '~/modules/orders/wait';
@@ -25,10 +25,11 @@ import { allows } from '~/modules/staff/permissions';
 
 /**
  * Today (#28): are we open and how busy, today's figures against the same day last week, orders by hour, and what
- * needs someone now (devices, money still to collect, stock running low). Pause, close and busy as on the KDS (#8).
+ * needs someone now (devices, money still to collect, stock running low). Open, pause, close and busy as on the KDS (#8, D86).
  */
 const ctx = ctxFrom(Astro.locals);
 const { redirect, problem } = afterActions(Astro, [
+  [actions.orders.openOrdering, 'done'],
   [actions.orders.pauseOrdering, 'done'],
   [actions.orders.resumeOrdering, 'done'],
   [actions.orders.closeOrdering, 'done'],
@@ -48,7 +49,7 @@ const trucks = await Promise.all(
   brands.map(async (b) => {
     const state = await orderingState(ctx, b.id);
     const locationId = state.session?.locationId;
-    const [glance, busy, finishing, wait, devices, stock, cfg, unopened] = await Promise.all([
+    const [glance, busy, finishing, wait, devices, stock, cfg, phone, lastLocation] = await Promise.all([
       todayGlance(ctx, b.id, today, now),
       isBusy(ctx, b.id),
       kiosksMidOrder(ctx, b.id),
@@ -56,12 +57,16 @@ const trucks = await Promise.all(
       devicesAtAGlance(ctx, b.id, state.state !== 'closed'),
       listStock(ctx, b.id),
       getSettings(ctx, orderingSettings, { brandId: b.id, locationId }),
-      phonesWaiting(ctx, state),
+      phoneOrdering(ctx),
+      lastLocationId(ctx, b.id),
     ]);
     return {
       brand: b,
       state,
-      unopened,
+      // Kiosks can order before anyone has opened; phones can't.
+      unopened: phone.closed === 'notTrading',
+      phonesQuiet: phone.closed === 'kitchenQuiet',
+      lastLocation,
       busy,
       glance,
       wait,
@@ -113,6 +118,7 @@ const needs: Need[] = [];
 for (const t of trucks) {
   for (const d of t.devices.devices.filter((d) => d.state.level === 'bad' || d.state.level === 'warn'))
     needs.push({ level: d.state.level === 'bad' ? 'now' : 'soon', text: `${d.kind} ${d.name}: ${d.state.text.toLowerCase()}`, detail: 'Devices', href: allows(user, 'devices') ? '/admin/devices' : undefined });
+  if (t.phonesQuiet) needs.push({ level: 'now', text: 'Phone orders have stopped', detail: 'No kitchen display has been on for 10 minutes', href: allows(user, 'devices') ? '/admin/devices' : undefined });
   for (const s of t.low) needs.push({ level: 'soon', text: `${s.name} running low`, detail: `${formatQuantity(s.quantity!, s.unit)} left`, href: '/admin/stock' });
 }
 if (seesTakings) {
@@ -123,6 +129,7 @@ if (seesTakings) {
 needs.sort((a, b) => (a.level === b.level ? 0 : a.level === 'now' ? -1 : 1));
 const deviceCount = trucks.reduce((s, t) => s + t.devices.devices.length, 0);
 
+const openAt = locations.filter((l) => l.active);
 const firstName = user?.name.split(/\s+/)[0] ?? '';
 const dateLine = [now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/London' }), trucks[0]?.location].filter(Boolean).join(' · ');
 const minutesLeft = (until: Date) => Math.max(1, Math.ceil((until.getTime() - Date.now()) / 60_000));
@@ -134,7 +141,7 @@ const minutesLeft = (until: Date) => Math.max(1, Math.ceil((until.getTime() - Da
   {
     trucks.map((t) => {
       const s = t.state.state;
-      const tone = t.finishing.length ? 'paused' : s;
+      const tone = t.finishing.length || t.unopened ? 'paused' : s;
       const title = t.finishing.length
         ? s === 'paused' ? 'Pausing' : 'Closing'
         : s === 'open' ? (t.state.session ? 'Open and taking orders' : t.unopened ? 'Not open on phones yet' : 'Open') : s === 'paused' ? 'Paused' : 'Closed';
@@ -142,12 +149,12 @@ const minutesLeft = (until: Date) => Math.max(1, Math.ceil((until.getTime() - Da
         ? `Once the customer at ${t.finishing.join(', ')} finishes`
         : s === 'open'
           ? [
-              t.state.session ? `Since ${londonTime(t.state.session.openedAt.getTime())}` : t.unopened ? 'Tap “Open ordering” on the kitchen display, or the first kiosk order opens it' : 'Opens with the first order',
-              t.busy ? 'Busy: kiosks say you’re busier than usual' : `${t.wait.waiting} waiting · new orders ready ${waitPhrase(t.wait.minutes)}`,
+              t.state.session ? `Since ${londonTime(t.state.session.openedAt.getTime())}` : t.unopened ? 'Kiosks can order now; phones can once you open' : 'Opens with the first order',
+              t.unopened ? null : t.busy ? 'Busy: kiosks say you’re busier than usual' : `${t.wait.waiting} waiting · new orders ready ${waitPhrase(t.wait.minutes)}`,
             ].filter(Boolean).join(' · ')
           : s === 'paused'
             ? t.state.pausedUntil ? `Back in ${minutesLeft(t.state.pausedUntil)} min` : 'Until you unpause'
-            : 'Open again on the kitchen display';
+            : runsTheTruck ? 'Open again here or on the kitchen display' : 'Open again on the kitchen display';
       return (
         <section class:list={['panel status', tone]}>
           <span class="status-icon" aria-hidden="true"><AdminIcon name={tone === 'open' ? 'check' : tone === 'paused' ? 'pause' : 'closed'} /></span>
@@ -158,14 +165,27 @@ const minutesLeft = (until: Date) => Math.max(1, Math.ceil((until.getTime() - Da
           {
             runsTheTruck && (
               <div class="status-actions">
-                {s !== 'closed' && (
+                {(s === 'closed' || t.unopened) && (
+                  <form method="post" action={actions.orders.openOrdering} class="opening">
+                    <input type="hidden" name="brandId" value={t.brand.id} />
+                    {openAt.length > 0 && (
+                      <select name="locationId" aria-label="Location">
+                        <option value="">No location</option>
+                        {openAt.map((l) => <option value={l.id} selected={l.id === (openAt.some((x) => x.id === t.lastLocation) ? t.lastLocation : openAt[0]!.id)}>{l.name}</option>)}
+                      </select>
+                    )}
+                    <input class="float" name="float" type="number" min="0" max="10000" step="0.01" inputmode="decimal" placeholder="Float £" aria-label="Cash float in the till, in pounds (optional)" />
+                    <button class="btn btn-primary">Open ordering</button>
+                  </form>
+                )}
+                {s !== 'closed' && !t.unopened && (
                   <form method="post" action={actions.orders.setBusy}>
                     <input type="hidden" name="brandId" value={t.brand.id} />
                     <input type="hidden" name="busy" value={t.busy ? 'off' : 'on'} />
                     <button class="btn" aria-pressed={t.busy ? 'true' : 'false'} title="Kiosks say you’re busier than usual, without a waiting time">Busy</button>
                   </form>
                 )}
-                {s === 'open' && (
+                {s === 'open' && !t.unopened && (
                   <form method="post" action={actions.orders.pauseOrdering} class="pause">
                     <input type="hidden" name="brandId" value={t.brand.id} />
                     <select name="minutes" aria-label="Pause for">
@@ -183,7 +203,7 @@ const minutesLeft = (until: Date) => Math.max(1, Math.ceil((until.getTime() - Da
                   </form>
                 )}
                 {s !== 'closed' && (
-                  <form method="post" action={actions.orders.closeOrdering} data-confirm="Close ordering? Kiosks stop taking orders until you open again on the kitchen display.">
+                  <form method="post" action={actions.orders.closeOrdering} data-confirm="Close ordering? Kiosks and phones stop taking orders until you open again.">
                     <input type="hidden" name="brandId" value={t.brand.id} />
                     <button class="btn">Close</button>
                   </form>
@@ -249,6 +269,10 @@ const minutesLeft = (until: Date) => Math.max(1, Math.ceil((until.getTime() - Da
   .status.paused .status-icon { background: var(--warn); color: var(--bg); }
   .status-icon :global(svg) { width: 22px; height: 22px; stroke-width: 2.6; }
   .status h2 { font-size: 17px; }
+  .opening { display: flex; gap: 8px; }
+  .opening select { width: auto; max-width: 200px; }
+  .opening input.float { width: 96px; flex: none; }
+  .opening .btn { white-space: nowrap; }
   .status-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
   .pause { display: flex; gap: 6px; }
   .pause select { width: auto; padding-top: 6px; padding-bottom: 6px; font-size: 13px; }
@@ -276,6 +300,8 @@ const minutesLeft = (until: Date) => Math.max(1, Math.ceil((until.getTime() - Da
     .status { grid-template-columns: auto 1fr; }
     .status-actions { grid-column: 1 / -1; justify-content: stretch; }
     .status-actions > form { flex: 1; }
+    .status-actions .opening { flex: 1 0 100%; flex-wrap: wrap; }
+    .opening select, .opening input.float { flex: 1 1 0; max-width: none; min-width: 0; }
     .status-actions .btn { width: 100%; }
     .status-icon { width: 36px; height: 36px; }
     .needs li { flex-wrap: wrap; }

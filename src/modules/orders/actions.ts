@@ -323,12 +323,23 @@ async function closeOrdering(ctx: Ctx, brandId: string, countedCashPence: number
   return { sessionId: session.id };
 }
 
-/** Today's pause, resume, close and busy (#8): owners and anyone who may change settings; the same rules as the KDS. */
+/** Today's open, pause, resume, close and busy (#8, D86): owners and anyone who may change settings; the same rules as the KDS. */
 const brandForm = z.object({ brandId: id });
 const runsTheTruck = can('settings');
 
 /** Back-office order actions: managers and owners. */
 export const adminOrderActions = {
+  openOrdering: defineAction({
+    accept: 'form',
+    input: brandForm.extend({
+      locationId: z.string().nullish().transform((v) => v || null),
+      float: z.preprocess((v) => (v === '' || v == null ? 0 : Math.round(Number(v) * 100)), z.number().int().min(0).max(1_000_000)),
+    }),
+    handler: guarded(runsTheTruck, async ({ brandId, locationId, float }, ctx) => {
+      await getBrand(ctx, brandId);
+      await openSession(ctx, brandId, locationId, false, float);
+    }),
+  }),
   pauseOrdering: defineAction({
     accept: 'form',
     // Minutes, or 0 for until resumed.

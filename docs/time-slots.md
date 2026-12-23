@@ -108,6 +108,8 @@ nothing here may depend on a "Preparing" or "Ready" one:
   staff can start an order early, move it, or close and reopen that time.
 - Pausing removes the times inside the pause; later ones stay. Paused until resumed, or Close, removes the rest of today.
 - **Stop orders for later days** is its own switch, and stays until switched back.
+- **All of it works from the admin too** (D86): seeing upcoming orders, starting one early, moving it, and closing or reopening a
+  time.
 - Staff can move an order to another time, even a full one, after a warning. Voiding an order frees its space.
 - Opening at a different location from the one booked warns staff, with the number of orders affected.
 
