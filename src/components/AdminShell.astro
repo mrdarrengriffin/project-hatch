@@ -1,4 +1,6 @@
 ---
+import { currentBrand } from '~/modules/tenancy/service';
+import { imageUrl } from '~/server/media/images';
 import '~/styles/admin.css';
 import { Font } from 'astro:assets';
 import Base from '~/layouts/Base.astro';
@@ -80,7 +82,8 @@ const sections = allSections
 // Test mode (D44): said on every admin page, so test orders are never mistaken for takings.
 // The platform's notice (issue #12), set in the Console.
 // Notifications not read yet (#45), for those who may see them.
-const [testMode, notice, unread] = await Promise.all([inTestMode(ctx), currentNotice(ctx.db), allows(user, 'devices') ? unreadCount(ctx) : 0]);
+const [testMode, notice, unread, business] = await Promise.all([inTestMode(ctx), currentNotice(ctx.db), allows(user, 'devices') ? unreadCount(ctx) : 0, currentBrand(ctx).catch(() => null)]);
+const logo = imageUrl(business?.logoKey);
 const unreadText = unread > 99 ? '99+' : String(unread);
 const current = (l: { href: string; match?: (p: string) => boolean }) => (l.match ? l.match(path) : path.startsWith(l.href));
 // Phone tabs: the day-to-day pages this person can open; everything else is under More.
@@ -99,7 +102,7 @@ const theme = themeCookie === 'day' || themeCookie === 'night' ? themeCookie : u
   {testMode && <TestModeBanner show detail="orders taken now are left out of reports. Switch in Settings, Payments." />}
   <div class="admin" data-admin>
     <aside class="sidebar" id="admin-menu">
-      <div class="brand"><span class="logo" aria-hidden="true">{initials}</span>{tenant.name}</div>
+      <div class="brand">{logo ? <img class="logo pic" src={logo} alt="" /> : <span class="logo" aria-hidden="true">{initials}</span>}{tenant.name}</div>
       {searchable && <AdminSearch box />}
       <nav aria-label="Admin">
         {

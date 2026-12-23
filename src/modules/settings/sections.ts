@@ -38,7 +38,7 @@ export const SECTIONS: Section[] = [
   {
     id: 'business',
     label: 'Business details',
-    description: 'Your business as it appears on receipts, and when your business day starts.',
+    description: 'Your logo, name and receipt details, and when your business day starts.',
     access: 'owner',
     custom: true,
     parts: [{ group: businessSettings, heading: 'Business day', keys: ['dayStartsAt'] }],
@@ -158,7 +158,7 @@ export const FIELD_TEXT: Record<string, { label: string; help?: string }> = {
   'payments.terminalReceiptPrompt': { label: 'Offer a receipt on the card machine', help: 'The card machine asks if the customer wants an email or text receipt from your card provider.' },
 
   'kiosk.splash': { label: 'Show a welcome screen', help: 'Shown when nobody is ordering. Customers tap it to start.' },
-  'kiosk.splashLogo': { label: 'Logo', help: 'Your business logo, a different image, or none.' },
+  'kiosk.splashLogo': { label: 'Logo', help: 'Your logo is in Business details. Until you add one, customers see your initials.' },
   'kiosk.splashPreheading': { label: 'Small heading', help: 'Above the big heading, e.g. "Welcome to".' },
   'kiosk.splashHeading': { label: 'Big heading', help: 'Leave blank to use your business name.' },
   'kiosk.splashInstruction': { label: 'Instruction', help: 'e.g. "Tap to start your order".' },
@@ -214,7 +214,7 @@ export const FIELD_TEXT: Record<string, { label: string; help?: string }> = {
   'kds.autoPrint': { label: 'Print new orders automatically', help: 'Also switchable from the kitchen display menu.' },
 
   'printing.headerTitle': { label: 'Heading before the order number', help: 'e.g. "ORDER" prints "ORDER 42".' },
-  'printing.logoTop': { label: 'Logo at the top' },
+  'printing.logoTop': { label: 'Logo at the top', help: 'Your logo is in Business details.' },
   'printing.logoBottom': { label: 'Logo at the bottom' },
   'printing.printNotes': { label: 'Print order notes' },
   'printing.printSku': { label: 'Print item codes (SKUs)' },

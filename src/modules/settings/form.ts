@@ -116,7 +116,6 @@ export const OPTION_LABELS: Record<string, string> = {
   normal: 'Normal',
   busy: 'Busy',
   brand: 'Your business logo',
-  custom: 'A different image',
   none: 'No logo',
   day: 'Day: light',
   night: 'Night: dark',

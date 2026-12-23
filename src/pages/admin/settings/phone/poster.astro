@@ -1,5 +1,6 @@
 ---
 import { Font } from 'astro:assets';
+import { imageUrl } from '~/server/media/images';
 import Base from '~/layouts/Base.astro';
 import { ctxFrom } from '~/server/context';
 import { qrSvg } from '~/server/qr';
@@ -15,6 +16,7 @@ if (!canOpen(Astro.locals.user, section)) return new Response('You do not have a
 const ctx = ctxFrom(Astro.locals);
 if (!(await hasFeature(ctx, 'phone'))) return new Response('Not found', { status: 404 });
 const [brand, phone] = await Promise.all([currentBrand(ctx), getSettings(ctx, phoneSettings)]);
+const logo = imageUrl(brand.logoKey);
 const orderUrl = `${Astro.url.origin}/order`;
 ---
 
@@ -25,6 +27,7 @@ const orderUrl = `${Astro.url.origin}/order`;
     <button type="button" data-print>Print</button>
   </div>
   <main class="poster">
+    {logo && <img class="logo" src={logo} alt="" />}
     <p class="brand">{brand.name}</p>
     <h1>{phone.posterHeading}</h1>
     <div class="qr" set:html={qrSvg(orderUrl, { title: `QR code for ${orderUrl}` })} />
@@ -43,6 +46,7 @@ const orderUrl = `${Astro.url.origin}/order`;
   .bar a { color: #52525b; }
   .bar button { font: inherit; font-weight: 600; padding: 8px 16px; border-radius: 6px; border: 0; background: #e8590c; color: #fff; cursor: pointer; }
   .poster { box-sizing: border-box; width: 210mm; min-height: 297mm; margin: 0 auto 24px; padding: 28mm 20mm; background: #fff; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8mm; }
+  .logo { max-width: 90mm; max-height: 32mm; object-fit: contain; }
   .brand { margin: 0; font-size: 20pt; font-weight: 600; color: #52525b; }
   h1 { margin: 0; font-size: 44pt; line-height: 1.05; letter-spacing: -0.02em; }
   .qr { width: 120mm; color: #000; }

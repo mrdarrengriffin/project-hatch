@@ -65,11 +65,9 @@ export function writeCatalogue(cat: Catalogue, { tenant, out, bucket, photosFrom
       `INSERT INTO settings (tenant_id, scope, scope_id, "group", "values", updated_at) VALUES (${T}, 'account', ${T}, ${q(group)}, ${q(JSON.stringify(values))}, ${now}) ON CONFLICT DO UPDATE SET "values" = json_set("values", ${sets}), updated_at = ${now};`,
     );
   };
-  // The logo: on receipts (the brand's) and on the kiosk's welcome screen.
-  if (logo) {
-    sql.push(`UPDATE brands SET logo_key = ${q(logo)} WHERE tenant_id = ${T} AND id = ${brand};`);
-    setting('kiosk', { splashLogo: 'custom', splashLogoKey: logo, ...(cat.showLocation ? { showLocation: true } : {}) });
-  } else if (cat.showLocation) setting('kiosk', { showLocation: true });
+  // The logo: on every screen. Its printed version is made when the owner opens Business details and saves it.
+  if (logo) sql.push(`UPDATE brands SET logo_key = ${q(logo)} WHERE tenant_id = ${T} AND id = ${brand};`);
+  if (cat.showLocation) setting('kiosk', { showLocation: true });
 
   const catId = new Map(cat.categories.map((c) => [c, uid()]));
   cat.categories.forEach((c, k) => sql.push(`INSERT INTO categories (id, tenant_id, name, sort) VALUES (${q(catId.get(c)!)}, ${T}, ${q(c)}, ${k + 1});`));

@@ -39,7 +39,7 @@ const data = { business: { brandName: brand.name, header: brand.receiptHeader, f
     </div>
     <div class="receipt-stage"><div class="receipt-paper" data-paper></div></div>
     <p class="receipt-says" data-says></p>
-    <p class="receipt-says">{!logo && <><a href="/admin/settings/printing/logo">Add a logo</a> · </>}<a href="/admin/settings/business">Change the header and footer</a>{!kds.showPrices && <> · Prices are off in <a href="/admin/settings/kds">Kitchen display</a></>}</p>
+    <p class="receipt-says">{!logo && <><a href="/admin/settings/business">Add a logo</a> · </>}<a href="/admin/settings/business">Change the header and footer</a>{!kds.showPrices && <> · Prices are off in <a href="/admin/settings/kds">Kitchen display</a></>}</p>
   </aside>
 </div>
 <script type="application/json" id="receipt-data" set:html={jsonForScript(data)} />

@@ -1,13 +1,14 @@
 ---
 import { actions } from 'astro:actions';
 import SettingsShell from '~/components/SettingsShell.astro';
+import BusinessLogo from '~/components/BusinessLogo.astro';
 import SettingsForm from '~/components/SettingsForm.astro';
 import { afterActions, noteFrom } from '~/server/admin/forms';
 import { ctxFrom } from '~/server/context';
 import { sectionById } from '~/modules/settings/sections';
 import { currentBrand } from '~/modules/tenancy/service';
 
-/** Business details (owners): the name and what receipts print, and when the business day starts. */
+/** Business details (owners): the logo, the name and what receipts print, and when the business day starts. */
 const { redirect, problem } = afterActions(Astro, [
   [actions.settings.saveBusiness, 'saved'],
   [actions.settings.saveSection, 'saved'],
@@ -19,6 +20,7 @@ const err = (k: string) => problem?.fields[k];
 ---
 
 <SettingsShell section={section} note={noteFrom(Astro.url)} problem={problem}>
+  <BusinessLogo logoKey={brand.logoKey} />
   <form method="post" action={actions.settings.saveBusiness} class="settings-form">
     <fieldset class="panel">
       <legend class="h6">Your business</legend>

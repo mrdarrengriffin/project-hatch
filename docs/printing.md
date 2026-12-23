@@ -95,9 +95,9 @@ Plus `openDrawer` on the document: open the cash drawer when the job prints.
 - **How they print:** 1-bit raster (each dot black or white) with ESC GS S, sent in bands of up to 256 rows. The
   printer allows up to 1024 dots wide and 65,535 rows; the paper limits the width to 384 dots (58 mm).
 - **Greys and photos** are dithered (patterns of dots). That suits photos, but crisp logos look best as solid black
-  on white with no shading, uploaded with **Dither** unticked.
-- **Receipt logo** (Admin → Settings → Receipt logo): one for the business, optionally one per brand. The browser
-  converts the upload to black and white at 384 and 576 dots wide (at most 240 dots ≈ 30 mm tall on 80 mm paper,
+  on white. Hatch picks **Solid** or **Shaded** from the picture; the owner can choose the other.
+- **The logo** (Admin → Settings → Business details, D88): one upload for screens and receipts. The browser
+  works out how dark is dark, prints a dark background the other way round, and converts it to black and white at 384 and 576 dots wide (at most 240 dots ≈ 30 mm tall on 80 mm paper,
   160 dots ≈ 20 mm on 58 mm) and shows exactly what will print. Printing → **Logo top / Logo bottom** place it.
 - **Design tips:** wide and short works best (a 3:1 logo is about 16 mm tall on 58 mm paper). Thin lines under 2
   dots (0.25 mm) may break up; text in a logo under about 2 mm tall won't be readable.

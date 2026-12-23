@@ -1,7 +1,7 @@
 import { defineAction } from 'astro:actions';
 import { z } from 'astro/zod';
 import { can, guarded, kitchen } from '~/server/actions';
-import { changePrinterKey, clearQueue, printerMakes, removeReceiptLogo, reprintOrder, saveReceiptLogo, setAutoPrint, testPrint } from './service';
+import { changePrinterKey, clearQueue, printerMakes, reprintOrder, setAutoPrint, testPrint } from './service';
 
 const id = z.string().min(1);
 const nothing = z.object({});
@@ -31,24 +31,10 @@ export const kdsPrintActions = {
   }),
 };
 
-const bitmap = z.object({ width: z.number().int(), height: z.number().int(), data: z.string().max(60_000) });
-
 /** In the admin only: a kitchen display can't change where printers call. */
 export const printerAddressActions = {
   changePrinterAddress: defineAction({
     input: nothing,
     handler: guarded(can('devices'), (_, ctx) => changePrinterKey(ctx)),
-  }),
-};
-
-/** Receipt logo, from Settings, Receipts and printing (owners and managers). */
-export const receiptLogoActions = {
-  saveReceiptLogo: defineAction({
-    input: z.object({ brandId: id.nullable(), narrow: bitmap, wide: bitmap }),
-    handler: guarded(can('settings'), ({ brandId, narrow, wide }, ctx) => saveReceiptLogo(ctx, brandId, { narrow, wide })),
-  }),
-  removeReceiptLogo: defineAction({
-    input: z.object({ brandId: id.nullable() }),
-    handler: guarded(can('settings'), ({ brandId }, ctx) => removeReceiptLogo(ctx, brandId)),
   }),
 };

@@ -33,11 +33,6 @@ const slots = !!phone && has.has('slots');
     section.id === 'printing' && (
       <ReceiptPreview>
         <SettingsForm form={section.id} parts={parts} saveLabel={`Save ${section.label.toLowerCase()} settings`} />
-        <section class="panel">
-          <h3 class="h6">Receipt logo</h3>
-          <p class="mb-2 text-body-secondary">Upload your logo and see exactly how it prints.</p>
-          <p class="mb-0"><a class="btn btn-outline-secondary" href="/admin/settings/printing/logo">Receipt logo</a></p>
-        </section>
       </ReceiptPreview>
     )
   }

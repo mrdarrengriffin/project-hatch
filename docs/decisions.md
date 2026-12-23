@@ -1129,3 +1129,14 @@ Agreed with the owner 2026-12-23 (#15, from the lab). A pizza photographed on a 
   already made keep theirs.
 - **It must be what customers really get**, and the page says so. Containers are plain, with no logo.
 - Card boxes for runny food get a note, not a block. A card tray was left out: it made portions look bigger.
+
+### D88. One logo, in Business details
+Asked for by the owner 2026-12-23 (#66). The only logo was the receipt's, hidden under Receipts and printing.
+- **One upload feeds everything:** the kiosk (menu and welcome screen), phone ordering and its order page, the poster, the
+  admin's sidebar, and receipts. Without one, initials show as before.
+- **No darkness slider.** Where dark meets light is worked out from the picture, a dark background prints the other way round,
+  and Solid or Shaded is picked for you and can be switched.
+- A pale, see-through logo is given a dark background, so it shows on white.
+- It's the owner's, like the rest of Business details. Whether it prints stays with Receipts and printing (managers too).
+- The kiosk's "a different image" choice is gone: it never had an upload.
+- A logo uploaded before this only prints; its colour picture was never kept, so it needs choosing once more.

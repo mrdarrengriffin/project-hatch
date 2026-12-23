@@ -105,9 +105,9 @@ const config = {
   theme: { setting: kiosk.theme, nightFrom: kiosk.nightFrom, dayFrom: kiosk.dayFrom },
 };
 const splashHeading = kiosk.splashHeading || brand.name;
-// Welcome screen: the logo setting (the brand mark is its initials until brands have logos), a Popular dish's photo
+// Welcome screen: the logo setting (initials until the business has a logo), a Popular dish's photo
 // (any dish's if none are Popular), and a second one in the corner card.
-const customLogo = kiosk.splashLogo === 'custom' ? imageUrl(kiosk.splashLogoKey) : null;
+const logo = imageUrl(brand.logoKey);
 const withPhotos = [...popular, ...items].filter((i, n, all) => imageUrl(i.imageKey) && !i.soldOut && all.indexOf(i) === n);
 const [hero, feature] = withPhotos.slice(0, 2).map((i) => ({ photo: imageUrl(i.imageKey)!, name: i.name, price: formatPence(i.fromPence), from: hasFrom(i) }));
 const howPay = offer.howPay;
@@ -118,7 +118,7 @@ const howPay = offer.howPay;
   {testMode && <TestModeBanner show fixed />}
   <div class:list={['kiosk', { 'is-test': testMode }]} data-simulated={useSimulator ? '' : undefined} data-card-ready={cardReady ? 'yes' : 'no'} data-ordering={ordering.state}>
     <header class="top">
-      <div class="mark" aria-hidden="true">{initials}</div>
+      {logo ? <img class="mark pic" src={logo} alt="" /> : <div class="mark" aria-hidden="true">{initials}</div>}
       <h1>{brand.name} <small>{location && `${location.name} · `}<span data-tr>Full menu</span> · <span data-tr>{dishCount} {dishCount === 1 ? 'dish' : 'dishes'}</span></small></h1>
       {/* Dietary needs? (#17): dims and marks the dishes and extras that don't suit what the customer eats or avoids. */}
       <button class="alg-btn" data-allergy-open>
@@ -258,7 +258,7 @@ const howPay = offer.howPay;
   <div class="splash wel" data-splash hidden>
     <div class="wel-l">
       <div class="wel-top">
-        {kiosk.splashLogo === 'none' ? <span /> : customLogo ? <img class="wel-logo" src={customLogo} alt="" /> : <div class="mark" aria-hidden="true">{initials}</div>}
+        {kiosk.splashLogo === 'none' ? <span /> : logo ? <img class="mark pic" src={logo} alt="" /> : <div class="mark" aria-hidden="true">{initials}</div>}
         <div class="dn" role="group" aria-label="Day or night">
           <button data-theme-pick="day" aria-label="Day"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d={icon.sun} /></svg></button>
           <button data-theme-pick="night" aria-label="Night"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icon.moon} /></svg></button>
@@ -285,7 +285,7 @@ const howPay = offer.howPay;
       )}
     </div>
     <div class="wel-r">
-      {hero ? <img class="wel-ph" src={hero.photo} alt="" /> : <span class="wel-none">{initials}</span>}
+      {hero ? <img class="wel-ph" src={hero.photo} alt="" /> : <span class="wel-none">{logo ? <img src={logo} alt="" /> : initials}</span>}
       {feature && (
         <div class="wel-badge">
           <img src={feature.photo} alt="" />
@@ -298,11 +298,11 @@ const howPay = offer.howPay;
   {/* Paused or closed (D42): the same look, with the message instead of a start button. */}
   <div class="stopped wel" data-stopped hidden>
     <div class="wel-l">
-      <div class="wel-top">{kiosk.splashLogo === 'none' ? <span /> : customLogo ? <img class="wel-logo" src={customLogo} alt="" /> : <div class="mark" aria-hidden="true">{initials}</div>}</div>
+      <div class="wel-top">{kiosk.splashLogo === 'none' ? <span /> : logo ? <img class="mark pic" src={logo} alt="" /> : <div class="mark" aria-hidden="true">{initials}</div>}</div>
       <p class="pre">{brand.name}</p>
       <h2 class="heading" data-stopped-message data-tr>{stoppedMessage}</h2>
     </div>
-    <div class="wel-r">{hero ? <img class="wel-ph" src={hero.photo} alt="" /> : <span class="wel-none">{initials}</span>}</div>
+    <div class="wel-r">{hero ? <img class="wel-ph" src={hero.photo} alt="" /> : <span class="wel-none">{logo ? <img src={logo} alt="" /> : initials}</span>}</div>
   </div>
 
   <dialog id="allergy-dialog" aria-label="Allergies">
@@ -1324,6 +1324,7 @@ const howPay = offer.howPay;
     width: 52px; height: 52px; border-radius: 14px; flex: none; display: grid; place-items: center;
     background: var(--accent); color: var(--accent-ink); font-size: 20px; font-weight: 800; letter-spacing: -.02em;
   }
+  img.mark.pic { width: auto; min-width: 52px; max-width: 150px; padding: 5px 8px; object-fit: contain; background: #fff; }
   .top h1 { font-size: 28px; font-weight: 800; letter-spacing: -.025em; display: flex; align-items: baseline; gap: 12px; }
   .top h1 small { font-size: 16px; font-weight: 600; color: var(--muted); letter-spacing: 0; }
   /* Dietary needs? (#17), sized as in the working design. */
@@ -1673,7 +1674,7 @@ const howPay = offer.howPay;
   .wel-l { display: flex; flex-direction: column; padding: 56px 56px 44px; min-height: 0; }
   .wel-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 40px; }
   .wel .mark { width: 72px; height: 72px; border-radius: 20px; font-size: 28px; }
-  .wel-logo { max-width: 200px; max-height: 80px; object-fit: contain; }
+  .wel img.mark.pic { width: auto; height: 96px; min-width: 96px; max-width: 280px; padding: 10px 14px; }
   .wel .dn { margin-left: auto; width: 120px; }
   .wel .pre { font-size: 22px; font-weight: 600; color: var(--muted); }
   .wel .heading { margin: 6px 0 14px; font-size: 68px; font-weight: 800; line-height: 1; letter-spacing: -.035em; }
@@ -1698,6 +1699,7 @@ const howPay = offer.howPay;
   .wel-r { position: relative; overflow: hidden; background: var(--soft); }
   .wel-ph { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .wel-none { position: absolute; inset: 0; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); font-size: 160px; font-weight: 800; letter-spacing: -.04em; }
+  .wel-none img { max-width: 60%; max-height: 50%; padding: 36px; border-radius: 32px; background: #fff; object-fit: contain; }
   .wel-badge { position: absolute; z-index: 1; right: 32px; bottom: 32px; display: flex; gap: 14px; align-items: center; padding: 14px 20px 14px 14px; border-radius: 18px; background: var(--surface); box-shadow: 0 10px 30px rgb(0 0 0 / .2); }
   .wel-badge img { width: 64px; height: 64px; border-radius: 12px; object-fit: cover; }
   .wel-badge small { display: block; color: var(--muted); font-size: 14px; }

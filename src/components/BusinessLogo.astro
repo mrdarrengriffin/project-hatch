@@ -1,0 +1,153 @@
+---
+import { imageUrl } from '~/server/media/images';
+import { ctxFrom } from '~/server/context';
+import { ownReceiptLogo } from '~/modules/printing/service';
+
+/** The business's logo (D88), in Business details: one upload, for screens and for receipts, showing both before saving. */
+interface Props {
+  logoKey: string | null;
+}
+const url = imageUrl(Astro.props.logoKey);
+const printed = await ownReceiptLogo(ctxFrom(Astro.locals), null);
+---
+
+<section class="panel logo-card" data-logo data-url={url} data-printed={printed ? JSON.stringify(printed.wide) : undefined}>
+  <h3>Logo</h3>
+  <p class="form-text">Shown on the kiosk, phone ordering, your poster and this admin. To print it, switch on a logo in <a href="/admin/settings/printing">Receipts and printing</a>.</p>
+  <div class="looks" data-looks hidden>
+    <figure data-screen-figure hidden><div class="frame"><img alt="Your logo" data-screen /></div><figcaption>On screens</figcaption></figure>
+    <figure data-paper-figure hidden>
+      <div class="frame paper"><canvas data-paper role="img" aria-label="Your logo as it prints"></canvas></div>
+      <figcaption>
+        On receipts
+        <span class="styles" role="group" aria-label="How it prints" data-styles hidden>
+          <button type="button" data-shaded="no" aria-pressed="false">Solid</button>
+          <button type="button" data-shaded="yes" aria-pressed="false">Shaded</button>
+        </span>
+      </figcaption>
+    </figure>
+  </div>
+  <div class="acts">
+    <label class="btn">{url ? 'Choose a different picture' : 'Choose a picture'}<input type="file" accept="image/*" data-file /></label>
+    <button type="button" class="btn btn-primary" data-save hidden>Save logo</button>
+    {(url || printed) && <button type="button" class="btn" data-remove>Remove</button>}
+  </div>
+  <p class="form-text" data-status role="status">{!url && (printed ? 'This one is only on your receipts. Choose a picture to use it everywhere.' : 'PNG, JPG or SVG.')}</p>
+</section>
+
+<script>
+  import { actions } from 'astro:actions';
+  import { drawPrinted, loadPicture, logoFile, printedLogo, tidyLogo } from '~/client/logo';
+
+  const root = document.querySelector<HTMLElement>('[data-logo]')!;
+  const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+  const status = $('[data-status]');
+  const save = $<HTMLButtonElement>('[data-save]');
+  const paper = $<HTMLCanvasElement>('[data-paper]');
+  let logo: HTMLCanvasElement | null = null;
+  let isNew = false;
+  let prints: { narrow: object; wide: object } | null = null;
+  const say = (e: unknown) => (status.textContent = e instanceof Error ? e.message : 'Something went wrong. Try again.');
+  const reveal = (what: 'screen' | 'paper') => ($('[data-looks]').hidden = $(`[data-${what}-figure]`).hidden = false);
+
+  function mark(shaded: boolean) {
+    for (const b of root.querySelectorAll<HTMLElement>('[data-shaded]')) b.setAttribute('aria-pressed', String((b.dataset.shaded === 'yes') === shaded));
+    $('[data-styles]').hidden = false;
+  }
+
+  /** Its printed version, solid or shaded: as chosen, or decided from the picture. */
+  function print(shaded: boolean | null) {
+    if (!logo) return;
+    const wide = printedLogo(logo, 576, shaded);
+    prints = { wide: wide.bitmap, narrow: printedLogo(logo, 384, wide.shaded).bitmap };
+    drawPrinted(paper, wide.bitmap);
+    mark(wide.shaded);
+    reveal('paper');
+  }
+
+  $<HTMLInputElement>('[data-file]').addEventListener('change', async (e) => {
+    const file = (e.target as HTMLInputElement).files?.[0];
+    if (!file) return;
+    try {
+      logo = tidyLogo(await loadPicture(file), file.type === 'image/svg+xml');
+      isNew = true;
+      $<HTMLImageElement>('[data-screen]').src = logo.toDataURL();
+      reveal('screen');
+      print(null);
+      save.hidden = false;
+      status.textContent = 'Not saved yet.';
+    } catch (err) {
+      say(err);
+    }
+  });
+  for (const b of root.querySelectorAll<HTMLElement>('[data-shaded]'))
+    b.addEventListener('click', () => {
+      print(b.dataset.shaded === 'yes');
+      save.hidden = false;
+      status.textContent = 'Not saved yet.';
+    });
+
+  save.addEventListener('click', async () => {
+    if (!logo || !prints) return;
+    save.disabled = true;
+    status.textContent = 'Saving…';
+    try {
+      const form = new FormData();
+      if (isNew) form.set('image', await logoFile(logo));
+      form.set('prints', JSON.stringify(prints));
+      const { error } = await actions.settings.saveLogo(form);
+      if (error) throw error;
+      location.reload();
+    } catch (err) {
+      say(err);
+      save.disabled = false;
+    }
+  });
+  root.querySelector('[data-remove]')?.addEventListener('click', async () => {
+    const { error } = await actions.settings.removeLogo();
+    if (error) say(error);
+    else location.reload();
+  });
+
+  // What's saved now. The picture is loaded too, so how it prints can be changed without choosing it again.
+  const { url, printed } = root.dataset;
+  if (printed) drawPrinted(paper, JSON.parse(printed)), reveal('paper');
+  if (url) {
+    $<HTMLImageElement>('[data-screen]').src = url;
+    reveal('screen');
+    void loadPicture(url).then((img) => {
+      if (logo) return;
+      logo = tidyLogo(img, false);
+      if (printed) {
+        // Which of the two is saved: the one it looks most like.
+        const saved = (JSON.parse(printed) as { data: string }).data;
+        const unlike = (shaded: boolean) => [...printedLogo(logo!, 576, shaded).bitmap.data].filter((ch, i) => ch !== saved[i]).length;
+        mark(unlike(true) < unlike(false));
+      }
+      // From an import: never made ready for printing.
+      else print(null), (save.hidden = false), (status.textContent = 'Save to use it on receipts too.');
+    }, () => {});
+  }
+</script>
+
+<style>
+  .logo-card { display: grid; gap: 12px; }
+  .logo-card h3 { font-size: 15px; }
+  .logo-card p { margin: 0; }
+  .logo-card [data-status]:empty { display: none; }
+  .looks { display: flex; flex-wrap: wrap; gap: 16px; }
+  .looks[hidden], figure[hidden], .styles[hidden] { display: none; }
+  figure { margin: 0; display: grid; gap: 8px; align-content: start; }
+  .frame { display: grid; place-items: center; height: 120px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: #fff; }
+  .frame img { max-width: 220px; max-height: 96px; display: block; }
+  .paper canvas { width: 260px; max-height: 96px; object-fit: contain; }
+  figcaption { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; font-size: 13px; color: var(--muted); }
+  .styles { display: flex; gap: 2px; }
+  .styles button { border: 0; background: none; padding: 4px 9px; border-radius: var(--radius-sm); font: inherit; font-weight: 600; color: var(--muted); cursor: pointer; }
+  .styles button[aria-pressed='true'] { background: var(--soft); color: var(--ink); }
+  .acts { display: flex; flex-wrap: wrap; gap: 8px; }
+  .acts label { position: relative; cursor: pointer; margin: 0; }
+  .acts label input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+  .acts label:focus-within { box-shadow: var(--focus); }
+  .acts [hidden] { display: none; }
+</style>

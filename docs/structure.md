@@ -37,12 +37,12 @@ lists each make (what it can do, then its own setup steps and address); the prin
 
 | Section | Contains | Who |
 |---|---|---|
-| Business details | Name, address, VAT number, receipt header and footer, when the business day starts | Owner |
+| Business details | Logo (used on every screen and on receipts, D88), name, VAT number, receipt header and footer, when the business day starts | Owner |
 | Locations | Where the business trades | Owner |
 | Payments | Live or test mode, take cash, tipping and receipt prompt on the card machine; card providers (connect Square, or use a standalone card machine) and which one takes card payments | Owner |
 | Kiosk | Welcome screen, messages (busy, paused, closed, thank you), what customers are asked, timers | Owner, manager |
 | Kitchen display | Sound, prices, tabs, compact tickets, how long finished orders stay | Owner, manager |
-| Receipts and printing | Layout, logo, copies, beeps, cash drawer, print new orders automatically | Owner, manager |
+| Receipts and printing | Layout, whether the logo prints, copies, beeps, cash drawer, print new orders automatically | Owner, manager |
 | Order statuses | The steps an order goes through | Owner, manager |
 | Reasons | Cancel, refund and free reasons | Owner, manager |
 | VAT rates | | Owner |

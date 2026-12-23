@@ -59,8 +59,7 @@ export const kioskSettings = defineGroup({
   scopes: ['account', 'device'],
   schema: z.object({
     splash: z.boolean().default(true),
-    splashLogo: z.enum(['brand', 'custom', 'none']).default('brand'),
-    splashLogoKey: z.string().nullable().default(null),
+    splashLogo: z.enum(['brand', 'none']).default('brand'),
     splashPreheading: text(60, 'Welcome to'),
     /** Empty = the brand name. */
     splashHeading: text(80, ''),

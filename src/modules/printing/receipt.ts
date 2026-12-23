@@ -206,7 +206,7 @@ export function fullTestPage(t: TestSlipInfo): PrintDocument {
       { type: 'image', image: testPattern() },
       ...(logo
         ? ([{ type: 'feed' }, { type: 'image', image: logo.wide, narrow: logo.narrow }, { type: 'text', text: 'Your receipt logo', small: true, align: 'center' }] as Block[])
-        : ([{ type: 'text', text: 'Upload a receipt logo in the admin (Settings, Receipt logo) and it prints here.', small: true, align: 'center' }] as Block[])),
+        : ([{ type: 'text', text: 'Add your logo in the admin (Settings, Business details) and it prints here.', small: true, align: 'center' }] as Block[])),
 
       ...heading('PDF417 code'),
       { type: 'pdf417', data: 'HATCH ORDER 42 PAID 20.50' },

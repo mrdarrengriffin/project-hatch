@@ -68,3 +68,10 @@ export async function updateBrandDetails(
   await getBrand(ctx, brandId);
   await ctx.db.update(brands).set(input).where(and(eq(brands.tenantId, ctx.tenantId), eq(brands.id, brandId)));
 }
+
+/** Change the business's logo, or take it away; returns the picture it had, to delete. */
+export async function setLogo(ctx: Ctx, brandId: string, logoKey: string | null): Promise<string | null> {
+  const { logoKey: old } = await getBrand(ctx, brandId);
+  await ctx.db.update(brands).set({ logoKey }).where(and(eq(brands.tenantId, ctx.tenantId), eq(brands.id, brandId)));
+  return old;
+}
