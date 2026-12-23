@@ -58,7 +58,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
       sounds: boolean; showPrices: boolean; tabs: 'channel' | 'status'; compactTickets: boolean; pauseMinutes: number; autoPrint: boolean;
       theme: { setting: ThemeSetting; nightFrom: string; dayFrom: string }; lateAfterMinutes: number;
     };
-    ordering: { state: 'open' | 'paused' | 'closed'; pausedUntil: number | null; locationId: string | null; finishing: string[]; busy: boolean };
+    ordering: { state: 'open' | 'paused' | 'closed'; pausedUntil: number | null; locationId: string | null; finishing: string[]; busy: boolean; phonesWaiting: boolean };
     locations: { id: string; name: string }[];
     statuses: Status[];
     reasons: { id: string; kind: 'void' | 'comp' | 'refund'; label: string }[];
@@ -231,11 +231,11 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     const o = d.ordering;
     // Pausing waits for a customer mid-order (D42): staff can still change their mind.
     if (o.state === 'paused') return o.finishing.length ? '<button class="kb-text" data-do="cancel-pause">Cancel pausing</button>' : '<button class="kb-text solid" data-do="resume">Unpause</button>';
-    if (o.state === 'closed') {
+    if (o.state === 'closed' || (o.phonesWaiting && !ui.confirmClose)) {
       const last = o.locationId ?? d.locations[0]?.id ?? '';
       return `<select class="kb-field" data-location aria-label="Location"><option value="">No location</option>${d.locations
         .map((l) => `<option value="${l.id}" ${l.id === last ? 'selected' : ''}>${esc(l.name)}</option>`)
-        .join('')}</select><input class="kb-field" data-float inputmode="decimal" placeholder="Float £" aria-label="Cash float (£)"><button class="kb-text go" data-do="open">Open ordering</button>`;
+        .join('')}</select><input class="kb-field" data-float inputmode="decimal" placeholder="Float £" aria-label="Cash float (£)"><button class="kb-text go" data-do="open">Open ordering</button>${o.phonesWaiting ? '<button class="kb-text" data-do="close">Close</button>' : ''}`;
     }
     return ui.confirmClose
       ? '<input class="kb-field" data-counted inputmode="decimal" placeholder="Cash counted £" aria-label="Cash counted (£)"><button class="kb-text danger" data-do="close-yes">Confirm close</button><button class="kb-text" data-do="close-no">Keep open</button>'
@@ -251,6 +251,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
       return `<span class="kb-state paused" data-ordering-state><i></i>Paused${left ? ` · back in ${left} min` : ''}</span>`;
     }
     if (o.state === 'closed') return `<span class="kb-state closed" data-ordering-state><i></i>${after ? `Closing${after}` : 'Closed'}</span>`;
+    if (o.phonesWaiting) return '<span class="kb-state paused" data-ordering-state title="Kiosks can take orders. Phones can once you open."><i></i>Phones not open yet</span>';
     const where = d.locations.find((l) => l.id === o.locationId)?.name;
     return `<span class="kb-state open" data-ordering-state><i></i>Open${where ? `<span class="kb-where"> · ${esc(where)}</span>` : ''}</span>`;
   }

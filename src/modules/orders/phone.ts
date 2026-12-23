@@ -42,6 +42,16 @@ async function kitchenQuiet(ctx: Ctx, brandId: string): Promise<boolean> {
   return screens.length > 0 && screens.every((s) => !s.lastSeenAt || s.lastSeenAt.getTime() < Date.now() - KITCHEN_QUIET_MS);
 }
 
+/**
+ * Phones are waiting for staff to open: phone ordering is on, but nobody has opened today. Kiosks can take orders (the
+ * first opens trading), so "Open" alone would be wrong; the kitchen display offers "Open ordering" instead.
+ */
+export async function phonesWaiting(ctx: Ctx, state: OrderingState): Promise<boolean> {
+  if (state.state !== 'open' || state.session) return false;
+  const [has, phone] = await Promise.all([hasFeature(ctx, 'phone'), getSettings(ctx, phoneSettings)]);
+  return has && phone.enabled;
+}
+
 export async function phoneOrdering(ctx: Ctx): Promise<PhoneOrdering> {
   const brand = await currentBrand(ctx);
   const [has, phone, state] = await Promise.all([hasFeature(ctx, 'phone'), getSettings(ctx, phoneSettings), orderingState(ctx, brand.id)]);

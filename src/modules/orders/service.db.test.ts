@@ -5,7 +5,7 @@ import type { Ctx } from '~/server/context';
 import { tenants } from '~/db/schema';
 import { loadBrandMenu } from '~/modules/catalogue/menu';
 import { priceBasket } from '~/modules/catalogue/pricing/price-basket';
-import { sessionForOrder } from '~/modules/sessions/service';
+import { openSession, sessionForOrder } from '~/modules/sessions/service';
 import { getBrand } from '~/modules/tenancy/service';
 import { payAtWindow } from '~/modules/payments/service';
 import { createOrder, getOrder, isRepeatCheckout, listKitchenOrders, overPhoneLimit, type NewOrder } from './service';
@@ -64,6 +64,25 @@ describe('orders, on a real local D1', () => {
     expect(await overPhoneLimit(demo, first, 1)).toBe(false);
     expect(await overPhoneLimit(demo, second, 1)).toBe(true);
     expect((await getOrder(demo, second.id))?.paymentState).toBe('expired');
+  });
+});
+
+describe('phone ordering before anyone has opened', () => {
+  it('waits, and says so, until someone opens', async () => {
+    const { phoneOrdering, phonesWaiting } = await import('./phone');
+    const { orderingState } = await import('~/modules/sessions/service');
+    const { brands, businessFeatures, settings } = await import('~/db/schema');
+    await t.db.insert(tenants).values({ id: 't_early', slug: 'early', name: 'Early Truck' });
+    await t.db.insert(brands).values({ id: 'b_early', tenantId: 't_early', slug: 'early', name: 'Early Truck' });
+    let early = await t.ctxFor('t_early');
+    const waiting = async () => phonesWaiting(early, await orderingState(early, 'b_early'));
+    expect(await waiting()).toBe(false); // no phone ordering, so nothing to wait for
+    await t.db.insert(businessFeatures).values({ tenantId: 't_early', feature: 'phone' });
+    await t.db.insert(settings).values({ tenantId: 't_early', scope: 'account', scopeId: 't_early', group: 'phone', values: { enabled: true }, updatedAt: new Date() });
+    early = await t.ctxFor('t_early'); // a new request: features are read once in each
+    expect([await waiting(), (await phoneOrdering(early)).closed]).toEqual([true, 'notTrading']);
+    await openSession(early, 'b_early', null);
+    expect([await waiting(), (await phoneOrdering(early)).closed]).toEqual([false, null]);
   });
 });
 

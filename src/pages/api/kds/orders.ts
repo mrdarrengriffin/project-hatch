@@ -8,6 +8,7 @@ import { listStock } from '~/modules/inventory/service';
 import { formatQuantity } from '~/modules/inventory/stock';
 import { listReasons } from '~/modules/orders/adjustments';
 import { listKitchenOrders, listRecentFailedOrders, listStatuses, refundFlags } from '~/modules/orders/service';
+import { phonesWaiting } from '~/modules/orders/phone';
 import { orderingState } from '~/modules/sessions/service';
 import { getSettings } from '~/modules/settings/service';
 import { accessSettings, kdsSettings, kioskSettings, orderingSettings, paymentSettings } from '~/modules/settings/groups';
@@ -57,7 +58,7 @@ export const GET: APIRoute = async ({ locals }) => {
     listDevices(ctx, brand.id, 'printer'),
   ]);
   const printerIds = printers.map((p) => p.id);
-  const [queued, printed, kioskOrders, terminals, mode, pay, screens, pairing, access] = await Promise.all([
+  const [queued, printed, kioskOrders, terminals, mode, pay, screens, pairing, access, unopened] = await Promise.all([
     waitingJobs(ctx, printerIds),
     printStats(ctx, printerIds, new Date(Date.now() - 24 * 3600_000)),
     businessToday(ctx).then((today) => ordersByKiosk(ctx, today)),
@@ -67,6 +68,7 @@ export const GET: APIRoute = async ({ locals }) => {
     listDevices(ctx, brand.id, 'kds'),
     listPairing(ctx),
     getSettings(ctx, accessSettings),
+    phonesWaiting(ctx, ordering),
   ]);
   // Devices are expected on while trading (D41): one switched off after closing isn't a problem.
   const trading = { trading: ordering.state !== 'closed' };
@@ -164,6 +166,8 @@ export const GET: APIRoute = async ({ locals }) => {
       rules: { cancel: access.kdsCancel, refund: access.kdsRefund, comp: access.kdsComp, refundPin: access.kdsRefundPin, screenPin: !!access.kdsPinHash },
       ordering: {
         state: ordering.state,
+        // Kiosks can order but phones can't until someone opens: the bar offers "Open ordering".
+        phonesWaiting: unopened,
         pausedUntil: ordering.pausedUntil?.getTime() ?? null,
         locationId: ordering.session?.locationId ?? null,
         // Paused or closed, but a customer is still ordering here: it takes effect when they finish (D42).

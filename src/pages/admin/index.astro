@@ -10,6 +10,7 @@ import { greeting, londonTime } from '~/server/time';
 import { formatPence } from '~/modules/catalogue/pricing/price-basket';
 import { todayGlance } from '~/modules/reports/service';
 import { percentChange, type DayFigures } from '~/modules/reports/today';
+import { phonesWaiting } from '~/modules/orders/phone';
 import { isBusy, orderingState } from '~/modules/sessions/service';
 import { kiosksMidOrder } from '~/modules/devices/service';
 import { waitNow } from '~/modules/orders/waiting';
@@ -47,7 +48,7 @@ const trucks = await Promise.all(
   brands.map(async (b) => {
     const state = await orderingState(ctx, b.id);
     const locationId = state.session?.locationId;
-    const [glance, busy, finishing, wait, devices, stock, cfg] = await Promise.all([
+    const [glance, busy, finishing, wait, devices, stock, cfg, unopened] = await Promise.all([
       todayGlance(ctx, b.id, today, now),
       isBusy(ctx, b.id),
       kiosksMidOrder(ctx, b.id),
@@ -55,10 +56,12 @@ const trucks = await Promise.all(
       devicesAtAGlance(ctx, b.id, state.state !== 'closed'),
       listStock(ctx, b.id),
       getSettings(ctx, orderingSettings, { brandId: b.id, locationId }),
+      phonesWaiting(ctx, state),
     ]);
     return {
       brand: b,
       state,
+      unopened,
       busy,
       glance,
       wait,
@@ -134,12 +137,12 @@ const minutesLeft = (until: Date) => Math.max(1, Math.ceil((until.getTime() - Da
       const tone = t.finishing.length ? 'paused' : s;
       const title = t.finishing.length
         ? s === 'paused' ? 'Pausing' : 'Closing'
-        : s === 'open' ? (t.state.session ? 'Open and taking orders' : 'Open') : s === 'paused' ? 'Paused' : 'Closed';
+        : s === 'open' ? (t.state.session ? 'Open and taking orders' : t.unopened ? 'Not open on phones yet' : 'Open') : s === 'paused' ? 'Paused' : 'Closed';
       const detail = t.finishing.length
         ? `Once the customer at ${t.finishing.join(', ')} finishes`
         : s === 'open'
           ? [
-              t.state.session ? `Since ${londonTime(t.state.session.openedAt.getTime())}` : 'Opens with the first order',
+              t.state.session ? `Since ${londonTime(t.state.session.openedAt.getTime())}` : t.unopened ? 'Tap “Open ordering” on the kitchen display, or the first kiosk order opens it' : 'Opens with the first order',
               t.busy ? 'Busy: kiosks say you’re busier than usual' : `${t.wait.waiting} waiting · new orders ready ${waitPhrase(t.wait.minutes)}`,
             ].filter(Boolean).join(' · ')
           : s === 'paused'
