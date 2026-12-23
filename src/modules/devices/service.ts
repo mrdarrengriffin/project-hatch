@@ -1,6 +1,7 @@
 import { and, asc, count, eq, gt, inArray, lt } from 'drizzle-orm';
 import { devices, orders, printJobs, type DeviceKind, type DeviceStatus, type KioskReport } from '~/db/schema';
 import type { Ctx } from '~/server/context';
+import { randomDigits } from '~/server/crypto';
 import type { Db } from '~/server/db';
 import { AppError, notFound } from '~/server/errors';
 import { disconnectScreen, notifyTruck } from '~/modules/live/notify';
@@ -37,10 +38,6 @@ function newToken(): string {
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-function pairCode(): string {
-  return String(crypto.getRandomValues(new Uint32Array(1))[0]! % 1_000_000).padStart(6, '0');
-}
-
 async function announce(ctx: Ctx, brandId: string | null) {
   await notifyTruck(ctx.tenantId, { type: 'device.changed', brandId });
 }
@@ -65,8 +62,8 @@ export async function startDevicePairing(ctx: Ctx, kind: PairableKind, brandId: 
   let n = 1;
   while (taken.has(`${KIND_NAME[kind]} ${n}`)) n++;
   const others = new Set((await listPairing(ctx)).map((p) => p.pairingCode));
-  let code = pairCode();
-  while (others.has(code)) code = pairCode();
+  let code = randomDigits(6);
+  while (others.has(code)) code = randomDigits(6);
   const [device] = await ctx.db
     .insert(devices)
     .values({ tenantId: ctx.tenantId, brandId, kind, name: `${KIND_NAME[kind]} ${n}`, status: 'pending', pairingCode: code })

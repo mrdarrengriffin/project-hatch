@@ -69,3 +69,13 @@ export function randomToken(): string {
 export async function tokenHash(token: string): Promise<string> {
   return b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(token))));
 }
+
+/** A random code of this many digits, every one equally likely (a plain remainder would favour the low ones). */
+export function randomDigits(digits: number): string {
+  const codes = 10 ** digits;
+  const fair = Math.floor(2 ** 32 / codes) * codes;
+  for (;;) {
+    const n = crypto.getRandomValues(new Uint32Array(1))[0]!;
+    if (n < fair) return String(n % codes).padStart(digits, '0');
+  }
+}

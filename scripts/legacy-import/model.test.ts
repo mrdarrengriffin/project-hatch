@@ -56,6 +56,7 @@ describe('legacy import', () => {
     expect(allergensOf('Fish')).toEqual(['fish']);
     expect(allergensOf('Glitter')).toEqual([]);
     expect(plain('<p>Fish &amp; chips</p>')).toBe('Fish & chips');
+    expect(plain('&amp;quot;')).toBe('&quot;');
     expect(withoutInstructions('Crispy. TAP CUSTOMISE TO CHOOSE EXTRAS.')).toBe('Crispy.');
   });
 

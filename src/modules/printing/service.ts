@@ -3,6 +3,7 @@ import { and, asc, count, eq, gte, inArray, isNull, lt } from 'drizzle-orm';
 import type { Db } from '~/server/db';
 import { devices, printJobs, receiptLogos, tenants } from '~/db/schema';
 import type { Ctx } from '~/server/context';
+import { randomDigits } from '~/server/crypto';
 import { AppError, notFound } from '~/server/errors';
 import { rowBytes, type Bitmap, type PrintDocument } from '~/providers/printers/document';
 import { DEFAULT_PRINTER_PROVIDER, PRINTER_PROVIDERS, printerProvider, providerOf } from '~/providers/printers';
@@ -58,10 +59,6 @@ export async function checkPrinterKey(ctx: Ctx, key: string): Promise<boolean> {
   return !!t?.printerKey && t.printerKey === key;
 }
 
-function code(): string {
-  return String(crypto.getRandomValues(new Uint32Array(1))[0]! % 10_000).padStart(4, '0');
-}
-
 async function queue(ctx: Ctx, device: Pick<Device, 'id'>, kind: PrintJob['kind'], document: PrintDocument, orderId: string | null = null) {
   await ctx.db.insert(printJobs).values({ tenantId: ctx.tenantId, deviceId: device.id, kind, document, orderId });
 }
@@ -83,7 +80,7 @@ async function printerCheckedIn(
       .from(devices)
       .where(and(eq(devices.tenantId, ctx.tenantId), eq(devices.kind, 'printer'), eq(devices.status, 'pending')));
     if (waiting!.n >= MAX_PENDING) throw new AppError('Too many printers are waiting to be accepted.', 'conflict');
-    const pairingCode = code();
+    const pairingCode = randomDigits(4);
     const info = { ...update(null), printerProvider: provider.id };
     [device] = await ctx.db
       .insert(devices)

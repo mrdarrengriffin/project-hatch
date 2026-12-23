@@ -154,10 +154,11 @@ export function plain(html: string | null | undefined): string {
     .replace(/\[[^\]]*\]/g, ' ')
     .replace(/<[^>]+>/g, ' ')
     .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
     .replace(/&#0?39;|&rsquo;|&lsquo;/g, '’')
     .replace(/&quot;|&ldquo;|&rdquo;/g, '"')
     .replace(/&ndash;/g, '–')
+    // Last, so "&amp;quot;" becomes the text "&quot;" and isn't decoded twice.
+    .replace(/&amp;/g, '&')
     .replace(/\s+/g, ' ')
     .trim();
 }

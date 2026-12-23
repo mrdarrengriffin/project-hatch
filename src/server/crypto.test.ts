@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { decryptSecret, encryptSecret, hmacBase64, safeEqual, signValue, verifyValue } from './crypto';
+import { describe, expect, it, vi } from 'vitest';
+import { decryptSecret, encryptSecret, hmacBase64, safeEqual, signValue, verifyValue, randomDigits } from './crypto';
 
 const key = btoa(String.fromCharCode(...new Uint8Array(32).map((_, i) => i)));
 
@@ -35,5 +35,15 @@ describe('crypto', () => {
     expect(safeEqual('abc', 'abc')).toBe(true);
     expect(safeEqual('abc', 'abd')).toBe(false);
     expect(safeEqual('abc', 'ab')).toBe(false);
+  });
+});
+
+describe('randomDigits', () => {
+  it('is always that many digits, and draws again rather than favour low codes', () => {
+    for (let i = 0; i < 200; i++) expect(randomDigits(6)).toMatch(/^\d{6}$/);
+    const draws = [2 ** 32 - 1, 42];
+    const spy = vi.spyOn(crypto, 'getRandomValues').mockImplementation((a) => ((a as Uint32Array)[0] = draws.shift()!, a));
+    expect(randomDigits(6)).toBe('000042');
+    spy.mockRestore();
   });
 });
