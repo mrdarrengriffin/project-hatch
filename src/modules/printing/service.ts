@@ -1,7 +1,7 @@
 import { channelName } from '~/modules/orders/channels';
 import { and, asc, count, eq, gte, inArray, isNull, lt } from 'drizzle-orm';
 import type { Db } from '~/server/db';
-import { devices, printJobs, receiptLogos, tenants } from '~/db/schema';
+import { devices, payments, printJobs, receiptLogos, tenants, variations } from '~/db/schema';
 import type { Ctx } from '~/server/context';
 import { randomDigits } from '~/server/crypto';
 import { AppError, notFound } from '~/server/errors';
@@ -210,6 +210,19 @@ async function activePrinters(ctx: Ctx, brandId: string): Promise<Device[]> {
   return ctx.db.query.devices.findMany({ where: and(eq(devices.tenantId, ctx.tenantId), eq(devices.brandId, brandId), eq(devices.kind, 'printer'), eq(devices.status, 'active')) });
 }
 
+/** Item codes as they are now: they're for the kitchen's own use, so orders don't keep a copy. */
+async function skusOf(ctx: Ctx, variationIds: string[]): Promise<Map<string, string | null>> {
+  if (!variationIds.length) return new Map();
+  const rows = await ctx.db.select({ id: variations.id, sku: variations.sku }).from(variations).where(and(eq(variations.tenantId, ctx.tenantId), inArray(variations.id, [...new Set(variationIds)])));
+  return new Map(rows.map((r) => [r.id, r.sku]));
+}
+
+/** How the order was paid, for "Paid in cash" or "Paid by card"; null when there's no completed payment. */
+async function paidWith(ctx: Ctx, orderId: string): Promise<'card' | 'cash' | null> {
+  const row = await ctx.db.query.payments.findFirst({ where: and(eq(payments.tenantId, ctx.tenantId), eq(payments.orderId, orderId), eq(payments.state, 'completed')) });
+  return row ? (row.tender === 'cash' ? 'cash' : 'card') : null;
+}
+
 /** The receipt for an order, laid out with the brand's printing settings. */
 async function receiptFor(ctx: Ctx, orderId: string, device?: Device): Promise<{ doc: PrintDocument; brandId: string }> {
   const ticket = await getTicket(ctx, orderId);
@@ -218,21 +231,38 @@ async function receiptFor(ctx: Ctx, orderId: string, device?: Device): Promise<{
   const brand = await getBrand(ctx, order.brandId);
   const printing = await getSettings(ctx, printingSettings, { brandId: order.brandId, deviceId: device?.id });
   const kds = await getSettings(ctx, kdsSettings, { brandId: order.brandId });
+  const [codes, paid] = await Promise.all([printing.printSku ? skusOf(ctx, lines.map((l) => l.variationId)) : null, paidWith(ctx, order.id)]);
   const doc = orderReceipt(
     {
       number: order.number,
       brandName: brand.name,
+      header: brand.receiptHeader,
+      footer: brand.receiptFooter,
       customerName: order.customerName,
       channel: channelName(order.channel),
       note: order.note,
       placedAt: order.placedAt,
       paymentState: order.paymentState,
+      paidWith: paid,
       totalPence: order.totalPence,
-      lines: lines.map((l) => ({ quantity: l.quantity, name: l.variationName ? `${l.itemName} (${l.variationName})` : l.itemName, linePence: l.linePence, modifiers: l.modifiers })),
+      lines: lines.map((l) => ({ quantity: l.quantity, name: l.variationName ? `${l.itemName} (${l.variationName})` : l.itemName, linePence: l.linePence, sku: codes?.get(l.variationId), modifiers: l.modifiers })),
     },
     { ...printing, showPrices: kds.showPrices, logo: printing.logoTop || printing.logoBottom ? await receiptLogo(ctx, order.brandId) : null },
   );
   return { doc, brandId: order.brandId };
+}
+
+/** The paper the business's printer takes, in characters a line; 80 mm when there's no printer yet. */
+export async function receiptColumns(ctx: Ctx, brandId: string): Promise<number> {
+  const [printer] = await activePrinters(ctx, brandId);
+  return printer ? providerOf(printer.info).describe(printer.info).columns : 48;
+}
+
+/** An order's receipt as it would print now, once, for the admin to look at (#53). */
+export async function previewReceipt(ctx: Ctx, orderId: string): Promise<{ doc: PrintDocument; columns: number }> {
+  const { doc, brandId } = await receiptFor(ctx, orderId);
+  const end = doc.blocks.findIndex((b) => b.type === 'cut');
+  return { doc: { blocks: doc.blocks.slice(0, end + 1).filter((b) => b.type !== 'buzzer') }, columns: await receiptColumns(ctx, brandId) };
 }
 
 /**

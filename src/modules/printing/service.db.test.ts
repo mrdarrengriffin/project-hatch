@@ -2,9 +2,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { startTestDb } from '~/test/d1';
 import type { Ctx } from '~/server/context';
-import { devices, printJobs, problems } from '~/db/schema';
+import { devices, orderLines, orders, payments, printJobs, problems, variations } from '~/db/schema';
 import { starPrinters } from '~/providers/printers/star';
-import { printerHooks, purgeOldPrintJobs } from './service';
+import { saveOverrides } from '~/modules/settings/service';
+import { printingSettings } from '~/modules/settings/groups';
+import { previewReceipt, printerHooks, purgeOldPrintJobs } from './service';
 
 let t: Awaited<ReturnType<typeof startTestDb>>;
 let demo: Ctx;
@@ -70,5 +72,23 @@ describe('old print jobs (#51)', () => {
     expect(await purgeOldPrintJobs(t.db)).toBeGreaterThanOrEqual(1);
     expect(await t.db.query.printJobs.findFirst({ where: eq(printJobs.id, old!.id) })).toBeUndefined();
     expect(await t.db.query.printJobs.findFirst({ where: eq(printJobs.deviceId, printer!.id) })).toBeDefined();
+  });
+});
+
+describe('an order’s receipt in the admin (#53)', () => {
+  it('shows what would print: the header, item codes, how it was paid; and only to its own business', async () => {
+    const [v] = await t.db.select().from(variations).where(and(eq(variations.tenantId, 't_demo'), eq(variations.itemId, 'i_fries')));
+    await t.db.update(variations).set({ sku: 'SID-01' }).where(eq(variations.id, v!.id));
+    await saveOverrides(demo, printingSettings, 'account', 't_demo', { printSku: true, copies: 3, buzzerStart: 2 });
+    const [o] = await t.db.insert(orders).values({ tenantId: 't_demo', brandId: 'b_burgers', channel: 'kiosk', number: 77, businessDate: '2026-12-23', paymentState: 'paid', subtotalPence: 350, totalPence: 350 }).returning();
+    await t.db.insert(orderLines).values({ tenantId: 't_demo', orderId: o!.id, itemId: 'i_fries', variationId: v!.id, itemName: 'Fries', quantity: 1, unitPence: 350, linePence: 350 });
+    await t.db.insert(payments).values({ tenantId: 't_demo', brandId: 'b_burgers', orderId: o!.id, tender: 'cash', amountPence: 350, state: 'completed' });
+    const { doc } = await previewReceipt(demo, o!.id);
+    const text = doc.blocks.map((b) => ('text' in b ? b.text : 'left' in b ? b.left : '')).join('|');
+    for (const s of ['Demo Burgers', 'ORDER 77', 'SID-01', 'Paid in cash', 'Thanks for visiting!']) expect(text).toContain(s);
+    // One copy, and nothing to beep.
+    expect(doc.blocks.filter((b) => b.type === 'cut')).toHaveLength(1);
+    expect(doc.blocks.some((b) => b.type === 'buzzer')).toBe(false);
+    await expect(previewReceipt({ ...demo, tenantId: 't_other' }, o!.id)).rejects.toThrow();
   });
 });

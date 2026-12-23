@@ -2,6 +2,7 @@
 import { actions } from 'astro:actions';
 import SettingsShell from '~/components/SettingsShell.astro';
 import SettingsForm from '~/components/SettingsForm.astro';
+import ReceiptPreview from '~/components/ReceiptPreview.astro';
 import { afterActions, noteFrom } from '~/server/admin/forms';
 import { canOpen, partsWith, sectionById } from '~/modules/settings/sections';
 import { features } from '~/modules/features/service';
@@ -26,7 +27,19 @@ const phone = section.id === 'phone' ? await getSettings(ctx, phoneSettings) : n
 ---
 
 <SettingsShell section={section} note={noteFrom(Astro.url)} problem={problem}>
-  {section.custom ? <p class="text-body-secondary">This section is being built next.</p> : <SettingsForm form={section.id} parts={parts} saveLabel={`Save ${section.label.toLowerCase()} settings`} />}
+  {
+    section.id === 'printing' && (
+      <ReceiptPreview>
+        <SettingsForm form={section.id} parts={parts} saveLabel={`Save ${section.label.toLowerCase()} settings`} />
+        <section class="panel">
+          <h3 class="h6">Receipt logo</h3>
+          <p class="mb-2 text-body-secondary">Upload your logo and see exactly how it prints.</p>
+          <p class="mb-0"><a class="btn btn-outline-secondary" href="/admin/settings/printing/logo">Receipt logo</a></p>
+        </section>
+      </ReceiptPreview>
+    )
+  }
+  {section.custom ? <p class="text-body-secondary">This section is being built next.</p> : section.id !== 'printing' && <SettingsForm form={section.id} parts={parts} saveLabel={`Save ${section.label.toLowerCase()} settings`} />}
   {
     phone && (
       <section class="panel qr-panel">
@@ -37,15 +50,6 @@ const phone = section.id === 'phone' ? await getSettings(ctx, phoneSettings) : n
           {!phone.enabled && <p class="muted small">Phone ordering is off: the page says you’re not taking phone orders until you switch it on above.</p>}
           <p><a class="btn" href="/admin/settings/phone/poster" target="_blank" rel="noopener">Print the poster</a></p>
         </div>
-      </section>
-    )
-  }
-  {
-    section.id === 'printing' && (
-      <section class="panel">
-        <h3 class="h6">Receipt logo</h3>
-        <p class="mb-2 text-body-secondary">Upload your logo and see exactly how it prints.</p>
-        <p class="mb-0"><a class="btn btn-outline-secondary" href="/admin/settings/printing/logo">Receipt logo</a></p>
       </section>
     )
   }

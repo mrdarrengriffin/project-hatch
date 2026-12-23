@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { fullTestPage, testSlip } from './receipt';
+import { layOut } from '~/providers/printers/document';
+import { fullTestPage, orderReceipt, sampleOrder, testSlip, type ReceiptOptions } from './receipt';
 
 const info = { printerName: 'Counter', brandName: 'Demo Street Food', model: 'Star mC-Print2', columns: 32 };
 const logo = { wide: { width: 576, height: 1, data: '' }, narrow: { width: 384, height: 1, data: '' } };
@@ -22,5 +23,39 @@ describe('test prints (#13)', () => {
   it('keeps everything a receipt can use on the full test page', () => {
     const types = new Set(fullTestPage(info).blocks.map((b) => b.type));
     for (const t of ['qr', 'barcode', 'pdf417', 'image', 'row', 'rule', 'cut', 'buzzer']) expect(types).toContain(t);
+  });
+});
+
+describe('the order receipt (#53)', () => {
+  const opts: ReceiptOptions = { headerTitle: 'ORDER', showPrices: true, printNotes: true, copies: 1, buzzerStart: 0, buzzerEnd: 0 };
+  const sample = sampleOrder({ brandName: 'Demo Burgers', header: '', footer: '' }, 'paid');
+  const lines = (o: Partial<typeof sample> = {}, p: Partial<ReceiptOptions> = {}, columns = 48) =>
+    layOut(orderReceipt({ ...sample, ...o }, { ...opts, ...p }), columns).flatMap((b) => ('lines' in b && Array.isArray(b.lines) ? b.lines : []));
+
+  it('prints the header and footer from Business details', () => {
+    const out = lines({ header: 'Demo Burgers\n1 Market Square', footer: 'Thanks for visiting!' });
+    expect(out.slice(0, 3)).toEqual(['Demo Burgers', '1 Market Square', 'ORDER 42']);
+    expect(out.at(-1)).toBe('Thanks for visiting!');
+    // The header names the business, so the line below doesn't again.
+    expect(out.filter((l) => l.includes('Demo Burgers'))).toHaveLength(1);
+    expect(lines({ header: '1 Market Square' }).some((l) => l.startsWith('Demo Burgers · Kiosk'))).toBe(true);
+  });
+  it('prints item codes only when asked, and only for items that have one', () => {
+    expect(lines()).not.toContain('  BRG-02');
+    expect(lines({}, { printSku: true })).toContain('  BRG-02');
+    expect(lines({ lines: [{ ...sample.lines[0]!, sku: null }] }, { printSku: true }).filter((l) => /^ {2}[^+]/.test(l))).toEqual([]);
+  });
+  it('indents extras, on every line of a long one', () => {
+    expect(lines()).toContain('  + Extra cheese');
+    const long = lines({ lines: [{ quantity: 1, name: 'Burger', linePence: 900, modifiers: [{ listName: 'Add', name: 'Slow-cooked pulled pork with smoky sauce' }] }] }, {}, 32);
+    expect(long.filter((l) => l.startsWith('  '))).toEqual(['  + Slow-cooked pulled pork with', '  smoky sauce']);
+  });
+  it('says how it was paid, and never "paid" for one that was not', () => {
+    const last = (paymentState: string, paidWith: 'card' | 'cash' | null = null) => lines({ paymentState, paidWith }).at(-1);
+    expect(last('paid', 'card')).toBe('Paid by card');
+    expect(last('paid', 'cash')).toBe('Paid in cash');
+    expect(last('paid')).toBe('Paid');
+    expect(last('voided', 'card')).toBe('CANCELLED');
+    expect(last('expired')).toBe('NOT PAID');
   });
 });

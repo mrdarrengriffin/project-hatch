@@ -1,0 +1,59 @@
+---
+import { Font } from 'astro:assets';
+import '~/styles/receipt-preview.css';
+import { ctxFrom } from '~/server/context';
+import { jsonForScript } from '~/server/json-script';
+import { previewReceipt } from '~/modules/printing/service';
+
+/** "View receipt" on an order (#53, D79): the receipt as it would print now, in a pop-up. */
+interface Props {
+  orderId: string;
+  title: string;
+}
+const { orderId, title } = Astro.props;
+const receipt = await previewReceipt(ctxFrom(Astro.locals), orderId);
+---
+
+<Font cssVariable="--font-roboto-mono" />
+<button type="button" class="btn" data-receipt-open>View receipt</button>
+<dialog class="receipt-dialog" aria-label={title} data-receipt-dialog>
+  <div class="receipt-bar">
+    <h2>{title}</h2>
+    <span>
+      <span class="receipt-seg" role="group" aria-label="Paper width">
+        <button type="button" data-columns="48">80 mm</button>
+        <button type="button" data-columns="32">58 mm</button>
+      </span>
+      <button type="button" class="receipt-close" data-receipt-close aria-label="Close">×</button>
+    </span>
+  </div>
+  <div class="receipt-stage"><div class="receipt-paper" data-paper></div></div>
+  <p class="receipt-says">As it would print now. The printer’s own lettering looks slightly different.</p>
+</dialog>
+<script type="application/json" id="receipt-doc" set:html={jsonForScript(receipt)} />
+
+<script>
+  import { receiptPreview } from '~/client/receipt-svg';
+  import type { PrintDocument } from '~/providers/printers/document';
+
+  const dialog = document.querySelector<HTMLDialogElement>('[data-receipt-dialog]')!;
+  const { doc, columns } = JSON.parse(document.getElementById('receipt-doc')!.textContent!) as { doc: PrintDocument; columns: number };
+  receiptPreview(dialog, columns, () => doc);
+  document.querySelector('[data-receipt-open]')!.addEventListener('click', () => dialog.showModal());
+  dialog.querySelector('[data-receipt-close]')!.addEventListener('click', () => dialog.close());
+  // A tap outside closes it.
+  dialog.addEventListener('click', (e) => e.target === dialog && dialog.close());
+</script>
+
+<style>
+  .receipt-dialog { width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); padding: 0; border: 0; border-radius: 12px; background: var(--surface); color: var(--ink); box-shadow: 0 20px 60px rgb(0 0 0 / .3); overflow: hidden; }
+  .receipt-dialog[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+  .receipt-dialog::backdrop { background: rgb(0 0 0 / .4); }
+  .receipt-bar { padding: 10px 8px 10px 18px; }
+  .receipt-bar > span { display: inline-flex; align-items: center; gap: 4px; }
+  .receipt-stage { border-radius: 0; padding: 22px 12px; }
+  .receipt-says { padding: 10px 18px; }
+  @media (max-width: 640px) {
+    .receipt-dialog { width: 100vw; max-width: none; max-height: 92dvh; margin: auto 0 0; border-radius: 14px 14px 0 0; }
+  }
+</style>

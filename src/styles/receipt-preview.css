@@ -1,0 +1,14 @@
+/* The receipt on screen (#53): the paper at its real width, in the receipt settings and on an order. */
+.receipt-stage { background: var(--soft); border-radius: var(--radius-sm); padding: 16px 8px; overflow: auto; overscroll-behavior: contain; }
+.receipt-paper { width: 80mm; max-width: 100%; margin: 0 auto; background: #fdfdfb; box-shadow: 0 1px 2px rgb(0 0 0 / .12), 0 6px 20px rgb(0 0 0 / .1); }
+.receipt-paper.narrow { width: 58mm; }
+.receipt-paper svg { display: block; width: 100%; height: auto; font-family: var(--font-roboto-mono), monospace; }
+.receipt-paper image { image-rendering: pixelated; }
+.receipt-paper text { white-space: pre; }
+.receipt-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.receipt-bar h2, .receipt-bar h3 { margin: 0; font-size: 15px; }
+.receipt-seg { display: inline-flex; justify-self: start; padding: 3px; gap: 2px; background: var(--soft); border-radius: var(--radius); }
+.receipt-seg button { padding: 4px 10px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.receipt-seg button[aria-pressed='true'] { background: var(--chip); color: var(--ink); box-shadow: var(--shadow); }
+.receipt-says { margin: 0; font-size: 12.5px; color: var(--muted); }
+.receipt-close { width: 36px; height: 36px; border: 0; border-radius: var(--radius); background: none; color: var(--muted); font-size: 22px; line-height: 1; cursor: pointer; }

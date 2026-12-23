@@ -1,0 +1,148 @@
+---
+import { Font } from 'astro:assets';
+import '~/styles/receipt-preview.css';
+import { ctxFrom } from '~/server/context';
+import { jsonForScript } from '~/server/json-script';
+import { receiptColumns, receiptLogo } from '~/modules/printing/service';
+import { kdsSettings } from '~/modules/settings/groups';
+import { getSettings } from '~/modules/settings/service';
+import { currentBrand } from '~/modules/tenancy/service';
+
+/**
+ * The receipt beside its settings (#53, D79): a sample order laid out as it will print, redrawn as the settings change
+ * and before they're saved. On a phone it waits at the bottom of the screen and opens when tapped.
+ */
+const ctx = ctxFrom(Astro.locals);
+const brand = await currentBrand(ctx);
+const [logo, columns, kds] = await Promise.all([receiptLogo(ctx, brand.id), receiptColumns(ctx, brand.id), getSettings(ctx, kdsSettings, { brandId: brand.id })]);
+const data = { business: { brandName: brand.name, header: brand.receiptHeader, footer: brand.receiptFooter }, logo, columns, showPrices: kds.showPrices };
+---
+
+<Font cssVariable="--font-roboto-mono" />
+<div class="receipt-cols" data-receipt>
+  <div><slot /></div>
+  <aside class="panel receipt-side" aria-label="Preview" data-side>
+    <button type="button" class="receipt-peek" data-peek aria-expanded="false"><span>Preview</span><span>Show</span></button>
+    <div class="receipt-bar">
+      <h3>Preview</h3>
+      <span class="receipt-tools">
+        <span class="receipt-seg" role="group" aria-label="Paper width">
+          <button type="button" data-columns="48">80 mm</button>
+          <button type="button" data-columns="32">58 mm</button>
+        </span>
+        <button type="button" class="receipt-close" data-close aria-label="Close the preview">×</button>
+      </span>
+    </div>
+    <div class="receipt-seg" role="group" aria-label="Sample order">
+      <button type="button" data-sample="paid" aria-pressed="true">Paid by card</button>
+      <button type="button" data-sample="awaiting_payment" aria-pressed="false">To pay</button>
+    </div>
+    <div class="receipt-stage"><div class="receipt-paper" data-paper></div></div>
+    <p class="receipt-says" data-says></p>
+    <p class="receipt-says">{!logo && <><a href="/admin/settings/printing/logo">Add a logo</a> · </>}<a href="/admin/settings/business">Change the header and footer</a>{!kds.showPrices && <> · Prices are off in <a href="/admin/settings/kds">Kitchen display</a></>}</p>
+  </aside>
+</div>
+<script type="application/json" id="receipt-data" set:html={jsonForScript(data)} />
+
+<script>
+  import { receiptPreview } from '~/client/receipt-svg';
+  import { orderReceipt, sampleOrder } from '~/modules/printing/receipt';
+  import type { Bitmap } from '~/providers/printers/document';
+
+  const root = document.querySelector<HTMLElement>('[data-receipt]')!;
+  const data = JSON.parse(document.getElementById('receipt-data')!.textContent!) as {
+    business: { brandName: string; header: string; footer: string };
+    logo: { wide: Bitmap; narrow: Bitmap } | null;
+    columns: number;
+    showPrices: boolean;
+  };
+  const field = (key: string) => root.querySelector<HTMLInputElement>(`[name="printing.${key}"]`);
+  const on = (key: string) => !!field(key)?.checked;
+  const number = (key: string) => Math.min(5, Math.max(0, Math.round(Number(field(key)?.value) || 0)));
+  let sample: 'paid' | 'awaiting_payment' = 'paid';
+
+  const draw = receiptPreview(root, data.columns, () =>
+    orderReceipt(sampleOrder(data.business, sample), {
+      // The server saves it trimmed, so preview it that way.
+      headerTitle: field('headerTitle')?.value.trim() ?? '',
+      showPrices: data.showPrices,
+      printNotes: on('printNotes'),
+      printSku: on('printSku'),
+      logoTop: on('logoTop'),
+      logoBottom: on('logoBottom'),
+      logo: data.logo,
+      copies: 1,
+      buzzerStart: 0,
+      buzzerEnd: 0,
+    }),
+  );
+  /** What the paper can't show: copies and beeps. */
+  function say() {
+    const beeps = (n: number) => (n === 1 ? 'once' : n === 2 ? 'twice' : '3 times');
+    const [copies, start, end] = [number('copies'), number('buzzerStart'), number('buzzerEnd')];
+    root.querySelector('[data-says]')!.textContent = [
+      copies > 1 && `Prints ${copies} copies, all the same.`,
+      start > 0 && `Beeps ${beeps(start)} at the start.`,
+      end > 0 && `Beeps ${beeps(end)} at the cut.`,
+      (on('logoTop') || on('logoBottom')) && !data.logo && 'No logo to print yet.',
+      'The printer’s own lettering looks slightly different.',
+    ]
+      .filter(Boolean)
+      .join(' ');
+  }
+  say();
+  root.addEventListener('input', () => {
+    draw();
+    say();
+  });
+  for (const b of root.querySelectorAll<HTMLElement>('[data-sample]'))
+    b.addEventListener('click', () => {
+      sample = b.dataset.sample as typeof sample;
+      for (const x of root.querySelectorAll<HTMLElement>('[data-sample]')) x.setAttribute('aria-pressed', String(x === b));
+      draw();
+    });
+
+  // On a phone.
+  const side = root.querySelector<HTMLElement>('[data-side]')!;
+  const peek = root.querySelector<HTMLElement>('[data-peek]')!;
+  const open = (yes: boolean) => {
+    side.classList.toggle('open', yes);
+    peek.setAttribute('aria-expanded', String(yes));
+  };
+  peek.addEventListener('click', () => open(true));
+  root.querySelector('[data-close]')!.addEventListener('click', () => {
+    open(false);
+    peek.focus();
+  });
+  addEventListener('keydown', (e) => e.key === 'Escape' && open(false));
+</script>
+
+<style>
+  .receipt-cols { display: grid; grid-template-columns: minmax(0, 1fr) 350px; gap: 16px; align-items: start; }
+  .receipt-cols > div { display: grid; gap: 16px; min-width: 0; }
+  .receipt-side { position: sticky; top: 16px; padding: 14px; display: grid; gap: 10px; }
+  .receipt-side .receipt-stage { max-height: calc(100vh - 250px); }
+  .receipt-tools { display: inline-flex; align-items: center; gap: 4px; }
+  .receipt-peek, .receipt-side .receipt-close { display: none; }
+  .receipt-cols :global(.setting.wide .setting-control) { min-width: 150px; max-width: 170px; }
+  /* No room beside the form: it waits at the bottom with the top of the receipt showing, and a tap opens it. */
+  @media (max-width: 1150px) {
+    .receipt-cols { grid-template-columns: minmax(0, 1fr); }
+    .receipt-cols :global(.setting.wide .setting-control) { max-width: none; }
+    .receipt-side { top: auto; bottom: 0; z-index: 30; height: 104px; overflow: hidden; border-radius: 14px 14px 0 0; padding: 0; gap: 0; background: var(--soft); align-content: start; box-shadow: 0 -4px 16px rgb(0 0 0 / .08); }
+    .receipt-peek { display: flex; justify-content: space-between; position: absolute; inset: 0; z-index: 1; align-items: flex-start; padding: 9px 16px; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; color: var(--ink); cursor: pointer; }
+    .receipt-peek span:last-child { color: var(--accent-text); }
+    .receipt-side:not(.open) > :not(.receipt-peek, .receipt-stage) { display: none; }
+    .receipt-side:not(.open) .receipt-stage { margin-top: 34px; padding-top: 0; overflow: hidden; max-height: none; }
+    .receipt-side.open { height: 62vh; z-index: 31; padding: 10px 12px 12px; gap: 8px; background: var(--surface); grid-template-rows: auto auto minmax(0, 1fr) auto auto; align-content: stretch; box-shadow: 0 -8px 30px rgb(0 0 0 / .16); }
+    .receipt-side.open .receipt-peek { display: none; }
+    .receipt-side.open .receipt-close { display: block; }
+    .receipt-side.open .receipt-stage { max-height: none; }
+  }
+  /* On a phone, across the screen above the menu bar. */
+  @media (max-width: 760px) {
+    .receipt-cols { padding-bottom: 100px; }
+    .receipt-side { position: fixed; left: 0; right: 0; bottom: 64px; border-width: 1px 0 0; }
+    .receipt-side:not(.open) { border-radius: 0; box-shadow: none; }
+  }
+</style>

@@ -1,9 +1,9 @@
-import { align, bitmapBytes, fitBitmap, printable, row, rowBytes, wrap, type Bitmap, type PrintDocument } from '../document';
+import { align, bitmapBytes, layOut, paperFor, printable, row, rowBytes, wrap, type Bitmap, type PrintDocument } from '../document';
 
 /**
  * StarPRNT command bytes (`application/vnd.star.starprnt`) for Star CloudPRNT printers such as the mC-Print2/3
  * and TSP100IV. Commands follow Star's StarPRNT command spec (the same set the legacy plugin used). Text is sent as
- * UTF-8 so "£" and accented names print. Layout (wrapping, columns) is done here, so the printer only sees lines.
+ * UTF-8 so "£" and accented names print. `layOut()` has already wrapped it, so the printer only sees lines.
  */
 
 const ESC = 0x1b;
@@ -80,30 +80,29 @@ function qr(data: string, cell: number): number[] {
 }
 
 /** Printable width in dots: 48 mm (58 mm paper) or 72 mm (80 mm paper) at 8 dots per mm. */
-export const dotsFor = (columns: number) => (columns <= 32 ? 384 : 576);
+export const dotsFor = (columns: number) => (paperFor(columns).print);
 
 export function renderStarPrnt(doc: PrintDocument, columns: number): Uint8Array {
   const out = new Bytes().add(...init, ...utf8);
-  for (const b of doc.blocks) {
+  for (const b of layOut(doc, columns)) {
     switch (b.type) {
       case 'text': {
         const n = b.size ?? 1;
-        const width = Math.floor((b.small ? Math.floor(columns * 1.5) : columns) / n);
         // The printer aligns, so magnified text centres correctly too.
         out.add(...alignCmd(b.align === 'center' ? 1 : b.align === 'right' ? 2 : 0), ...font(!!b.small), ...size(n), ...bold(!!b.bold), ...underline(!!b.underline), ...invert(!!b.invert));
-        for (const l of wrap(b.text, width)) out.line(l);
+        for (const l of b.lines) out.line(l);
         out.add(...invert(false), ...underline(false), ...bold(false), ...size(1), ...font(false), ...alignCmd(0));
         break;
       }
       case 'row': {
         const n = b.size ?? 1;
         out.add(...size(n), ...bold(!!b.bold));
-        for (const l of row(b.left, b.right, Math.floor(columns / n))) out.line(l);
+        for (const l of b.lines) out.line(l);
         out.add(...bold(false), ...size(1));
         break;
       }
       case 'rule':
-        out.line((b.char ?? '-').repeat(columns));
+        for (const l of b.lines) out.line(l);
         break;
       case 'feed':
         for (let i = 0; i < (b.lines ?? 1); i++) out.add(LF);
@@ -112,7 +111,7 @@ export function renderStarPrnt(doc: PrintDocument, columns: number): Uint8Array 
         out.add(...alignCmd(1), ...qr(b.data, b.cellSize ?? 5), LF, ...alignCmd(0));
         break;
       case 'image':
-        out.add(...raster(fitBitmap(dotsFor(columns) <= 384 && b.narrow ? b.narrow : b.image, dotsFor(columns))));
+        out.add(...raster(b.image));
         break;
       case 'pdf417':
         out.add(...alignCmd(1), ...pdf417(b.data), LF, ...alignCmd(0));
@@ -132,7 +131,7 @@ export function renderStarPrnt(doc: PrintDocument, columns: number): Uint8Array 
 export function renderText(doc: PrintDocument, columns: number): Uint8Array {
   const lines: string[] = [];
   for (const b of doc.blocks) {
-    if (b.type === 'text') lines.push(...wrap(b.text, columns).map((l) => align(l, b.align, columns)));
+    if (b.type === 'text') lines.push(...wrap(b.text, columns - (b.indent ?? 0)).map((l) => align(' '.repeat(b.indent ?? 0) + l, b.align, columns)));
     else if (b.type === 'row') lines.push(...row(b.left, b.right, columns));
     else if (b.type === 'rule') lines.push((b.char ?? '-').repeat(columns));
     else if (b.type === 'feed') lines.push(...Array<string>(b.lines ?? 1).fill(''));

@@ -43,8 +43,7 @@ One feature at a time, in this order (agreed 2026-12-18). New ideas join the end
 3. **Phone ordering: languages and "Dietary needs?"** (#40, D78): built 2026-12-23, for the owner to try. Left: a
     native speaker's check of the translations before real customers rely on them.
 4. **Test site on Cloudflare** (#43, D67): demo businesses on a test domain, simulated payments. Started early at the owner's request (2026-12-21): deployed with one demo business (`docs/deploy.md`). Open to tablets, printers and customers since 2026-12-23 (only the Console and the dev machine's addresses keep Cloudflare Access). Left: try a real printer and a kiosk tablet on it.
-5. **Receipt preview** (#53): see a receipt exactly as it prints, at the paper's real width, in the receipt
-    settings and on an order; lab the look first.
+5. **Receipt preview** (#53, D79): built 2026-12-23, for the owner to try. Left: compare it with a real print.
 6. **Device status live, and notifications** (#45): device status updates by itself in the admin and on the KDS;
     one set of notifications shown as a log in the admin and as alerts on the KDS during service.
 7. **AI photos: scenes and compositions, warm style, option photos** (#15): choose a scene when enhancing (studio, oak

@@ -1,20 +1,25 @@
 import { toBitmap, type Bitmap, type Block, type PrintDocument } from '~/providers/printers/document';
 
 /**
- * Receipt layouts as printer-independent documents (D33). Pure, so tests and a future receipt editor can preview
- * them. The order receipt follows the legacy one: big order number, items with their extras, total, how it was paid.
+ * Receipt layouts as printer-independent documents (D33). Pure, so the tests and the preview (#53) lay out the
+ * same thing the printer gets. The order receipt follows the legacy one: big order number, items with their extras, total, how it was paid.
  */
 
 export interface ReceiptOrder {
   number: number | null;
   brandName: string;
+  /** The business's own lines at the top and bottom (Business details): an address, a thank you. */
+  header?: string;
+  footer?: string;
   customerName: string;
   channel: string;
   note: string;
   placedAt: Date | null;
   paymentState: string;
+  /** How a paid order was paid. */
+  paidWith?: 'card' | 'cash' | null;
   totalPence: number;
-  lines: { quantity: number; name: string; linePence: number; modifiers: { listName: string; name: string }[] }[];
+  lines: { quantity: number; name: string; linePence: number; sku?: string | null; modifiers: { listName: string; name: string }[] }[];
 }
 
 export interface ReceiptOptions {
@@ -22,6 +27,8 @@ export interface ReceiptOptions {
   headerTitle: string;
   showPrices: boolean;
   printNotes: boolean;
+  /** Each item's code (SKU) under its name. */
+  printSku?: boolean;
   copies: number;
   /** Beeps when the receipt starts and when it's cut; 0 for none. */
   buzzerStart: number;
@@ -44,27 +51,36 @@ function paidBy(o: ReceiptOrder): Block {
   if (o.paymentState === 'comped') return { type: 'text', text: 'FREE - NO CHARGE', align: 'center', bold: true };
   if (o.paymentState === 'refunded') return { type: 'text', text: 'REFUNDED', align: 'center', bold: true };
   if (o.paymentState === 'payment_cancelled') return { type: 'text', text: 'PAYMENT CANCELLED - NO CHARGE', align: 'center', bold: true };
-  return { type: 'text', text: 'Paid by card', align: 'center' };
+  if (o.paymentState === 'voided') return { type: 'text', text: 'CANCELLED', align: 'center', bold: true };
+  if (['open', 'failed', 'expired'].includes(o.paymentState)) return { type: 'text', text: 'NOT PAID', align: 'center', bold: true };
+  return { type: 'text', text: o.paidWith === 'cash' ? 'Paid in cash' : o.paidWith === 'card' ? 'Paid by card' : 'Paid', align: 'center' };
 }
 
 export function orderReceipt(o: ReceiptOrder, opt: ReceiptOptions): PrintDocument {
   const logo: Block | null = opt.logo ? { type: 'image', image: opt.logo.wide, narrow: opt.logo.narrow } : null;
+  const header = o.header?.trim() ?? '';
+  const footer = o.footer?.trim() ?? '';
+  // A header that already names the business doesn't need it said again below.
+  const from = header.toLowerCase().includes(o.brandName.toLowerCase()) ? [] : [o.brandName];
   const one: Block[] = [
     ...(logo && opt.logoTop ? [logo, { type: 'feed' } as Block] : []),
+    ...(header ? [{ type: 'text', text: header, align: 'center' } as Block, { type: 'feed' } as Block] : []),
     { type: 'text', text: `${opt.headerTitle} ${o.number ?? ''}`.trim(), align: 'center', bold: true, size: 3 },
     ...(o.customerName ? [{ type: 'text', text: o.customerName, align: 'center', bold: true, size: 2 } as Block] : []),
-    { type: 'text', text: `${o.brandName} · ${o.channel}${o.placedAt ? ` · ${when(o.placedAt)}` : ''}`, align: 'center' },
+    { type: 'text', text: [...from, o.channel, ...(o.placedAt ? [when(o.placedAt)] : [])].join(' · '), align: 'center' },
     { type: 'rule' },
   ];
   for (const l of o.lines) {
     const label = `${l.quantity} x ${l.name}`;
     one.push(opt.showPrices ? { type: 'row', left: label, right: money(l.linePence), bold: true } : { type: 'text', text: label, bold: true });
-    for (const m of l.modifiers) one.push({ type: 'text', text: `  + ${m.name}` });
+    if (opt.printSku && l.sku) one.push({ type: 'text', text: l.sku, indent: 2 });
+    for (const m of l.modifiers) one.push({ type: 'text', text: `+ ${m.name}`, indent: 2 });
   }
   one.push({ type: 'rule' });
   if (opt.printNotes && o.note) one.push({ type: 'text', text: `Note: ${o.note}`, bold: true }, { type: 'rule' });
   if (opt.showPrices) one.push({ type: 'row', left: 'TOTAL', right: money(o.totalPence), bold: true, size: 2 });
   one.push(paidBy(o));
+  if (footer) one.push({ type: 'feed' }, { type: 'text', text: footer, align: 'center' });
   if (logo && opt.logoBottom) one.push({ type: 'feed' }, logo);
   one.push({ type: 'feed', lines: 2 }, { type: 'cut' });
 
@@ -73,6 +89,27 @@ export function orderReceipt(o: ReceiptOrder, opt: ReceiptOptions): PrintDocumen
   for (let i = 0; i < Math.max(1, opt.copies); i++) blocks.push(...one);
   if (opt.buzzerEnd) blocks.push({ type: 'buzzer', times: opt.buzzerEnd });
   return { blocks, openDrawer: !!opt.openCashDrawer && o.paymentState === 'awaiting_cash' };
+}
+
+/** A made-up order for the preview in the receipt settings (#53): a bit of everything a receipt can show. */
+export function sampleOrder(business: { brandName: string; header: string; footer: string }, paymentState: 'paid' | 'awaiting_payment'): ReceiptOrder {
+  return {
+    ...business,
+    number: 42,
+    customerName: 'Sam',
+    channel: 'Kiosk',
+    placedAt: new Date(),
+    note: 'Please cut the chicken burger in half, sauce on the side.',
+    paymentState,
+    paidWith: 'card',
+    totalPence: 3280,
+    lines: [
+      { quantity: 1, name: 'Classic Burger (Double)', sku: 'BRG-02', linePence: 1150, modifiers: [{ listName: 'Add', name: 'Extra cheese' }, { listName: 'Add', name: 'Bacon' }] },
+      { quantity: 1, name: 'Crispy Buttermilk Chicken Burger (Large)', sku: 'CHK-01', linePence: 1050, modifiers: [{ listName: 'Remove', name: 'No pickles' }] },
+      { quantity: 2, name: 'Loaded Fries', sku: 'SID-04', linePence: 900, modifiers: [] },
+      { quantity: 1, name: 'Cola', sku: 'DRK-01', linePence: 180, modifiers: [] },
+    ],
+  };
 }
 
 export interface TestSlipInfo {
@@ -97,7 +134,7 @@ export function testSlip(t: TestSlipInfo): PrintDocument {
       { type: 'text', text: `${when(new Date())} · ${t.model}`, align: 'center', small: true },
       { type: 'rule' },
       { type: 'row', left: '1 x Classic Burger', right: '£9.50' },
-      { type: 'text', text: '  + Extra cheese' },
+      { type: 'text', text: '+ Extra cheese', indent: 2 },
       { type: 'row', left: 'TOTAL', right: '£9.50', bold: true },
       { type: 'rule' },
       { type: 'text', text: 'It works.', align: 'center' },
@@ -145,8 +182,8 @@ export function fullTestPage(t: TestSlipInfo): PrintDocument {
       ...heading('Columns'),
       { type: 'row', left: '1 x Cola', right: '£1.50' },
       { type: 'row', left: '2 x Classic Burger (Double) with extra cheese', right: '£19.00' },
-      { type: 'text', text: '  + Bacon' },
-      { type: 'text', text: '  + No onions' },
+      { type: 'text', text: '+ Bacon', indent: 2 },
+      { type: 'text', text: '+ No onions', indent: 2 },
       { type: 'row', left: 'TOTAL', right: '£20.50', bold: true, size: 2 },
 
       ...heading('Wrapping'),

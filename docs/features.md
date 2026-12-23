@@ -31,7 +31,7 @@ current code.
 | Custom order statuses | MVP | Core | Built: per account, with alerting / closed flags; managed under Settings → Order statuses; set from the KDS or the admin order page |
 | Kitchen display (KDS) | MVP | Core | Built, redesigned (D31) and restyled (D47: card tickets, Public Sans, neutral greys in day or night, header in the status colour, "Late" in words, short extras; no ready step, as on the legacy KDS, #31): legacy-style ticket with live timer and compact mode, T2 bar, tabs by order type or status, notifications (low stock, failed payments), ticket menu for status / void / comp |
 | Void / refund / comp with preset reasons | MVP | Core | Built: void, refund and comp on the KDS and in the admin, with restock choice. Staff meals are cash orders refunded as "Staff meal" (D32). Reasons managed under Settings → Reasons (cancel, refund, free, waste) |
-| Star CloudPRNT receipt printing | MVP | Core | Auto-print toggle, reprint from KDS, clear queue |
+| Star CloudPRNT receipt printing | MVP | Core | Auto-print toggle, reprint from KDS, clear queue; preview in the receipt settings and on an order (#53, D79) |
 | End-of-day report | MVP | Core | Built on screen and printable from the browser, per trading session with float and counted cash (D30). Receipt-printer version comes with CloudPRNT |
 | Itemised sales reports | MVP | Core | Built: any date range per brand, items with cost and margin, CSV export, printable. Per-location filter to do |
 | Order history in admin | MVP | Core | Built: filters, detail, timeline |

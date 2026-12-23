@@ -2,6 +2,7 @@
 import { channelName } from '~/modules/orders/channels';
 import { actions } from 'astro:actions';
 import AdminShell from '~/components/AdminShell.astro';
+import ReceiptDialog from '~/components/ReceiptDialog.astro';
 import { afterActions, noteFrom } from '~/server/admin/forms';
 import { ctxFrom } from '~/server/context';
 import { ALLERGENS } from '~/modules/catalogue/labels';
@@ -57,7 +58,7 @@ const byKind = (k: string) => reasons.filter((r) => r.kind === k);
 ---
 
 <AdminShell title={`Order ${order.number ?? ''}`} note={noteFrom(Astro.url)} problem={problem}>
-  <p><a href="/admin/orders">← Orders</a></p>
+  <div class="order-top"><a href="/admin/orders">← Orders</a><ReceiptDialog orderId={order.id} title={order.number ? `Receipt for order ${order.number}` : 'Receipt'} /></div>
 
   <section class="panel">
     <p>
@@ -171,3 +172,7 @@ const byKind = (k: string) => reasons.filter((r) => r.kind === k);
     </table>
   </section>
 </AdminShell>
+
+<style>
+  .order-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+</style>

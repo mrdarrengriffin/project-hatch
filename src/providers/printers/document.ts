@@ -7,8 +7,8 @@
 export type Align = 'left' | 'center' | 'right';
 
 export type Block =
-  /** A paragraph, wrapped to the paper width. `size` 2 or 3 prints double/triple width and height. */
-  | { type: 'text'; text: string; align?: Align; bold?: boolean; underline?: boolean; size?: 1 | 2 | 3; invert?: boolean; small?: boolean }
+  /** A paragraph, wrapped to the paper width. `size` 2 or 3 prints double/triple width and height; `indent` is in characters. */
+  | { type: 'text'; text: string; align?: Align; bold?: boolean; underline?: boolean; size?: 1 | 2 | 3; invert?: boolean; small?: boolean; indent?: number }
   /** Left text and right text on one line ("2 x Burger ........ £9.00"); the left side wraps if it's long. */
   | { type: 'row'; left: string; right: string; bold?: boolean; size?: 1 | 2 }
   /** A full-width line of `char` (default "-"). */
@@ -113,4 +113,41 @@ export function align(line: string, how: Align | undefined, width: number): stri
   if (how === 'center') return ' '.repeat(Math.max(0, Math.floor((width - line.length) / 2))) + line;
   if (how === 'right') return ' '.repeat(Math.max(0, width - line.length)) + line;
   return line;
+}
+
+/** Paper by characters per line: its width, and the part of it that prints (8 dots per mm). 58 mm or 80 mm. */
+export const paperFor = (columns: number) => (columns <= 32 ? { mm: 58, dots: 464, print: 384 } : { mm: 80, dots: 640, print: 576 });
+
+/** A block with its text broken into the lines that print. */
+export type LaidBlock =
+  | (Extract<Block, { type: 'text' }> & { lines: string[] })
+  | (Extract<Block, { type: 'row' }> & { lines: string[] })
+  | (Extract<Block, { type: 'rule' }> & { lines: string[] })
+  | { type: 'image'; image: Bitmap }
+  | Exclude<Block, { type: 'text' | 'row' | 'rule' | 'image' }>;
+
+/**
+ * The document broken into lines for paper this wide, with pictures fitted to it. Printers and the on-screen preview
+ * (#53, D79) both use this, so what staff see breaks where the print does.
+ */
+export function layOut(doc: PrintDocument, columns: number): LaidBlock[] {
+  return doc.blocks.map((b): LaidBlock => {
+    switch (b.type) {
+      case 'text': {
+        const width = Math.floor((b.small ? Math.floor(columns * 1.5) : columns) / (b.size ?? 1));
+        const indent = ' '.repeat(b.indent ?? 0);
+        return { ...b, lines: wrap(b.text, width - indent.length).map((l) => printable(indent + l)) };
+      }
+      case 'row':
+        return { ...b, lines: row(b.left, b.right, Math.floor(columns / (b.size ?? 1))).map(printable) };
+      case 'rule':
+        return { ...b, lines: [printable((b.char ?? '-').repeat(columns))] };
+      case 'image': {
+        const { print } = paperFor(columns);
+        return { type: 'image', image: fitBitmap(print <= 384 && b.narrow ? b.narrow : b.image, print) };
+      }
+      default:
+        return b;
+    }
+  });
 }

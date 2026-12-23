@@ -1014,3 +1014,14 @@ Agreed 2026-12-23 (#40; extends D60, D64 and D68). The phone page says "Dietary 
   in the browser and are never sent to Hatch. A first visit starts in the phone's own language if it's offered.
 - **Order statuses** are translated while they keep Hatch's names, looked up as `status:New` so "New" isn't the word for
   a new dish; an owner's own status stays as written.
+
+### D79. Receipts are previewed from the same lines the printer gets
+Agreed 2026-12-23 (#53, lab option A). The receipt settings show a sample receipt beside the form, at the paper's real
+width, redrawn as settings change and before saving; an order has "View receipt", as it would print now.
+- **One layout.** `layOut()` in `src/providers/printers/document.ts` breaks a document into lines for the paper; the Star
+  printer code and the preview (`src/client/receipt-svg.ts`) both use it, so line breaks and columns can't differ. A new
+  printer make must use it too. Only the lettering differs: the printer has its own font.
+- **Receipts now print what the admin promised:** the header and footer from Business details (a header that names the
+  business replaces its name further down), item codes, extras indented on every line, "Paid in cash" for cash, and
+  "Cancelled" or "Not paid" where they used to say "Paid by card".
+- **Item codes are read when printing**, not copied onto the order: they're for the kitchen, not a record of the sale.

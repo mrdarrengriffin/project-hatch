@@ -75,7 +75,7 @@ them out for the paper and encodes them, so one design works on 58 mm and 80 mm.
 
 | Block | What it prints |
 |---|---|
-| `text` | A paragraph, word-wrapped to the line, with the styles above |
+| `text` | A paragraph, word-wrapped to the line, with the styles above; `indent` moves every line in |
 | `row` | Left text and right text on one line ("2 x Burger ..... £9.00"); the left side wraps, the right stays on the last line |
 | `rule` | A full-width line of `-`, `=`, `*`, `.` or any character |
 | `feed` | Blank lines |
@@ -179,12 +179,13 @@ printer), `SetPostUrl` (move it to another address; 3.5+). Hatch asks for model,
 
 ## 8. What Hatch prints today
 
-- **Order receipt** (`src/modules/printing/receipt.ts`): optional logo, "ORDER 42" in triple size, customer name,
-  brand · channel · time, items with extras ("+ Bacon") and prices (when the KDS shows prices), note, TOTAL, how it
-  was paid (inverted "CASH DUE £x" for cash), optional bottom logo, cut. Copies and beeps from Printing settings.
+- **Order receipt** (`src/modules/printing/receipt.ts`): optional logo, the business's header, "ORDER 42" in triple size,
+  customer name, brand · channel · time, items with their codes (when switched on), extras ("+ Bacon") and prices (when the KDS shows prices), note, TOTAL, how it
+  was paid (inverted "CASH DUE £x" for cash), the business's footer, optional bottom logo, cut. Copies and beeps from Printing settings.
+- **Preview** (#53, D79): the receipt settings and each order show the receipt on screen, from the same lines.
 - **Test slip**: everything on this page, for checking a printer.
 - **Claim slip**: the 4-digit code a new printer prints so staff can accept it on the KDS.
 
 **To do for receipt design:** compare with the legacy receipt (tips, time slots, extras plugins changed it), a
-receipt editor with live preview (layouts are already data), separate kitchen and customer copies, VAT lines for
+separate kitchen and customer copies, VAT lines for
 VAT-registered businesses, QR codes for order tracking, NV logos if large logos prove slow.
