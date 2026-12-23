@@ -52,9 +52,24 @@ const keepFontsOnRestart = {
   },
 };
 
+/**
+ * `npm run dev` keeps Vite's prepared packages in a folder of its own, inside this checkout. Left in `node_modules/.vite`,
+ * a build, a check or a second copy sharing `node_modules` could replace them under a running server, and every page
+ * then failed until it was restarted.
+ */
+const devCache = {
+  name: 'dev-cache',
+  hooks: {
+    /** @param {{ command: string, updateConfig: (config: object) => unknown }} options */
+    'astro:config:setup': ({ command, updateConfig }) => {
+      if (command === 'dev' && !E2E_STATE) updateConfig({ vite: { cacheDir: '.astro/vite' } });
+    },
+  },
+};
+
 export default defineConfig({
   output: 'server',
-  integrations: [noLab, devTunnel],
+  integrations: [noLab, devTunnel, devCache],
   // `npm run e2e` runs a second dev server on its own local state, so tests never touch your dev data.
   adapter: cloudflare(E2E_STATE ? { persistState: { path: E2E_STATE } } : {}),
   server: { host: true, port: 4380 },
