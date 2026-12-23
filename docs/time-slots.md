@@ -97,13 +97,15 @@ dishes. Ingredients and extras don't count.
 | Enable time slot ordering | Off |
 | Slot length | 15 minutes (5, 10, 15, 20, 30, 60) |
 | Food per slot | 8 portions |
-| Big orders can use up to | 2 slots |
-| Notice needed | One slot |
-| How far ahead they can order | Today only (or tomorrow, a week, two weeks) |
+| Maximum slots per order | 2 slots |
+| Minimum notice | One slot |
+| How far ahead customers can order | Today only (or tomorrow, a week, two weeks) |
 | Show times as | A window, 18:15 – 18:30 (or one time) |
 | Customers can cancel until | The kitchen starts it (or 30 minutes, 1 or 2 hours before, or never) |
+| Offer a collection reminder (#59) | On |
+| Offer an order ready notification (#59) | On |
 | Biggest phone order (built, #47) | 20 items, £150 |
-| Kiosk orders use slots | On |
+| Count kiosk orders | On |
 | Dish's portions (on the item) | 1 |
 
 All in Settings → Phone ordering. **"What this means"** sits beside them (agreed, owner 2026-12-23): it updates as they type,
