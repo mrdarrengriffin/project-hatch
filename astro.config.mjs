@@ -22,9 +22,24 @@ const noLab = {
   },
 };
 
+/**
+ * The dev tunnel delivers requests as plain http; `astro dev` trusts its forwarded host and protocol for its domain, so
+ * pages, the login origin check and printer addresses see the real https address. **Never in a build:** the host picks
+ * the business or the Console, so a visitor could claim another address and skip whatever guards it (D74).
+ */
+const devTunnel = {
+  name: 'dev-tunnel',
+  hooks: {
+    /** @param {{ command: string, updateConfig: (config: object) => unknown }} options */
+    'astro:config:setup': ({ command, updateConfig }) => {
+      if (command === 'dev') updateConfig({ security: { allowedDomains: [{ hostname: '*.hatch-app.dev', protocol: 'https' }] } });
+    },
+  },
+};
+
 export default defineConfig({
   output: 'server',
-  integrations: [noLab],
+  integrations: [noLab, devTunnel],
   // `npm run e2e` runs a second dev server on its own local state, so tests never touch your dev data.
   adapter: cloudflare(E2E_STATE ? { persistState: { path: E2E_STATE } } : {}),
   server: { host: true, port: 4380 },
@@ -43,9 +58,6 @@ export default defineConfig({
   // ceiling for when it can't (the server still rejects photos over 5 MB).
   security: {
     actionBodySizeLimit: 6 * 1024 * 1024,
-    // The tunnel delivers requests as plain http; trust its forwarded host and protocol for these domains only,
-    // so pages, the login origin check and printer addresses see the real https address.
-    allowedDomains: [{ hostname: '*.hatch-app.dev', protocol: 'https' }],
     // Content Security Policy: browsers run only the scripts and styles Astro built (it adds their hashes to each
     // page), so injected code can't run. Inline style="" attributes stay allowed: the KDS and kiosk draw colours with
     // them. Not active under `astro dev`; check with a build and `astro preview` (D48). The build's warning that 'self'

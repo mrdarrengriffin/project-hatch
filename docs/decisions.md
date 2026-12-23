@@ -949,3 +949,11 @@ by email and address together** (10 wrong passwords in 15 minutes) **and by addr
 guessing from elsewhere locks only themselves out, never the owner. Applies to businesses' sign-in and the Console.
 Still to come before production: a **passkey** for platform users (second factor) and squashing the migrations
 (docs/deploy.md, Production).
+
+### D74. The address a visitor claims is never believed online
+Agreed 2026-12-23 (security review). The host picks the business or the Console, and Cloudflare guards addresses by the
+real one, so Hatch must go by the same. `X-Forwarded-Host` and its like were trusted for the dev tunnel, in every build;
+now only `astro dev` trusts them (`devTunnel` in `astro.config.mjs`), and the Worker also drops them before Astro sees
+the request (`src/server/forwarded.ts`). At Cloudflare: https always, TLS 1.2 or newer, HSTS (30 days to start; longer
+once production is settled). On GitHub: Dependabot alerts and security updates, code scanning, and a rule that `main`
+can't be deleted or rewritten.

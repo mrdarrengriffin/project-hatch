@@ -4,6 +4,7 @@ import { connectScreen } from '~/modules/live/notify';
 import { redeemKdsTicket } from '~/modules/live/ticket';
 import { runScheduledJobs } from '~/modules/jobs/service';
 import { DEV_FALLBACK_TENANT } from '~/server/config';
+import { withoutClaimedAddress } from '~/server/forwarded';
 import { findTenantBySlug, tenantSlugFromHost } from '~/modules/tenancy/service';
 
 export { TruckHub } from '~/modules/live/truck-hub';
@@ -26,7 +27,8 @@ const worker: ExportedHandler<Env> = {
       }
       return connectScreen(tenant.id, request, 'kds');
     }
-    return handle(request, env, ctx);
+    // Only the dev server has a tunnel in front of it to believe.
+    return handle(import.meta.env.DEV ? request : withoutClaimedAddress(request), env, ctx);
   },
 
   async scheduled(_controller, _env, ctx): Promise<void> {
