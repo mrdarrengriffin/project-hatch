@@ -715,6 +715,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
       ${o.paymentState === 'comped' || settled || !d.rules.refund ? '' : `<p class="km-title">Refund (keep the order)</p><p class="kp-hint">Money back, but the order is still made or kept: staff meal, unhappy customer.${d.rules.refundPin ? ' Needs an owner’s or manager’s PIN.' : ''}</p>${reasons('refund', '')}`}
       ${o.paymentState === 'comped' || settled || !d.rules.comp ? '' : `<p class="km-title">Free</p><p class="kp-hint">Given free. Any money taken goes back.${pinNote(d, o.paymentState)}</p>${reasons('comp', '')}`}`;
     pop.hidden = false;
+    pop.scrollTop = 0;
     const t = ticket.getBoundingClientRect();
     const sc = root.getBoundingClientRect();
     const gap = 10;

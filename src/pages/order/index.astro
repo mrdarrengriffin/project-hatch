@@ -189,7 +189,7 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
     for (const v of document.querySelectorAll<HTMLElement>('[data-view]')) v.hidden = v.dataset.view !== name;
     scrim.hidden = name !== 'allergy';
     document.body.classList.toggle('locked', name !== null);
-    if (name !== 'allergy' && name) $(`[data-view="${name}"]`).scrollTop = 0;
+    if (name) $(`[data-view="${name}"]`).scrollTop = 0;
   }
   scrim.addEventListener('click', () => show(null));
   addEventListener('keydown', (e) => e.key === 'Escape' && show(null));
