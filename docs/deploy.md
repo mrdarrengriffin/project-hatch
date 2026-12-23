@@ -19,7 +19,8 @@ mode.
 | Secrets | `.dev.vars` | none declared: no card provider or AI keys |
 
 The domain is never written in the repo: every test-mode command needs `TEST_DOMAIN=<domain>` and refuses to run
-without it. The site asks search engines to leave it out (`x-robots-tag`).
+without it. The site turns crawlers
+away (`robots.txt` and `x-robots-tag`).
 
 **Addresses kept for a dev machine.** If the domain also has a tunnel to a dev machine (a proxied wildcard DNS record),
 keep a few exact addresses for it: in the dashboard, the domain → Workers Routes → Add route, one per address
@@ -28,6 +29,11 @@ tunnel. Keep `demo` and `taco-van` (the seed's businesses) and `auth` (card prov
 dev Console is at `console.localhost`. Hatch knows nothing about these: a test-site business given one of those slugs
 just can't be reached. **Keep Cloudflare Access on every address that reaches the dev machine, the bare domain
 included:** its logins are public and the dev server hands out source files.
+
+**Crawlers and scrapers** are blocked in Cloudflare for the whole domain: a WAF custom rule (known bots and scraping
+tools, everywhere but `/api/` and `/robots.txt`) and Block AI bots. Bot Fight Mode stays off: it can stop receipt
+printers. This turns away crawlers that say what they are; one pretending to be a browser can still read a public
+menu.
 
 ### First time
 

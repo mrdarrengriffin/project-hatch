@@ -35,6 +35,8 @@ const UNLOCKING = new Set(['/kds', '/api/kds/unlock']);
 export const onRequest = defineMiddleware((context, next) => {
   const requestId = requestIdFrom(context.request.headers);
   const path = context.url.pathname;
+  // The test site (#43) turns crawlers away on every address.
+  if (path === '/robots.txt' && hiddenFromSearch()) return new Response('User-agent: *\nDisallow: /\n');
   const scope = { requestId, tenantId: null, area: areaFor(path), source: `${context.request.method} ${safePath(path)}`, actor: null, detailed: false };
   const started = Date.now();
   return withLogScope(scope, async () => {
