@@ -27,6 +27,7 @@ import type { PricedBasket } from '~/modules/catalogue/pricing/types';
 import { takeOrderStock } from '~/modules/inventory/service';
 import { notifyTruck } from '~/modules/live/notify';
 import { printNewOrder } from '~/modules/printing/service';
+import { isUpcoming } from '~/modules/slots/plan';
 import { inTestMode } from '~/modules/payments/connections';
 import { refundFlag, type RefundFlag } from '~/modules/payments/flags';
 import type { TradingSession } from '~/modules/sessions/service';
@@ -181,7 +182,8 @@ export async function placeOrder(ctx: Ctx, orderId: string, state: 'paid' | 'awa
   await takeOrderStock(ctx, order.brandId, orderId, order.stockUsed);
   if (opts.print !== false) await countWalkUp(ctx, order);
   // Dev sample orders skip the printer (a real one may be polling the dev server).
-  if (opts.print !== false) await printNewOrder(ctx, orderId, order.brandId);
+  // One booked for later prints when it joins the queue (`queueJoined`).
+  if (opts.print !== false && !isUpcoming(order)) await printNewOrder(ctx, orderId, order.brandId);
   await notifyTruck(ctx.tenantId, { type: 'order.changed', brandId: order.brandId, orderId });
   return order;
 }
@@ -243,7 +245,9 @@ export async function listKitchenOrders(ctx: Ctx, brandId: string, keepClosedSec
   const cutoff = Date.now() - keepClosedSeconds * 1000;
   const visible = rows.filter((r) => !r.status?.closed || (r.order.statusChangedAt?.getTime() ?? 0) >= cutoff);
   const rank = (r: (typeof rows)[number]) => (DUE_STATES.includes(r.order.paymentState) ? 0 : r.status?.alerting ? 1 : r.status?.closed ? 3 : 2);
-  visible.sort((a, b) => rank(a) - rank(b) || (a.order.placedAt?.getTime() ?? 0) - (b.order.placedAt?.getTime() ?? 0));
+  // A booked order takes its turn from when it joined the queue, not when it was booked.
+  const joined = (r: (typeof rows)[number]) => Math.max(r.order.placedAt?.getTime() ?? 0, r.order.queueAt?.getTime() ?? 0);
+  visible.sort((a, b) => rank(a) - rank(b) || joined(a) - joined(b));
   const lines = await linesFor(ctx, visible.map((r) => r.order.id));
   return visible.map((r) => ({ order: r.order, status: r.status, lines: lines.get(r.order.id) ?? [] }));
 }
@@ -260,7 +264,8 @@ export async function getTicket(ctx: Ctx, orderId: string): Promise<Ticket | nul
 
 async function changeStatus(ctx: Ctx, order: Order, statusId: string) {
   await ctx.db.batch([
-    ctx.db.update(orders).set({ statusId, statusChangedAt: new Date() }).where(eq(orders.id, order.id)),
+    // Working on an order booked for later starts it.
+    ctx.db.update(orders).set({ statusId, statusChangedAt: new Date(), ...(isUpcoming(order) && { queueAt: new Date() }) }).where(eq(orders.id, order.id)),
     ctx.db.insert(orderEvents).values(eventValues(ctx, order.id, 'status_changed', { from: order.statusId, to: statusId })),
   ]);
   await notifyTruck(ctx.tenantId, { type: 'order.changed', brandId: order.brandId, orderId: order.id });

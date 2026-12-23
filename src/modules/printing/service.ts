@@ -1,7 +1,7 @@
 import { channelName } from '~/modules/orders/channels';
-import { and, asc, count, eq, gte, inArray, isNull, lt } from 'drizzle-orm';
+import { and, asc, count, eq, gt, gte, inArray, isNull, lt, lte, notExists } from 'drizzle-orm';
 import type { Db } from '~/server/db';
-import { devices, payments, printJobs, receiptLogos, tenants, variations } from '~/db/schema';
+import { devices, orders, payments, printJobs, receiptLogos, tenants, variations } from '~/db/schema';
 import type { Ctx } from '~/server/context';
 import { randomDigits } from '~/server/crypto';
 import { AppError, notFound } from '~/server/errors';
@@ -13,7 +13,7 @@ import { getBrand } from '~/modules/tenancy/service';
 import { isOnline } from '~/modules/devices/health';
 import { touchDevice, type Device } from '~/modules/devices/service';
 import { notifyTruck } from '~/modules/live/notify';
-import { getTicket } from '~/modules/orders/service';
+import { getTicket, PLACED_STATES } from '~/modules/orders/service';
 import { getOverrides, getSettings, saveOverrides } from '~/modules/settings/service';
 import { kdsSettings, printingSettings } from '~/modules/settings/groups';
 import { claimSlip, fullTestPage, orderReceipt, testSlip } from './receipt';
@@ -101,6 +101,7 @@ async function printerCheckedIn(
   }
   // Rejected or offline printers get nothing; a pending one only gets its claim slip.
   if (device!.status === 'rejected' || device!.status === 'offline') return { device: device!, job: null };
+  await queueJoined(ctx, device!);
   return { device: device!, job: await nextJob(ctx, device!) };
 }
 
@@ -126,6 +127,36 @@ export function printerHooks(ctx: Ctx, provider: PrinterProvider): PrinterHooks 
     },
     problem: (message, err) => reportProblem(ctx.db, ctx.tenantId, 'printing', message, err),
   };
+}
+
+/**
+ * Orders booked for later (#58) that have just joined the kitchen's queue: this printer, checking in, queues their
+ * receipts. Nothing is kept from when they were booked, so the receipt has any later change, and one printed early
+ * isn't printed again.
+ */
+async function queueJoined(ctx: Ctx, device: Device, now = Date.now()) {
+  if (device.status !== 'active' || !device.brandId) return;
+  try {
+    const joined = await ctx.db
+      .select({ id: orders.id })
+      .from(orders)
+      .where(
+        and(
+          eq(orders.tenantId, ctx.tenantId),
+          eq(orders.brandId, device.brandId),
+          gt(orders.queueAt, new Date(now - RECEIPT_STALE_MS)),
+          lte(orders.queueAt, new Date(now)),
+          gt(orders.queueAt, orders.placedAt),
+          inArray(orders.paymentState, [...PLACED_STATES]),
+          notExists(ctx.db.select({ id: printJobs.id }).from(printJobs).where(and(eq(printJobs.deviceId, device.id), eq(printJobs.orderId, orders.id)))),
+        ),
+      )
+      .orderBy(asc(orders.queueAt));
+    if (!joined.length || !(await getSettings(ctx, kdsSettings, { brandId: device.brandId })).autoPrint) return;
+    for (const o of joined) await queue(ctx, device, 'receipt', (await receiptFor(ctx, o.id, device)).doc, o.id);
+  } catch (err) {
+    await reportProblem(ctx.db, ctx.tenantId, 'printing', 'Queuing booked orders to print failed', err);
+  }
 }
 
 async function nextJob(ctx: Ctx, device: Device): Promise<PrintJob | null> {

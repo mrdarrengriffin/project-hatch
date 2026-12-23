@@ -1,4 +1,6 @@
-import { slotClock } from '~/modules/slots/label';
+import { kitchenSlots, slotWarnings } from '~/modules/slots/kitchen';
+import { slotsOn } from '~/modules/slots/offer';
+import { isUpcoming } from '~/modules/slots/plan';
 import type { APIRoute } from 'astro';
 import { businessToday } from '~/modules/settings/service';
 import { ctxFrom } from '~/server/context';
@@ -89,7 +91,13 @@ export const GET: APIRoute = async ({ locals }) => {
     kitchenAlerts(ctx, brand.id, ordering.session?.openedAt ?? new Date(Date.now() - 12 * 3600_000)),
   ]);
 
-  const orders: TicketData[] = tickets.map(({ order, status, lines }) => ({
+  // Orders booked for later (#58) wait in Upcoming until it's time to start them.
+  const now = Date.now();
+  const [slots, slotted] = await Promise.all([kitchenSlots(ctx, brand.id, ordering, tickets, now), slotsOn(ctx)]);
+  const later = new Set(tickets.filter((t) => isUpcoming(t.order, now)).map((t) => t.order.id));
+  const nextJoin = Math.min(...tickets.filter((t) => later.has(t.order.id)).map((t) => t.order.queueAt!.getTime()));
+
+  const all: TicketData[] = tickets.map(({ order, status, lines }) => ({
     id: order.id,
     number: order.number,
     customerName: order.customerName,
@@ -102,7 +110,8 @@ export const GET: APIRoute = async ({ locals }) => {
     totalPence: order.totalPence,
     placedAt: order.placedAt?.getTime() ?? null,
     statusAt: order.statusChangedAt?.getTime() ?? null,
-    collectAt: order.collectAt ? slotClock(order.collectAt.getTime()) : null,
+    collectAt: order.collectAt?.getTime() ?? null,
+    queueAt: order.queueAt?.getTime() ?? null,
     refund: refundsByOrder.get(order.id) ?? null,
     lines: lines.map((l) => ({
       id: l.id,
@@ -116,6 +125,7 @@ export const GET: APIRoute = async ({ locals }) => {
 
   const droppedOut = (t?: (typeof terminals)[number]) => t?.status === 'active' && !t.info?.paused;
   const notifications: KdsNotification[] = [
+    ...slotWarnings(slots, now).map((w) => ({ id: w.id, kind: 'bad' as const, title: w.title, text: w.text })),
     ...stock
       .filter((s) => s.quantity !== null && s.lowStockAt !== null && s.quantity <= s.lowStockAt)
       .map((s) => ({
@@ -169,6 +179,8 @@ export const GET: APIRoute = async ({ locals }) => {
         state: ordering.state,
         // Kiosks can order but phones can't until someone opens: the bar offers "Open ordering".
         phonesWaiting: unopened,
+        // With time slots phones book from the opening hours, but the truck itself still has to open.
+        notOpened: !!slotted && ordering.state === 'open' && !ordering.session,
         pausedUntil: ordering.pausedUntil?.getTime() ?? null,
         locationId: ordering.session?.locationId ?? null,
         // Paused or closed, but a customer is still ordering here: it takes effect when they finish (D42).
@@ -241,7 +253,11 @@ export const GET: APIRoute = async ({ locals }) => {
           queued: queued.get(d.id) ?? 0,
         })),
       },
-      orders,
+      orders: all.filter((o) => !later.has(o.id)),
+      upcoming: all.filter((o) => later.has(o.id)),
+      slots,
+      // How long until the next one joins the queue: the display loads again then.
+      nextJoinMs: Number.isFinite(nextJoin) ? nextJoin - now : null,
     },
     { headers: { 'Cache-Control': 'no-store' } },
   );

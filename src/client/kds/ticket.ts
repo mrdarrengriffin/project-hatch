@@ -4,6 +4,8 @@
  * `src/styles/kds-ticket.css`.
  */
 
+import { slotClock } from '~/modules/slots/label';
+
 export interface TicketModifier {
   /** The modifier list's name ("Add to your burger"), so extras group under it as on the legacy KDS. */
   list: string;
@@ -39,8 +41,9 @@ export interface TicketData {
   placedAt: number | null;
   /** Epoch ms of its last status change (for how long it has been ready). */
   statusAt?: number | null;
-  /** HH:MM a customer will collect at, when they chose a time. */
-  collectAt?: string | null;
+  /** Epoch ms a customer will collect at, when they chose a time (#58), and when it joins the queue. */
+  collectAt?: number | null;
+  queueAt?: number | null;
   /** A card refund the provider hasn't settled yet, or the latest one failed. */
   refund?: 'pending' | 'failed' | null;
   lines: TicketLine[];
@@ -95,6 +98,17 @@ export function urgency(placedAt: number | null, now: number, warnAfter = 5, lat
   return m >= lateAfter ? 'late' : m >= warnAfter ? 'warn' : 'ok';
 }
 
+/** The ticket's clock: time waited, or for an order with a collection time, time left until it; late once that's passed. */
+export function timer(t: Pick<TicketData, 'placedAt' | 'collectAt'>, now: number, warnAfter?: number, lateAfter?: number): { text: string; title: string; level: 'ok' | 'warn' | 'late' } {
+  if (!t.collectAt) return { text: elapsed(t.placedAt, now), title: waited(t.placedAt, now), level: urgency(t.placedAt, now, warnAfter, lateAfter) };
+  const title = `Collecting at ${slotClock(t.collectAt)}`;
+  const late = Math.floor((now - t.collectAt) / 60_000);
+  if (late >= 1) return { text: `${span(late)} late`, title, level: 'late' };
+  const left = Math.ceil((t.collectAt - now) / 60_000);
+  return { text: left > 0 ? `in ${span(left)}` : 'now', title, level: 'ok' };
+}
+const span = (min: number) => (min < 60 ? `${min} min` : `${Math.floor(min / 60)}h ${pad(min % 60)}m`);
+
 /** Modifiers grouped under their list name, in order of first appearance. */
 export function groupModifiers(mods: readonly TicketModifier[]): { list: string; names: string[] }[] {
   const groups: { list: string; names: string[] }[] = [];
@@ -134,7 +148,8 @@ export function ticketHtml(t: TicketData, o: TicketOptions): string {
   const cash = t.paymentState === 'awaiting_cash';
   const card = t.paymentState === 'awaiting_card';
   const window = t.paymentState === 'awaiting_payment'; // pay at the window (#1): staff tap how it was paid
-  const u = urgency(t.placedAt, o.now, o.warnAfter, o.lateAfter);
+  const clock = timer(t, o.now, o.warnAfter, o.lateAfter);
+  const u = clock.level;
   // The header is the status colour; a late order says "Late" beside its number (D47).
   const late = u === 'late' && !t.closed;
   const classes = ['kt', compact ? 'kt--compact' : '', late ? 'kt--late' : '', t.alerting ? 'kt--alert' : '', t.closed ? 'kt--closed' : ''].filter(Boolean).join(' ');
@@ -153,14 +168,14 @@ export function ticketHtml(t: TicketData, o: TicketOptions): string {
   // Top row: number, name and timer. Under it, the order's details: status and how it came in. Payment is in the footer.
   const details = [
     `<span class="kt-status"><i></i>${esc(t.statusName)}</span>`,
-    `<span>${esc(t.channel)}${t.collectAt ? ` · collect ${esc(t.collectAt)}` : ''}</span>`,
+    `<span>${esc(t.channel)}${t.collectAt ? ` · <b>collect ${slotClock(t.collectAt)}</b>` : ''}</span>`,
     t.refund ? `<b class="kt-refund kt-refund--${t.refund}">${refundText(t.refund)}</b>` : '',
   ].filter(Boolean);
   // Tapping the header opens the order's menu (status, reprint, cancel, refund...), so it's a button.
   const header = `<button class="kt-head" data-more="${t.id}" aria-haspopup="menu" aria-label="Order ${t.number ?? ''}: more actions">
       <span class="kt-top">
         <span class="kt-title"><strong class="kt-num">${t.number ?? '—'}</strong>${t.customerName ? `<span class="kt-name">${esc(t.customerName)}</span>` : ''}</span>
-        <span class="kt-timer kt-timer--${u}" data-placed="${t.placedAt ?? ''}" title="${waited(t.placedAt, o.now)}">${elapsed(t.placedAt, o.now)}</span>
+        <span class="kt-timer kt-timer--${u}${t.collectAt ? ' by' : ''}" data-placed="${t.placedAt ?? ''}" data-collect-at="${t.collectAt ?? ''}" title="${clock.title}">${clock.text}</span>
       </span>
       <span class="kt-meta">${details.join('<span class="kt-sep" aria-hidden="true">·</span>')}</span>
     </button>`;

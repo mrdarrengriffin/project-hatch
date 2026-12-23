@@ -1,0 +1,1 @@
+CREATE INDEX `orders_queue_idx` ON `orders` (`tenant_id`,`queue_at`);

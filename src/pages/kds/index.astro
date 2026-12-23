@@ -1,6 +1,7 @@
 ---
 import '~/styles/kds-ticket.css';
 import '~/styles/kds.css';
+import '~/styles/kds-upcoming.css';
 import Screen from '~/layouts/Screen.astro';
 import NoticeBanner from '~/components/NoticeBanner.astro';
 import TestModeBanner from '~/components/TestModeBanner.astro';
@@ -22,6 +23,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
       <NoticeBanner message={null} />
       <div class="kb-wrap" data-bar></div>
     </div>
+    <div class="ku-strip" data-strip role="group" aria-label="Coming collection times" hidden></div>
     <main class="kds-board" data-board></main>
     <div class="kds-dock" data-dock hidden></div>
     <div class="kds-shade" data-shade hidden></div>
@@ -36,7 +38,10 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
 
 <script>
   import { actions } from 'astro:actions';
-  import { elapsed, ticketHtml, urgency, waited, type TicketData } from '~/client/kds/ticket';
+  import { ticketHtml, timer, type TicketData } from '~/client/kds/ticket';
+  import { moveHtml, stripHtml, UPCOMING, upcomingHtml, type UpcomingList } from '~/client/kds/upcoming';
+  import type { KitchenSlots } from '~/modules/slots/kitchen';
+  import { slotClock } from '~/modules/slots/label';
   import { isNight, londonTime, type ThemeSetting } from '~/client/theme';
   import { CARD, newToasts, toastGap, type KitchenAlert, type Toast } from '~/client/kds/alerts';
   import { kitchenSounds, soundsFor } from '~/client/kds/sounds';
@@ -58,7 +63,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
       sounds: boolean; showPrices: boolean; tabs: 'channel' | 'status'; compactTickets: boolean; pauseMinutes: number; autoPrint: boolean;
       theme: { setting: ThemeSetting; nightFrom: string; dayFrom: string }; lateAfterMinutes: number;
     };
-    ordering: { state: 'open' | 'paused' | 'closed'; pausedUntil: number | null; locationId: string | null; finishing: string[]; busy: boolean; phonesWaiting: boolean };
+    ordering: { state: 'open' | 'paused' | 'closed'; pausedUntil: number | null; locationId: string | null; finishing: string[]; busy: boolean; phonesWaiting: boolean; notOpened: boolean };
     locations: { id: string; name: string }[];
     statuses: Status[];
     reasons: { id: string; kind: 'void' | 'comp' | 'refund'; label: string }[];
@@ -89,6 +94,10 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
       printers: { id: string; name: string; status: 'active' | 'offline'; online: boolean; lastSeenAt: number | null; state: DeviceState; details: string[]; queued: number }[];
     };
     orders: TicketData[];
+    /** Booked for later (#58), not in the queue yet; and today's times still to come. */
+    upcoming: TicketData[];
+    slots: KitchenSlots | null;
+    nextJoinMs: number | null;
   }
 
   const $ = <T = HTMLElement,>(sel: string) => document.querySelector(sel) as T;
@@ -97,6 +106,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
   const brandId = root.dataset.brandId!;
   const barEl = $('[data-bar]');
   const board = $('[data-board]');
+  const strip = $('[data-strip]');
   const dock = $('[data-dock]');
   const pop = $('[data-pop]');
   const shade = $('[data-shade]');
@@ -134,6 +144,9 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     themePick: null as 'day' | 'night' | null,
     data: null as Data | null,
     filter: 'All',
+    /** Upcoming: each time's orders or its food, and the time tapped in the strip. */
+    listAs: 'orders' as UpcomingList,
+    picked: null as number | null,
     menu: false,
     notes: false,
     devices: false,
@@ -189,6 +202,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
 
   // ---------- Loading ----------
   let hideTimer = 0;
+  let joinTimer = 0;
   let loadedAt = 0;
   /** `quietly`: after a gap in the connection, catch up without popping up what was missed. */
   async function reload(quietly = false) {
@@ -198,6 +212,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     if (res?.status === 423) return void showLock();
     if (!res?.ok) return;
     const first = ui.data === null;
+    const before = new Set(ui.data?.upcoming.map((o) => o.id));
     ui.data = (await res.json()) as Data;
     if (first) {
       ui.sounds = pref('sounds', ui.data.settings.sounds);
@@ -208,6 +223,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     // Not on the first load; after that, any order not seen before, even one arriving on an empty board (#48, A3).
     const fresh = first ? [] : ui.data.orders.filter((o) => !ui.known.has(o.id));
     ui.known = new Set(ui.data.orders.map((o) => o.id));
+    if (!first) sayBooked(ui.data, fresh.filter((o) => before.has(o.id)), quietly ? [] : ui.data.upcoming.filter((o) => !before.has(o.id)));
     const toasts = first || quietly ? [] : newToasts(ui.alerts, ui.data.alerts);
     if (toasts.length) popUp(toasts);
     if (ui.sounds) for (const { sound, after } of soundsFor(fresh.length, toasts)) void sounds.play(sound, after);
@@ -218,9 +234,21 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     applyTheme();
     if (ui.recent) void loadRecent();
     draw();
+    // The next booked order joins the queue by itself when it's time.
+    window.clearTimeout(joinTimer);
+    if (ui.data.nextJoinMs !== null) joinTimer = window.setTimeout(() => void reload(), ui.data.nextJoinMs + 500);
     // Closed orders linger for the hide delay; reload once they're due to drop off.
     window.clearTimeout(hideTimer);
     if (ui.data.orders.some((o) => o.closed)) hideTimer = window.setTimeout(() => void reload(), 15_000);
+  }
+
+  /** Booked orders in passing: one that joined the queue (with the new order sound), or a new one for later (without). */
+  function sayBooked(d: Data, joined: TicketData[], booked: TicketData[]) {
+    const [j, b] = [joined[0], booked[0]];
+    const who = (o: TicketData) => `${o.number ?? ''} ${o.customerName}`.trim();
+    if (j?.collectAt) toast(joined.length > 1 ? `${joined.length} booked orders joined the queue` : `${who(j)} joined the queue: collecting at ${slotClock(j.collectAt)}`);
+    // Not one staff have just moved out of the queue.
+    else if (b?.collectAt && b.placedAt && Date.now() - b.placedAt < 5 * 60_000) toast(booked.length > 1 ? `${booked.length} new orders for later` : `New order for ${slotClock(b.collectAt)}: ${who(b)}`);
   }
 
   // ---------- Bar ----------
@@ -231,11 +259,12 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     const o = d.ordering;
     // Pausing waits for a customer mid-order (D42): staff can still change their mind.
     if (o.state === 'paused') return o.finishing.length ? '<button class="kb-text" data-do="cancel-pause">Cancel pausing</button>' : '<button class="kb-text solid" data-do="resume">Unpause</button>';
-    if (o.state === 'closed' || (o.phonesWaiting && !ui.confirmClose)) {
+    const waiting = o.phonesWaiting || o.notOpened;
+    if (o.state === 'closed' || (waiting && !ui.confirmClose)) {
       const last = o.locationId ?? d.locations[0]?.id ?? '';
       return `<select class="kb-field" data-location aria-label="Location"><option value="">No location</option>${d.locations
         .map((l) => `<option value="${l.id}" ${l.id === last ? 'selected' : ''}>${esc(l.name)}</option>`)
-        .join('')}</select><input class="kb-field" data-float inputmode="decimal" placeholder="Float £" aria-label="Cash float (£)"><button class="kb-text go" data-do="open">Open ordering</button>${o.phonesWaiting ? '<button class="kb-text" data-do="close">Close</button>' : ''}`;
+        .join('')}</select><input class="kb-field" data-float inputmode="decimal" placeholder="Float £" aria-label="Cash float (£)"><button class="kb-text go" data-do="open">Open ordering</button>${waiting ? '<button class="kb-text" data-do="close">Close</button>' : ''}`;
     }
     return ui.confirmClose
       ? '<input class="kb-field" data-counted inputmode="decimal" placeholder="Cash counted £" aria-label="Cash counted (£)"><button class="kb-text danger" data-do="close-yes">Confirm close</button><button class="kb-text" data-do="close-no">Keep open</button>'
@@ -251,6 +280,8 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
       return `<span class="kb-state paused" data-ordering-state><i></i>Paused${left ? ` · back in ${left} min` : ''}</span>`;
     }
     if (o.state === 'closed') return `<span class="kb-state closed" data-ordering-state><i></i>${after ? `Closing${after}` : 'Closed'}</span>`;
+    if (ui.confirmClose && d.upcoming.length) return `<span class="kb-state paused" data-ordering-state><i></i>${d.upcoming.length} booked for later: still to make</span>`;
+    if (o.notOpened) return '<span class="kb-state paused" data-ordering-state title="Phones can book from your opening hours, and kiosks can take orders."><i></i>Not open yet</span>';
     if (o.phonesWaiting) return '<span class="kb-state paused" data-ordering-state title="Kiosks can take orders. Phones can once you open."><i></i>Phones not open yet</span>';
     const where = d.locations.find((l) => l.id === o.locationId)?.name;
     return `<span class="kb-state open" data-ordering-state><i></i>Open${where ? `<span class="kb-where"> · ${esc(where)}</span>` : ''}</span>`;
@@ -258,6 +289,10 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
 
   const live = (d: Data) => d.orders.filter((o) => !o.closed);
   function tabItems(d: Data) {
+    const later = d.slots ? [{ key: UPCOMING, label: UPCOMING, n: d.upcoming.length, dot: '' }] : [];
+    return [...queueTabs(d), ...later];
+  }
+  function queueTabs(d: Data) {
     const all = live(d);
     if (d.settings.tabs === 'status') {
       return [
@@ -266,7 +301,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
       ];
     }
     const channels = [...new Set(['Kiosk', 'Click & Collect', ...all.map((o) => o.channel)])];
-    return [{ key: 'All', label: 'All', n: all.length, dot: '' }, ...channels.map((c) => ({ key: c, label: c, n: all.filter((o) => o.channel === c).length, dot: '' }))];
+    return [{ key: 'All', label: 'All', n: all.length, dot: '' }, ...channels.map((c) => ({ key: c, label: d.slots ? c.replace('Click & ', '') : c, n: all.filter((o) => o.channel === c).length, dot: '' }))];
   }
 
   function drawBar(d: Data) {
@@ -701,6 +736,11 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
   function drawBoard(d: Data) {
     const f = ui.filter;
     const now = Date.now();
+    const later = f === UPCOMING && d.slots;
+    strip.hidden = !d.slots?.editable || !!later || !d.slots.times.length;
+    strip.innerHTML = strip.hidden ? '' : stripHtml(d.slots!, d.upcoming, now);
+    board.classList.toggle('upcoming', !!later);
+    if (later) return drawUpcoming(d, later, now);
     const inFilter = d.orders.filter((o) => f === 'All' || (d.settings.tabs === 'status' ? o.statusName === f : o.channel === f));
     const shown = inFilter;
     board.innerHTML = shown.length
@@ -709,6 +749,19 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
           .join('')
       : `<p class="kds-none">${f === 'All' ? 'No open orders.' : `No ${esc(f)} orders.`}</p>`;
     root.classList.toggle('is-closed', d.ordering.state === 'closed');
+    const sel = ui.selected && board.querySelector<HTMLElement>(`[data-order="${ui.selected}"]`);
+    if (sel) sel.classList.add('kt--selected');
+    else if (ui.selected) closePop();
+  }
+
+  /** The Upcoming tab, keeping where each column was scrolled to. */
+  function drawUpcoming(d: Data, slots: KitchenSlots, now: number) {
+    const cols = () => board.querySelector<HTMLElement>('[data-cols]');
+    const left = cols()?.scrollLeft ?? 0;
+    const tops = new Map([...board.querySelectorAll<HTMLElement>('[data-col]')].map((c) => [c.dataset.col, c.scrollTop]));
+    board.innerHTML = upcomingHtml(slots, d.upcoming, { list: ui.listAs, picked: ui.picked, now });
+    if (cols()) cols()!.scrollLeft = left;
+    board.querySelectorAll<HTMLElement>('[data-col]').forEach((c) => (c.scrollTop = tops.get(c.dataset.col) ?? 0));
     const sel = ui.selected && board.querySelector<HTMLElement>(`[data-order="${ui.selected}"]`);
     if (sel) sel.classList.add('kt--selected');
     else if (ui.selected) closePop();
@@ -815,7 +868,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
   /** Cancel, free or refund; asks for an owner's or manager's PIN when the business wants one and money goes back (D75). */
   async function giveBack(kind: keyof typeof GIVE_BACK, orderId: string, reasonId: string) {
     const words = GIVE_BACK[kind];
-    const order = ui.data?.orders.find((o) => o.id === orderId) ?? ui.recentData?.orders.find((o) => o.id === orderId);
+    const order = anyOrder(orderId) ?? ui.recentData?.orders.find((o) => o.id === orderId);
     let pin: string | undefined;
     if (ui.data?.rules.refundPin && (kind === 'refund' || moneyTaken(order?.paymentState))) {
       const entered = await askPin(words.ask, words.button);
@@ -849,10 +902,12 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     await showLock();
   }
 
+  const anyOrder = (id: string) => ui.data?.orders.find((o) => o.id === id) ?? ui.data?.upcoming.find((o) => o.id === id);
+
   /** As on the legacy KDS: beside the ticket (right if it fits, else left), level with its top, the rest dimmed. */
   function openPop(id: string) {
     const d = ui.data!;
-    const o = d.orders.find((x) => x.id === id);
+    const o = anyOrder(id);
     const ticket = board.querySelector<HTMLElement>(`[data-order="${id}"]`);
     if (!o || !ticket) return;
     closePop();
@@ -864,7 +919,10 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     const reprint = d.devices.printers.some((p) => p.status === 'active') ? '<button class="kp-item" data-reprint>Reprint receipt</button>' : '';
     // Refunded in full, or its money was due and cancelled: nothing left to give back.
     const settled = o.paymentState === 'refunded' || o.paymentState === 'payment_cancelled';
-    pop.innerHTML = `${reprint}<p class="km-title">Order ${o.number ?? ''} · set order status</p>${d.statuses
+    const later = d.upcoming.includes(o);
+    // One for later has no status to set until it's started.
+    const move = o.collectAt && d.slots?.editable && !o.closed && !settled ? `<button class="kp-item" data-move="${o.id}">Move to another time</button>` : '';
+    pop.innerHTML = `${reprint}${later ? `<button class="kp-item" data-start-early="${o.id}">Start now</button>` : ''}${move}<p class="km-title">Order ${o.number ?? ''}${later ? '' : ' · set order status'}</p>${later ? '' : d.statuses
       .filter((s) => s.name !== o.statusName)
       .map((s) => `<button class="kp-item" data-set="${s.id}"><i style="--s:${s.colour}"></i>${esc(s.name)}</button>`)
       .join('')}
@@ -872,6 +930,29 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
       ${settled || !d.rules.cancel ? '' : `<p class="km-title">Cancel order (not made)</p><p class="kp-hint">Money back to the card, or cash due cancelled. Leaves the kitchen.${pinNote(d, o.paymentState)}</p>${reasons('void', 'danger')}`}
       ${o.paymentState === 'comped' || settled || !d.rules.refund ? '' : `<p class="km-title">Refund (keep the order)</p><p class="kp-hint">Money back, but the order is still made or kept: staff meal, unhappy customer.${d.rules.refundPin ? ' Needs an owner’s or manager’s PIN.' : ''}</p>${reasons('refund', '')}`}
       ${o.paymentState === 'comped' || settled || !d.rules.comp ? '' : `<p class="km-title">Free</p><p class="kp-hint">Given free. Any money taken goes back.${pinNote(d, o.paymentState)}</p>${reasons('comp', '')}`}`;
+    placePop(ticket);
+  }
+
+  /** Give an order another time: today's times, and a question when the one chosen is full. */
+  function openMove(id: string, full: number | null = null) {
+    const o = anyOrder(id);
+    const ticket = board.querySelector<HTMLElement>(`[data-order="${id}"]`);
+    if (!o || !ticket || !ui.data?.slots) return closePop();
+    ui.selected = id;
+    ticket.classList.add('kt--selected');
+    shade.hidden = false;
+    pop.innerHTML = moveHtml(ui.data.slots, o, full, Date.now());
+    placePop(ticket);
+  }
+  async function moveTo(id: string, start: number, over: boolean) {
+    const { data, error } = await actions.kds.moveOrder({ orderId: id, start, over });
+    if (data?.full) return openMove(id, start);
+    closePop();
+    toast(error ? error.message : `Moved to ${slotClock(start)}. Let the customer know.`);
+    await reload();
+  }
+
+  function placePop(ticket: HTMLElement) {
     pop.hidden = false;
     pop.scrollTop = 0;
     const t = ticket.getBoundingClientRect();
@@ -978,7 +1059,28 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
       void navigator.clipboard?.writeText(d.copyUrl).catch(() => {});
       return toast('Address copied');
     }
-    if (d.filter) return (ui.filter = d.filter), draw();
+    if (d.filter) {
+      ui.filter = d.filter;
+      ui.picked = null;
+      draw();
+      // Upcoming opens at the first time with an order.
+      if (d.filter === UPCOMING) board.querySelector('.ku-card')?.closest('[data-col]')?.scrollIntoView({ inline: 'start', block: 'nearest' });
+      return;
+    }
+    if (d.slot) {
+      ui.filter = UPCOMING;
+      ui.picked = Number(d.slot);
+      draw();
+      return board.querySelector(`[data-col="${d.slot}"]`)?.scrollIntoView({ inline: 'center', block: 'nearest' });
+    }
+    if (d.listAs) return (ui.listAs = d.listAs as UpcomingList), draw();
+    if (d.startEarly) return closePop(), run(() => actions.kds.startEarly({ orderId: d.startEarly! }));
+    if (d.move) return openMove(d.move);
+    if (d.moveTo) return moveTo(orderId, Number(d.moveTo), d.over !== undefined);
+    if (d.closeTime) {
+      const closed = d.closed === 'true';
+      return run(() => actions.kds.closeTime({ start: Number(d.closeTime), closed }), `${slotClock(Number(d.closeTime))} ${closed ? 'closed to new orders' : 'open again'}`);
+    }
     if (d.autoPrint) {
       const on = d.autoPrint === 'true';
       return run(() => actions.kds.setAutoPrint({ brandId, on }), on ? 'New orders will print' : 'Auto-print off');
@@ -1133,12 +1235,12 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
   window.setInterval(() => {
     const t = Date.now();
     board.querySelectorAll<HTMLElement>('.kt-timer').forEach((el) => {
-      const placed = Number(el.dataset.placed) || null;
-      el.textContent = elapsed(placed, t);
-      el.title = waited(placed, t);
       const { warnAfter, lateAfter } = lateness(ui.data);
-      const u = urgency(placed, t, warnAfter, lateAfter);
-      el.className = `kt-timer kt-timer--${u}`;
+      const collectAt = Number(el.dataset.collectAt) || null;
+      const { text, title, level: u } = timer({ placedAt: Number(el.dataset.placed) || null, collectAt }, t, warnAfter, lateAfter);
+      el.textContent = text;
+      el.title = title;
+      el.className = `kt-timer kt-timer--${u}${collectAt ? ' by' : ''}`;
       const ticket = el.closest('.kt');
       ticket?.classList.toggle('kt--late', u === 'late' && !ticket.classList.contains('kt--closed'));
     });

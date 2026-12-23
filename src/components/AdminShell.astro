@@ -48,6 +48,7 @@ const allSections: { label?: string; links: Link[] }[] = [
       { href: '/admin', label: 'Today', icon: 'today', match: (p) => p === '/admin' },
       { href: '/admin/notifications', label: 'Notifications', icon: 'bell', need: 'devices', count: true },
       { href: '/admin/orders', label: 'Orders', icon: 'orders', need: 'orders' },
+      { href: '/admin/upcoming', label: 'Upcoming', icon: 'clock', need: 'orders', feature: 'slots' },
     ],
   },
   {

@@ -71,11 +71,13 @@ export async function phoneOrdering(ctx: Ctx): Promise<PhoneOrdering> {
     : !state.session ? 'notTrading'
     : (await kitchenQuiet(ctx, brand.id)) ? 'kitchenQuiet'
     : null;
-  const slotted = closed === null || closed === 'notTrading' || closed === 'kitchenQuiet' ? await slotsOn(ctx) : null;
+  // A pause with an end removes the times inside it; later ones can still be booked.
+  const until = closed === 'paused' ? (state.pausedUntil?.getTime() ?? null) : null;
+  const slotted = closed === null || closed === 'notTrading' || closed === 'kitchenQuiet' || until ? await slotsOn(ctx) : null;
   // A kitchen display that's gone quiet stops the next hour only: later orders have time to be seen.
-  const slots = slotted && (await slotOffer(ctx, slotted, brand.id, state.session, closed === 'kitchenQuiet' ? Date.now() + 60 * 60_000 : 0));
+  const slots = slotted && (await slotOffer(ctx, slotted, brand.id, state.session, closed === 'kitchenQuiet' ? Date.now() + 60 * 60_000 : (until ?? 0)));
   const notice = slots && slotNotice(slots, !!state.session, Date.now());
-  if (slots) closed = timesLeft(slots).length ? null : 'noTimes';
+  if (slots) closed = timesLeft(slots).length ? null : until ? 'paused' : 'noTimes';
   const message =
     closed === 'off' ? 'We’re not taking orders on phones. Please order at the hatch.'
     : closed === 'paused' ? cfg.pauseMessage

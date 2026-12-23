@@ -11,6 +11,7 @@ import { formatPence } from '~/modules/catalogue/pricing/price-basket';
 import { todayGlance } from '~/modules/reports/service';
 import { percentChange, type DayFigures } from '~/modules/reports/today';
 import { phoneOrdering } from '~/modules/orders/phone';
+import { slotWarnings, upcomingNow } from '~/modules/slots/kitchen';
 import { isBusy, lastLocationId, orderingState } from '~/modules/sessions/service';
 import { kiosksMidOrder } from '~/modules/devices/service';
 import { waitNow } from '~/modules/orders/waiting';
@@ -49,7 +50,7 @@ const trucks = await Promise.all(
   brands.map(async (b) => {
     const state = await orderingState(ctx, b.id);
     const locationId = state.session?.locationId;
-    const [glance, busy, finishing, wait, devices, stock, cfg, phone, lastLocation] = await Promise.all([
+    const [glance, busy, finishing, wait, devices, stock, cfg, phone, lastLocation, booked] = await Promise.all([
       todayGlance(ctx, b.id, today, now),
       isBusy(ctx, b.id),
       kiosksMidOrder(ctx, b.id),
@@ -59,12 +60,17 @@ const trucks = await Promise.all(
       getSettings(ctx, orderingSettings, { brandId: b.id, locationId }),
       phoneOrdering(ctx),
       lastLocationId(ctx, b.id),
+      upcomingNow(ctx, b.id),
     ]);
+    // With time slots, phones book from the opening hours; the truck itself still has to open.
+    const slotted = !!phone.slots && state.state === 'open' && !state.session;
     return {
       brand: b,
       state,
       // Kiosks can order before anyone has opened; phones can't.
-      unopened: phone.closed === 'notTrading',
+      unopened: phone.closed === 'notTrading' || slotted,
+      slotted,
+      booked,
       phonesQuiet: phone.closed === 'kitchenQuiet',
       lastLocation,
       busy,
@@ -118,6 +124,7 @@ const needs: Need[] = [];
 for (const t of trucks) {
   for (const d of t.devices.devices.filter((d) => d.state.level === 'bad' || d.state.level === 'warn'))
     needs.push({ level: d.state.level === 'bad' ? 'now' : 'soon', text: `${d.kind} ${d.name}: ${d.state.text.toLowerCase()}`, detail: 'Devices', href: allows(user, 'devices') ? '/admin/devices' : undefined });
+  for (const w of slotWarnings(t.booked.slots, now.getTime())) needs.push({ level: 'now', text: w.title, detail: w.text, href: allows(user, 'orders') ? '/admin/upcoming' : undefined });
   if (t.phonesQuiet) needs.push({ level: 'now', text: 'Phone orders have stopped', detail: 'No kitchen display has been on for 10 minutes', href: allows(user, 'devices') ? '/admin/devices' : undefined });
   for (const s of t.low) needs.push({ level: 'soon', text: `${s.name} running low`, detail: `${formatQuantity(s.quantity!, s.unit)} left`, href: '/admin/stock' });
 }
@@ -144,12 +151,12 @@ const minutesLeft = (until: Date) => Math.max(1, Math.ceil((until.getTime() - Da
       const tone = t.finishing.length || t.unopened ? 'paused' : s;
       const title = t.finishing.length
         ? s === 'paused' ? 'Pausing' : 'Closing'
-        : s === 'open' ? (t.state.session ? 'Open and taking orders' : t.unopened ? 'Not open on phones yet' : 'Open') : s === 'paused' ? 'Paused' : 'Closed';
+        : s === 'open' ? (t.state.session ? 'Open and taking orders' : t.slotted ? 'Not open yet' : t.unopened ? 'Not open on phones yet' : 'Open') : s === 'paused' ? 'Paused' : 'Closed';
       const detail = t.finishing.length
         ? `Once the customer at ${t.finishing.join(', ')} finishes`
         : s === 'open'
           ? [
-              t.state.session ? `Since ${londonTime(t.state.session.openedAt.getTime())}` : t.unopened ? 'Kiosks can order now; phones can once you open' : 'Opens with the first order',
+              t.state.session ? `Since ${londonTime(t.state.session.openedAt.getTime())}` : t.slotted ? `Phones can book from your opening hours${t.booked.orders.length ? `: ${t.booked.orders.length} booked` : ''}` : t.unopened ? 'Kiosks can order now; phones can once you open' : 'Opens with the first order',
               t.unopened ? null : t.busy ? 'Busy: kiosks say you’re busier than usual' : `${t.wait.waiting} waiting · new orders ready ${waitPhrase(t.wait.minutes)}`,
             ].filter(Boolean).join(' · ')
           : s === 'paused'

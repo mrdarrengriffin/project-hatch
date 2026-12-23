@@ -6,6 +6,7 @@ import { devices, orderLines, orders, payments, printJobs, problems, variations 
 import { starPrinters } from '~/providers/printers/star';
 import { saveOverrides } from '~/modules/settings/service';
 import { printingSettings } from '~/modules/settings/groups';
+import { createOrder, placeOrder } from '~/modules/orders/service';
 import { previewReceipt, printerHooks, purgeOldPrintJobs, reprintOrder } from './service';
 
 let t: Awaited<ReturnType<typeof startTestDb>>;
@@ -90,6 +91,24 @@ describe('an order’s receipt in the admin (#53)', () => {
     expect(doc.blocks.filter((b) => b.type === 'cut')).toHaveLength(1);
     expect(doc.blocks.some((b) => b.type === 'buzzer')).toBe(false);
     await expect(previewReceipt({ ...demo, tenantId: 't_other' }, o!.id)).rejects.toThrow();
+  });
+});
+
+describe('an order booked for later (#58)', () => {
+  it('prints once, when it joins the kitchen’s queue, and not when booked', async () => {
+    await t.db.insert(devices).values({ tenantId: 't_demo', brandId: 'b_burgers', kind: 'printer', name: 'Later printer', status: 'active', externalId: '00:11:62:00:00:09' });
+    const basket = { lines: [], subtotalPence: 900, taxPence: 0, totalPence: 900, costPence: 0, stockUsed: [] } as never;
+    const o = await createOrder(demo, { brandId: 'b_burgers', session: null, collectAt: new Date(Date.now() + 3_600_000), queueAt: new Date(Date.now() + 2_700_000), channel: 'qr', customerName: 'Sam', basket });
+    await placeOrder(demo, o.id, 'awaiting_payment');
+    const jobs = () => t.db.select().from(printJobs).where(eq(printJobs.orderId, o.id));
+    const poll = () => printerHooks(demo, starPrinters).checkedIn('00:11:62:00:00:09', (d) => d ?? {});
+    expect((await poll()).job).toBeNull();
+    expect(await jobs()).toEqual([]);
+    // Placed a minute ago, and its time has just come.
+    await t.db.update(orders).set({ placedAt: new Date(Date.now() - 60_000), queueAt: new Date(Date.now() - 1000) }).where(eq(orders.id, o.id));
+    expect((await poll()).job).not.toBeNull();
+    await poll();
+    expect(await jobs()).toHaveLength(1);
   });
 });
 

@@ -35,6 +35,7 @@ const RULES: readonly Rule[] = [
   { prefix: '/admin/settings/printing', need: 'settings' },
   { prefix: '/admin/settings', need: 'signedIn' },
   { prefix: '/admin/orders', need: 'orders' },
+  { prefix: '/admin/upcoming', need: 'orders' },
   { prefix: '/admin/reports', need: 'reports' },
   { prefix: '/admin/items', need: 'menu' },
   { prefix: '/admin/modifiers', need: 'menu' },

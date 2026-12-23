@@ -1,0 +1,134 @@
+---
+import { actions } from 'astro:actions';
+import AdminShell from '~/components/AdminShell.astro';
+import { kitchenExtras } from '~/client/kds/ticket';
+import { afterActions, noteFrom } from '~/server/admin/forms';
+import { ctxFrom } from '~/server/context';
+import { slotWarnings, upcomingNow, type KitchenTime } from '~/modules/slots/kitchen';
+import { slotClock } from '~/modules/slots/label';
+import { currentBrand } from '~/modules/tenancy/service';
+
+/** Orders booked for later (#58), for the admin: what the kitchen display's Upcoming tab shows and does (D86). */
+const ctx = ctxFrom(Astro.locals);
+const { redirect, problem } = afterActions(Astro, [
+  [actions.orders.startEarly, 'done'],
+  [actions.orders.moveOrder, 'done'],
+  [actions.orders.closeTime, 'done'],
+]);
+if (redirect) return Astro.redirect(redirect);
+const brand = await currentBrand(ctx);
+const { slots, orders } = await upcomingNow(ctx, brand.id);
+const warnings = slotWarnings(slots);
+const times = slots?.times ?? [];
+const amount = (t: KitchenTime) => (t.limit ? `${t.used} of ${t.limit}` : 'Closed');
+const share = (t: KitchenTime) => (t.limit ? Math.min(100, Math.round((t.used / t.limit) * 100)) : t.used ? 100 : 0);
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+const extras = (mods: { listName: string; name: string; isDefault: boolean }[]) => kitchenExtras(mods.map((m) => ({ list: m.listName, name: m.name, isDefault: m.isDefault }))).map((e) => e.text).join(', ');
+---
+
+<AdminShell title="Upcoming" note={noteFrom(Astro.url)} problem={problem}>
+  <p class="muted intro">Orders booked for later today. Each joins the kitchen’s queue by itself when it’s time to start.</p>
+  {warnings.map((w) => <p class="panel warn"><strong>{w.title}</strong> {w.text}</p>)}
+  {!slots && <p class="panel">Time slot ordering is off. Switch it on in <a href="/admin/settings/phone">Settings → Phone ordering</a>.</p>}
+  {slots && times.length === 0 && <p class="panel">There are no more collection times today.</p>}
+  {
+    times.length > 0 && (
+      <section class="panel times" data-times data-no-dirty>
+        {times.map((t) => {
+          const here = orders.filter((o) => o.order.collectAt?.getTime() === t.start);
+          const hints = [
+            t.cooking ? `${plural(t.cooking, 'order')} cooking now` : '',
+            ...t.spread.map((s) => `Also cooking ${s.portions} for ${s.name || `order ${s.number ?? ''}`}, ${slotClock(s.at)}`),
+            t.walkUps ? `${t.walkUps} taken by kiosk orders` : '',
+          ].filter(Boolean);
+          return (
+            <div class="time">
+              <header>
+                <strong class:list={{ shut: !t.limit }}>{slotClock(t.start)}</strong>
+                <span class:list={['fill', { full: share(t) >= 100, hi: share(t) > 60 }]}><i style={`width:${share(t)}%`} /></span>
+                <span class="muted amount">{amount(t)}</span>
+                {slots!.editable && (
+                  <form method="post" action={actions.orders.closeTime}>
+                    <input type="hidden" name="start" value={t.start} />
+                    <input type="hidden" name="closed" value={t.limit ? 'yes' : 'no'} />
+                    <button class="btn btn-sm" aria-label={`${t.limit ? 'Close' : 'Open'} ${slotClock(t.start)}`}>{t.limit ? 'Close' : 'Open again'}</button>
+                  </form>
+                )}
+              </header>
+              {here.map(({ order, lines }) => (
+                <article>
+                  <div class="what">
+                    <a href={`/admin/orders/${order.id}`}><strong>{order.number ?? '–'}</strong> {order.customerName}</a>
+                    <span class="muted">Start at {order.queueAt && slotClock(order.queueAt.getTime())}</span>
+                    <ul>{lines.map((l) => <li>{l.quantity}× {l.itemName}{l.variationName && ` (${l.variationName})`}{extras(l.modifiers) && <span class="muted"> {extras(l.modifiers)}</span>}</li>)}</ul>
+                  </div>
+                  <div class="acts">
+                    <form method="post" action={actions.orders.startEarly}>
+                      <input type="hidden" name="orderId" value={order.id} />
+                      <button class="btn btn-sm">Start now</button>
+                    </form>
+                    {slots!.editable && (
+                      <details>
+                        <summary class="btn btn-sm">Move</summary>
+                        <form method="post" action={actions.orders.moveOrder}>
+                          <input type="hidden" name="orderId" value={order.id} />
+                          <select name="start" aria-label={`New time for order ${order.number ?? ''}`}>
+                            {times.filter((x) => x.start !== t.start || slots!.elsewhere).map((x) => <option value={x.start}>{slotClock(x.start)} · {amount(x)}</option>)}
+                          </select>
+                          <label class="over"><input type="checkbox" name="over" /> Even if it’s full</label>
+                          <button class="btn btn-primary btn-sm">Move</button>
+                        </form>
+                      </details>
+                    )}
+                  </div>
+                </article>
+              ))}
+              {hints.map((h) => <p class="muted hint">{h}</p>)}
+            </div>
+          );
+        })}
+      </section>
+    )
+  }
+</AdminShell>
+
+<script>
+  import { watchMenu } from '~/client/menu-live';
+
+  // Kept current, but never under someone choosing a new time.
+  const refresh = () => {
+    if (document.visibilityState === 'visible' && !document.querySelector('[data-times] details[open]')) location.replace(location.pathname);
+  };
+  watchMenu(refresh, undefined, ['ordering.changed'], { 'queue.changed': refresh });
+  setInterval(refresh, 60_000);
+</script>
+
+<style>
+  .intro { margin-top: -6px; }
+  .times { padding: 0; gap: 0; grid-template-columns: minmax(0, 1fr); max-width: 760px; }
+  .time { padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .time:last-child { border-bottom: 0; }
+  header { display: flex; align-items: center; gap: 12px; }
+  header strong { font-size: 16px; font-variant-numeric: tabular-nums; }
+  header strong.shut { text-decoration: line-through; color: var(--muted); }
+  .fill { flex: 1; height: 6px; border-radius: 9px; background: var(--soft); overflow: hidden; }
+  .fill i { display: block; height: 100%; border-radius: 9px; background: var(--ok); }
+  .fill.hi i { background: var(--warn); }
+  .fill.full i { background: var(--bad); }
+  .amount { min-width: 4.5em; text-align: right; font-size: 13px; }
+  article { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-top: 10px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--soft); }
+  .what { min-width: 0; overflow-wrap: anywhere; }
+  .what > .muted { margin-left: 8px; font-size: 13px; }
+  .what ul { list-style: none; margin: 4px 0 0; padding: 0; font-size: 14px; }
+  .acts { display: flex; gap: 8px; align-items: flex-start; flex: none; }
+  details { position: relative; }
+  summary { list-style: none; cursor: pointer; }
+  summary::-webkit-details-marker { display: none; }
+  details form { position: absolute; right: 0; top: calc(100% + 6px); z-index: 3; display: grid; gap: 10px; width: 220px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); }
+  .over { display: flex; align-items: center; gap: 8px; font-weight: 400; font-size: 14px; }
+  .hint { margin: 8px 0 0; font-size: 13px; }
+  @media (max-width: 640px) {
+    article { flex-direction: column; }
+    details form { right: auto; left: 0; }
+  }
+</style>

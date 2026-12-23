@@ -93,6 +93,7 @@ export const orders = sqliteTable(
   (t) => [
     index('orders_brand_state_idx').on(t.tenantId, t.brandId, t.paymentState),
     index('orders_session_idx').on(t.sessionId),
+    index('orders_queue_idx').on(t.tenantId, t.queueAt),
     uniqueIndex('orders_brand_number_idx').on(t.brandId, t.businessDate, t.number),
     uniqueIndex('orders_checkout_key_idx').on(t.tenantId, t.checkoutKey),
   ],
@@ -155,6 +156,7 @@ export type OrderEventKind =
   | 'cash_collected'
   | 'card_paid'
   | 'status_changed'
+  | 'moved'
   | 'line_done'
   | 'voided'
   | 'refunded'

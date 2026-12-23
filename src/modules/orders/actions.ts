@@ -21,6 +21,8 @@ import { cancelPhoneOrder, compOrder, refundOrder, voidOrder } from './adjustmen
 import { advanceStatus, createOrder, dropUnplaced, getOrder, isRepeatCheckout, orderByCheckoutKey, ordersByIds, overPhoneLimit, removeFromKitchen, setStatus, toggleLineDone, unpaidForSlot, unpaidPhoneOrders, type NewOrder, type Order } from './service';
 import { BUSINESS_UNPAID_LIMIT, PHONE_ORDERS_COOKIE, PHONE_UNPAID_LIMIT, phoneOrdering, readOrderIds, rememberOrder, tooBigForPhone } from './phone';
 import { portionsIn } from '~/modules/slots/offer';
+import { closeTime, moveOrder, startEarly } from '~/modules/slots/kitchen';
+import { slotClock } from '~/modules/slots/label';
 import { planOrder, queueAt } from '~/modules/slots/plan';
 import { bookSlots } from '~/modules/slots/service';
 import { statusInput } from './inputs';
@@ -272,6 +274,19 @@ async function kdsMay(ctx: Ctx, what: keyof typeof KDS_RULE, orderId: string, pi
 }
 
 export const kdsActions = {
+  /** Orders booked for later (#58): start one now, give it another time, close a time to new orders or open it again. */
+  startEarly: defineAction({
+    input: z.object({ orderId: id }),
+    handler: guarded(kitchen('orders'), ({ orderId }, ctx) => startEarly(ctx, orderId)),
+  }),
+  moveOrder: defineAction({
+    input: z.object({ orderId: id, start: z.number().int().positive(), over: z.boolean().default(false) }),
+    handler: guarded(kitchen('orders'), ({ orderId, start, over }, ctx) => moveOrder(ctx, orderId, start, over)),
+  }),
+  closeTime: defineAction({
+    input: z.object({ start: z.number().int().positive(), closed: z.boolean() }),
+    handler: guarded(kitchen('orders'), ({ start, closed }, ctx) => closeTime(ctx, start, closed)),
+  }),
   removeFromKitchen: defineAction({
     input: z.object({ orderId: z.string().min(1) }),
     handler: guarded(kitchen('orders'), ({ orderId }, ctx) => removeFromKitchen(ctx, orderId)),
@@ -361,6 +376,23 @@ const runsTheTruck = can('settings');
 
 /** Back-office order actions: managers and owners. */
 export const adminOrderActions = {
+  startEarly: defineAction({
+    accept: 'form',
+    input: z.object({ orderId: id }),
+    handler: guarded(can('orders'), ({ orderId }, ctx) => startEarly(ctx, orderId)),
+  }),
+  moveOrder: defineAction({
+    accept: 'form',
+    input: z.object({ orderId: id, start: z.coerce.number().int().positive(), over: z.preprocess((v) => v === 'on', z.boolean()) }),
+    handler: guarded(can('orders'), async ({ orderId, start, over }, ctx) => {
+      if ((await moveOrder(ctx, orderId, start, over)).full) throw new AppError(`${slotClock(start)} doesn’t have room for that order. Choose another time, or tick “Even if it’s full”.`, 'conflict');
+    }),
+  }),
+  closeTime: defineAction({
+    accept: 'form',
+    input: z.object({ start: z.coerce.number().int().positive(), closed: z.enum(['yes', 'no']) }),
+    handler: guarded(can('orders'), ({ start, closed }, ctx) => closeTime(ctx, start, closed === 'yes')),
+  }),
   openOrdering: defineAction({
     accept: 'form',
     input: brandForm.extend({

@@ -188,6 +188,24 @@ says what the top of the menu shows; `client/slot-picker.ts` runs the same rules
 - **Cancelling** works only on the phone that ordered, before the cut-off and before the kitchen moves it on.
 - An order made before anyone opens joins the day's session when staff open, so the cash-up counts it.
 
+## The kitchen's side, as built (2026-12-23)
+`slots/kitchen.ts` serves the kitchen display and the admin's **Upcoming** page alike; `client/kds/upcoming.ts` draws the strip
+and the tab.
+- **Joining the queue needs nothing to run:** an order is upcoming while its `queue_at` is ahead. The display loads again
+  at the next one's time, and plays the new order sound then. A new order for later only shows a short message.
+- **Working on an upcoming order starts it:** Start now, or any change of its status, wherever that's done.
+- **Moving** follows the same rules as booking, with the order's own food making room for itself, but not the minimum notice. If
+  it doesn't fit, staff are asked first. An order already being made stays in the queue. The customer's page shows the new
+  time; nothing else tells them yet, so staff are reminded to.
+- **Closing a time** stops new orders for it; the ones in it stay.
+- **Pause** for a set time removes only the times inside it. Until resumed, or Close, removes them all.
+- **Receipts** print when the order joins: the printer, checking in, asks for any that just have. So later changes are
+  on it, and one printed early isn't printed twice.
+- **Not open yet:** the display and Today say so and offer Open ordering, and warn from when the first order should be
+  started. Closing says how many booked orders are still to make.
+- **Opened somewhere else** than booked: a warning with the number. Move brings an order to where the truck is, at its own
+  time too. Its food only counts towards that location's times once it's moved.
+
 ## Still to decide
 - **A phone number** for orders on a later day, so staff can say if the truck isn't coming? Proposed: yes, for later days
    only, removed with the name after 30 days.
@@ -197,8 +215,8 @@ says what the top of the menu shows; `client/slot-picker.ts` runs the same rules
 2. The rules and their tests, tables and booking (**built 2026-12-23**); settings with "What this means", portions per dish (**built 2026-12-23**;
    days ahead and the two reminder settings appear when those parts are built).
 3. Phone: picker, booking, order page (**built 2026-12-23**, today only).
-4. Kitchen: upcoming, joining the queue, the strip, pause and close.
-5. Receipt, admin, reports, stock, waiting time.
+4. Kitchen: upcoming, joining the queue, the strip, pause and close, all from the admin too (**built 2026-12-23**, today only).
+5. Receipt (the time on it), admin order list, reports, stock. Waiting time and when it prints are done.
 6. Reminders (#59): the calendar first, then notifications.
 7. Later days: ordering while shut, locations, the stop switch.
 8. Paying online (#39): the space is held for a few minutes while the customer pays.

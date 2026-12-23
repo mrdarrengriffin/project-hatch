@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { elapsed, kitchenExtras, refundText, ticketHtml, waited, type TicketData } from './ticket';
+import { elapsed, kitchenExtras, refundText, ticketHtml, timer, waited, type TicketData } from './ticket';
 
 const base: TicketData = {
   id: 'o1', number: 12, customerName: 'Sam', channel: 'Kiosk', statusName: 'New', statusColour: '#000', alerting: false,
@@ -118,5 +118,19 @@ describe('ticket timer', () => {
     expect(waited(placed, after(7 * 60 + 42))).toBe('Waiting 7 minutes 42 seconds');
     expect(waited(placed, after(3600 + 60 + 30))).toBe('Waiting 1 hour 1 minute');
     expect(waited(placed, after(86400 + 2 * 3600))).toBe('Waiting 1 day 2 hours');
+  });
+});
+
+describe('an order with a collection time (#58)', () => {
+  const at = Date.UTC(2026, 11, 23, 18, 15), min = 60_000;
+  const t = (now: number) => timer({ placedAt: at - 300 * min, collectAt: at }, now);
+  it('counts down to it, and is late only once it has passed', () => {
+    expect(t(at - 12 * min)).toMatchObject({ text: 'in 12 min', level: 'ok', title: 'Collecting at 18:15' });
+    expect(t(at - 65 * min).text).toBe('in 1h 05m');
+    expect(t(at + 30_000)).toMatchObject({ text: 'now', level: 'ok' });
+    expect(t(at + 3 * min)).toMatchObject({ text: '3 min late', level: 'late' });
+  });
+  it('says the time on the ticket', () => {
+    expect(ticketHtml({ ...base, collectAt: at }, { ...opts, now: at })).toContain('collect 18:15');
   });
 });

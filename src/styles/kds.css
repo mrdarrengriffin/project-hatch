@@ -49,6 +49,7 @@
 .kb-text.danger { background: var(--red); color: #fff; font-weight: var(--weight-bold); }
 .kb-field { min-height: var(--tap); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-md); background: var(--k-soft); color: var(--night-ink); font: inherit; }
 input.kb-field { width: 9.5rem; }
+input.kb-field[data-float] { width: 6.5rem; }
 .kb-state { white-space: nowrap; display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); border-radius: var(--radius-pill); font-weight: var(--weight-bold); font-size: var(--text-sm); }
 .kb-where { margin-left: calc(-1 * var(--space-1)); white-space: pre; }
 .kb-state i { width: 9px; height: 9px; border-radius: 50%; background: currentColor; }

@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, lt, notInArray } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNull, lt, lte, notInArray, or } from 'drizzle-orm';
 import { orderEvents, orders, orderStatuses, waitModels } from '~/db/schema';
 import type { Ctx } from '~/server/context';
 import type { Db } from '~/server/db';
@@ -36,6 +36,8 @@ export async function ordersWaiting(ctx: Ctx, brandId: string): Promise<number> 
         eq(orders.brandId, brandId),
         eq(orders.sessionId, session.id),
         eq(orders.test, test),
+        // One booked for later counts once it joins the queue (#58).
+        or(isNull(orders.queueAt), lte(orders.queueAt, new Date())),
         inArray(orders.paymentState, PLACED as never[]),
         ...(made.length ? [notInArray(orders.statusId, made)] : []),
       ),
@@ -73,7 +75,7 @@ export async function learnedWait(db: Db, tenantId: string, brandId: string): Pr
 
 /**
  * Scheduled job: for every brand with recent orders, learn the two numbers from the last four weeks of finished real
- * (not test) orders, once a day. The schedule runs it in the small hours (London), when no truck is trading; Run now
+ * (not test) orders without a collection time, once a day. The schedule runs it in the small hours (London), when no truck is trading; Run now
  * in the Console runs it whenever. Returns how many brands were updated.
  */
 export async function learnWaitTimes(db: Db, manual: boolean, now = Date.now()): Promise<number | void> {
@@ -92,7 +94,7 @@ export async function learnWaitTimes(db: Db, manual: boolean, now = Date.now()):
     const placed = await db
       .select({ id: orders.id, placedAt: orders.placedAt })
       .from(orders)
-      .where(and(eq(orders.tenantId, tenantId), eq(orders.brandId, brandId), eq(orders.test, false), inArray(orders.paymentState, [...PLACED, 'refunded', 'payment_cancelled'] as never[]), gte(orders.placedAt, since), lt(orders.placedAt, new Date(now))));
+      .where(and(eq(orders.tenantId, tenantId), eq(orders.brandId, brandId), eq(orders.test, false), isNull(orders.collectAt), inArray(orders.paymentState, [...PLACED, 'refunded', 'payment_cancelled'] as never[]), gte(orders.placedAt, since), lt(orders.placedAt, new Date(now))));
     if (!placed.length) continue;
     const readyAt = new Map<string, number>();
     const ids = placed.map((o) => o.id);

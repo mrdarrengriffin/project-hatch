@@ -15,6 +15,7 @@ import { best, DOS, orderNumber, type SearchResult, type SettingEntry } from './
 const PAGES: { title: string; href: string; sub: string; words: string; need?: Need; feature?: FeatureId }[] = [
   { title: 'Today', href: '/admin', sub: 'Takings so far, and open, pause or close', words: 'home dashboard takings sales open close pause' },
   { title: 'Orders', href: '/admin/orders', sub: 'Every order, by day', words: 'orders history refunds receipts', need: 'orders' },
+  { title: 'Upcoming', href: '/admin/upcoming', sub: 'Orders booked for later, and today’s collection times', words: 'upcoming booked later collection times slots move start early close', need: 'orders', feature: 'slots' },
   { title: 'Items', href: '/admin/items', sub: 'Your menu’s dishes, prices and photos', words: 'menu dishes food products prices photos', need: 'menu' },
   { title: 'Extras', href: '/admin/modifiers', sub: 'Choices customers add: sauces, toppings, sizes', words: 'extras modifiers options add ons toppings sauces', need: 'menu' },
   { title: 'Menus', href: '/admin/menus', sub: 'Which items are on sale, and when', words: 'menus categories sections', need: 'menu' },

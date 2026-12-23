@@ -113,6 +113,9 @@ export function planWalkUp(rules: SlotRules, state: SlotState, now: number, port
   return parts;
 }
 
+/** Booked for later: not in the kitchen's queue yet. Nothing has to run for it to join; its time just comes. */
+export const isUpcoming = (o: { queueAt: Date | null }, now = Date.now()) => !!o.queueAt && o.queueAt.getTime() > now;
+
 /** When a booked order joins the kitchen's queue: one slot before the first slot its food uses. */
 export function queueAt(rules: SlotRules, start: number, parts: readonly SlotPart[]): number {
   return Math.min(start, ...parts.map((p) => p.start)) - lengthMs(rules);
