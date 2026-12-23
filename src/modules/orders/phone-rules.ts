@@ -30,3 +30,13 @@ export function tooBigForPhone(itemCount: number, totalPence: number, limits: { 
   if (itemCount <= limits.maxItems && totalPence <= limits.maxOrderPence) return null;
   return `That’s a big order for a phone. Please order at the hatch (up to ${limits.maxItems} items or £${(limits.maxOrderPence / 100).toFixed(2)} here).`;
 }
+
+/**
+ * The moment a customer can no longer cancel an order with a collection time (#58), or null when they can't at all. The
+ * owner's cut-off, but never after it joins the kitchen's queue.
+ */
+export function cancelBy(order: { collectAt: Date | null; queueAt: Date | null }, until: 'start' | '30' | '60' | '120' | 'never'): number | null {
+  if (!order.collectAt || !order.queueAt || until === 'never') return null;
+  const start = order.queueAt.getTime();
+  return until === 'start' ? start : Math.min(start, order.collectAt.getTime() - Number(until) * 60_000);
+}

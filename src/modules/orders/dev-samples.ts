@@ -1,5 +1,5 @@
 import { and, eq, inArray } from 'drizzle-orm';
-import { adjustments, orderEvents, orderLineModifiers, orderLines, orders, payments, printJobs, refunds, stockMovements, waitModels } from '~/db/schema';
+import { adjustments, orderEvents, orderLineModifiers, orderLines, orders, payments, printJobs, refunds, slotBookings, stockMovements, waitModels } from '~/db/schema';
 import { businessDate, fromLondonInput } from '~/server/time';
 import { restockOrder } from '~/modules/inventory/service';
 import type { Ctx } from '~/server/context';
@@ -117,6 +117,7 @@ export async function deleteOrders(ctx: Ctx, businessDate: string, numbers: numb
       ctx.db.delete(orderLines).where(eq(orderLines.orderId, id)),
       ctx.db.delete(orderEvents).where(eq(orderEvents.orderId, id)),
       ctx.db.delete(printJobs).where(eq(printJobs.orderId, id)),
+      ctx.db.delete(slotBookings).where(eq(slotBookings.orderId, id)),
       ctx.db.delete(stockMovements).where(eq(stockMovements.orderId, id)),
       ctx.db.delete(orders).where(eq(orders.id, id)),
     ]);
@@ -206,6 +207,7 @@ export async function deleteSampleHistory(ctx: Ctx): Promise<number> {
       ctx.db.delete(orderLines).where(inArray(orderLines.orderId, chunk)),
       ctx.db.delete(payments).where(inArray(payments.orderId, chunk)),
       ctx.db.delete(orderEvents).where(inArray(orderEvents.orderId, chunk)),
+      ctx.db.delete(slotBookings).where(inArray(slotBookings.orderId, chunk)),
       ctx.db.delete(orders).where(inArray(orders.id, chunk)),
     ]);
   }

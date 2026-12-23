@@ -174,6 +174,20 @@ Decided by the owner, 2026-12-23. With time slots on, customers can book from th
 ordering first. Pause, Close and closed days still stop orders. If there are bookings and nobody has opened by the time
 the first should be started, staff are warned. Without time slots, phones wait for someone to open, as today.
 
+## The customer's side, as built (2026-12-23)
+Today only. `slots/offer.ts` works out the times on offer from the hours, closures, bookings and notice; `slots/words.ts`
+says what the top of the menu shows; `client/slot-picker.ts` runs the same rules on the phone, and checkout checks again.
+- **Where:** where staff opened, or the location that opens next. If two locations' hours overlap, the one last traded at;
+  if that doesn't settle it, no times are offered.
+- **Staff open with no hours set** (or on a closed day): times for the next three hours.
+- **A chosen time never moves by itself.** If it goes, or the order outgrows it, the phone says so and offers the nearest three.
+- **A retry after no signal** returns the order already made, with its first time, never a second order.
+- **Kitchen display quiet:** only the next hour's times are withheld, not later ones.
+- **Limits on unpaid orders:** two per phone still; the 25 for the business gives way to the slots themselves (kept per
+  time for orders that use no space, such as drinks).
+- **Cancelling** works only on the phone that ordered, before the cut-off and before the kitchen moves it on.
+- An order made before anyone opens joins the day's session when staff open, so the cash-up counts it.
+
 ## Still to decide
 - **A phone number** for orders on a later day, so staff can say if the truck isn't coming? Proposed: yes, for later days
    only, removed with the name after 30 days.
@@ -182,7 +196,7 @@ the first should be started, staff are warned. Without time slots, phones wait f
 1. Lab. **Done 2026-12-23.**
 2. The rules and their tests, tables and booking (**built 2026-12-23**); settings with "What this means", portions per dish (**built 2026-12-23**;
    days ahead and the two reminder settings appear when those parts are built).
-3. Phone: picker, booking, order page.
+3. Phone: picker, booking, order page (**built 2026-12-23**, today only).
 4. Kitchen: upcoming, joining the queue, the strip, pause and close.
 5. Receipt, admin, reports, stock, waiting time.
 6. Reminders (#59): the calendar first, then notifications.

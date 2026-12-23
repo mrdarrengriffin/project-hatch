@@ -14,7 +14,11 @@ import { kioskSettings } from '~/modules/settings/groups';
 import { getSettings } from '~/modules/settings/service';
 import { jsonForScript } from '~/server/json-script';
 import { getBrand } from '~/modules/tenancy/service';
-import { londonTime } from '~/server/time';
+import { businessDate, londonTime } from '~/server/time';
+import { getLocation } from '~/modules/tenancy/service';
+import { cancelBy, PHONE_ORDERS_COOKIE, readOrderIds } from '~/modules/orders/phone-rules';
+import { slotSettings } from '~/modules/settings/groups';
+import { slotClock, slotLabel } from '~/modules/slots/label';
 
 /**
  * A phone order's page (#29): the number to listen for, how it's getting on (the business's own order statuses, as the
@@ -44,12 +48,24 @@ const current = ticket.status;
 const at = current ? Math.max(0, steps.findIndex((s) => s.id === current.id)) : 0;
 // The last, closed status (e.g. Collected) means handed over; there's no separate "ready" step (#31).
 const finished = !!current?.closed;
-const wait = !finished && !cancelled ? await waitNow(ctx, brand.id, order.locationId) : null;
-const headline = cancelled ? 'Order cancelled' : refunded ? (order.paymentState === 'refunded' ? 'Order refunded' : 'Payment cancelled') : finished ? 'Enjoy your food!' : (current?.name ?? 'Order received');
+// A collection time (#58): said first, with how long they can still cancel on the phone that ordered.
+const collectAt = order.collectAt?.getTime() ?? null;
+const now = Date.now();
+const [slotCfg, place] = collectAt ? await Promise.all([getSettings(ctx, slotSettings), order.locationId ? getLocation(ctx, order.locationId) : null]) : [null, null];
+const notStarted = !!current && !current.closed && current.id === statuses.find((s) => !s.closed)?.id;
+const until = slotCfg && due && notStarted ? cancelBy(order, slotCfg.cancelUntil) : null;
+const canCancel = until !== null && now < until && readOrderIds(Astro.cookies.get(PHONE_ORDERS_COOKIE)?.value).includes(order.id);
+const time = collectAt && slotCfg ? slotLabel(collectAt, slotCfg.showAs, Number(slotCfg.lengthMinutes)) : '';
+const collectLine = collectAt && businessDate(new Date(collectAt)) === businessDate(new Date(now)) ? `Collect today, ${time}` : `Collect ${time}`;
+// A kitchen that only marks orders new, then completed, never says "ready": the clock says when to come.
+const simple = steps.length < 3;
+const booked = !!collectAt && !cancelled && !refunded && !finished && notStarted;
+const wait = !collectAt && !finished && !cancelled ? await waitNow(ctx, brand.id, order.locationId) : null;
+const headline = cancelled ? 'Order cancelled' : refunded ? (order.paymentState === 'refunded' ? 'Order refunded' : 'Payment cancelled') : finished ? 'Enjoy your food!' : booked ? (!simple ? 'You’re booked in' : now >= collectAt! ? 'It’s time to collect' : 'We’ve got your order') : (current?.name ?? 'Order received');
 // The headline is one of their own statuses (the script looks those up apart from Hatch's words).
-const isStatus = !cancelled && !refunded && !finished && !!current;
+const isStatus = !cancelled && !refunded && !finished && !booked && !!current;
 const sub = cancelled
-  ? ['Ask at the hatch if this isn’t right.']
+  ? [...(collectAt ? ['Nothing to pay.'] : []), 'Ask at the hatch if this isn’t right.']
   : finished || refunded
     ? [`Thanks for ordering from ${brand.name}.`]
     : wait
@@ -68,10 +84,11 @@ const live = !cancelled && !refunded && !finished;
       <b>{order.number ?? '…'}</b>
     </div>
     <h1 data-tr={isStatus ? 'status:' : ''}>{headline}</h1>
+    {collectAt && live && <p class="collect"><b data-tr>{collectLine}</b>{place && <span>{place.name}</span>}</p>}
     <p class="sub">{sub.map((s, n) => <>{n > 0 && ' · '}<span data-tr>{s}</span></>)}</p>
 
     {
-      !cancelled && !refunded && steps.length > 1 && (
+      !cancelled && !refunded && !simple && (
         <ol class="steps" aria-label="Progress" data-tr-ph>
           {steps.map((s, n) => (
             <li class:list={{ done: n < at || finished, now: n === at && !finished }} aria-current={n === at && !finished ? 'step' : undefined}>
@@ -94,7 +111,7 @@ const live = !cancelled && !refunded && !finished;
     {live && <p class="keep" data-tr>Keep this page open: it updates by itself.</p>}
 
     <section class="summary">
-      <h2><span data-tr>Your order</span> <small>{order.customerName} · {londonTime(order.createdAt.getTime())}</small></h2>
+      <h2><span data-tr>Your order</span> <small>{order.customerName} · {collectAt ? slotClock(order.createdAt.getTime()) : londonTime(order.createdAt.getTime())}</small></h2>
       <ul>
         {
           lines.map((l) => (
@@ -111,12 +128,28 @@ const live = !cancelled && !refunded && !finished;
       </ul>
       <p class="total"><span data-tr>Total</span><b>{formatPence(order.totalPence)}</b></p>
     </section>
+    {
+      canCancel && (
+        <div class="cancel">
+          <button type="button" data-cancel data-tr>Cancel order</button>
+          <p data-tr>You can cancel until {slotClock(until!)}.</p>
+        </div>
+      )
+    }
     <p class="back"><a href="/order" data-tr>Back to the menu</a></p>
   </main>
+  <dialog class="ask" data-ask aria-labelledby="ask-title" data-order={order.id}>
+    <h2 id="ask-title" data-tr>Cancel this order?</h2>
+    <p data-tr>We’ll give your time to someone else, and we might not have it again.</p>
+    <p class="err" role="alert" data-error hidden data-tr></p>
+    <button type="button" class="red" data-yes data-tr>Yes, cancel it</button>
+    <button type="button" data-no data-tr>Keep my order</button>
+  </dialog>
   <script type="application/json" id="order-words" set:html={jsonForScript(words)} />
 </Base>
 
 <script>
+  import { actions } from 'astro:actions';
   import { watchMenu } from '~/client/menu-live';
   import { phoneWords } from '~/client/phone-language';
   import type { Lang } from '~/modules/kiosk/words';
@@ -144,6 +177,29 @@ const live = !cancelled && !refunded && !finished;
       // Offline for a moment: the next event or tick tries again.
     }
   }
+  // Cancelling (#58): asked once, in a sheet that stays put when the page refreshes behind it.
+  const ask = document.querySelector<HTMLDialogElement>('[data-ask]')!;
+  const problem = ask.querySelector<HTMLElement>('[data-error]')!;
+  const yes = ask.querySelector<HTMLButtonElement>('[data-yes]')!;
+  document.addEventListener('click', async (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest('[data-cancel]')) {
+      problem.hidden = true;
+      ask.showModal();
+    }
+    if (t.closest('[data-no]') || t === ask) ask.close();
+    if (!t.closest('[data-yes]') || yes.disabled) return;
+    yes.disabled = true;
+    const { error } = await actions.phoneCancel({ orderId: ask.dataset.order! }).catch(() => ({ error: new Error('That didn’t work. Please try again, or ask at the hatch.') }));
+    yes.disabled = false;
+    if (error) {
+      words.say(problem, error.message);
+      problem.hidden = false;
+      return;
+    }
+    ask.close();
+    await refresh();
+  });
   watchMenu(refresh, undefined, ['ordering.changed'], { 'queue.changed': refresh });
   setInterval(refresh, 30_000);
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && refresh());
@@ -163,6 +219,18 @@ const live = !cancelled && !refunded && !finished;
   .ticket.cancelled { background: var(--soft); color: var(--mute); }
   h1 { font-size: 24px; letter-spacing: -.02em; margin: 18px 0 0; }
   .sub { color: var(--mute); margin: 6px 0 0; }
+  .collect { margin: 6px 0 0; font-size: 18px; }
+  .collect span { display: block; font-size: 15px; color: var(--mute); }
+  .cancel { margin-top: 14px; font-size: 13px; color: var(--mute); }
+  .cancel p { margin: 0; }
+  .cancel button { font: inherit; font-size: 15px; font-weight: 600; color: #a61b10; background: none; border: 0; min-height: 44px; padding: 0 16px; cursor: pointer; }
+  .ask { border: 0; width: 100%; max-width: 480px; margin: auto auto 0; padding: 22px 20px max(20px, env(safe-area-inset-bottom)); border-radius: 24px 24px 0 0; color: #16181d; }
+  .ask::backdrop { background: rgb(0 0 0 / .45); }
+  .ask h2 { margin: 0; font-size: 22px; letter-spacing: -.02em; }
+  .ask p { margin: 6px 0 0; color: #6b7079; }
+  .ask .err { padding: 12px 14px; border-radius: 12px; background: #fdecea; color: #8a1c12; }
+  .ask button { font: inherit; font-weight: 700; width: 100%; min-height: 52px; margin-top: 10px; border: 0; border-radius: 16px; background: #f5f5f4; color: inherit; cursor: pointer; }
+  .ask button.red { background: #fdecea; color: #a61b10; }
   .steps { list-style: none; display: flex; padding: 0; margin: 26px 0 0; }
   .steps li { flex: 1; display: grid; justify-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--mute); position: relative; }
   .steps li::before { content: ''; position: absolute; top: 7px; right: 50%; width: 100%; height: 3px; background: var(--line); z-index: -1; }

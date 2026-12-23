@@ -11,6 +11,7 @@ import {
   orderStatuses,
   payments,
   refunds,
+  slotBookings,
   tradingSessions,
   type Channel,
   type OrderEventKind,
@@ -19,7 +20,9 @@ import {
 import type { Ctx } from '~/server/context';
 import type { Db } from '~/server/db';
 import { AppError, notFound } from '~/server/errors';
-import { businessToday } from '~/modules/settings/service';
+import { businessToday, dayStartsAt } from '~/modules/settings/service';
+import { businessDate } from '~/server/time';
+import { countWalkUp } from '~/modules/slots/walk-up';
 import type { PricedBasket } from '~/modules/catalogue/pricing/types';
 import { takeOrderStock } from '~/modules/inventory/service';
 import { notifyTruck } from '~/modules/live/notify';
@@ -52,7 +55,13 @@ export function eventValues(ctx: Ctx, orderId: string, kind: OrderEventKind, dat
 
 export interface NewOrder {
   brandId: string;
-  session: TradingSession;
+  /** None for an order with a collection time made before staff opened: it joins the session when they do. */
+  session: TradingSession | null;
+  /** Where it's collected, when there's no session to say. */
+  locationId?: string;
+  /** The collection time chosen, and when it joins the kitchen's queue (#58). */
+  collectAt?: Date | null;
+  queueAt?: Date | null;
   channel: Channel;
   deviceId?: string | null;
   customerName?: string;
@@ -70,8 +79,10 @@ export async function createOrder(ctx: Ctx, input: NewOrder): Promise<Order> {
       id: orderId,
       tenantId: ctx.tenantId,
       brandId: input.brandId,
-      locationId: input.session.locationId,
-      sessionId: input.session.id,
+      locationId: input.session?.locationId ?? input.locationId ?? null,
+      sessionId: input.session?.id ?? null,
+      collectAt: input.collectAt ?? null,
+      queueAt: input.queueAt ?? null,
       channel: input.channel,
       deviceId: input.deviceId ?? null,
       customerName: input.customerName ?? '',
@@ -131,7 +142,7 @@ export async function placeOrder(ctx: Ctx, orderId: string, state: 'paid' | 'awa
   // The order's trading session owns the business day and its run of numbers (#50, A4): an order at 00:30 in a shift
   // that opened at 6pm is that day's next number, not 1.
   const session = current.sessionId ? await ctx.db.query.tradingSessions.findFirst({ where: and(eq(tradingSessions.tenantId, ctx.tenantId), eq(tradingSessions.id, current.sessionId)) }) : null;
-  const date = session?.businessDate ?? (await businessToday(ctx));
+  const date = session?.businessDate ?? (current.collectAt ? businessDate(current.collectAt, await dayStartsAt(ctx)) : await businessToday(ctx));
   const first = (await listStatuses(ctx)).find((s) => !s.closed);
   const claimableNow = and(eq(orders.tenantId, ctx.tenantId), eq(orders.id, orderId), inArray(orders.paymentState, claimable));
   const now = new Date();
@@ -168,6 +179,7 @@ export async function placeOrder(ctx: Ctx, orderId: string, state: 'paid' | 'awa
   await ctx.db.insert(orderEvents).values(eventValues(ctx, orderId, 'placed', { as: state, number: order.number, ...(current.paymentState === 'expired' && { revived: true }) }));
   // Optional features that react to a placed order hook in here (D55). Each records its own failure.
   await takeOrderStock(ctx, order.brandId, orderId, order.stockUsed);
+  if (opts.print !== false) await countWalkUp(ctx, order);
   // Dev sample orders skip the printer (a real one may be polling the dev server).
   if (opts.print !== false) await printNewOrder(ctx, orderId, order.brandId);
   await notifyTruck(ctx.tenantId, { type: 'order.changed', brandId: order.brandId, orderId });
@@ -308,6 +320,8 @@ export async function expireStaleOpenOrders(db: Db, now = Date.now()): Promise<n
     .set({ paymentState: 'expired' })
     .where(and(eq(orders.paymentState, 'open'), lt(orders.createdAt, new Date(now - OPEN_TTL_MS))))
     .returning({ id: orders.id });
+  // Any collection time they were holding is free again (#58).
+  await inChunks(expired.map((o) => o.id), async (ids) => (await db.delete(slotBookings).where(inArray(slotBookings.orderId, ids)), []));
   return expired.length;
 }
 
@@ -468,4 +482,14 @@ export async function overPhoneLimit(ctx: Ctx, order: Order, limit: number): Pro
 export async function ordersByIds(ctx: Ctx, ids: string[]): Promise<Order[]> {
   if (!ids.length) return [];
   return ctx.db.query.orders.findMany({ where: and(eq(orders.tenantId, ctx.tenantId), inArray(orders.id, ids)) });
+}
+
+/** Phone orders for one collection time still to be paid: a stop on orders that use no space, such as drinks (#58). */
+export async function unpaidForSlot(ctx: Ctx, brandId: string, collectAt: Date): Promise<number> {
+  return ctx.db.$count(orders, and(eq(orders.tenantId, ctx.tenantId), eq(orders.brandId, brandId), eq(orders.collectAt, collectAt), eq(orders.channel, 'qr'), eq(orders.paymentState, 'awaiting_payment')));
+}
+
+/** An order that never got its collection time: gone before the kitchen saw it. */
+export async function dropUnplaced(ctx: Ctx, orderId: string): Promise<void> {
+  await ctx.db.update(orders).set({ paymentState: 'expired' }).where(and(eq(orders.tenantId, ctx.tenantId), eq(orders.id, orderId), eq(orders.paymentState, 'open')));
 }

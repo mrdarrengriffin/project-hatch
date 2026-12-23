@@ -1,6 +1,6 @@
-import { and, desc, eq, inArray, lt, ne } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, lt, ne } from 'drizzle-orm';
 import { insertParts } from '~/server/chunks';
-import { sessionEvents, tradingSessions, type SessionEventKind } from '~/db/schema';
+import { orders, sessionEvents, tradingSessions, type SessionEventKind } from '~/db/schema';
 import type { Ctx } from '~/server/context';
 import type { Db } from '~/server/db';
 import { AppError } from '~/server/errors';
@@ -102,6 +102,11 @@ export async function openSession(ctx: Ctx, brandId: string, locationId: string 
       if (String((e as { cause?: unknown })?.cause ?? e).includes('UNIQUE constraint failed: trading_sessions')) throw new AppError('Ordering is already open.', 'conflict');
       throw e;
     });
+  // Orders booked for today before anyone opened (#58) join this session, so the cash-up counts them.
+  await ctx.db
+    .update(orders)
+    .set({ sessionId: session!.id })
+    .where(and(eq(orders.tenantId, ctx.tenantId), eq(orders.brandId, brandId), isNull(orders.sessionId), isNotNull(orders.collectAt), eq(orders.businessDate, session!.businessDate)));
   await logEvent(ctx, session!.id, auto ? 'auto_opened' : 'opened');
   await announce(ctx, brandId);
   return session!;

@@ -17,7 +17,7 @@ export const FEATURES = {
   },
   slots: {
     name: 'Order time slots',
-    description: 'Being built: only the settings so far. Phone customers choose when to collect, limited by how much food each slot can take. Needs phone ordering.',
+    description: 'Being built: the kitchen display doesn’t hold back orders for later yet. Phone customers choose when to collect, limited by how much food each slot can take. Needs phone ordering.',
   },
   languages: {
     name: 'Languages',

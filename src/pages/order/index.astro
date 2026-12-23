@@ -20,6 +20,8 @@ import { kioskBadge, waitNow } from '~/modules/orders/waiting';
 import { waitPhrase } from '~/modules/orders/wait';
 import { phoneOrdering } from '~/modules/orders/phone';
 import { hasFeature } from '~/modules/features/service';
+import { unusualPortions } from '~/modules/slots/offer';
+import type { PhoneSlots } from '~/client/slot-picker';
 
 /**
  * Phone ordering (#29, D64): the page the QR poster opens. The same menu, prices, sold out and allergens as the kiosk,
@@ -31,8 +33,8 @@ import { hasFeature } from '~/modules/features/service';
 const ctx = ctxFrom(Astro.locals);
 if (!(await hasFeature(ctx, 'phone'))) return new Response('Not found', { status: 404 });
 const phone = await phoneOrdering(ctx);
-const { brand, state, closed } = phone;
-const locationId = state.session?.locationId ?? undefined;
+const { brand, state, closed, slots, notice } = phone;
+const locationId = state.session?.locationId ?? slots?.place?.locationId;
 const chain = { brandId: brand.id, locationId };
 const [kiosk, orderingCfg] = await Promise.all([getSettings(ctx, kioskSettings, chain), getSettings(ctx, orderingSettings, chain)]);
 const [menu, location, badge, wait] = await Promise.all([
@@ -62,7 +64,21 @@ const waitWords = orderingCfg.busyStatus === 'busy' ? (badge?.headline ?? 'Busie
 const status = closed === 'paused' ? 'Paused' : closed === 'closed' || closed === 'notTrading' || closed === 'kitchenQuiet' ? 'Closed' : closed === 'off' ? 'Not taking phone orders' : 'Open';
 
 const menuData = toMenuData(items, { quickAdd: kiosk.quickAdd });
-const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGENS, allergenShort: ALLERGEN_SHORT, closed: !!closed, closedMessage: phone.message, languages, menuWords: words };
+// Time slots (#58): today's times, for the picker in the basket.
+const phoneSlots: PhoneSlots | null = slots && {
+  rules: slots.rules,
+  showAs: slots.settings.showAs,
+  showLow: slots.settings.showLow,
+  starts: slots.state.starts.filter((s) => s >= Date.now()),
+  used: [...slots.state.used],
+  limits: [...(slots.state.limits ?? [])],
+  earliest: slots.state.earliest,
+  noticeMs: slots.noticeMs,
+  now: Date.now(),
+  place: slots.locationName,
+  portions: await unusualPortions(ctx),
+};
+const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGENS, allergenShort: ALLERGEN_SHORT, closed: !!closed, closedMessage: phone.message, slots: phoneSlots, languages, menuWords: words };
 // JSON in a <script> tag: `<` escaped so a dish name can never close the tag.
 ---
 
@@ -77,11 +93,21 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
       <p class="meta">
         {location && <span>{location.name}</span>}
         {location && <span aria-hidden="true">·</span>}
-        <span class:list={['st', closed === 'paused' ? 'paused' : closed ? 'closed' : 'open']} data-tr><i></i>{status}</span>
-        {!closed && <span aria-hidden="true">·</span>}
-        {!closed && <span data-tr>{waitWords}</span>}
+        {notice ? (
+          <span class:list={['st', notice.tone]} data-tr><i></i>{notice.status}</span>
+        ) : (
+          <span class:list={['st', closed === 'paused' ? 'paused' : closed ? 'closed' : 'open']} data-tr><i></i>{status}</span>
+        )}
+        {notice?.earliest && <span class="soonest" data-tr>Earliest collection {notice.earliest}</span>}
+        {!closed && !notice && <><span aria-hidden="true">·</span><span data-tr>{waitWords}</span></>}
       </p>
-      {closed && <p class:list={['banner', closed === 'paused' ? 'amber' : 'grey']} role="status" data-tr>{phone.message}</p>}
+      {notice?.banner && (
+        <p class:list={['banner', notice.banner.kind === 'low' ? 'amber' : 'grey']} role="status">
+          <b data-tr>{notice.banner.title}</b>
+          {notice.banner.text && <span data-tr>{notice.banner.text}</span>}
+        </p>
+      )}
+      {closed && !notice && <p class:list={['banner', closed === 'paused' ? 'amber' : 'grey']} role="status" data-tr>{phone.message}</p>}
       <button type="button" class="allergy" data-allergy-open>
         <span class="ai" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z" /></svg></span>
         <span><b data-tr>Dietary needs?</b><small data-allergy-summary data-tr>Tell us and we’ll mark what doesn’t suit you</small></span>
@@ -152,6 +178,7 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
   <div class="view" data-view="item" hidden role="dialog" aria-modal="true" aria-label="Dish" data-tr-ph></div>
   <div class="view" data-view="basket" hidden role="dialog" aria-modal="true" aria-label="Your order" data-tr-ph></div>
   <div class="scrim" data-scrim hidden></div>
+  <div class="sheet" data-view="when" hidden role="dialog" aria-modal="true" aria-label="When?" data-tr-ph></div>
   <div class="sheet" data-view="allergy" hidden role="dialog" aria-modal="true" aria-labelledby="allergy-title">
     <div class="grab" aria-hidden="true"></div>
     <h3 id="allergy-title" data-tr>Dietary needs?</h3>
@@ -188,8 +215,9 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
   import { DIETS, dishForFilter, whyNot, type Diet, type Suitable } from '~/modules/catalogue/diet';
   import type { Lang } from '~/modules/kiosk/words';
   import { phoneWords } from '~/client/phone-language';
+  import { SlotPicker, type PhoneSlots } from '~/client/slot-picker';
 
-  type Config = { basketKey: string; allergenNames: Record<Allergen, string>; allergenShort: Record<Allergen, string>; closed: boolean; closedMessage: string; languages: Lang[]; menuWords: Partial<Record<Lang, Record<string, string>>> };
+  type Config = { basketKey: string; allergenNames: Record<Allergen, string>; allergenShort: Record<Allergen, string>; closed: boolean; closedMessage: string; slots: PhoneSlots | null; languages: Lang[]; menuWords: Partial<Record<Lang, Record<string, string>>> };
   const readJson = <T,>(id: string, doc: Document = document) => JSON.parse(doc.getElementById(id)?.textContent ?? 'null') as T;
   let menu = readJson<MenuData>('menu-data');
   // Drawings for sizes and extras (#34): an icon id, or `no:` + id crossed out.
@@ -201,6 +229,9 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
   };
   let config = readJson<Config>('phone-config');
   const basket = new Basket(config.basketKey, menu);
+  // Time slots (#58): null when the business doesn't use them.
+  const pickerFor = (s: PhoneSlots) => new SlotPicker(s, () => basket.lines.map((l) => ({ itemId: basket.item(l)?.id ?? '', quantity: l.quantity })));
+  let when = config.slots && pickerFor(config.slots);
   const AVOID_KEY = 'phone-avoid';
   const EATS_KEY = 'phone-eats';
   const NAME_KEY = 'phone-name';
@@ -221,14 +252,16 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
 
   // ---------- Views ----------
   const scrim = $('[data-scrim]');
-  function show(name: 'item' | 'basket' | 'allergy' | null) {
-    for (const v of document.querySelectorAll<HTMLElement>('[data-view]')) v.hidden = v.dataset.view !== name;
-    scrim.hidden = name !== 'allergy';
+  function show(name: 'item' | 'basket' | 'allergy' | 'when' | null) {
+    // The times open over the order, which stays behind them.
+    for (const v of document.querySelectorAll<HTMLElement>('[data-view]')) v.hidden = v.dataset.view !== name && !(name === 'when' && v.dataset.view === 'basket');
+    scrim.hidden = name !== 'allergy' && name !== 'when';
     document.body.classList.toggle('locked', name !== null);
     if (name) $(`[data-view="${name}"]`).scrollTop = 0;
   }
-  scrim.addEventListener('click', () => show(null));
-  addEventListener('keydown', (e) => e.key === 'Escape' && show(null));
+  const back = () => ($('[data-view="when"]').hidden ? show(null) : closeTimes());
+  scrim.addEventListener('click', back);
+  addEventListener('keydown', (e) => e.key === 'Escape' && back());
 
   // ---------- The basket bar ----------
   function renderBar() {
@@ -409,14 +442,66 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
     openItem(item.id);
   });
 
+  // ---------- The collection time (#58) ----------
+  const clockIcon = '<span class="clk" aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>';
+  /** What stops the order having a time, in English, or null. */
+  const noTime = () =>
+    !when || when.start !== null || when.lost?.near.length ? null
+    : when.tooBig ? ['That’s a big order!', 'We can’t fit it into one collection time on here. Please order at the hatch.']
+    : ['No times left today for an order this size.', 'Please order at the hatch.'];
+  function timeRow() {
+    if (!when) return '';
+    const none = noTime();
+    if (none) return `<div class="banner red" role="alert"><b>${trh(none[0]!)}</b> ${trh(none[1]!)}</div>`;
+    const lost = when.lost, start = when.start;
+    return `${lost ? `<div class="banner red" role="alert"><b>${trh(lost.taken ? `Someone just took ${when.clock(lost.start)}.` : `${when.clock(lost.start)} doesn’t have room for this order.`)}</b> ${trh(lost.near.length === 1 ? 'Your order is safe. The nearest time is:' : 'Your order is safe. The nearest times are:')}
+        <div class="near">${lost.near.map((t) => `<button type="button" data-time="${t}">${when!.clock(t)}</button>`).join('')}</div></div>` : ''}
+      <button type="button" class="when" data-times>${clockIcon}<span><small>${trh(start !== null && when.isSoonest ? 'Collect, the soonest we can' : 'Collect')}</small><b>${start === null ? trh('Pick a new time') : when.label(start)}</b></span><u>${trh('Change')}</u></button>`;
+  }
+  function renderTimes() {
+    if (!when) return;
+    const w = when, sheet = $('[data-view="when"]'), y = sheet.scrollTop;
+    sheet.innerHTML = `<div class="grab" aria-hidden="true"></div>
+      <div class="hd"><h3>${trh('When?')}</h3><button type="button" class="round" data-times-close aria-label="${trh('Close')}">×</button></div>
+      ${w.place ? `<p class="mute">${trh(`Collect from ${w.place}`)}</p>` : ''}
+      ${w.hours.map((h) => `<h4>${words.lang === 'en' ? h.hour : `${w.clock(h.times[0]!.start).slice(0, 2)}:00`}</h4><div class="times${config.slots!.showAs === 'window' ? ' wide' : ''}">${h.times
+        .map((t) => `<button type="button" class="tm" data-time="${t.start}" aria-pressed="${t.start === w.start}" ${t.ok ? '' : 'disabled'}><span>${w.label(t.start)}</span>${t.note ? `<small>${trh(t.note)}</small>` : ''}</button>`)
+        .join('')}</div>`).join('')}
+      <div class="sheet-f"><button type="button" class="cta" data-times-close>${w.start === null ? trh('Close') : trh(`Collect ${w.label(w.start)}`)}</button></div>`;
+    sheet.scrollTop = y;
+  }
+  function closeTimes() {
+    renderBasket();
+    show('basket');
+    document.querySelector<HTMLElement>('[data-times]')?.focus();
+  }
+  $('[data-view="when"]').addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest('[data-times-close]')) return closeTimes();
+    const time = t.closest<HTMLButtonElement>('[data-time]');
+    if (!time || time.disabled || !when) return;
+    when.choose(Number(time.dataset.time));
+    renderTimes();
+    document.querySelector<HTMLElement>(`[data-view="when"] [data-time="${time.dataset.time}"]`)?.focus();
+  });
+
   // ---------- The order ----------
+  /** What they've typed so far: the order is redrawn while they type, when the menu or the times change. */
+  let typed: string | null = null;
+  let placing = false;
   function renderBasket(message = '') {
     const lines = basket.lines;
-    const name = localStorage.getItem(NAME_KEY) ?? '';
+    const name = typed ?? localStorage.getItem(NAME_KEY) ?? '';
+    const had = document.activeElement as HTMLInputElement | null;
+    const caret = had?.name === 'customerName' ? had.selectionStart : null;
+    const blocked = !!when && when.start === null;
+    const placeWords = when && when.start !== null ? `Place order for ${when.label(when.start)}` : 'Place order';
+    const cta = config.closed ? trh(config.closedMessage) : noTime() ? trh('Please order at the hatch') : blocked ? trh('Pick a new time') : `${trh(placeWords)} · ${money(basket.total)}`;
     $('[data-view="basket"]').innerHTML = `
       <div class="top pad"><button type="button" class="round flat" data-close aria-label="${trh('Back to the menu')}">‹</button><h1>${trh('Your order')}</h1></div>
       <div class="pad body">
         ${lines.length === 0 ? `<p class="mute">${trh('Your order is empty.')}</p>` : ''}
+        ${lines.length && !config.closed ? timeRow() : ''}
         <ul class="lines">${lines
           .map((l, i) => {
             const item = basket.item(l);
@@ -433,12 +518,26 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
         <p class="pay-note">${trh('You pay at the window when you collect: card or cash.')}</p>` : ''}
         ${message ? `<p class="banner red" role="alert">${trh(message)}</p>` : ''}
       </div>
-      ${lines.length ? `<div class="foot-bar"><button type="button" class="cta${config.closed ? ' off' : ''}" data-place ${config.closed ? 'disabled' : ''}>${config.closed ? trh(config.closedMessage) : `${trh('Place order')} · ${money(basket.total)}`}</button></div>` : ''}`;
+      ${lines.length ? `<div class="foot-bar"><button type="button" class="cta${config.closed || blocked ? ' off' : ''}" data-place ${config.closed || blocked ? 'disabled' : ''}>${cta}</button></div>` : ''}`;
+    if (caret === null) return;
+    const input = document.querySelector<HTMLInputElement>('[data-view="basket"] input[name=customerName]');
+    input?.focus();
+    input?.setSelectionRange(caret, caret);
   }
+  $('[data-view="basket"]').addEventListener('input', (e) => (typed = (e.target as HTMLInputElement).value));
 
   $('[data-view="basket"]').addEventListener('click', async (e) => {
     const t = e.target as HTMLElement;
     if (t.closest('[data-close]')) return show(null);
+    if (t.closest('[data-times]')) {
+      renderTimes();
+      return show('when');
+    }
+    const near = t.closest<HTMLElement>('[data-time]');
+    if (near && when) {
+      when.choose(Number(near.dataset.time));
+      return renderBasket();
+    }
     const step = t.closest<HTMLElement>('[data-step]');
     if (step) {
       basket.step(Number(step.dataset.step), Number(step.dataset.by) as 1 | -1);
@@ -452,22 +551,33 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
     if (!customerName) return nameInput.focus();
     localStorage.setItem(NAME_KEY, customerName);
     if (place.disabled) return;
-    place.disabled = true;
+    const collectAt = when?.start ?? undefined;
+    if (when && collectAt === undefined) return renderBasket();
+    place.disabled = placing = true;
     place.textContent = tr('Placing your order…');
     const order = { lines: basket.lines, customerName };
     let answer;
     try {
       // A repeat after no answer reuses the key, so it can't place a second order (#47, A8).
-      answer = await actions.phoneCheckout({ ...order, checkoutKey: checkoutKey.for(order) });
+      // The time isn't part of what makes it the same order: "the soonest" moves on while they wait for a signal.
+      answer = await actions.phoneCheckout({ ...order, collectAt, checkoutKey: checkoutKey.for(order) });
     } catch {
+      placing = false;
       renderBasket('No signal right now. Please try again: it won’t place your order twice.');
       return;
     }
     checkoutKey.answered();
+    placing = false;
     const { data, error } = answer;
     if (error) {
       renderBasket(error.message || 'That didn’t work. Please try again, or order at the hatch.');
       return;
+    }
+    if (!data.orderId) {
+      // Someone took their time a moment ago: the basket stays, with the nearest times to choose from.
+      await refresh();
+      if (collectAt) when?.taken(collectAt);
+      return renderBasket();
     }
     basket.clear();
     location.href = `/order/${data.orderId}`;
@@ -503,6 +613,8 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
     menu = readJson<MenuData>('menu-data', doc);
     drawings = readJson<MenuIcons>('menu-icons', doc) ?? {};
     config = readJson<Config>('phone-config', doc);
+    if (config.slots && when) when.update(config.slots);
+    else when = config.slots && pickerFor(config.slots);
     const dropped = basket.setMenu(menu);
     const y = scrollY;
     $('[data-live]').replaceWith(fresh);
@@ -512,13 +624,20 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
     words.localise(); // the server's HTML is in English
     markDiet();
     renderBar();
-    if (!$('[data-view="basket"]').hidden) renderBasket(dropped.length ? `${[...new Set(dropped)].join(', ')} ${dropped.length === 1 ? 'is' : 'are'} no longer available as chosen and ${dropped.length === 1 ? 'was' : 'were'} removed from your order.` : '');
+    if (!$('[data-view="when"]').hidden) {
+      if (when && !config.closed) renderTimes();
+      else show('basket');
+    }
+    if (!placing && !$('[data-view="basket"]').hidden) renderBasket(dropped.length ? `${[...new Set(dropped)].join(', ')} ${dropped.length === 1 ? 'is' : 'are'} no longer available as chosen and ${dropped.length === 1 ? 'was' : 'were'} removed from your order.` : '');
     if (open && !$('[data-view="item"]').hidden) {
       const again = menu[open.item.id];
       if (!again || again.soldOut) show(null);
     }
   }
   watchMenu(refresh, undefined, ['menu.changed', 'ordering.changed'], { 'queue.changed': refresh });
+  // Times pass while they look: fetch the menu's again each minute, and when they come back to the page.
+  setInterval(() => when && document.visibilityState === 'visible' && refresh(), 60_000);
+  document.addEventListener('visibilitychange', () => when && document.visibilityState === 'visible' && refresh());
 
   markDiet();
   renderBar();
@@ -540,10 +659,12 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
   .logo { width: 68px; height: 68px; margin-top: -36px; border-radius: 50%; background: var(--brand); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 22px; border: 4px solid #fff; box-shadow: 0 4px 14px rgb(0 0 0 / .12); position: relative; }
   h1 { font-size: 26px; letter-spacing: -.02em; font-weight: 700; line-height: 1.15; margin: 10px 0 0; }
   .meta { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; color: var(--mute); font-size: 14px; flex-wrap: wrap; }
+  .soonest { flex-basis: 100%; color: var(--ink); font-weight: 600; }
   .st { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
   .st i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
-  .st.open { color: #16794a; } .st.paused { color: #a86200; } .st.closed { color: #b42318; }
+  .st.open { color: #16794a; } .st.paused { color: #a86200; } .st.closed { color: #b42318; } .st.soon { color: #1d4ed8; }
   .banner { padding: 14px; border-radius: 14px; margin: 16px 0 0; font-size: 14px; }
+  .banner b, .banner b + span { display: block; }
   .banner.amber { background: #fff4df; color: #6b3f00; }
   .banner.grey { background: var(--soft); color: #3c3f45; }
   .banner.red { background: #fdecea; color: #8a1c12; }
@@ -595,7 +716,7 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
   .view :global(.hero img) { width: 100%; height: 100%; object-fit: cover; display: block; }
   .view :global(.round) { position: absolute; top: 16px; left: 16px; width: 40px; height: 40px; border-radius: 50%; background: #fff; display: grid; place-items: center; box-shadow: 0 2px 10px rgb(0 0 0 / .15); font-size: 26px; line-height: 1; }
   .view :global(.round.flat) { position: static; box-shadow: none; background: var(--soft); flex: none; }
-  .view :global(.top) { display: flex; align-items: center; gap: 12px; padding-top: 16px; }
+  .view :global(.top.pad) { display: flex; align-items: center; gap: 12px; padding-top: 16px; }
   .view :global(.top h1) { margin: 0; }
   .view :global(.pad) { padding: 0 20px; }
   .view :global(h1) { font-size: 26px; letter-spacing: -.02em; font-weight: 700; line-height: 1.15; margin: 16px 0 0; }
@@ -658,8 +779,30 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
   .view :global(.name input) { font: inherit; padding: 13px 14px; border: 1px solid #d4d6da; border-radius: 12px; }
   .view :global(.name input:focus) { outline: 2px solid var(--brand); border-color: transparent; }
   .view :global(.pay-note) { color: var(--mute); font-size: 13.5px; }
+  .view :global(.when) { display: grid; grid-template-columns: 40px 1fr auto; gap: 12px; align-items: center; width: 100%; text-align: left; padding: 14px; margin-top: 16px; border: 1.5px solid var(--line); border-radius: 16px; }
+  .view :global(.when small) { display: block; color: var(--mute); font-size: 13px; }
+  .view :global(.when b) { font-size: 17px; }
+  .view :global(.when u) { font-weight: 600; font-size: 14px; }
+  .view :global(.clk) { width: 40px; height: 40px; border-radius: 50%; background: color-mix(in srgb, var(--brand) 12%, #fff); color: var(--brand); display: grid; place-items: center; }
+  .view :global(.near) { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .view :global(.near button) { background: #fff; border-radius: 10px; min-height: 44px; padding: 0 16px; font-weight: 700; color: var(--ink); }
   .scrim { position: fixed; inset: 0; background: rgb(0 0 0 / .35); z-index: 30; }
   .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 31; background: #fff; border-radius: 24px 24px 0 0; padding: 10px 20px max(24px, env(safe-area-inset-bottom)); max-width: 560px; margin: 0 auto; max-height: 85vh; overflow-y: auto; }
+  .sheet :global(.hd) { display: flex; justify-content: space-between; align-items: center; }
+  .sheet :global(.round) { width: 44px; height: 44px; border-radius: 50%; background: var(--soft); font-size: 24px; line-height: 1; }
+  .sheet :global(.hd h3) { margin: 0; font-size: 24px; letter-spacing: -.02em; }
+  .sheet :global(.hd + p) { margin: 2px 0 0; font-size: 13.5px; color: var(--mute); }
+  .sheet :global(.times) { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .sheet :global(.times.wide) { grid-template-columns: repeat(2, 1fr); }
+  .sheet[data-view='when'] :global(h4) { margin: 18px 0 8px; font-size: 16px; }
+  .sheet :global(.tm) { min-height: 50px; border-radius: 13px; border: 1.5px solid #dcdcdc; font-weight: 700; font-size: 16px; line-height: 1.2; }
+  .sheet :global(.tm small) { display: block; font-weight: 600; font-size: 12px; color: #a86200; }
+  .sheet :global(.tm:disabled) { background: var(--soft); border-color: var(--soft); color: #6b7079; cursor: default; }
+  .sheet :global(.tm:disabled span) { text-decoration: line-through; }
+  .sheet :global(.tm:disabled small) { color: #6b7079; }
+  .sheet :global(.tm[aria-pressed='true']) { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 9%, #fff); box-shadow: inset 0 0 0 1px var(--brand); }
+  .sheet[data-view='when'] :global(.sheet-f) { position: sticky; bottom: 0; display: flex; margin-top: 18px; }
+  .sheet :global(.sheet-f .cta) { flex: 1; min-height: 54px; border-radius: 16px; background: var(--brand); color: #fff; font-weight: 700; font-size: 16px; }
   .sheet h3 { margin: 0; font-size: 18px; }
   .sheet p { font-size: 13.5px; margin: 4px 0 14px; }
   .grab { width: 40px; height: 5px; border-radius: 3px; background: #ddd; margin: 0 auto 14px; }

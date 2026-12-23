@@ -2,6 +2,8 @@ import { hasFeature } from '~/modules/features/service';
 import { getSettings } from '~/modules/settings/service';
 import { orderingSettings, phoneSettings } from '~/modules/settings/groups';
 import { orderingState, type OrderingState } from '~/modules/sessions/service';
+import { slotOffer, slotsOn, timesLeft, type SlotOffer } from '~/modules/slots/offer';
+import { slotNotice, type SlotNotice } from '~/modules/slots/words';
 import { currentBrand } from '~/modules/tenancy/service';
 import type { Ctx } from '~/server/context';
 import { and, eq } from 'drizzle-orm';
@@ -12,9 +14,10 @@ export * from './phone-rules';
 /**
  * Phone ordering (#29, D64): can a customer who scanned the QR poster order now? Only when the business has the feature
  * and has switched it on, and the truck is trading: a session is open (staff opened ordering, or the kiosk took an
- * order). Unlike the kiosk, a phone never opens trading itself: the poster can be scanned from anywhere.
+ * order). Unlike the kiosk, a phone never opens trading itself: the poster can be scanned from anywhere. With time slots
+ * on (#58), the opening hours are enough: customers can book before anyone has opened.
  */
-export type PhoneClosedReason = 'off' | 'paused' | 'closed' | 'notTrading' | 'kitchenQuiet';
+export type PhoneClosedReason = 'off' | 'paused' | 'closed' | 'notTrading' | 'kitchenQuiet' | 'noTimes';
 
 /**
  * A brand with kitchen displays takes no phone orders once none has been seen for this long (#47): the truck has
@@ -27,6 +30,10 @@ export interface PhoneOrdering {
   state: OrderingState;
   /** Why it can't take orders now, or null when it can. */
   closed: PhoneClosedReason | null;
+  /** Today's collection times, when the business uses time slots (#58). Every order then has one. */
+  slots: SlotOffer | null;
+  /** What the top of the menu says about those times. */
+  notice: SlotNotice | null;
   /** What to tell the customer when closed. */
   message: string;
   /** The owner's phone ordering settings (the limits on one order among them). */
@@ -48,27 +55,34 @@ async function kitchenQuiet(ctx: Ctx, brandId: string): Promise<boolean> {
  */
 export async function phonesWaiting(ctx: Ctx, state: OrderingState): Promise<boolean> {
   if (state.state !== 'open' || state.session) return false;
-  const [has, phone] = await Promise.all([hasFeature(ctx, 'phone'), getSettings(ctx, phoneSettings)]);
-  return has && phone.enabled;
+  const [has, phone, slots] = await Promise.all([hasFeature(ctx, 'phone'), getSettings(ctx, phoneSettings), slotsOn(ctx)]);
+  // With time slots they aren't waiting: they book from the opening hours.
+  return has && phone.enabled && !slots;
 }
 
 export async function phoneOrdering(ctx: Ctx): Promise<PhoneOrdering> {
   const brand = await currentBrand(ctx);
   const [has, phone, state] = await Promise.all([hasFeature(ctx, 'phone'), getSettings(ctx, phoneSettings), orderingState(ctx, brand.id)]);
   const cfg = await getSettings(ctx, orderingSettings, { brandId: brand.id, locationId: state.session?.locationId ?? undefined });
-  const closed: PhoneClosedReason | null =
+  let closed: PhoneClosedReason | null =
     !has || !phone.enabled ? 'off'
     : state.state === 'paused' ? 'paused'
     : state.state === 'closed' ? 'closed'
     : !state.session ? 'notTrading'
     : (await kitchenQuiet(ctx, brand.id)) ? 'kitchenQuiet'
     : null;
+  const slotted = closed === null || closed === 'notTrading' || closed === 'kitchenQuiet' ? await slotsOn(ctx) : null;
+  // A kitchen display that's gone quiet stops the next hour only: later orders have time to be seen.
+  const slots = slotted && (await slotOffer(ctx, slotted, brand.id, state.session, closed === 'kitchenQuiet' ? Date.now() + 60 * 60_000 : 0));
+  const notice = slots && slotNotice(slots, !!state.session, Date.now());
+  if (slots) closed = timesLeft(slots).length ? null : 'noTimes';
   const message =
     closed === 'off' ? 'We’re not taking orders on phones. Please order at the hatch.'
     : closed === 'paused' ? cfg.pauseMessage
     : closed === 'closed' ? cfg.closedMessage
     : closed === 'notTrading' ? 'We’re not open for orders yet. Try again when we’re trading.'
     : closed === 'kitchenQuiet' ? 'We can’t take phone orders right now. Please order at the hatch.'
+    : closed === 'noTimes' ? (notice?.banner?.title ?? '')
     : '';
-  return { brand, state, closed, message, phone };
+  return { brand, state, closed, message, phone, slots, notice };
 }

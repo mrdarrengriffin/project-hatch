@@ -1,3 +1,4 @@
+import { slotClock } from '~/modules/slots/label';
 import type { APIRoute } from 'astro';
 import { businessToday } from '~/modules/settings/service';
 import { ctxFrom } from '~/server/context';
@@ -101,7 +102,7 @@ export const GET: APIRoute = async ({ locals }) => {
     totalPence: order.totalPence,
     placedAt: order.placedAt?.getTime() ?? null,
     statusAt: order.statusChangedAt?.getTime() ?? null,
-    collectAt: null,
+    collectAt: order.collectAt ? slotClock(order.collectAt.getTime()) : null,
     refund: refundsByOrder.get(order.id) ?? null,
     lines: lines.map((l) => ({
       id: l.id,

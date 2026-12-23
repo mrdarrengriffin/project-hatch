@@ -2,11 +2,15 @@ import { and, asc, eq, isNull, lt, or } from 'drizzle-orm';
 import { adjustments, orderEvents, orders, orderStatuses, reasons, refunds, type AdjustmentKind, type ReasonKind } from '~/db/schema';
 import type { Ctx } from '~/server/context';
 import { AppError, notFound } from '~/server/errors';
+import { releaseSlots } from '~/modules/slots/service';
 import { restockOrder } from '~/modules/inventory/service';
 import { notifyTruck } from '~/modules/live/notify';
 import { log } from '~/server/log';
 import { carryOutRefunds, planRefunds, refundableAmount } from '~/modules/payments/service';
-import { eventValues, getOrder, placeOrder, PLACED_STATES, type Order } from './service';
+import { getSettings } from '~/modules/settings/service';
+import { slotSettings } from '~/modules/settings/groups';
+import { cancelBy } from './phone-rules';
+import { eventValues, getOrder, listStatuses, placeOrder, PLACED_STATES, type Order } from './service';
 
 export type Reason = typeof reasons.$inferSelect;
 
@@ -133,6 +137,8 @@ async function finish(ctx: Ctx, order: Order, paymentState: Order['paymentState'
   const statusId = close ? await closedStatusId(ctx) : order.statusId;
   await ctx.db.update(orders).set({ paymentState, statusId, statusChangedAt: close ? new Date() : order.statusChangedAt }).where(eq(orders.id, order.id));
   if (restock) await restockOrder(ctx, order.brandId, order.id, restockKind);
+  // Cancelled: someone else can have its collection time (#58).
+  if (paymentState === 'voided') await releaseSlots(ctx, order.id);
   await notifyTruck(ctx.tenantId, { type: 'order.changed', brandId: order.brandId, orderId: order.id });
 }
 
@@ -196,3 +202,27 @@ export async function compOrder(ctx: Ctx, input: AdjustmentInput) {
   return giveBack(ctx, order, { kind: 'comp', reason, input, recordPence: order.totalPence, backPence: await refundableAmount(ctx, order.id), restock: false, state: 'comped', restockKind: 'refund_restock', close: false });
 }
 
+/**
+ * The customer cancels their own phone order (#58, D85): only before the kitchen starts it and before the owner's
+ * cut-off, and only while nothing has been paid. One update decides, so staff starting it at the same moment wins.
+ */
+export async function cancelPhoneOrder(ctx: Ctx, orderId: string, now = Date.now()): Promise<void> {
+  const order = await getOrder(ctx, orderId);
+  if (!order || order.channel !== 'qr') throw notFound('Order');
+  if (order.paymentState === 'voided') return;
+  const tooLate = new AppError('It’s too late to cancel here. Please ask at the hatch.', 'conflict');
+  const [settings, statuses] = await Promise.all([getSettings(ctx, slotSettings), listStatuses(ctx)]);
+  const until = cancelBy(order, settings.cancelUntil);
+  const first = statuses.find((s) => !s.closed);
+  if (until === null || now >= until || !first) throw tooLate;
+  const [gone] = await ctx.db
+    .update(orders)
+    .set({ paymentState: 'voided', statusId: await closedStatusId(ctx), statusChangedAt: new Date(now) })
+    .where(and(eq(orders.tenantId, ctx.tenantId), eq(orders.id, orderId), eq(orders.paymentState, 'awaiting_payment'), eq(orders.statusId, first.id), isNull(orders.adjustingAt)))
+    .returning({ id: orders.id });
+  if (!gone) throw tooLate;
+  await ctx.db.insert(orderEvents).values(eventValues(ctx, order.id, 'voided', { amountPence: order.totalPence, reason: 'Cancelled by the customer' }));
+  await releaseSlots(ctx, order.id);
+  await restockOrder(ctx, order.brandId, order.id, 'void_restock');
+  await notifyTruck(ctx.tenantId, { type: 'order.changed', brandId: order.brandId, orderId: order.id });
+}
