@@ -10,5 +10,9 @@ export default defineConfig({
       { find: /^cloudflare:workers$/, replacement: fileURLToPath(new URL('./src/test/cloudflare-workers.ts', import.meta.url)) },
     ],
   },
-  test: { include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'] },
+  test: {
+    include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'],
+    // Database tests take a second or two alone, but passed the usual 5 seconds with other checks running beside them.
+    testTimeout: 20_000,
+  },
 });
