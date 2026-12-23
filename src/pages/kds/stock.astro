@@ -12,7 +12,9 @@ import { getSettings } from '~/modules/settings/service';
 import { orderingSettings } from '~/modules/settings/groups';
 import { currentBrand } from '~/modules/tenancy/service';
 
-/** Staff "sold out" switches and stock counts for one brand's truck. */
+/** The kitchen's "sold out" switches and stock counts for one brand's truck. The admin has its own page. */
+if (!Astro.locals.device) return Astro.redirect('/admin/sold-out');
+
 let problem = null;
 for (const action of [actions.stock.setSoldOut, actions.stock.setCounts]) {
   const result = Astro.getActionResult(action);

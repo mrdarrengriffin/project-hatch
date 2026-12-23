@@ -1,0 +1,175 @@
+---
+import AdminShell from '~/components/AdminShell.astro';
+import AdminIcon from '~/components/AdminIcon.astro';
+import { ctxFrom } from '~/server/context';
+import { loadBrandMenu } from '~/modules/catalogue/menu';
+import { listSoldOut } from '~/modules/catalogue/service';
+import { orderingState } from '~/modules/sessions/service';
+import { getSettings } from '~/modules/settings/service';
+import { orderingSettings } from '~/modules/settings/groups';
+import { currentBrand } from '~/modules/tenancy/service';
+
+/** Sold out, for the admin: dishes, sizes and options on today's menu, each with a switch. The kitchen has its own (/kds/stock). */
+const ctx = ctxFrom(Astro.locals);
+const brand = await currentBrand(ctx);
+const ordering = await orderingState(ctx, brand.id);
+const cfg = await getSettings(ctx, orderingSettings, { brandId: brand.id, locationId: ordering.session?.locationId });
+const [menu, switches] = await Promise.all([loadBrandMenu(ctx, brand.id, cfg.menuId), listSoldOut(ctx, brand.id)]);
+const off = (target: string, id: string) => switches.some((s) => s.target === target && s.targetId === id);
+
+interface Row {
+  target: 'item' | 'variation' | 'modifier';
+  id: string;
+  name: string;
+  /** A size, under its dish. */
+  size?: boolean;
+  /** What it's called aloud and in search: a size says its dish too. */
+  full: string;
+  out: boolean;
+  /** Not switched off, but the stock counts say there's none left. */
+  noStock: boolean;
+}
+const row = (r: Omit<Row, 'out' | 'noStock'>, soldOut = false): Row => ({ ...r, out: off(r.target, r.id), noStock: soldOut && !off(r.target, r.id) });
+const items = [...new Map(menu.sections.flatMap((s) => s.items).map((i) => [i.id, i])).values()];
+const lists = [...new Map(items.flatMap((i) => i.lists).map((l) => [l.id, l])).values()];
+const groups: { name: string; options?: boolean; rows: Row[] }[] = [
+  ...menu.sections.map((s) => ({
+    name: s.name,
+    rows: s.items.flatMap((i) => [
+      row({ target: 'item', id: i.id, name: i.name, full: i.name }, i.soldOut),
+      ...(i.variations.length > 1 ? i.variations.map((v) => row({ target: 'variation', id: v.id, name: v.name, full: `${i.name}, ${v.name}`, size: true }, v.soldOut && !off('item', i.id))) : []),
+    ]),
+  })),
+  ...lists.map((l) => ({ name: l.name, options: true, rows: l.modifiers.map((m) => row({ target: 'modifier', id: m.id, name: m.name, full: m.name })) })),
+].filter((g) => g.rows.length);
+const outNow = new Set(groups.flatMap((g) => g.rows.filter((r) => r.out).map((r) => r.id))).size;
+---
+
+<AdminShell title="Sold out">
+  <p class="muted intro">Switch something off when you run out. Kiosks and phones update straight away.</p>
+  {groups.length === 0 && <p class="panel">There’s nothing on the menu yet.</p>}
+  {
+    groups.length > 0 && (
+      <section class="panel list" data-list data-brand={brand.id} data-no-dirty>
+        <div class="toolbar">
+          <div class="tabs" role="group" aria-label="Show">
+            <button type="button" aria-pressed="true" data-show="all">Everything</button>
+            <button type="button" aria-pressed="false" data-show="out">Sold out <small data-count>{outNow}</small></button>
+          </div>
+          <label class="search"><AdminIcon name="search" /><input type="search" placeholder="Search" aria-label="Search dishes and options" data-search /></label>
+        </div>
+        <table>
+          {groups.map((g) => (
+            <tbody data-group>
+              <tr class="cat"><th colspan="2" scope="rowgroup">{g.name}{g.options && <span class="muted"> options</span>}</th></tr>
+              {g.rows.map((r) => (
+                <tr data-row data-name={`${r.full} ${g.name}`.toLowerCase()} data-id={r.id} data-out={r.out ? '' : undefined} data-no-stock={r.noStock ? '' : undefined}>
+                  <td class:list={['what', { size: r.size }]}>{r.name}</td>
+                  <td class="stock">
+                    <label class="avail">
+                      <span class:list={['state', { out: r.out || r.noStock }]} data-state>{r.out ? 'Sold out' : r.noStock ? 'Out of stock' : 'Available'}</span>
+                      <input type="checkbox" class="switch" role="switch" checked={!r.out} data-target={r.target} value={r.id} aria-label={`${r.full} available`} />
+                    </label>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          ))}
+        </table>
+        <p class="muted none" data-none hidden></p>
+      </section>
+    )
+  }
+</AdminShell>
+
+<script>
+  import { actions } from 'astro:actions';
+
+  const list = document.querySelector<HTMLElement>('[data-list]');
+  if (list) {
+    const search = list.querySelector<HTMLInputElement>('[data-search]')!;
+    const shows = [...list.querySelectorAll<HTMLButtonElement>('[data-show]')];
+    const rows = [...list.querySelectorAll<HTMLElement>('[data-row]')];
+    const none = list.querySelector<HTMLElement>('[data-none]')!;
+    let only = false;
+
+    const apply = () => {
+      const q = search.value.trim().toLowerCase();
+      for (const g of list.querySelectorAll<HTMLElement>('[data-group]')) {
+        let any = false;
+        for (const r of g.querySelectorAll<HTMLElement>('[data-row]')) {
+          r.hidden = !r.dataset.name!.includes(q) || (only && !r.hasAttribute('data-out'));
+          any ||= !r.hidden;
+        }
+        g.hidden = !any;
+      }
+      none.hidden = rows.some((r) => !r.hidden);
+      none.textContent = q ? 'Nothing matches.' : 'Nothing is sold out.';
+    };
+    search.addEventListener('input', apply);
+    shows.forEach((b) =>
+      b.addEventListener('click', () => {
+        only = b.dataset.show === 'out';
+        shows.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+        apply();
+      }),
+    );
+
+    list.addEventListener('change', async (e) => {
+      const sw = e.target as HTMLInputElement;
+      if (!sw.matches('[data-target]')) return;
+      const on = sw.checked;
+      const form = new FormData();
+      form.set('brandId', list.dataset.brand!);
+      form.set('target', sw.dataset.target!);
+      form.set('targetId', sw.value);
+      form.set('soldOut', String(!on));
+      // The same dish or option can be listed twice: they switch together.
+      const same = rows.filter((r) => r.dataset.id === sw.value);
+      const each = (fn: (r: HTMLElement, box: HTMLInputElement, state: HTMLElement) => void) => same.forEach((r) => fn(r, r.querySelector('[data-target]')!, r.querySelector('[data-state]')!));
+      // Our own save comes back as "the menu changed": the row is up to date, so don't reload for it.
+      each((r, box) => ((box.disabled = true), r.toggleAttribute('data-busy', true)));
+      const { error } = await actions.stock.setSoldOut(form).catch(() => ({ error: true }));
+      setTimeout(() => each((r) => r.removeAttribute('data-busy')), 3000);
+      each((r, box, state) => {
+        box.disabled = false;
+        box.checked = error ? !on : on;
+        if (error) return void (state.textContent = 'Didn’t save. Try again.');
+        r.toggleAttribute('data-out', !on);
+        const noStock = on && r.hasAttribute('data-no-stock');
+        state.textContent = !on ? 'Sold out' : noStock ? 'Out of stock' : 'Available';
+        state.classList.toggle('out', !on || noStock);
+      });
+      list.querySelector('[data-count]')!.textContent = String(new Set(rows.filter((r) => r.hasAttribute('data-out')).map((r) => r.dataset.id)).size);
+    });
+  }
+</script>
+
+<style>
+  .intro { margin-top: -6px; }
+  .list { padding: 0; gap: 0; grid-template-columns: minmax(0, 1fr); max-width: 760px; }
+  .toolbar { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  .tabs { display: flex; gap: 2px; }
+  .tabs button { border: 0; background: none; padding: 5px 10px; border-radius: var(--radius-sm); font: inherit; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; }
+  .tabs button:hover { color: var(--ink); }
+  .tabs button[aria-pressed='true'] { background: var(--soft); color: var(--ink); }
+  .tabs small { color: var(--faint); font-weight: 500; font-size: 12px; margin-left: 2px; }
+  .search { display: flex; align-items: center; position: relative; font-weight: 400; }
+  .search :global(svg) { position: absolute; left: 10px; color: var(--faint); width: 14px; height: 14px; }
+  .search input { padding: 6px 10px 6px 30px !important; width: 220px !important; font-size: 13px !important; }
+  table td, table th { padding-left: 14px; padding-right: 14px; }
+  tr.cat th { background: var(--soft); border-bottom: 1px solid var(--line); padding-top: 7px; padding-bottom: 7px; font-size: 13px; font-weight: 600; color: var(--ink); text-align: left; }
+  tr.cat .muted { font-weight: 500; }
+  tbody tr:last-child td { border-bottom: 0; }
+  .what { font-weight: 600; overflow-wrap: anywhere; }
+  .what.size { padding-left: 34px; font-weight: 400; }
+  .stock { width: 1%; white-space: nowrap; text-align: right; }
+  .avail { display: inline-flex; align-items: center; gap: 10px; font-weight: 400; cursor: pointer; }
+  .state { font-size: 13px; color: var(--muted); }
+  .state.out { color: var(--bad); font-weight: 600; }
+  .none { padding: 14px; margin: 0; }
+  @media (max-width: 640px) {
+    .search { flex: 1 1 100%; }
+    .search input { width: 100% !important; }
+  }
+</style>

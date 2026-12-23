@@ -41,11 +41,12 @@ const RULES: readonly Rule[] = [
   { prefix: '/admin/menus', need: 'menu' },
   { prefix: '/admin/translations', need: 'menu' },
   { prefix: '/admin/stock', need: 'stock' },
+  { prefix: '/admin/sold-out', need: 'stock' },
   { prefix: '/admin/devices', need: 'devices' },
   { prefix: '/admin/notifications', need: 'devices' },
   { prefix: '/admin', need: 'signedIn' },
-  // The kitchen display is a paired device: signing into the admin doesn't open it. Its sold-out page is also the
-  // admin's (Menu, Sold out).
+  // The kitchen display is a paired device: signing into the admin doesn't open it. Its sold-out page
+  // sends people who are signed in to the admin's own.
   { prefix: '/kds/stock', need: 'stock', kds: true },
   { prefix: '/kds', need: null, kds: true },
   { prefix: '/api/kds', need: null, kds: true },

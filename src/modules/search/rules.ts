@@ -83,7 +83,7 @@ export const DOS: DoEntry[] = [
   { title: 'Set how busy you are', sub: 'On Today: the busy badge and waiting time', href: '/admin', words: 'busy wait waiting time queue', need: 'settings' },
   { title: 'Add an item', sub: 'Items', href: '/admin/items/new', words: 'add new item dish create', need: 'menu' },
   { title: 'Add a list of extras', sub: 'Extras', href: '/admin/modifiers', words: 'add new extras options modifiers list', need: 'menu' },
-  { title: 'Mark things sold out', sub: 'Sold out', href: '/kds/stock', words: 'sold out off unavailable', need: 'stock' },
+  { title: 'Mark things sold out', sub: 'Sold out', href: '/admin/sold-out', words: 'sold out off unavailable', need: 'stock' },
   { title: 'Refund an order', sub: 'Orders: open the order, then Refund', href: '/admin/orders', words: 'refund money back', need: 'orders' },
   { title: 'Add a card machine or kiosk', sub: 'Devices', href: '/admin/devices', words: 'add pair device kiosk card machine reader printer', need: 'owner' },
 ];

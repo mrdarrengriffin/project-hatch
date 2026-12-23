@@ -19,7 +19,7 @@ const PAGES: { title: string; href: string; sub: string; words: string; need?: N
   { title: 'Extras', href: '/admin/modifiers', sub: 'Choices customers add: sauces, toppings, sizes', words: 'extras modifiers options add ons toppings sauces', need: 'menu' },
   { title: 'Menus', href: '/admin/menus', sub: 'Which items are on sale, and when', words: 'menus categories sections', need: 'menu' },
   { title: 'Translations', href: '/admin/translations', sub: 'The menu in other languages', words: 'translations languages polish spanish french', need: 'menu', feature: 'languages' },
-  { title: 'Sold out', href: '/kds/stock', sub: 'Switch items and extras off for today', words: 'sold out unavailable off', need: 'stock' },
+  { title: 'Sold out', href: '/admin/sold-out', sub: 'Switch items and extras off for today', words: 'sold out unavailable off', need: 'stock' },
   { title: 'Stock', href: '/admin/stock', sub: 'Ingredients, recipes and counts', words: 'stock ingredients inventory recipes counts', need: 'stock', feature: 'stock' },
   { title: 'Reports', href: '/admin/reports', sub: 'Sales, best sellers, busy times', words: 'reports sales takings best sellers tips vat', need: 'reports' },
   { title: 'Devices', href: '/admin/devices', sub: 'Kiosks, kitchen displays, card machines and printers', words: 'devices kiosk kds kitchen display card machine reader printer pair', need: 'devices' },
@@ -82,7 +82,7 @@ export async function search(ctx: Ctx, query: string): Promise<SearchResult[]> {
         kind: 'item',
         title: i.name,
         sub: prices,
-        href: may('menu') ? `/admin/items/${i.id}` : '/kds/stock',
+        href: may('menu') ? `/admin/items/${i.id}` : '/admin/sold-out',
         photo: imageUrl(i.imageKey),
         soldOut: brand && off ? { itemId: i.id, brandId: brand.id, on: !off.has(i.id) } : undefined,
       });

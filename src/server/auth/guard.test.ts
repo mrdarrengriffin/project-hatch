@@ -22,6 +22,8 @@ describe('canAccess', () => {
     ['/kds/stock', null, true, true],
     ['/kds/stock', 'manager', false, true],
     ['/kds/stock', 'staff', false, true],
+    ['/admin/sold-out', 'staff', false, true],
+    ['/admin/sold-out', null, false, false],
     ['/_actions/kds.advance', null, false, false],
     ['/_actions/kds.advance', null, true, true],
     // Kitchen actions are also the admin's (devices, stock); each action checks the exact permission itself.

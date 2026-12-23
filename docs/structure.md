@@ -27,6 +27,8 @@ Billing          owners only, once Hatch bills the business: fee so far, invoice
 [Open kitchen display] [Open kiosk]   buttons in the top bar, not a sidebar group
 ```
 
+Sold out has a page in the admin and another on the kitchen display, each in its own look.
+
 The kitchen display is never the only way to do something (D86): opening, pausing and closing are on Today too.
 Devices are managed from both the admin and the kitchen display (same actions, same rules). Printers: "Add a printer"
 lists each make (what it can do, then its own setup steps and address); the printer prints a code that staff accept.
