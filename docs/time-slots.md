@@ -94,7 +94,7 @@ dishes. Ingredients and extras don't count.
 ## Settings
 | Setting | Starts as |
 |---|---|
-| Time slots | Off |
+| Enable time slot ordering | Off |
 | Slot length | 15 minutes (5, 10, 15, 20, 30, 60) |
 | Food per slot | 8 portions |
 | Big orders can use up to | 2 slots |
