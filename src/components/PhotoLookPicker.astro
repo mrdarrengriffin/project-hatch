@@ -1,0 +1,85 @@
+---
+import type { AiModel } from '~/modules/ai/catalogue';
+import { FRAMINGS, goesWith, looksFor, type PhotoLook } from '~/modules/ai/photos/looks';
+
+/**
+ * Choosing how enhanced photos look (#15, D81): a background and a framing, each shown on our own example dish. Two
+ * radio groups, `look` and `framing`; framings that don't suit the background can't be picked.
+ */
+interface Props {
+  model: AiModel;
+  chosen: PhotoLook;
+}
+const { model, chosen } = Astro.props;
+const img = (kind: 'look' | 'framing', id: string) => `/photo-examples/${kind}-${id}.webp`;
+---
+
+<photo-look-picker>
+  <fieldset>
+    <legend>Background</legend>
+    <div class="tiles">
+      {looksFor(model).map((l) => (
+        <label class="tile">
+          <input type="radio" name="look" value={l.id} checked={l.id === chosen.look} data-not={l.not.join(' ')} />
+          <img src={img('look', l.id)} alt="" loading="lazy" width="560" height="560" class:list={{ clear: l.id === 'none' }} />
+          <span>{l.name}</span>
+        </label>
+      ))}
+    </div>
+  </fieldset>
+  <fieldset>
+    <legend>Framing</legend>
+    <div class="tiles">
+      {FRAMINGS.map((f) => (
+        <label class="tile">
+          <input type="radio" name="framing" value={f.id} checked={f.id === chosen.framing} disabled={!goesWith(chosen.look, f.id)} />
+          <img src={img('framing', f.id)} alt="" loading="lazy" width="560" height="560" />
+          <span>{f.name}</span>
+        </label>
+      ))}
+    </div>
+    <p class="muted small mb-0" data-off hidden></p>
+  </fieldset>
+</photo-look-picker>
+
+<style>
+  photo-look-picker { display: grid; gap: 14px; }
+  photo-look-picker fieldset { display: block; border: 0; padding: 0; margin: 0; min-width: 0; max-width: none; }
+  legend { font-size: 14px; font-weight: 600; margin-bottom: 6px; float: none; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(104px, 28%), 1fr)); gap: 12px 10px; max-width: 960px; }
+  .tile { position: relative; display: grid; gap: 4px; align-content: start; cursor: pointer; font-size: 13px; font-weight: 600; text-align: center; line-height: 1.3; }
+  .tile input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+  .tile img { width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); background: #fff; }
+  .tile img { max-width: 140px; margin: 0 auto; }
+  .tile img.clear { background: repeating-conic-gradient(#e2e2e2 0 25%, #fff 0 50%) 0 0 / 20px 20px; }
+  .tile input:checked + img { outline: 3px solid var(--ink); outline-offset: 1px; }
+  .tile input:focus-visible + img { outline: 3px solid var(--accent, #e8590c); outline-offset: 2px; }
+  .tile:has(input:disabled) { opacity: .4; }
+  .tile:has(input:disabled), .tile input:disabled { cursor: not-allowed; }
+  [data-off] { margin-top: 8px; }
+</style>
+
+<script>
+  /** Keeps the framings to those that suit the chosen background, and says which don't. */
+  class PhotoLookPicker extends HTMLElement {
+    connectedCallback() {
+      this.addEventListener('change', () => this.#fit());
+      this.#fit();
+    }
+
+    #fit() {
+      const look = this.querySelector<HTMLInputElement>('[name=look]:checked');
+      if (!look) return;
+      const not = new Set(look.dataset.not!.split(' ').filter(Boolean));
+      const framings = [...this.querySelectorAll<HTMLInputElement>('[name=framing]')];
+      for (const f of framings) f.disabled = not.has(f.value);
+      if (!framings.some((f) => f.checked && !f.disabled)) framings.find((f) => f.value === 'centre')!.checked = true;
+      const name = (i: HTMLInputElement) => i.closest('label')!.querySelector('span')!.textContent!;
+      const off = framings.filter((f) => f.disabled).map(name);
+      const note = this.querySelector<HTMLElement>('[data-off]')!;
+      note.hidden = !off.length;
+      note.textContent = `${off.join(', ').replace(/, ([^,]*)$/, ' and $1')} ${off.length > 1 ? 'don’t' : 'doesn’t'} suit “${name(look)}”.`;
+    }
+  }
+  customElements.define('photo-look-picker', PhotoLookPicker);
+</script>

@@ -1041,3 +1041,17 @@ Agreed 2026-12-23 (#45; labs: admin option A, toasts B, shade 1).
   catches up without popping up what it missed.
 - **In the admin:** a Notifications page and an unread count, for those who may see Devices; read is per person.
 - Low stock, failed payments and kiosks with no card machine stay in the bell's list only.
+
+### D81. Photo looks: a background and a framing, one choice for the whole menu
+Agreed 2026-12-23 (#15; lab option A, then a paid test: `docs/ai-photos.md`, "Looks and framings").
+- **Eight backgrounds** (white table, white background, no background, oak table, dark slate, pale stone, at the truck,
+  picnic table) **and six framings** (centred, close in, to one side, table setting, front on, from above). One pair is
+  the menu's look, so the menu looks like one set; a single dish can be made differently on its own page. A business that
+  hasn't chosen gets a white table, centred: the dish sits on something rather than floating.
+- **The model stays the Console's choice**, per business. Nano Banana 3 is the starting default (it was FLUX.2 max); all
+  four are still offered, with what the tests found. "No background" is offered only where the model can do it.
+- **The photo check is now Claude Haiku 5.5** (was Llama 4 Scout, which missed food erased by a bad background removal).
+  It turns away photos that are dark *and* blurry, and says when a framing won't suit a dish: From above is for bowls,
+  Front on isn't for food inside a box. Those are centred, and staff are told why.
+- **A repaired cut-out is a guess**, so staff must tick that they've compared the two before using it; the server checks.
+- **Example photos are our own** (public domain), never a business's.

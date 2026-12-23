@@ -1,32 +1,53 @@
 ---
+import { actions } from 'astro:actions';
 import AdminShell from '~/components/AdminShell.astro';
+import PhotoExamples from '~/components/PhotoExamples.astro';
+import PhotoLookPicker from '~/components/PhotoLookPicker.astro';
+import { afterActions, noteFrom } from '~/server/admin/forms';
+import { lookName } from '~/modules/ai/photos/looks';
 import { ctxFrom } from '~/server/context';
 import { imageUrl } from '~/server/media/images';
 import { listItems } from '~/modules/catalogue/service';
 import { aiFeature } from '~/modules/ai/service';
-import { FEATURE as AI_PHOTOS } from '~/modules/ai/photos/service';
+import { FEATURE as AI_PHOTOS, menuLook } from '~/modules/ai/photos/service';
 
 /**
- * "Enhance all photos" (issue #11): every item whose photo hasn't been enhanced yet, one after another; staff use or
- * keep each result as it arrives. Only there when the Console has AI photos on for the business.
+ * Menu photos (issue #11, #15): the look for the whole menu, then every item whose photo hasn't been enhanced yet (or
+ * all of them, to change the look), one after another; staff use or keep each result as it arrives. Only there when the Console has AI photos on for the business.
  */
+const { redirect, problem } = afterActions(Astro, [[actions.menu.saveLook, 'saved', () => '/admin/items/photos']]);
+if (redirect) return Astro.redirect(redirect);
 const ctx = ctxFrom(Astro.locals);
-if (!(await aiFeature(ctx, AI_PHOTOS))) return Astro.redirect('/admin/items');
-const items = (await listItems(ctx)).filter((i) => i.imageKey && !i.originalImageKey);
+const model = await aiFeature(ctx, AI_PHOTOS);
+if (!model) return Astro.redirect('/admin/items');
+const look = await menuLook(ctx, model);
+const withPhoto = (await listItems(ctx)).filter((i) => i.imageKey);
+const done = withPhoto.filter((i) => i.originalImageKey).length;
+// `?all`: photos already enhanced too, made again from staff's own photo.
+const all = Astro.url.searchParams.has('all');
+const items = all ? withPhoto : withPhoto.filter((i) => !i.originalImageKey);
 ---
 
-<AdminShell title="Enhance all photos">
+<AdminShell title="Menu photos" note={noteFrom(Astro.url)} problem={problem}>
   <p><a href="/admin/items">← All items</a></p>
+  <form method="post" action={actions.menu.saveLook} class="panel look">
+    <h2 class="with-help">Your menu’s look <PhotoExamples model={model} /></h2>
+    <p class="muted mb-0">Every photo you enhance uses this, so your menu looks like one set. You can still change a single dish on its own page.</p>
+    <PhotoLookPicker model={model} chosen={look} />
+    <div><button class="btn btn-primary">Save look</button></div>
+  </form>
+  <h2>Enhance your photos</h2>
   <p class="muted">
-    Each photo becomes a clean, studio-style menu photo, one at a time. The food stays exactly as it is. For each one,
+    Each photo is made in your saved look (<b>{lookName(look)}</b>), one at a time. For each one,
     choose <strong>Use this photo</strong> or <strong>Keep my photo</strong>. Nothing changes on the menu until you
     choose, and your own photos are always kept.
   </p>
   {
     items.length === 0 ? (
-      <p class="panel">Every item with a photo already has an enhanced one. Add photos to more items to enhance them.</p>
+      <p class="panel">{withPhoto.length ? 'Every item with a photo already has an enhanced one.' : 'Add photos to your items first, then enhance them here.'} {done > 0 && <a href="?all">Make them again in this look</a>}</p>
     ) : (
       <photo-batch>
+        {done > 0 && <p class="muted">{all ? <>Including {done} already enhanced. <a href="/admin/items/photos">Only the new ones</a></> : <>{done} already enhanced, not included. <a href="?all">Include them</a></>}</p>}
         <p class="row">
           <button type="button" class="btn btn-primary" data-start>Enhance {items.length} {items.length === 1 ? 'photo' : 'photos'}</button>
           <button type="button" class="btn" data-stop hidden>Stop after this one</button>
@@ -37,9 +58,11 @@ const items = (await listItems(ctx)).filter((i) => i.imageKey && !i.originalImag
             <article class="panel card" data-item={i.id}>
               <h2>{i.name}</h2>
               <div class="pair">
-                <figure><img src={imageUrl(i.imageKey)} alt={`${i.name}: your photo`} /><figcaption>Your photo</figcaption></figure>
+                <figure><img src={imageUrl(i.originalImageKey ?? i.imageKey)} alt={`${i.name}: your photo`} /><figcaption>Your photo</figcaption></figure>
                 <figure><img data-after alt={`${i.name}: enhanced`} hidden /><span class="muted" data-note>Waiting</span><figcaption>Enhanced</figcaption></figure>
               </div>
+              <p class="muted small mb-0" data-says hidden></p>
+              <label class="repair" data-repair hidden><input type="checkbox" /> <span>Part of the food was missing, so it’s been filled in as a guess. I’ve compared the two and the food is right.</span></label>
               <p class="row" data-choose hidden>
                 <button type="button" class="btn btn-primary small" data-use>Use this photo</button>
                 <button type="button" class="btn small" data-keep>Keep my photo</button>
@@ -53,11 +76,19 @@ const items = (await listItems(ctx)).filter((i) => i.imageKey && !i.originalImag
 </AdminShell>
 
 <style>
+  .look { display: grid; gap: 14px; }
+  .with-help { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; }
+  .repair { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; font-size: 14px; }
+  .repair input { width: 20px; height: 20px; flex: none; }
+  .repair[hidden] { display: none; }
+  photo-batch { display: grid; gap: 12px; }
+  photo-batch > p { margin: 0; }
   .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: 1rem; align-items: start; }
   .card h2 { font-size: 1.1rem; }
   .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
   .pair figure { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; }
   .pair img, .pair [data-note] { width: 100%; aspect-ratio: 1; object-fit: contain; background: #fff; border: 1px solid var(--line); border-radius: .5rem; }
+  .pair img.clear { background: repeating-conic-gradient(#e2e2e2 0 25%, #fff 0 50%) 0 0 / 20px 20px; }
   .pair [data-note] { display: grid; place-items: center; padding: .5rem; text-align: center; font-size: .8rem; line-height: 1.3; }
   .pair img[hidden], .pair [data-note][hidden], [data-choose][hidden], [data-stop][hidden] { display: none; }
   .pair figcaption { text-align: center; }
@@ -111,24 +142,33 @@ const items = (await listItems(ctx)).filter((i) => i.imageKey && !i.originalImag
         return;
       }
       after.src = result.after;
+      after.classList.toggle('clear', result.look.look === 'none');
       after.hidden = false;
       note.hidden = true;
       choose.hidden = false;
+      const says = card.querySelector<HTMLElement>('[data-says]')!;
+      says.textContent = result.notes.join(' ');
+      says.hidden = !result.notes.length;
       const [use, keep] = choose.querySelectorAll('button');
+      const repair = card.querySelector<HTMLElement>('[data-repair]')!;
+      const compared = repair.querySelector('input')!;
+      repair.hidden = !result.repaired;
+      use!.disabled = result.repaired;
+      compared.addEventListener('change', () => (use!.disabled = !compared.checked));
       use!.addEventListener('click', async () => {
         use!.disabled = keep!.disabled = true;
-        const error = await useEnhanced(result);
+        const error = await useEnhanced(result, compared.checked);
         if (error) {
           use!.disabled = keep!.disabled = false;
           return alertIn(card, error);
         }
-        choose.hidden = true;
+        choose.hidden = repair.hidden = true;
         after.parentElement!.querySelector('figcaption')!.textContent = 'Now on the menu';
       });
       keep!.addEventListener('click', async () => {
         use!.disabled = keep!.disabled = true;
         await discardEnhanced(result);
-        choose.hidden = after.hidden = true;
+        choose.hidden = after.hidden = repair.hidden = says.hidden = true;
         note.hidden = false;
         note.textContent = 'Kept your photo';
       });

@@ -13,7 +13,7 @@ Feature-by-feature status is in `docs/features.md`; the reasons behind each part
 - **Console** (platform admin, D46, #12): businesses, owner invites, support access, health board and problems log,
   AI settings (D50), platform settings (D51) and AI usage and costs are done. Basics complete.
 - **AI menu photos** (#11, D52): merged. Enhance photo and Enhance all photos for items; staff approve each result.
-  Not yet: option photos, the warm style, billing.
+  Looks and framings built 2026-12-23 (#15, D81). Not yet: option photos, billing.
 - **Checks:** unit tests (`npm test`) and `npx tsc --noEmit`; the Playwright e2e suite is paused.
 
 ## Done
@@ -47,9 +47,7 @@ One feature at a time, in this order (agreed 2026-12-18). New ideas join the end
 6. **Device status live, and notifications** (#45, D80): notifications built 2026-12-23 (admin log, kitchen display cards
     and list). Left: the alert sound and the device bar along the bottom of the kitchen display, waiting for the owner's
     choice (labs).
-7. **AI photos: scenes and compositions, warm style, option photos** (#15): choose a scene when enhancing (studio, oak
-    table, dark slate, at the truck…) and how the shot is composed (prompts that give different compositions), the warm
-    style, photos for options; lab them first.
+7. **AI photos: looks and framings** (#15, D81): built 2026-12-23, for the owner to try. Left: photos for options.
 
 (#40, then #53, #45, #15: order agreed with the owner 2026-12-23.)
 

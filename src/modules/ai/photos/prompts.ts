@@ -1,6 +1,8 @@
+import type { FramingId, LookId, PhotoLook } from './looks';
+
 /**
- * The menu photo prompts, as tested in `docs/ai-photos.md` (change them there first, with a test round). The photo
- * check picks studio or close-up; the studio background depends on whether the model returns transparency.
+ * The menu photo prompts, as tested in `docs/ai-photos.md` (change them there first, with a test round). The
+ * look (`looks.ts`) picks the studio prompt (white or no background) or a scene, and the photo check a close-up; the studio background depends on whether the model returns transparency.
  */
 
 const WHITE =
@@ -42,10 +44,72 @@ CHANGE only:
 
 The result must look like a real photograph of this exact dish. Photorealistic.`;
 
-/** For the photo check (a cheap vision model): asked before every enhance. */
-export const CHECK_PROMPT = `You check photos that a takeaway food truck wants to use on its menu. Look at this photo and answer with JSON only, no other text:
-{"food": true or false, "cutOff": true or false, "blurry": true or false}
+// ---------- Scenes (#15): the dish standing somewhere, tested in `docs/ai-photos.md` ----------
+
+const KEEP =
+  'Relight and re-photograph this exact meal as a professional menu photo: the same food in the same container, in a new setting, under new studio light.\n\nKEEP THE MEAL IDENTICAL. Every ingredient, topping and sauce stays in the same amount, position, shape, colour and proportion, and the container is filled to the same level. Loose sauce drops and crumbs beside the food stay where they are, with no new ones. The container and any paper keep their material, colour, pattern and size: a kraft paper bowl stays a kraft paper bowl, a card tray stays a card tray, a white foam box stays a white foam box. Food that has no container rests directly on the surface. Anything packed inside the container with the food, such as a sauce sachet or a pot, stays where it is and still covers what is under it. Everything outside the container is gone: hands, worktop, cutlery, receipts and other dishes.';
+
+const LIGHT =
+  'NEW LIGHT, clearly different from the original at a glance. The flat overhead light, its reflections, its shadows and its colour cast are gone. One broad, soft, bright light comes from behind and to the left of the dish, at 10 o\'clock, about 45 degrees up. It skims across the food, so the left and top of every piece is bright and fresh, and texture and layers stand out, shading gently towards the right. The shadow side is lifted to about half the brightness, so every ingredient can be seen. Sauces and glazes carry soft, broad highlights; bread and fried coatings stay matt. The light is smooth and even across the background. White balance is neutral, about 5500K: whites are clean, greens fresh, meat and sauces their true colour. The exposure is bright and airy, with detail kept in pale packaging and in dark sauce. Only the effect of the light is seen: the picture shows the dish and its setting, never the lighting equipment.';
+
+const CAMERA =
+  'CAMERA AND FINISH: full-frame camera, 100mm lens at f/11, about 1.3 metres from the dish. The whole meal is in clear focus and the background falls softly out of focus. Food texture is crisp but natural, like an unretouched camera file: no HDR, no plastic gloss, no added lettering, logos, people or other food. It looks like a real photograph of this meal as it is served.';
+
+const SCENES: Record<Exclude<LookId, 'white' | 'none'>, string> = {
+  'white-table': 'SCENE: the dish stands on a clean, smooth, matt white table. Behind it is a plain white wall, almost the same bright white, with only a faint, soft change of tone where the table meets the wall. Table and wall are fresh, neutral white, never grey, cream or blue. The dish casts one soft, clearly visible shadow on the table towards the front right and sits firmly on it, so it plainly rests on a real surface. White packaging and paper keep a visible edge against the white.',
+  oak: 'SCENE: the dish stands on a light natural oak table with a fine, straight, matt grain. The table top is horizontal and runs away from the camera; behind it is a plain, warm off-white wall. The dish casts one soft shadow on the wood towards the front right and sits firmly on it.',
+  slate: 'SCENE: the dish stands on a flat, dry, matt charcoal slate surface, with a plain, very dark grey wall behind. The surroundings are dark, the meal itself is bright and stands out clearly. The dish casts one soft shadow on the slate towards the front right and sits firmly on it.',
+  stone: 'SCENE: the dish stands on a smooth, matt, pale grey stone surface with almost no pattern, with a plain wall behind that is slightly lighter than the stone. Airy and simple. The dish casts one soft shadow on the stone towards the front right and sits firmly on it.',
+  truck: 'SCENE: the dish stands on the clean wooden serving counter of a food truck. Well behind it, strongly blurred, are the plain shapes of the open serving window and a few small warm lights. The truck is empty and unattended, and the background is only soft shapes and colour. The dish casts one soft shadow on the counter towards the front right and sits firmly on it.',
+  picnic: 'SCENE: the dish stands on a clean, dry, weathered wooden picnic table with wide planks, outdoors. Well behind it, strongly blurred, is green grass and foliage. The green stays in the background and does not tint the food. The dish casts one soft shadow on the planks towards the front right and sits firmly on it.',
+};
+
+const COMPOSITIONS: Record<FramingId, string> = {
+  centre: 'COMPOSITION: the same camera height and tilt as the original photo, held level. The whole dish sits in the centre of a square picture and fills about 80% of its width, with clear space between the whole container and every edge of the picture. The dish is the only thing on the surface.',
+  close: 'COMPOSITION: the same camera height and tilt as the original photo, held level, moved closer. The food fills a square picture almost edge to edge. The rim of the container may run slightly out of the picture at the left and right; all of the food is inside it. The dish is the only thing on the surface.',
+  side: 'COMPOSITION: the same camera height and tilt as the original photo, held level, from further back. In a square picture, the whole dish is small and sits to the right: it is about half as wide as the picture, and its middle is two thirds of the way across. The left third of the picture is calm, empty surface and background. The dish is the only thing on the surface.',
+  table: 'COMPOSITION: a three-quarter view, the camera looking down at about 40 degrees, as someone sitting at the table sees their meal. In a square picture, the whole dish sits slightly left of centre and fills about 60% of the width. To its right, partly out of the picture and clear of the dish, lie one folded plain off-white paper napkin and one plain wooden fork at true size. Only the camera has moved: every piece of food stays where it is in the dish. Parts the original photo did not show are the same container or the same food carried on plainly.',
+  front: 'COMPOSITION: a low, front-on view, the camera level with the middle of the food and tilted down only about 10 degrees, so its height and layers show. In a square picture, the whole dish sits in the centre and fills about 70% of the width. The layers keep the same order, number and thickness. The dish is the only thing on the surface. Only the camera has moved: every piece of food stays where it is in the dish. Parts the original photo did not show are the same container or the same food carried on plainly.',
+  above: 'COMPOSITION: a flat lay, the camera directly above, looking straight down. The surface fills the whole square picture behind the dish. The container\'s outline is a true circle or rectangle, in the centre, and fills about 75% of the width. The dish is the only thing on the surface. Only the camera has moved: every piece of food stays where it is in the dish. Parts the original photo did not show are the same container or the same food carried on plainly.',
+};
+
+/** Added only when the photo check says so. */
+const CUT_OUT =
+  'THE ORIGINAL IS A CUT-OUT ON BLANK WHITE. Any white showing between pieces of food is empty background, and becomes the new scene behind the food.';
+const SOFT =
+  'THE ORIGINAL IS SLIGHTLY SOFT OR DARK. Show the same meal as if it had been in focus and well exposed: bring back the texture and edges already hinted at. Every piece keeps its own colour and stays the same food: orange stays orange, brown stays brown, and an unclear piece stays a simple shape and is never turned into a different food.';
+const repair = (where: string) =>
+  `REPAIR ONE DAMAGED EDGE. The original is a cut-out, and background removal has wrongly erased a piece of the food (${where}), leaving a blank notch. Complete only that notch: continue the outline, surface and thickness of the food right beside it so the shape closes naturally. It is the same ingredient carried on, with any seeds or topping no denser than right beside the notch, nothing new, and the finished item is no bigger than its undamaged outline. Every other edge stays as it is.`;
+
+export interface PhotoFaults {
+  /** Food cut out on blank white. */
+  blankWhite: boolean;
+  soft: boolean;
+  /** Where background removal erased some food, in the check's words; null when nothing is missing. */
+  missing: string | null;
+}
+
+/** The prompt for a scene: what stays, the light, any fault to put right, the scene, the framing, the finish. */
+export function scenePrompt({ look, framing }: PhotoLook, faults: PhotoFaults): string {
+  if (look === 'white' || look === 'none') throw new Error(`${look} is a cut-out, not a scene`);
+  return [KEEP, LIGHT, faults.blankWhite && CUT_OUT, faults.missing && repair(faults.missing), faults.soft && SOFT, SCENES[look], COMPOSITIONS[framing], CAMERA]
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+/**
+ * For the photo check (a cheap vision model): asked before every enhance. The first two answers decide whether the photo
+ * can be used at all, the rest which words the enhance prompt needs and which framings suit the dish.
+ */
+export const CHECK_PROMPT = `You check photos that a takeaway food truck wants to use on its menu. Look closely at this photo and answer with JSON only, no other text:
+{"food": true or false, "cutOff": true or false, "angle": "above" or "angled" or "front", "openTop": true or false, "bowl": true or false, "soft": "no" or "slightly" or "badly", "dark": true or false, "blankWhite": true or false, "damaged": true or false, "damagedWhere": "none" or a few words naming the food and the place, "damagedSure": 0 to 100}
 
 - food: true if the photo shows food or drink.
-- cutOff: true if the food itself runs off the edges of the photo, so part of the food is cut off by the frame and the outline of the whole portion can't be seen. false if the whole portion is inside the photo, even when it is shown large, has no container, or sits on a plain or transparent background.
-- blurry: true only if the photo is clearly out of focus or motion-blurred, so the food's texture can't be made out. A soft or slightly noisy photo is not blurry.`;
+- cutOff: true if the food itself runs off the edges of the photo, so part of the food is cut off by the frame and the outline of the whole portion can't be seen. false if the whole portion is inside the photo, even when it is shown large, only the rim of its container is cut off, it has no container, or it sits on a plain or transparent background.
+- angle: where the camera was. "above" if it looks almost straight down, "front" if it is about level with the food, "angled" for anything in between.
+- openTop: true if the food sits down inside a bowl, box or tray with sides, so that from the side the container would hide most of it.
+- bowl: true if the food is in one round bowl or round tub.
+- soft: "no" if fine texture such as crumb, seeds or grain is crisp; "slightly" if edges are a little blurred but every ingredient is still clear; "badly" if some ingredients can no longer be told apart.
+- dark: true if the whole photo is underexposed, so that pale things such as white paper, card or lettuce look grey or dull.
+- blankWhite: true if the food is cut out on a blank white or transparent background, with no table, plate shadow or room.
+- damaged: only for food cut out on a blank white background. Background removal sometimes wrongly erases part of the food: a smooth scoop, slice or notch of blank white where the food's outline should carry on, such as a bun whose dome suddenly stops. false for a real bite with crumb or filling showing, naturally ragged food, gaps between separate pieces, food cut off by the edge of the photo, and photos with a normal background.`;

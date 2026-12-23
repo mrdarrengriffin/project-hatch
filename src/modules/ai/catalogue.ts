@@ -4,7 +4,7 @@
  */
 
 export const AI_TASKS = {
-  'image-edit': { name: 'Photo editing', description: 'Turns a staff photo into a studio-style menu photo.' },
+  'image-edit': { name: 'Photo editing', description: 'Turns a staff photo into a menu photo in the look the business chose.' },
   translate: { name: 'Translation', description: 'Suggests menu translations for the owner to check.' },
 } as const;
 export type AiTask = keyof typeof AI_TASKS;
@@ -30,7 +30,7 @@ export const AI_MODELS: readonly AiModel[] = [
     maker: 'Black Forest Labs',
     gateway: 'black-forest-labs/flux-2-max',
     transparent: false,
-    note: 'Most natural detail; the slowest and dearest of the four.',
+    note: 'Best on plain white. On tables and other scenes it added or lost food and came out yellow, so not recommended for those. The slowest, about $0.10 a photo.',
   },
   {
     id: 'flux-3.1',
@@ -39,7 +39,7 @@ export const AI_MODELS: readonly AiModel[] = [
     maker: 'Black Forest Labs',
     gateway: 'black-forest-labs/flux-3.1-image',
     transparent: false,
-    note: 'Faithful, quick and cheap.',
+    note: 'The most careful with the food, quick, about $0.02 a photo. Ignores From above, and sometimes crops wide dishes or adds window shadows.',
   },
   {
     id: 'nano-banana-2',
@@ -48,7 +48,7 @@ export const AI_MODELS: readonly AiModel[] = [
     maker: 'Google',
     gateway: 'google/nano-banana-2',
     transparent: false,
-    note: 'Faithful; mid to high cost.',
+    note: 'Faithful on plain white, and good the one time we tried it on a white table. Other scenes not tried.',
   },
   {
     id: 'nano-banana-3',
@@ -57,7 +57,7 @@ export const AI_MODELS: readonly AiModel[] = [
     maker: 'Google',
     gateway: 'google/nano-banana-3',
     transparent: true,
-    note: 'Faithful; the only one with transparent backgrounds.',
+    note: 'Recommended: follows the look and framing best, about $0.05 a photo. The only one that can do No background.',
   },
   // Text models for translation (#32, D65), all through the same gateway token.
   {
@@ -101,7 +101,7 @@ export const AI_FEATURES: readonly AiFeature[] = [
   {
     id: 'menu-photos',
     name: 'Menu photos',
-    description: 'Staff turn their own photos into studio-style menu photos, and approve each one.',
+    description: 'Staff turn their own photos into menu photos in the look they choose, and approve each one.',
     task: 'image-edit',
   },
   {
@@ -113,7 +113,7 @@ export const AI_FEATURES: readonly AiFeature[] = [
 ];
 
 /** Used until the Console sets a default for a task. */
-export const STARTING_DEFAULTS: Record<AiTask, string> = { 'image-edit': 'flux-2-max', translate: 'claude-haiku-5.5' };
+export const STARTING_DEFAULTS: Record<AiTask, string> = { 'image-edit': 'nano-banana-3', translate: 'claude-haiku-5.5' };
 
 export const modelsFor = (task: AiTask) => AI_MODELS.filter((m) => m.task === task);
 export const findModel = (task: AiTask, id: string | null | undefined) => AI_MODELS.find((m) => m.task === task && m.id === id);

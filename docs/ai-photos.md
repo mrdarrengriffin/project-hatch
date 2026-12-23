@@ -146,12 +146,38 @@ The 11 photos plus two made blurry on purpose, three Cloudflare vision models, o
 - **Enhance all photos** (`/admin/items/photos`, linked from Items when any photo hasn't been enhanced): every such
   item, one at a time; each result can be used or kept as soon as it arrives. A refused photo shows why.
 - **Code:** prompts `src/modules/ai/photos/prompts.ts` (copied from below; change both), the check and size
-  `check.ts`, each model's request body `requests.ts`, the flow `service.ts`, finishing `src/client/finish-photo.ts`.
+  `check.ts`, the looks `looks.ts`, each model's request body `requests.ts`, the flow `service.ts`, finishing `src/client/finish-photo.ts`.
 - **Finishing in the browser:** the models' "pure white" comes back at about 253, which showed as a box against the
   margin, so near-white background reached from the edges is made pure white before trimming.
 - **Results** come back as short-lived links (Black Forest Labs, Google) and are copied to R2 straight away.
 - **Each run** is a row in `ai_generations`; the cron fills in its cost from the gateway's logs (the check's cost isn't
   logged, see D52).
+
+## Looks and framings (2026-12-23, #15, D81)
+
+What the owner picks is in `src/modules/ai/photos/looks.ts`; the words are in `prompts.ts`, which is the record for these
+(the studio and close-up prompts below are copied from it). Scenes use their own prompt: what stays, the light, any fault
+to put right, the scene, the framing, the finish. White and no background keep the studio prompt, and Hatch does their
+framing in the browser.
+
+About 150 pictures across six rounds, scored by eye:
+
+- **Say what the light does, not only where it is.** "Softbox upper left" barely changed anything; describing how it skims
+  the food, and that the old light is gone, relit every dish and still looked natural.
+- **Only add a line when the photo needs it.** Lines about cut-outs, softness and repairs go in only when the photo check
+  says so; left in for every photo, they caused the faults they describe.
+- **Moving the camera makes the model guess.** From above kept every piece in a bowl but invented chips on a tray.
+- **Dark and blurry together can't be fixed:** carrot became tomato. Slightly blurry alone sharpens well.
+- **White table** needed the wall and table described separately, a visible shadow asked for, and "never grey, cream or
+  blue". Then it was right first time on all three models tried.
+- **Models:** Nano Banana 3 follows the look and framing best. FLUX 3.1 is the most careful with food and cheapest, but
+  ignores From above and sometimes adds window shadows. FLUX.2 max is good only on plain white. Nano Banana 2 was tried
+  once on a scene, and was fine.
+- **Not tried:** a real badly cut-out photo (the damage was made on purpose), and every pair on every kind of dish.
+
+**The example photos** (`public/photo-examples/`) were made with these prompts from two public-domain (CC0) photos in the
+WordPress photo directory: [the burger](https://wordpress.org/photos/photo/9506b12271/) and
+[the noodle bowl](https://wordpress.org/photos/photo/6976a6954d/). If a prompt changes, make them again.
 
 ## The prompts
 

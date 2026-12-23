@@ -17,8 +17,8 @@ describe('AI settings per business', () => {
   });
 
   it('turns features on with AI, on the platform default', () => {
-    expect(resolveFeature(true, on(), {}, 'menu-photos')?.id).toBe('flux-2-max');
-    expect(resolveFeature(true, on(), { 'image-edit': 'nano-banana-3' }, 'menu-photos')?.id).toBe('nano-banana-3');
+    expect(resolveFeature(true, on(), {}, 'menu-photos')?.id).toBe('nano-banana-3');
+    expect(resolveFeature(true, on(), { 'image-edit': 'flux-2-max' }, 'menu-photos')?.id).toBe('flux-2-max');
   });
 
   it('lets a business switch a feature off or use its own model', () => {
@@ -28,9 +28,9 @@ describe('AI settings per business', () => {
   });
 
   it('falls back to the default when a saved model no longer exists', () => {
-    expect(defaultModel('image-edit', { 'image-edit': 'retired-model' }).id).toBe('flux-2-max');
+    expect(defaultModel('image-edit', { 'image-edit': 'retired-model' }).id).toBe('nano-banana-3');
     const [setting] = featureSettings(on({ 'menu-photos': { on: true, model: 'retired-model' } }), {});
-    expect(setting).toMatchObject({ override: null, model: { id: 'flux-2-max' } });
+    expect(setting).toMatchObject({ override: null, model: { id: 'nano-banana-3' } });
   });
 });
 

@@ -26,17 +26,14 @@ export function editInput(model: AiModel, image: string, prompt: string, transpa
   return input(image, prompt, transparent);
 }
 
-/** The vision check's request: Cloudflare's chat format, with the photo inline. */
-export const checkInput = (image: string) => ({
-  messages: [{ role: 'user', content: [{ type: 'text', text: CHECK_PROMPT }, { type: 'image_url', image_url: { url: image } }] }],
-  max_tokens: 100,
-  temperature: 0,
-});
-
-/** The vision check's text from its reply (Cloudflare's models answer in `response`, or OpenAI-style `choices`). */
-export function checkText(result: unknown): unknown {
-  const r = result as { response?: unknown; choices?: { message?: { content?: unknown } }[] } | null;
-  return r?.response ?? r?.choices?.[0]?.message?.content ?? null;
+/** The vision check's request: Anthropic's format, with the photo inline. */
+export function checkInput(image: string) {
+  const [, media_type, data] = image.match(/^data:([^;]+);base64,(.*)$/s)!;
+  return {
+    messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type, data } }, { type: 'text', text: CHECK_PROMPT }] }],
+    max_tokens: 1500,
+    output_config: { effort: 'low' },
+  };
 }
 
 /**

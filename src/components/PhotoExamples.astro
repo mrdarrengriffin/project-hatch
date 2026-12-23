@@ -1,0 +1,91 @@
+---
+import type { AiModel } from '~/modules/ai/catalogue';
+import { FRAMINGS, looksFor } from '~/modules/ai/photos/looks';
+
+/**
+ * The help button beside the photo looks (#15): a pop-up showing one ordinary photo and how each look and framing comes
+ * out. The dishes are our own examples (public domain, `docs/ai-photos.md`), never a customer's.
+ */
+interface Props {
+  model: AiModel;
+}
+const { model } = Astro.props;
+---
+
+<button type="button" class="help" data-examples-open aria-label="See examples"><span aria-hidden="true">?</span></button>
+<dialog class="examples" aria-labelledby="examples-title" data-examples>
+  <div class="bar">
+    <h2 id="examples-title">How your photos could look</h2>
+    <button type="button" class="close" data-examples-close aria-label="Close">×</button>
+  </div>
+  <div class="body">
+    <p>Take a photo with your phone, and Hatch gives it new light and a new background, with the same food. You always see the result before it goes on your menu.</p>
+    <h3>Backgrounds</h3>
+    <div class="row-of">
+      <figure class="before"><img src="/photo-examples/burger-before.webp" alt="A burger, as it was photographed" loading="lazy" /><figcaption><b>Your photo</b></figcaption></figure>
+      <div class="after">
+        {looksFor(model).map((l) => (
+          <figure><img src={`/photo-examples/look-${l.id}.webp`} alt="" loading="lazy" class:list={{ clear: l.id === 'none' }} /><figcaption><b>{l.name}</b> {l.help}</figcaption></figure>
+        ))}
+      </div>
+    </div>
+    <h3>Framing</h3>
+    <div class="row-of">
+      <div class="before two">
+        <figure><img src="/photo-examples/burger-before.webp" alt="" loading="lazy" /><figcaption><b>Your photo</b></figcaption></figure>
+        <figure><img src="/photo-examples/bowl-before.webp" alt="A bowl of noodles, as it was photographed" loading="lazy" /><figcaption><b>Your photo</b></figcaption></figure>
+      </div>
+      <div class="after">
+        {FRAMINGS.map((f) => (
+          <figure><img src={`/photo-examples/framing-${f.id}.webp`} alt="" loading="lazy" /><figcaption><b>{f.name}</b> {f.help}</figcaption></figure>
+        ))}
+      </div>
+    </div>
+    <h3>For the best result</h3>
+    <ul>
+      <li>Get the whole dish in the photo, with a little space round it.</li>
+      <li>Use good light and hold the phone still. Dark or blurry photos are turned away, because the food could come out wrong.</li>
+      <li>Check the food in the new photo is what you serve. If anything’s different, keep your own.</li>
+    </ul>
+  </div>
+</dialog>
+
+<style>
+  .help { width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-weight: 700; font-size: 14px; line-height: 1; position: relative; flex: none; }
+  .help::after { content: ''; position: absolute; inset: -8px; }
+  .examples { width: min(980px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); padding: 0; border: 0; border-radius: 12px; background: var(--surface); color: var(--ink); box-shadow: 0 20px 60px rgb(0 0 0 / .3); overflow: hidden; font-weight: 400; }
+  .examples[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+  .examples::backdrop { background: rgb(0 0 0 / .4); }
+  .bar { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 8px 20px; border-bottom: 1px solid var(--line); }
+  .bar h2 { font-size: 17px; margin: 0; }
+  .close { width: 44px; height: 44px; border: 0; background: none; color: inherit; font-size: 26px; line-height: 1; }
+  .body { overflow-y: auto; overscroll-behavior: contain; padding: 16px 20px 24px; display: grid; gap: 12px; }
+  .body p, .body ul { margin: 0; max-width: 70ch; }
+  .body h3 { font-size: 15px; margin: 8px 0 0; }
+  .row-of { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); gap: 20px; align-items: start; }
+  .after { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
+  .before { position: sticky; top: 0; }
+  .two { display: grid; gap: 14px; }
+  figure { margin: 0; }
+  figure img { display: block; width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); background: #fff; }
+  figure img.clear { background: repeating-conic-gradient(#e2e2e2 0 25%, #fff 0 50%) 0 0 / 24px 24px; }
+  figcaption { font-size: 13px; line-height: 1.35; margin-top: 6px; color: var(--muted); }
+  figcaption b { display: block; color: var(--ink); }
+  @media (max-width: 640px) {
+    .examples { width: 100vw; max-width: none; max-height: 92dvh; margin: auto 0 0; border-radius: 14px 14px 0 0; }
+    .row-of { grid-template-columns: minmax(0, 1fr); }
+    .before { position: static; max-width: calc(50% - 7px); }
+    .before.two { max-width: none; grid-template-columns: 1fr 1fr; }
+    .after { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+
+<script>
+  for (const open of document.querySelectorAll<HTMLButtonElement>('[data-examples-open]')) {
+    const dialog = open.nextElementSibling as HTMLDialogElement;
+    open.addEventListener('click', () => dialog.showModal());
+    dialog.querySelector('[data-examples-close]')!.addEventListener('click', () => dialog.close());
+    // A tap outside closes it.
+    dialog.addEventListener('click', (e) => e.target === dialog && dialog.close());
+  }
+</script>

@@ -47,7 +47,14 @@ describe('finishing an AI photo', () => {
   });
 
   it('scales the longer side to the fill and centres', () => {
-    const at = placement({ width: 400, height: 200 }, 1000);
+    const at = placement({ width: 400, height: 200 }, 'centre', 1000);
     expect(at).toEqual({ x: (1000 - 1000 * FILL) / 2, y: 300, width: 1000 * FILL, height: 400 });
+  });
+
+  it('frames a cut-out close in or to one side, always inside the picture', () => {
+    expect(placement({ width: 400, height: 200 }, 'close', 1000)).toEqual({ x: 20, y: 260, width: 960, height: 480 });
+    const side = placement({ width: 400, height: 200 }, 'side', 1000);
+    expect(side.x).toBeGreaterThan(333);
+    expect(side.x + side.width).toBeLessThan(1000);
   });
 });

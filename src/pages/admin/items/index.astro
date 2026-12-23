@@ -56,11 +56,11 @@ const soldOutCount = rows.filter((r) => r.out).length;
     {items.length} {items.length === 1 ? 'item' : 'items'}, in the order the kiosk shows them. Choose what the kiosk sells under <a href="/admin/menus">Menus</a>.
   </p>
   {
-    toEnhance > 0 && (
+    aiPhotos && items.some((i) => i.imageKey) && (
       <div class="panel enhance">
         <AdminIcon name="ai" />
-        <span>{toEnhance} {toEnhance === 1 ? 'photo hasn’t' : 'photos haven’t'} been enhanced yet.</span>
-        <a class="btn btn-sm" href="/admin/items/photos">Enhance photos</a>
+        <span>{toEnhance ? `${toEnhance} ${toEnhance === 1 ? 'photo hasn’t' : 'photos haven’t'} been enhanced yet.` : 'Every photo has been enhanced.'}</span>
+        <a class="btn btn-sm" href="/admin/items/photos">{toEnhance ? 'Enhance photos' : 'Change the look'}</a>
       </div>
     )
   }

@@ -1,5 +1,6 @@
 import { z } from 'astro/zod';
 import { defineGroup } from './resolve';
+import { FRAMING_IDS, LOOK_IDS } from '../ai/photos/looks';
 import { DEFAULT_PERMISSIONS, PERMISSION_KEYS, type Permission } from '../staff/permissions';
 
 /**
@@ -195,7 +196,19 @@ export const phoneSettings = defineGroup({
   }),
 });
 
+/** The menu's look (#15, D81): what every enhanced photo is made to look like. Chosen on "Menu photos", not in Settings. */
+export const photoSettings = defineGroup({
+  id: 'photos',
+  label: 'Menu photos',
+  scopes: ['account'],
+  schema: z.object({
+    look: z.enum(LOOK_IDS).default('white-table'),
+    framing: z.enum(FRAMING_IDS).default('centre'),
+  }),
+});
+
 export const SETTINGS_GROUPS = [
+  photoSettings,
   businessSettings,
   orderingSettings,
   kioskSettings,

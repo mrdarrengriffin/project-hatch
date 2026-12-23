@@ -3,6 +3,7 @@
  * inconsistently, so the result is trimmed to the food and its container, then scaled and centred with the same
  * margin. Transparent results lose the faint haze one model leaves in the background. Close-ups are kept as they are.
  */
+import type { FramingId } from '~/modules/ai/photos/looks';
 
 /** Side of a finished photo, in pixels (what the models return). */
 export const FINISHED_SIDE = 1024;
@@ -72,19 +73,23 @@ export function contentBox(data: Uint8ClampedArray, width: number, height: numbe
   return { x: left, y: top, width: right - left + 1, height: bottom - top + 1 };
 }
 
-/** Where the box goes on the finished square: scaled to fill `FILL` of the side on its longer edge, centred. */
-export function placement(box: { width: number; height: number }, side = FINISHED_SIDE) {
-  const scale = (side * FILL) / Math.max(box.width, box.height);
+/** How a cut-out is framed: how much of the side the dish fills, and how far across its middle is. */
+const FRAMES: Partial<Record<FramingId, { fill: number; across: number }>> = { close: { fill: 0.96, across: 0.5 }, side: { fill: 0.55, across: 2 / 3 } };
+
+/** Where the box goes on the finished square: scaled to fill its share of the side on its longer edge. */
+export function placement(box: { width: number; height: number }, framing: FramingId = 'centre', side = FINISHED_SIDE) {
+  const { fill, across } = FRAMES[framing] ?? { fill: FILL, across: 0.5 };
+  const scale = (side * fill) / Math.max(box.width, box.height);
   const width = Math.round(box.width * scale);
   const height = Math.round(box.height * scale);
-  return { x: Math.round((side - width) / 2), y: Math.round((side - height) / 2), width, height };
+  return { x: Math.round(side * across - width / 2), y: Math.round((side - height) / 2), width, height };
 }
 
 /**
- * Finish a result: `studio` results are trimmed and centred (on white, or transparent), close-ups are only
- * re-encoded. Returns a WebP (PNG where the browser can't make WebP).
+ * Finish a result: cut-outs (`studio`) are trimmed and framed, on white or with no background; scenes and close-ups
+ * are only re-encoded. Returns a WebP (PNG where the browser can't make WebP).
  */
-export async function finishPhoto(url: string, opts: { studio: boolean; transparent: boolean }): Promise<Blob> {
+export async function finishPhoto(url: string, opts: { studio: boolean; transparent: boolean; noBackground: boolean; framing: FramingId }): Promise<Blob> {
   const bitmap = await createImageBitmap(await (await fetch(url)).blob());
   const source = document.createElement('canvas');
   source.width = bitmap.width;
@@ -104,11 +109,11 @@ export async function finishPhoto(url: string, opts: { studio: boolean; transpar
       out = document.createElement('canvas');
       out.width = out.height = FINISHED_SIDE;
       const octx = out.getContext('2d')!;
-      if (!opts.transparent) {
+      if (!opts.noBackground) {
         octx.fillStyle = '#ffffff';
         octx.fillRect(0, 0, FINISHED_SIDE, FINISHED_SIDE);
       }
-      const at = placement(box);
+      const at = placement(box, opts.framing);
       octx.imageSmoothingQuality = 'high';
       octx.drawImage(source, box.x, box.y, box.width, box.height, at.x, at.y, at.width, at.height);
     }

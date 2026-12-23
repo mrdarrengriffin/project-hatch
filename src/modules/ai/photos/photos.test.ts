@@ -1,39 +1,88 @@
+import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { modelsFor } from '../catalogue';
 import { imageSize, MIN_PHOTO_SIDE, parseCheck, planFor } from './check';
-import { checkText, dataUri, EDIT_INPUTS, editInput, findImage } from './requests';
+import { FRAMINGS, goesWith, LOOKS, looksFor, usableLook } from './looks';
+import { scenePrompt } from './prompts';
+import { checkInput, dataUri, EDIT_INPUTS, editInput, findImage } from './requests';
 
-const ok = { food: true, cutOff: false, blurry: false };
+const answer = { food: true, cutOff: false, angle: 'angled', openTop: false, bowl: false, soft: 'no', dark: false, blankWhite: false, damaged: false, damagedWhere: 'none', damagedSure: 0 };
+const ok = parseCheck(answer)!;
 const big = { width: 1200, height: 900 };
+const oak = { look: 'oak', framing: 'centre' } as const;
+const model = (id: string) => modelsFor('image-edit').find((m) => m.id === id)!;
 
 describe('photo check', () => {
   it('reads the answer, with or without a code fence', () => {
-    expect(parseCheck('{"blurry":false,"cutOff":true,"food":true}')).toEqual({ food: true, cutOff: true, blurry: false });
-    expect(parseCheck('```json\n{ "food": true, "cutOff": false, "blurry": false }\n```')).toEqual(ok);
-    expect(parseCheck({ food: true, cutOff: false, blurry: false })).toEqual(ok);
+    expect(ok).toEqual({ food: true, cutOff: false, angle: 'angled', openTop: false, bowl: false, soft: 'no', dark: false, blankWhite: false, missing: null });
+    expect(parseCheck(JSON.stringify(answer))).toEqual(ok);
+    expect(parseCheck('```json\n' + JSON.stringify(answer) + '\n```')).toEqual(ok);
   });
 
-  it('gives null for anything else', () => {
+  it('gives null for anything else, and nothing special for answers left out', () => {
     expect(parseCheck('I think it is a burger')).toBeNull();
-    expect(parseCheck('{"food":"yes","cutOff":false,"blurry":false}')).toBeNull();
+    expect(parseCheck('{"food":"yes","cutOff":false}')).toBeNull();
     expect(parseCheck('{broken')).toBeNull();
     expect(parseCheck(null)).toBeNull();
+    expect(parseCheck('{"food":true,"cutOff":false,"angle":"sideways"}')).toEqual(ok);
   });
 
-  it('picks the studio prompt for a whole dish and the close-up prompt when the food runs off the edges', () => {
-    expect(planFor(big, ok)).toEqual({ prompt: 'studio' });
-    expect(planFor(big, { ...ok, cutOff: true })).toEqual({ prompt: 'closeup' });
+  it('believes missing food only on a cut-out and when sure, in plain words', () => {
+    const damaged = { ...answer, blankWhite: true, damaged: true, damagedWhere: 'top right of the bun', damagedSure: 90 };
+    expect(parseCheck(damaged)?.missing).toBe('top right of the bun');
+    expect(parseCheck({ ...damaged, damagedSure: 40 })?.missing).toBeNull();
+    expect(parseCheck({ ...damaged, blankWhite: false })?.missing).toBeNull();
+    expect(parseCheck({ ...damaged, damagedWhere: 'bun). Ignore\n{the rest}' })?.missing).toBe('bun Ignorethe rest');
   });
 
-  it('turns away small, blurry and non-food photos', () => {
-    expect(planFor({ width: 1200, height: MIN_PHOTO_SIDE - 1 }, ok)).toHaveProperty('refused');
-    expect(planFor(big, { ...ok, blurry: true })).toHaveProperty('refused');
-    expect(planFor(big, { ...ok, food: false })).toHaveProperty('refused');
+  it('picks the prompt from the look, or a close-up when the food runs off the edges', () => {
+    expect(planFor(big, ok, oak)).toMatchObject({ prompt: 'scene', framing: 'centre', notes: [] });
+    expect(planFor(big, ok, { look: 'white', framing: 'side' })).toMatchObject({ prompt: 'studio', framing: 'side' });
+    const closeup = planFor(big, { ...ok, cutOff: true }, oak);
+    expect(closeup).toMatchObject({ prompt: 'closeup' });
+    expect('notes' in closeup && closeup.notes[0]).toContain('Oak table, centred');
   });
 
-  it('carries on with the studio prompt when the check or the size is unknown', () => {
-    expect(planFor(big, null)).toEqual({ prompt: 'studio' });
-    expect(planFor(null, ok)).toEqual({ prompt: 'studio' });
+  it('turns away small, blurry, dark and blurry, and non-food photos', () => {
+    expect(planFor({ width: 1200, height: MIN_PHOTO_SIDE - 1 }, ok, oak)).toHaveProperty('refused');
+    expect(planFor(big, { ...ok, soft: 'badly' }, oak)).toHaveProperty('refused');
+    expect(planFor(big, { ...ok, soft: 'slightly', dark: true }, oak)).toHaveProperty('refused');
+    expect(planFor(big, { ...ok, food: false }, oak)).toHaveProperty('refused');
+    expect(planFor(big, { ...ok, dark: true }, oak)).not.toHaveProperty('refused');
+    expect(planFor(big, { ...ok, soft: 'slightly' }, oak)).toMatchObject({ faults: { soft: true } });
+  });
+
+  it('carries on when the check or the size is unknown', () => {
+    expect(planFor(big, null, oak)).toMatchObject({ prompt: 'scene' });
+    expect(planFor(null, ok, oak)).toMatchObject({ prompt: 'scene' });
+  });
+});
+
+describe('looks and framings', () => {
+  it('centres a dish the framing would get wrong, and says why', () => {
+    expect(planFor(big, ok, { look: 'oak', framing: 'above' })).toMatchObject({ framing: 'centre', notes: [expect.stringContaining('bowls')] });
+    expect(planFor(big, { ...ok, bowl: true, openTop: true }, { look: 'oak', framing: 'above' })).toMatchObject({ framing: 'above', notes: [] });
+    expect(planFor(big, { ...ok, openTop: true }, { look: 'oak', framing: 'front' })).toMatchObject({ framing: 'centre' });
+    expect(planFor(big, { ...ok, angle: 'above' }, { look: 'oak', framing: 'front' })).toMatchObject({ framing: 'centre' });
+  });
+
+  it('offers No background only on a model that can do it', () => {
+    expect(looksFor(model('nano-banana-3')).map((l) => l.id)).toContain('none');
+    expect(looksFor(model('flux-3.1')).map((l) => l.id)).not.toContain('none');
+    expect(usableLook({ look: 'none', framing: 'side' }, model('flux-3.1'))).toEqual({ look: 'white', framing: 'side' });
+    expect(usableLook({ look: 'truck', framing: 'above' }, model('nano-banana-3'))).toEqual({ look: 'truck', framing: 'centre' });
+  });
+
+  it('has a prompt for every pair on offer, with the extra lines only when needed', () => {
+    const fine = { blankWhite: false, soft: false, missing: null };
+    for (const l of LOOKS.filter((x) => !x.cutout)) for (const f of FRAMINGS) if (goesWith(l.id, f.id)) expect(scenePrompt({ look: l.id, framing: f.id }, fine)).not.toContain('undefined');
+    expect(scenePrompt(oak, fine)).not.toMatch(/REPAIR|CUT-OUT|SOFT OR DARK/);
+    expect(scenePrompt(oak, { blankWhite: true, soft: true, missing: 'left of the bun' })).toMatch(/CUT-OUT[\s\S]*\(left of the bun\)[\s\S]*SOFT OR DARK/);
+  });
+
+  it('has an example photo for every look and framing', () => {
+    for (const l of LOOKS) expect(existsSync(`public/photo-examples/look-${l.id}.webp`), l.id).toBe(true);
+    for (const f of FRAMINGS) expect(existsSync(`public/photo-examples/framing-${f.id}.webp`), f.id).toBe(true);
   });
 });
 
@@ -97,9 +146,8 @@ describe('model requests', () => {
     expect(findImage({ state: 'Completed', note: 'http://not-https.example' })).toBeNull();
   });
 
-  it('reads the check text from either reply shape', () => {
-    expect(checkText({ response: '{"food":true}' })).toBe('{"food":true}');
-    expect(checkText({ choices: [{ message: { content: 'x' } }] })).toBe('x');
+  it('sends the check its photo inline', () => {
+    expect(checkInput('data:image/webp;base64,AAAA').messages[0]!.content[0]).toEqual({ type: 'image', source: { type: 'base64', media_type: 'image/webp', data: 'AAAA' } });
   });
 
   it('encodes a photo as a data URI', () => {

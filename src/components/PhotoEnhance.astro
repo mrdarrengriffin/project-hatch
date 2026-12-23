@@ -1,25 +1,38 @@
 ---
 import { actions } from 'astro:actions';
+import PhotoExamples from './PhotoExamples.astro';
+import PhotoLookPicker from './PhotoLookPicker.astro';
+import type { AiModel } from '~/modules/ai/catalogue';
+import { lookName, type PhotoLook } from '~/modules/ai/photos/looks';
 
 /**
- * AI menu photos (issue #11): enhance an item's photo, compare it with the original, then use it or keep the original.
+ * AI menu photos (issue #11, #15): enhance an item's photo in the menu's look, or another just for this dish, compare it with the original, then use it or keep the original.
  * Only shown when the Console has AI photos on for the business (`aiFeature`), and the item has a photo.
  */
 interface Props {
   itemId: string;
   /** An enhanced photo is in use and the staff's own is kept. */
   enhanced: boolean;
+  model: AiModel;
+  /** The whole menu's look. */
+  look: PhotoLook;
 }
-const { itemId, enhanced } = Astro.props;
+const { itemId, enhanced, model, look } = Astro.props;
 ---
 
 <section class="panel">
-  <h2>Enhance photo</h2>
+  <h2 class="with-help">Enhance photo <PhotoExamples model={model} /></h2>
   <p class="muted">
-    Turns your photo into a clean, studio-style menu photo. The food stays exactly as it is; you see the result before
-    anything changes, and your own photo is always kept.
+    New light and a new background for your photo, with the same food. You see the result before anything changes, and
+    your own photo is always kept.
   </p>
   <photo-enhance data-item={itemId}>
+    <p class="mb-0"><span class="muted" data-whose>Your menu’s look:</span> <b data-look-name data-menu={lookName(look)}>{lookName(look)}</b></p>
+    <details class="just" data-just data-no-dirty>
+      <summary>Change for this dish</summary>
+      <PhotoLookPicker model={model} chosen={look} />
+      <p class="muted small mb-0">Only this dish changes. <a href="/admin/items/photos">Change the look for the whole menu</a></p>
+    </details>
     <p class="row">
       <button type="button" class="btn btn-primary" data-enhance>{enhanced ? 'Enhance again' : 'Enhance photo'}</button>
       <span class="muted" data-status role="status"></span>
@@ -27,6 +40,8 @@ const { itemId, enhanced } = Astro.props;
     <div class="compare" data-compare hidden>
       <figure><img data-before alt="Your photo" /><figcaption>Your photo</figcaption></figure>
       <figure><img data-after alt="Enhanced photo" /><figcaption>Enhanced</figcaption></figure>
+      <ul class="notes" data-notes hidden></ul>
+      <label class="repair" data-repair hidden><input type="checkbox" /> <span>Part of the food was missing from your photo, so it’s been filled in as a guess. I’ve compared the two and the food is right.</span></label>
       <p class="row">
         <button type="button" class="btn btn-primary" data-use>Use this photo</button>
         <button type="button" class="btn" data-keep>Keep my photo</button>
@@ -44,7 +59,18 @@ const { itemId, enhanced } = Astro.props;
 </section>
 
 <style>
-  .compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 1rem; }
+  .with-help { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .just summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+  .just[open] { display: grid; gap: 12px; }
+  .notes, .repair { grid-column: 1 / -1; margin: 0; font-size: 14px; }
+  .notes { padding: 0; list-style: none; }
+  .repair { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; }
+  .repair input { width: 20px; height: 20px; flex: none; }
+  .notes[hidden], .repair[hidden] { display: none; }
+  photo-enhance { display: grid; gap: 12px; }
+  photo-enhance > .row { margin: 0; }
+  .compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(12rem, 45%), 1fr)); gap: 12px; }
+  .compare img.clear { background: repeating-conic-gradient(#e2e2e2 0 25%, #fff 0 50%) 0 0 / 20px 20px; }
   .compare[hidden] { display: none; }
   .compare figure { margin: 0; }
   .compare img { width: 100%; aspect-ratio: 1; object-fit: contain; background: #fff; border: 1px solid var(--line); border-radius: .5rem; }
@@ -54,6 +80,7 @@ const { itemId, enhanced } = Astro.props;
 
 <script>
   import { discardEnhanced, enhanceItem, useEnhanced, type Enhanced } from '~/client/enhance-photo';
+  import { lookName, type FramingId, type LookId, type PhotoLook } from '~/modules/ai/photos/looks';
 
   class PhotoEnhance extends HTMLElement {
     #result: Enhanced | null = null;
@@ -67,18 +94,42 @@ const { itemId, enhanced } = Astro.props;
       const keep = $<HTMLButtonElement>('[data-keep]');
       const say = (text: string) => (status.textContent = text);
       const busy = (on: boolean) => [enhance, use, keep].forEach((b) => (b.disabled = on));
+      const just = $<HTMLDetailsElement>('[data-just]');
+      const name = $('[data-look-name]');
+      const picked = (): PhotoLook => {
+        const value = (n: string) => just.querySelector<HTMLInputElement>(`[name=${n}]:checked`)!.value;
+        return { look: value('look') as LookId, framing: value('framing') as FramingId };
+      };
+      const showLook = () => {
+        name.textContent = lookName(picked());
+        $('[data-whose]').textContent = name.textContent === name.dataset.menu ? 'Your menu’s look:' : 'Just for this dish:';
+      };
+      just.addEventListener('change', showLook);
+      showLook(); // a reload can bring back what was picked
+      const notes = $('[data-notes]');
+      const repair = $('[data-repair]');
+      const compared = repair.querySelector('input')!;
+      compared.addEventListener('change', () => (use.disabled = !compared.checked));
 
       enhance.addEventListener('click', async () => {
         busy(true);
         compare.hidden = true;
+        just.open = false;
         say('Enhancing… this can take up to a minute.');
-        const result = await enhanceItem(this.dataset.item!);
+        const result = await enhanceItem(this.dataset.item!, name.textContent === name.dataset.menu ? undefined : picked());
         busy(false);
         if (typeof result === 'string') return say(result);
         this.#result = result;
         this.dataset.busy = ''; // a result waits for a choice: no live reload (AdminShell)
         $<HTMLImageElement>('[data-before]').src = result.before;
-        $<HTMLImageElement>('[data-after]').src = result.after;
+        const after = $<HTMLImageElement>('[data-after]');
+        after.src = result.after;
+        after.classList.toggle('clear', result.look.look === 'none');
+        notes.replaceChildren(...result.notes.map((n) => Object.assign(document.createElement('li'), { textContent: n })));
+        notes.hidden = !result.notes.length;
+        repair.hidden = !result.repaired;
+        compared.checked = false;
+        use.disabled = result.repaired;
         compare.hidden = false;
         say('');
       });
@@ -87,7 +138,7 @@ const { itemId, enhanced } = Astro.props;
         if (!this.#result) return;
         busy(true);
         say('Saving…');
-        const error = await useEnhanced(this.#result);
+        const error = await useEnhanced(this.#result, compared.checked);
         if (!error) return location.reload();
         busy(false);
         say(error);

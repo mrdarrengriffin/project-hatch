@@ -6,11 +6,16 @@ import type { Db } from '~/server/db';
 import { AppError, notFound } from '~/server/errors';
 import { deleteImages, detectImageType, IMAGE_CONTENT_TYPES, imageUrl, newImageKey, storeImage } from '~/server/media/images';
 import { getItem, setItemPhotos } from '~/modules/catalogue/service';
+import { getSettings, saveOverrides } from '~/modules/settings/service';
+import { photoSettings } from '~/modules/settings/groups';
 import { checkAiAllowance, aiFeature } from '../service';
+import type { AiModel } from '../catalogue';
 import { fetchResultImage, requestCost, runModel } from '../gateway';
 import { CHECK_MODEL, imageSize, parseCheck, planFor } from './check';
-import { CLOSEUP_PROMPT, studioPrompt } from './prompts';
-import { checkInput, checkText, dataUri, editInput, findImage } from './requests';
+import { usableLook, type FramingId, type LookId, type PhotoLook } from './looks';
+import { CLOSEUP_PROMPT, scenePrompt, studioPrompt } from './prompts';
+import { answerText } from '../translate/prompt';
+import { checkInput, dataUri, editInput, findImage } from './requests';
 import { log } from '~/server/log';
 
 /**
@@ -22,10 +27,37 @@ export const FEATURE = 'menu-photos';
 
 export type EnhanceResult =
   | { refused: string }
-  | { id: string; before: string; after: string; prompt: 'studio' | 'closeup'; transparent: boolean };
+  | {
+      id: string;
+      before: string;
+      after: string;
+      prompt: 'studio' | 'scene' | 'closeup';
+      transparent: boolean;
+      look: LookId;
+      framing: FramingId;
+      /** What staff should know, e.g. why it isn't framed as asked. */
+      notes: string[];
+      /** A missing piece was filled in, so staff must compare the two before using it. */
+      repaired: boolean;
+    };
 
-/** Enhance an item's photo: always the staff's own photo, never an enhanced one. Nothing changes until staff choose. */
-export async function enhanceItemPhoto(ctx: Ctx, itemId: string): Promise<EnhanceResult> {
+/** The look this business's photos are made in, as its model can make it. */
+export async function menuLook(ctx: Ctx, model: AiModel): Promise<PhotoLook> {
+  return usableLook(await getSettings(ctx, photoSettings), model);
+}
+
+/** Choose the look for the whole menu. Photos already made keep theirs until they're enhanced again. */
+export async function saveMenuLook(ctx: Ctx, chosen: PhotoLook): Promise<void> {
+  const model = await aiFeature(ctx, FEATURE);
+  if (!model) throw new AppError('AI photos aren’t turned on for this business.', 'forbidden');
+  await saveOverrides(ctx, photoSettings, 'account', ctx.tenantId, { ...usableLook(chosen, model) });
+}
+
+/**
+ * Enhance an item's photo, in the menu's look or `just` for this dish: always from the staff's own photo, never an
+ * enhanced one. Nothing changes until staff choose.
+ */
+export async function enhanceItemPhoto(ctx: Ctx, itemId: string, just?: PhotoLook): Promise<EnhanceResult> {
   const model = await aiFeature(ctx, FEATURE);
   if (!model) throw new AppError('AI photos aren’t turned on for this business.', 'forbidden');
   await checkAiAllowance(ctx);
@@ -39,27 +71,31 @@ export async function enhanceItemPhoto(ctx: Ctx, itemId: string): Promise<Enhanc
   if (!type) throw new AppError('This photo can’t be read. Upload it again, then enhance it.');
   const image = dataUri(bytes, IMAGE_CONTENT_TYPES[type]);
 
+  const wanted = just ? usableLook(just, model) : await menuLook(ctx, model);
+
   const record = (status: AiGenerationStatus, fields: Partial<typeof aiGenerations.$inferInsert>) =>
     ctx.db
       .insert(aiGenerations)
-      .values({ tenantId: ctx.tenantId, feature: FEATURE, model: model.id, subject: 'item', subjectId: item.id, sourceKey, status, ...fields })
+      .values({ tenantId: ctx.tenantId, feature: FEATURE, model: model.id, subject: 'item', subjectId: item.id, sourceKey, status, look: wanted.look, framing: wanted.framing, ...fields })
       .returning({ id: aiGenerations.id })
       .then(([row]) => row!.id);
   const logIds: string[] = [];
 
-  // A failed check isn't worth stopping for: carry on with the studio prompt and let staff judge the result.
+  // A failed check isn't worth stopping for: carry on as normal and let staff judge the result.
   const check = await runModel(CHECK_MODEL, checkInput(image)).catch(() => null);
   if (check?.logId) logIds.push(check.logId);
-  const answer = check ? parseCheck(checkText(check.result)) : null;
+  const answer = check ? parseCheck(answerText(check.result)) : null;
   if (check && !answer) log.warn('AI: photo check gave no usable answer', { reply: JSON.stringify(check.result).slice(0, 300) });
-  const plan = planFor(imageSize(bytes, type), answer);
+  const plan = planFor(imageSize(bytes, type), answer, wanted);
   if ('refused' in plan) {
     await record('refused', { message: plan.refused, logIds });
     return { refused: plan.refused };
   }
 
   const transparent = model.transparent && plan.prompt === 'studio';
-  const prompt = plan.prompt === 'studio' ? studioPrompt(transparent) : CLOSEUP_PROMPT;
+  const { framing, faults, notes } = plan;
+  const repaired = faults.missing !== null;
+  const prompt = plan.prompt === 'closeup' ? CLOSEUP_PROMPT : plan.prompt === 'studio' ? studioPrompt(transparent) : scenePrompt({ look: wanted.look, framing }, faults);
   let resultKey: string;
   try {
     const run = await runModel(model.gateway, editInput(model, image, prompt, transparent));
@@ -76,8 +112,8 @@ export async function enhanceItemPhoto(ctx: Ctx, itemId: string): Promise<Enhanc
     await record('failed', { prompt: plan.prompt, message: 'The photo service didn’t return a photo.', logIds });
     throw e instanceof AppError ? e : new AppError('The photo couldn’t be enhanced this time. Please try again.');
   }
-  const id = await record('ready', { prompt: plan.prompt, resultKey, logIds });
-  return { id, before: imageUrl(sourceKey)!, after: imageUrl(resultKey)!, prompt: plan.prompt, transparent };
+  const id = await record('ready', { prompt: plan.prompt, framing, repaired, resultKey, logIds });
+  return { id, before: imageUrl(sourceKey)!, after: imageUrl(resultKey)!, prompt: plan.prompt, transparent, look: wanted.look, framing, notes, repaired };
 }
 
 async function readyGeneration(ctx: Ctx, id: string) {
@@ -98,8 +134,9 @@ const decide = (ctx: Ctx, id: string, status: AiGenerationStatus) =>
  * Staff chose the result. `finished` is it after the browser's finishing (trimmed, centred, cleaned): it becomes the
  * item's photo, and the staff's own photo is kept as the original.
  */
-export async function useItemPhoto(ctx: Ctx, generationId: string, finished: File): Promise<{ itemId: string }> {
+export async function useItemPhoto(ctx: Ctx, generationId: string, finished: File, compared = false): Promise<{ itemId: string }> {
   const gen = await readyGeneration(ctx, generationId);
+  if (gen.repaired && !compared) throw new AppError('Compare it with your own photo first, then tick the box.');
   const item = await getItem(ctx, gen.subjectId);
   if (!item) throw notFound('Item');
   const original = item.originalImageKey ?? item.imageKey;

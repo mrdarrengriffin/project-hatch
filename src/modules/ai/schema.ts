@@ -1,6 +1,7 @@
 import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { createdAt, id, tenantId, timestamp } from '../../db/columns';
 import { tenants } from '../tenancy/schema';
+import type { FramingId, LookId } from './photos/looks';
 
 /** Per feature: on or off, and a model that overrides the platform default (null: use the default). */
 export type BusinessAiFeatures = Record<string, { on: boolean; model: string | null }>;
@@ -38,8 +39,13 @@ export const aiGenerations = sqliteTable(
     /** What the result is for: `item` and its id. */
     subject: text('subject').notNull(),
     subjectId: text('subject_id').notNull(),
-    /** The prompt the photo check chose (`studio` or `closeup`); null when refused. */
+    /** The prompt the photo check chose (`studio`, `scene` or `closeup`); null when refused. */
     prompt: text('prompt'),
+    /** The look and framing asked for (#15, `photos/looks.ts`); null on translations and older runs. */
+    look: text('look').$type<LookId>(),
+    framing: text('framing').$type<FramingId>(),
+    /** A piece lost to a bad background removal was filled in: a guess, so staff must say they've compared it. */
+    repaired: integer('repaired', { mode: 'boolean' }).notNull().default(false),
     status: text('status').$type<AiGenerationStatus>().notNull(),
     /** Why it was refused or failed, as shown to staff. */
     message: text('message'),
