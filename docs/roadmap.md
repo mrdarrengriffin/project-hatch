@@ -37,7 +37,7 @@ One feature at a time, in this order (agreed 2026-12-18). New ideas join the end
 1. **Admin tidy-up** (#38): the parts of the admin that don't make sense yet, collected as they come up.
 2. **Phone ordering: pay online** (#39): Apple Pay, Google Pay and card on the phone. The research (#24, `docs/research/payments.md`) suggests starting with Square's hosted payment page. **On hold** (owner, 2026-12-22); the plan is on the issue.
 3. **Phone ordering: languages and "Dietary needs?"** (#40): the kiosk's languages and dietary filter on the phone.
-4. **Test site on Cloudflare** (#43, D67): demo businesses on a test domain, simulated payments. Started early at the owner's request (2026-12-21): deployed with one demo business (`docs/deploy.md`). Left: its own domain without Cloudflare Access (the owner will get one), then the printer and kiosk tablets on it.
+4. **Test site on Cloudflare** (#43, D67): demo businesses on a test domain, simulated payments. Started early at the owner's request (2026-12-21): deployed with one demo business (`docs/deploy.md`). Open to tablets, printers and customers since 2026-12-23 (only the Console and the dev machine's addresses keep Cloudflare Access). Left: try a real printer and a kiosk tablet on it.
 5. **Prices per location** (#44): one item with a different price where the truck is, instead of a copy per location;
     the legacy importer then merges such products.
 6. **AI photos: scenes, warm style, option photos** (#15): choose a scene when enhancing (studio, oak table, dark
