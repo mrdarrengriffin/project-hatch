@@ -57,6 +57,9 @@ One feature at a time, in this order (agreed 2026-12-18). New ideas join the end
 11. **Order tracker** (#59): follow an order, cancel in time, a collection reminder. The page and cancelling come with #58.
 12. **Suggest extras before paying** (#60): "Add a drink?" when the order has none, on the kiosk and phone. Lab first.
 13. **Analytics** (#61): what's popular and how it's changing, for owners and the Console, perhaps with an AI summary. Lab first.
+14. **Device frames** (#62): the screens shown on a kiosk, phone and tablet, for promotion and demos.
+15. **A website** (#63): features, pricing, getting in touch. Needs a name (#35) and pricing (#23) first.
+16. **Credits** (#64): let a business off Hatch's fees for a while, set in the Console.
 
 (#40, then #53, #45, #15: order agreed with the owner 2026-12-23.)
 
