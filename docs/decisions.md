@@ -1098,4 +1098,7 @@ Agreed with the owner 2026-12-23 (#58; the spec is `docs/time-slots.md`). Phone 
 - **Part of phone ordering**, as an optional feature (D58). Whether kiosk orders use up slots is the owner's setting; a
   kiosk order is never refused because of slots.
 - **Pay at the window first**, paying online (#39) straight after.
+- **Times are shown as a window** ("18:15 – 18:30") by default; the owner can show one time. The limits, days ahead and the
+  cancelling cut-off are the owner's settings too.
+- **Customers can cancel** until the kitchen starts their order, or earlier if the owner says so (#59).
 - Not yet decided: how a big order spreads over slots, the picker, the kitchen's view, asking for a phone number.

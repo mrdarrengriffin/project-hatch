@@ -15,6 +15,10 @@ An optional feature: the Console gives it to a business (as D58), the owner swit
 - It lives in the existing phone ordering.
 - Whether **kiosk orders use up slots is a setting**. Staff can also just pause or close the kiosk.
 - **Pay at the window first;** paying online (#39) straight after.
+- **The owner sets it all in the admin:** the food limit and biggest order, how far ahead customers can order, and how times
+  are shown.
+- Times are shown as a **window** ("18:15 – 18:30") unless the owner picks one time ("18:15").
+- Customers can **cancel up to a point**, never once the kitchen may have started. Following an order and reminders: #59.
 - Designs, and how big orders behave, are tried in the lab before building.
 
 ## How the food limit works (proposed)
@@ -31,6 +35,9 @@ An optional feature: the Console gives it to a business (as D58), the owner swit
 
 Example, limit 8, up to 2 slots. 18:00 has 2 taken and 18:15 has 5. An order of 6 for 18:15 takes 3 from 18:15 and 3
 from 18:00. An order of 12 can't have 18:15 (only 9 free), so its first time is later.
+
+**What makes an order big?** Nobody has to say. It's big when it doesn't fit in its slot, worked out from the portions of its
+dishes. Ingredients and extras don't count.
 
 ### Kiosk orders
 - **On** (proposed default): a kiosk order takes the first free space from now on, going forwards. It is **never refused
@@ -54,7 +61,8 @@ from 18:00. An order of 12 can't have 18:15 (only 9 free), so its first time is 
 - If adding food means the chosen time no longer fits, it says so and offers the nearest that does.
 - **The last space can't be sold twice.** The server checks and books in one step. Whoever is second keeps their basket and
   is offered the nearest time.
-- The order page shows the time, and lets the customer cancel until the kitchen starts it. That frees the space.
+- The order page shows the time, and lets the customer cancel until the owner's cut-off. That frees the space. The
+  cut-off is when the order joins the queue, or earlier if the owner prefers; an order started early can't be cancelled.
 - All wording is in the phone page's languages (D78).
 
 ## The kitchen
@@ -91,11 +99,15 @@ from 18:00. An order of 12 can't have 18:15 (only 9 free), so its first time is 
 | Food per slot | 8 portions |
 | Big orders can use up to | 2 slots |
 | Notice needed | One slot |
-| Days ahead | Today only |
+| How far ahead they can order | Today only (or tomorrow, a week, two weeks) |
+| Show times as | A window, 18:15 – 18:30 (or one time) |
+| Customers can cancel until | The kitchen starts it (or 30 minutes, 1 or 2 hours before, or never) |
+| Biggest phone order (built, #47) | 20 items, £150 |
 | Kiosk orders use slots | On |
 | Dish's portions (on the item) | 1 |
 
-A location can be left out. Limits per location or time of day come later if a truck asks.
+All in Settings → Phone ordering, with a summary beside them of what the numbers mean, and a warning when they clash (20
+items allowed but only 16 portions fit). A location can be left out. Limits per location or time of day come later if a truck asks.
 
 ## Data (proposed)
 - `orders`: `collect_at` and `queue_at` (when it joins the queue), both empty for an order without a time.
@@ -114,7 +126,7 @@ A location can be left out. Limits per location or time of day come later if a t
 
 ## Still to decide
 1. **Big orders:** share the slot before (proposed), take all of it, or have to fit in one slot. Lab: how it works.
-2. **The picker,** and showing "18:15" or "18:15 – 18:30". Lab: picker.
+2. **The picker.** Lab: picker.
 3. **The kitchen's view** of upcoming orders and slots. Lab: kitchen.
 4. **A phone number** for orders on a later day, so staff can say if the truck isn't coming? Proposed: yes, for later days
    only, removed with the name after 30 days.
@@ -125,5 +137,6 @@ A location can be left out. Limits per location or time of day come later if a t
 3. Phone: picker, booking, order page.
 4. Kitchen: upcoming, joining the queue, slots list, pause and close.
 5. Receipt, admin, reports, stock, waiting time.
-6. Later days: ordering while shut, locations, the stop switch.
-7. Paying online (#39): the space is held for a few minutes while the customer pays.
+6. Reminders and the ready message (#59).
+7. Later days: ordering while shut, locations, the stop switch.
+8. Paying online (#39): the space is held for a few minutes while the customer pays.

@@ -54,6 +54,7 @@ One feature at a time, in this order (agreed 2026-12-18). New ideas join the end
     reports. Built 2026-12-23, for the owner to try. Left: readers for more ordering systems, demos on the test site.
 10. **Order time slots** (#58, D85): phone customers choose when to collect, limited by how much food each slot can take.
     Spec in `docs/time-slots.md`; design lab ready for the owner to choose from.
+11. **Order tracker** (#59): follow an order, cancel in time, a reminder to set off. The page and cancelling come with #58.
 
 (#40, then #53, #45, #15: order agreed with the owner 2026-12-23.)
 
