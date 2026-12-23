@@ -228,7 +228,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     }
     if (o.state === 'closed') return `<span class="kb-state closed" data-ordering-state><i></i>${after ? `Closing${after}` : 'Closed'}</span>`;
     const where = d.locations.find((l) => l.id === o.locationId)?.name;
-    return `<span class="kb-state open" data-ordering-state><i></i>Open${where ? ` · ${esc(where)}` : ''}</span>`;
+    return `<span class="kb-state open" data-ordering-state><i></i>Open${where ? `<span class="kb-where"> · ${esc(where)}</span>` : ''}</span>`;
   }
 
   const live = (d: Data) => d.orders.filter((o) => !o.closed);

@@ -36,8 +36,10 @@
 
 /* Bar: menu, ordering controls, ordering badge | tabs | clock, connection, bell. */
 .kb-wrap { position: relative; z-index: 4; }
-.kb { display: grid; grid-template-columns: max-content 1fr max-content; align-items: center; gap: var(--space-4); padding: var(--space-2) var(--space-3); background: var(--k-bar); border: 1px solid var(--k-line); border-radius: 12px; }
+.kb { display: grid; grid-template-columns: minmax(0, max-content) 1fr max-content; align-items: center; gap: var(--space-4); padding: var(--space-2) var(--space-3); background: var(--k-bar); border: 1px solid var(--k-line); border-radius: 12px; }
 .kb-left, .kb-right { display: flex; align-items: center; gap: var(--space-2); }
+/* Short of room, the left side wraps, so the bell never leaves the screen. */
+.kb-left { flex-wrap: wrap; }
 .kb-btn { position: relative; width: var(--tap); height: var(--tap); display: grid; place-items: center; border: 0; border-radius: var(--radius-md); background: var(--k-soft); }
 .kb-btn.on { background: var(--k-ink); color: var(--k-on-ink); }
 .kb-bell i { position: absolute; top: 5px; right: 5px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: var(--radius-pill); background: var(--red); color: #fff; font-style: normal; font-size: var(--text-xs); font-weight: var(--weight-bold); display: grid; place-items: center; }
@@ -48,12 +50,13 @@
 .kb-field { min-height: var(--tap); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-md); background: var(--k-soft); color: var(--night-ink); font: inherit; }
 input.kb-field { width: 9.5rem; }
 .kb-state { white-space: nowrap; display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); border-radius: var(--radius-pill); font-weight: var(--weight-bold); font-size: var(--text-sm); }
+.kb-where { margin-left: calc(-1 * var(--space-1)); white-space: pre; }
 .kb-state i { width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
 .kb-state.open { background: rgb(22 163 74 / .18); color: #4ade80; }
 .kb-state.paused { background: rgb(245 158 11 / .2); color: #fbbf24; }
 .kb-state.closed { background: rgb(225 29 72 / .2); color: #fb7185; }
 .kb-tabs { justify-self: center; display: flex; gap: var(--space-1); padding: var(--space-1); background: var(--k-soft); border-radius: var(--radius-md); }
-.kb-tabs button { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 40px; padding: 0 var(--space-5); border: 0; border-radius: var(--radius-sm); background: none; color: var(--night-ink-2); font-weight: var(--weight-medium); }
+.kb-tabs button { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 40px; padding: 0 var(--space-5); border: 0; border-radius: var(--radius-sm); background: none; color: var(--night-ink-2); white-space: nowrap; font-weight: var(--weight-medium); }
 .kb-tabs button.on { background: var(--k-surface); color: var(--k-ink); box-shadow: 0 1px 2px rgb(0 0 0 / .15); }
 .kb-tabs b { font: 600 var(--text-sm) var(--font-mono); color: var(--k-muted); }
 .kb-tabs i { width: 9px; height: 9px; border-radius: 50%; background: var(--s); }
@@ -184,9 +187,25 @@ input.kb-field { width: 9.5rem; }
 
 /* Ready strip (D47): ready orders shrink to their number after a while; tap one to open its ticket again. */
 
+/* Most tablets on their side: a tighter bar. "Live" goes (Offline and Connecting still show), and the location's name. */
+@media (max-width: 1240px) {
+  .kb { gap: var(--space-2); }
+  .kb-right { gap: var(--space-2); }
+  .kb-text { padding: 0 var(--space-3); }
+  .kb-tabs button { padding: 0 var(--space-3); }
+  .kb-status[data-conn='live'], .kb-where { display: none; }
+}
+@media (min-width: 901px) and (max-width: 1080px) {
+  .kb-left, .kb-right { gap: 6px; }
+  .kb-text { padding: 0 10px; }
+  .kb-state { padding: var(--space-2) var(--space-3); }
+  .kb-tabs button { padding: 0 var(--space-2); gap: 5px; font-size: var(--text-sm); }
+  .kb-clock { padding: 0 6px; border: 0; }
+}
+
 /* Portrait or narrow screens: the bar wraps with the tabs on their own row, and tickets fill two columns down the screen. */
 @media (max-width: 900px) {
-  .kb { grid-template-columns: 1fr max-content; gap: var(--space-2); }
+  .kb { grid-template-columns: minmax(0, 1fr) max-content; gap: var(--space-2); }
   .kb-tabs { grid-column: 1 / -1; grid-row: 2; justify-self: stretch; }
   .kb-tabs button { flex: 1; justify-content: center; padding: 0 var(--space-2); white-space: nowrap; }
   .kb-status small { display: none; }
