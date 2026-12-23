@@ -83,6 +83,8 @@ const byCat = cats.map((c) => ({ ...c, items: items.filter((i) => i.categoryId =
     if (!s) return;
     const orders = s.fill === 'orders';
     for (const el of root.querySelectorAll<HTMLElement>('.setting:has([name^="slots."]), [data-slot-row]')) if (!el.querySelector('[name="slots.enabled"]')) el.hidden = !s.enabled;
+    // A heading with nothing left under it goes too.
+    for (const part of root.querySelectorAll<HTMLElement>('.settings-part')) part.hidden = [...part.querySelectorAll<HTMLElement>('.setting, [data-slot-row]')].every((el) => el.hidden);
     if (s.enabled) row('maxSlots')!.hidden = orders || s.fill === 'one';
     const limit = row('limit')!;
     limit.querySelector('label')!.textContent = orders ? 'Orders per slot' : 'Portions per slot';
@@ -113,7 +115,7 @@ const byCat = cats.map((c) => ({ ...c, items: items.filter((i) => i.categoryId =
   .slot-means :global(b) { white-space: nowrap; }
   .slot-means :global(li)::marker { color: var(--accent); }
   .slot-means :global(.slot-warn) { margin: 12px 0 0; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--warn-soft); font-size: 14px; }
-  .slot-cols :global(.setting[hidden]) { display: none; }
+  .slot-cols :global(.setting[hidden]), .slot-cols :global(.settings-part[hidden]) { display: none; }
   .portions { display: grid; gap: 8px; }
   .portions[hidden] { display: none; }
   .portions > p { margin: 0; }
