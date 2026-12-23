@@ -33,14 +33,14 @@ const needing = rows.filter((r) => r.level === 'bad' || r.level === 'warn').leng
   <section class="panel">
     <table>
       <thead>
-        <tr><th></th><th>Business</th><th>Ordering</th><th>Devices</th><th>Card payments</th><th>Problems</th><th>Last order</th></tr>
+        <tr><th>Business</th><th>Ordering</th><th>Devices</th><th>Card payments</th><th>Problems</th><th>Last order</th></tr>
       </thead>
       <tbody>
         {
           rows.map((r) => (
             <tr>
-              <td><span class:list={['health-dot', dot[r.level]]} title={r.level} /></td>
               <td>
+                <span class:list={['health-dot', dot[r.level]]} title={r.level} />
                 <a href={`/businesses/${r.tenant.id}`}>{r.name}</a>
                 {r.tenant.status !== 'active' && <span class="pill ms-1">{r.tenant.status}</span>}
                 {r.failed && <div class="field-error">Couldn’t check: {r.failed}</div>}
@@ -77,5 +77,5 @@ const needing = rows.filter((r) => r.level === 'bad' || r.level === 'warn').leng
 </ConsoleShell>
 
 <style>
-  .health-dot { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; }
+  .health-dot { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; margin-right: .35rem; }
 </style>

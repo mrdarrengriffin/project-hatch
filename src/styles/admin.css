@@ -141,7 +141,7 @@ body:has(> .admin), body:has(.admin) { background: #f7f7f5; }
 .admin .tabbar { display: none; }
 
 @media (max-width: 760px) {
-  .admin { grid-template-columns: 1fr; padding-bottom: 72px; }
+  .admin { grid-template-columns: minmax(0, 1fr); padding-bottom: 72px; }
   .admin .sidebar { display: none; position: fixed; inset: 0 0 64px 0; height: auto; z-index: 40; background: var(--bg); padding: 18px 16px; }
   .admin.menu-open .sidebar { display: flex; }
   .admin .content { padding: 18px 16px 32px; }
@@ -150,6 +150,8 @@ body:has(> .admin), body:has(.admin) { background: #f7f7f5; }
   .admin .tabbar a, .admin .tabbar button { display: grid; justify-items: center; gap: 2px; min-width: 64px; font: inherit; font-size: 11px; font-weight: 600; color: var(--faint); background: none; border: 0; padding: 4px 0; text-decoration: none; cursor: pointer; }
   .admin .tabbar [aria-current='page'], .admin.menu-open .tabbar button { color: var(--accent-text); }
   .admin .tabbar svg { width: 20px; height: 20px; }
+  /* The menu covers the page, so the page behind it stays still. */
+  body:has(.admin.menu-open) { overflow: hidden; }
 }
 
 /* ---------- Type ---------- */
@@ -212,6 +214,11 @@ body:has(> .admin), body:has(.admin) { background: #f7f7f5; }
 .admin textarea { min-height: 5rem; resize: vertical; }
 .admin .is-invalid { border-color: var(--bad) !important; }
 
+/* iPhones zoom the page in when a box with smaller writing is tapped, and stay zoomed. */
+@media (max-width: 760px) {
+  .admin :is(input:not([type='checkbox']):not([type='radio']):not([type='hidden']):not([type='file']):not([type='color']), select, textarea) { font-size: 16px !important; }
+}
+
 /* An on/off switch: a checkbox drawn as a sliding pill (input.switch, with role="switch"). */
 .admin input[type='checkbox'].switch { appearance: none; width: 34px; height: 20px; border-radius: 999px; background: var(--line-strong); position: relative; cursor: pointer; transition: background-color .15s; flex: none; margin: 0; }
 .admin input[type='checkbox'].switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .2); transition: transform .15s; }
@@ -250,6 +257,25 @@ body:has(> .admin), body:has(.admin) { background: #f7f7f5; }
 .admin td a:not(.btn):hover, .admin li a:not(.btn):hover { color: var(--accent-text); }
 .admin .table-sm th, .admin .table-sm td { padding: 6px 8px; }
 
+/* The Console on a phone: each table row is a card, its first cell the heading, the rest "column: value". A wide table
+   would stretch the page, and phones then zoom out and lose the bottom bar. */
+@media (max-width: 760px) {
+  .admin.console table, .admin.console tbody { display: block; }
+  .admin.console table[hidden] { display: none; }
+  .admin.console thead { display: none; }
+  .admin.console tr { display: grid; gap: 6px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .admin.console tr:first-child { padding-top: 2px; }
+  .admin.console tr:last-child { border-bottom: 0; padding-bottom: 2px; }
+  .admin.console :is(th, td) { display: block; padding: 0; border: 0; min-width: 0; overflow-wrap: anywhere; }
+  .admin.console tr > :first-child { font-weight: 600; }
+  .admin.console tr > :first-child :is(.muted, code) { font-weight: 400; }
+  .admin.console tbody tr:hover td { background: none; }
+  .admin.console td[data-label] { position: relative; padding-left: 7.5rem; min-height: 1.5em; white-space: normal; }
+  .admin.console td[data-label]::before { content: attr(data-label); position: absolute; left: 0; width: 7rem; color: var(--muted); font-size: 13px; font-weight: 400; }
+  .admin.console td.actions { text-align: left; }
+  .admin.console .btn { min-height: 40px; }
+}
+
 /* ---------- Bits ---------- */
 .admin .thumb { width: 40px; height: 40px; object-fit: cover; border-radius: var(--radius-sm); background: var(--soft); display: block; }
 .admin .photo { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
@@ -274,7 +300,8 @@ body:has(> .admin), body:has(.admin) { background: #f7f7f5; }
 .admin .w-auto { width: auto !important; }
 .admin .fs-4 { font-size: 19px; } .admin .fs-5 { font-size: 16px; }
 .admin .fw-normal { font-weight: 400; } .admin .fw-semibold { font-weight: 600; }
-.admin .text-body-secondary { color: var(--muted); } .admin .text-danger, .admin .text-danger-emphasis { color: var(--bad); } .admin .text-success { color: var(--ok); }
+.admin .text-body-secondary { color: var(--muted); } .admin .text-danger, .admin .text-danger-emphasis { color: var(--bad); } .admin .text-success { color: var(--ok); } .admin .text-warning-emphasis { color: var(--warn); }
+.admin .bg-success { background: var(--ok); } .admin .bg-warning { background: var(--warn); } .admin .bg-danger { background: var(--bad); } .admin .bg-secondary-subtle { background: var(--faint); }
 .admin .text-nowrap { white-space: nowrap; } .admin .text-uppercase { text-transform: uppercase; }
 .admin .border-success { border-color: var(--ok-line) !important; }
 

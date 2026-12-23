@@ -36,7 +36,7 @@ const theme = themeCookie === 'day' || themeCookie === 'night' ? themeCookie : u
 
 <Base title={`${title} · Console`} theme={theme}>
   <Font cssVariable="--font-inter" preload slot="head" />
-  <div class="admin" data-admin>
+  <div class="admin console" data-admin>
     <aside class="sidebar" id="admin-menu">
       <div class="brand"><span class="logo" aria-hidden="true">C</span>Console</div>
       <nav aria-label="Console">
@@ -78,7 +78,7 @@ const theme = themeCookie === 'day' || themeCookie === 'night' ? themeCookie : u
         links.slice(0, 3).map((l) => (
           <a href={l.href} aria-current={l.match(path) ? 'page' : undefined}>
             <AdminIcon name={l.icon} />
-            {l.label === 'Scheduled jobs' ? 'Jobs' : l.label}
+            {l.label === 'Reported issues' ? 'Issues' : l.label}
           </a>
         ))
       }
@@ -102,6 +102,12 @@ const theme = themeCookie === 'day' || themeCookie === 'night' ? themeCookie : u
       document.querySelectorAll('[data-theme-pick]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
     }),
   );
+
+  // Phone: tables become cards (admin.css), so each cell carries its column's heading.
+  for (const table of document.querySelectorAll<HTMLTableElement>('.content table')) {
+    const heads = [...table.querySelectorAll('thead th')].map((th) => th.textContent!.trim());
+    for (const row of table.querySelectorAll<HTMLTableRowElement>('tbody tr')) [...row.cells].forEach((cell, i) => i && heads[i] && (cell.dataset.label = heads[i]));
+  }
 
   // Phone: More opens the full menu over the page.
   const shell = document.querySelector<HTMLElement>('[data-admin]')!;

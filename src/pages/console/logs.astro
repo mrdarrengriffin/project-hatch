@@ -187,6 +187,7 @@ const linkTo = (patch: Record<string, string>) => {
   .log-filters { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; }
   .log-filters label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
   .log-filters input:not([type='checkbox']), .log-filters select { min-width: 150px; }
+  @media (max-width: 760px) { .log-filters > label { width: 100%; } }
   .log-buttons { display: flex; gap: 14px; align-items: center; }
   .log-filters .live { display: flex; align-items: center; gap: 8px; font-weight: 600; }
   .detailed { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 14px; padding: 10px 14px; border-radius: var(--radius-sm); background: var(--soft); }

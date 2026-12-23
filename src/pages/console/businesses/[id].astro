@@ -302,7 +302,7 @@ const statusLabel = (s: string) => s[0]!.toUpperCase() + s.slice(1);
               </td>
               <td><input type="checkbox" name={`on:${feature.id}`} checked={on} aria-label={`${feature.name} on`} /></td>
               <td>
-                <select name={`model:${feature.id}`} aria-label={`${feature.name} model`} style="min-width: 15rem">
+                <select name={`model:${feature.id}`} aria-label={`${feature.name} model`} style="min-width: min(15rem, 100%)">
                   <option value="" selected={!override}>Platform default ({defaultModel(feature.task, defaults).name})</option>
                   {modelsFor(feature.task).map((m) => (
                     <option value={m.id} selected={override?.id === m.id}>{m.name}</option>
