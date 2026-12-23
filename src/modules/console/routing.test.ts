@@ -26,6 +26,8 @@ describe('Console routing', () => {
     expect(consoleNeedsSignIn('/console')).toBe(true);
     expect(consoleNeedsSignIn('/console/businesses')).toBe(true);
     expect(consoleNeedsSignIn('/console/login/x')).toBe(true);
+    expect(consoleNeedsSignIn('/console/passkeys/sign-in')).toBe(false);
+    expect(consoleNeedsSignIn('/console/passkeys/add')).toBe(true);
   });
 
   it('works out a business address from the Console address', () => {

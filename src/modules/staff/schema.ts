@@ -17,6 +17,7 @@ export const users = sqliteTable(
     email: text('email').notNull(),
     name: text('name').notNull(),
     role: text('role').$type<Role>().notNull(),
+    /** `none$…` once they've turned their password off and sign in with a passkey only (D77). */
     passwordHash: text('password_hash').notNull(),
     /** Owners and managers: a short PIN that approves refunds on the KDS when the business asks for one (D43). */
     pinHash: text('pin_hash'),
@@ -27,6 +28,32 @@ export const users = sqliteTable(
     sessionEpoch: integer('session_epoch').notNull().default(0),
   },
   (t) => [uniqueIndex('users_tenant_email_idx').on(t.tenantId, t.email)],
+);
+
+/**
+ * Passkeys (D77): a way to sign in that lives on the person's phone, computer or password manager. Only its public key
+ * is here, which is no use to a thief. Each works at one address (`host`), so a new domain needs new ones.
+ */
+export const passkeys = sqliteTable(
+  'passkeys',
+  {
+    id: id(),
+    /** The person's business; null for a platform user, like `users`. */
+    tenantId: text('tenant_id').references(() => tenants.id),
+    userId: text('user_id').notNull().references(() => users.id),
+    host: text('host').notNull(),
+    /** What the browser calls it (base64url). */
+    credentialId: text('credential_id').notNull(),
+    /** SPKI, base64url. */
+    publicKey: text('public_key').notNull(),
+    /** COSE number: -7 (ES256) or -257 (RS256). */
+    algorithm: integer('algorithm').notNull(),
+    signCount: integer('sign_count').notNull().default(0),
+    name: text('name').notNull(),
+    createdAt: createdAt(),
+    lastUsedAt: timestamp('last_used_at'),
+  },
+  (t) => [uniqueIndex('passkeys_credential_idx').on(t.credentialId), index('passkeys_user_idx').on(t.userId)],
 );
 
 /** Limits a user to some brands; a user with no rows here can work for every brand. */

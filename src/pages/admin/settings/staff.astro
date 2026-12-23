@@ -7,6 +7,7 @@ import { ctxFrom } from '~/server/context';
 import { getSettings } from '~/modules/settings/service';
 import { accessSettings } from '~/modules/settings/groups';
 import { listStaff } from '~/modules/staff/service';
+import { passkeyCounts } from '~/modules/passkeys/service';
 import { PERMISSIONS, PERMISSION_KEYS } from '~/modules/staff/permissions';
 
 /**
@@ -25,7 +26,7 @@ const { redirect, problem } = afterActions(Astro, [
 ]);
 if (redirect) return Astro.redirect(redirect);
 const ctx = ctxFrom(Astro.locals);
-const [people, access] = await Promise.all([listStaff(ctx), getSettings(ctx, accessSettings)]);
+const [people, access, keys] = await Promise.all([listStaff(ctx), getSettings(ctx, accessSettings), passkeyCounts(ctx.db, ctx.tenantId)]);
 const me = Astro.locals.user!.id;
 const ROLE = { owner: 'Owner', manager: 'Manager', staff: 'Staff', platform: 'Hatch support' } as const;
 const when = (d: Date | null) => (d ? d.toLocaleString('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'never');
@@ -38,12 +39,12 @@ const when = (d: Date | null) => (d ? d.toLocaleString('en-GB', { timeZone: 'Eur
     {
       people.map((p) => (
         <div class="person" data-person={p.email}>
-          <div class="who">
+          <div class="about">
             <strong>{p.name}</strong> <span class="text-body-secondary">· {p.email}</span>
             {p.id === me && <span class="badge text-bg-light ms-2">You</span>}
             {p.disabled && <span class="badge text-bg-secondary ms-2">Can’t sign in</span>}
             <div class="text-body-secondary small">
-              {ROLE[p.role]} · last signed in {when(p.lastLoginAt)}{p.role !== 'staff' && (p.pinHash ? ' · has a PIN' : ' · no PIN')}
+              {ROLE[p.role]} · last signed in {when(p.lastLoginAt)}{p.role !== 'staff' && (p.pinHash ? ' · has a PIN' : ' · no PIN')}{(keys.get(p.id) ?? 0) > 0 && ' · has a passkey'}
             </div>
           </div>
           <details>
@@ -61,11 +62,16 @@ const when = (d: Date | null) => (d ? d.toLocaleString('en-GB', { timeZone: 'Eur
                 {p.id === me && <input type="hidden" name="role" value={p.role} />}
                 <button class="btn btn-sm btn-primary">Save</button>
               </form>
-              <form method="post" action={actions.staff.setPassword} class="row-form">
-                <input type="hidden" name="id" value={p.id} />
-                <label>New password <input class="form-control form-control-sm" type="password" name="password" required minlength="10" autocomplete="new-password" /></label>
-                <button class="btn btn-sm btn-outline-secondary">Set password</button>
-              </form>
+              {p.id === me ? (
+                <div><a href="/admin/account">Change your password and passkeys</a></div>
+              ) : (
+                <form method="post" action={actions.staff.setPassword} class="row-form">
+                  <input type="hidden" name="id" value={p.id} />
+                  <label>New password <input class="form-control form-control-sm" type="password" name="password" required minlength="10" autocomplete="new-password" /></label>
+                  <button class="btn btn-sm btn-outline-secondary">Set password</button>
+                  <span class="text-body-secondary small">For a lost phone or a forgotten password. Signs them out everywhere{(keys.get(p.id) ?? 0) > 0 && ' and removes their passkeys'}.</span>
+                </form>
+              )}
               {
                 p.role !== 'staff' && (
                   <form method="post" action={actions.staff.setPin} class="row-form">
@@ -182,7 +188,7 @@ const when = (d: Date | null) => (d ? d.toLocaleString('en-GB', { timeZone: 'Eur
 <style>
   .person { display: flex; flex-wrap: wrap; gap: .5rem 1rem; justify-content: space-between; align-items: start; padding: .75rem 0; border-top: 1px solid var(--line); }
   .person:first-of-type { border-top: 0; }
-  .who { min-width: 0; }
+  .about { min-width: 0; }
   details { width: 100%; }
   details > summary { list-style: none; width: auto; display: inline-block; }
   .change { display: grid; gap: .75rem; margin-top: .75rem; padding: .75rem; border-radius: var(--radius-sm); background: var(--soft); }

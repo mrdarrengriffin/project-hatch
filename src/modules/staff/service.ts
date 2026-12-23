@@ -1,4 +1,5 @@
 import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm';
+import { removeAllPasskeys } from '~/modules/passkeys/service';
 import { devices, users, type Role } from '~/db/schema';
 import type { Ctx } from '~/server/context';
 import { AppError, notFound } from '~/server/errors';
@@ -64,10 +65,14 @@ export async function setStaffDisabled(ctx: Ctx, id: string, disabled: boolean) 
   await ctx.db.update(users).set({ disabled }).where(eq(users.id, id));
 }
 
-/** A new password for someone: they're signed out everywhere (#48). */
+/**
+ * A new password for someone else, for when they've lost their phone or forgotten it: their passkeys go and they're
+ * signed out everywhere (#48, D77). Your own is changed on Your account, which asks for the current one.
+ */
 export async function setStaffPassword(ctx: Ctx, id: string, password: string) {
   await getStaff(ctx, id);
-  await ctx.db.update(users).set({ passwordHash: await hashPassword(password) }).where(eq(users.id, id));
+  if (id === ctx.user?.id) throw new AppError('Change your own password on Your account.', 'forbidden');
+  await ctx.db.batch([ctx.db.update(users).set({ passwordHash: await hashPassword(password) }).where(eq(users.id, id)), removeAllPasskeys(ctx.db, id)]);
   await endOtherSessions(ctx.db, id);
 }
 

@@ -4,8 +4,8 @@
  */
 export const CONSOLE_PREFIX = '/console';
 
-/** Console pages anyone may open: the sign-in page. Paths as seen in the address bar. */
-const PUBLIC = new Set(['/login']);
+/** What anyone may open: the sign-in page, and signing in there with a passkey. Paths as seen in the address bar. */
+const PUBLIC = new Set(['/login', '/passkeys/sign-in-options', '/passkeys/sign-in']);
 
 export function isConsolePath(path: string): boolean {
   return path === CONSOLE_PREFIX || path.startsWith(`${CONSOLE_PREFIX}/`);

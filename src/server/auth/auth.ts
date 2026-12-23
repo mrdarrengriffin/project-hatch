@@ -4,7 +4,7 @@ import { loginFailures, users, type Role } from '~/db/schema';
 import type { Db } from '~/server/db';
 import { hmacBase64, safeEqual } from '~/server/crypto';
 import { clearAttempts, countAttempt } from '~/server/auth/attempts';
-import { decoyHash, hashPassword, verifyPassword } from '~/server/auth/password';
+import { decoyHash, hashPassword, hasPassword, verifyPassword } from '~/server/auth/password';
 import { supportIsOpen } from '~/modules/console/support-rules';
 import { permissionsFor, type Permission, type RolePermissions } from '~/modules/staff/permissions';
 
@@ -63,7 +63,7 @@ export async function authenticatePlatform(db: Db, rawEmail: string, password: s
 export const KNOWN_BROWSER_COOKIE = 'known-browser';
 export const KNOWN_BROWSER_SECONDS = 365 * 24 * 60 * 60;
 export function knownBrowserToken(user: Pick<User, 'id' | 'passwordHash'>): Promise<string> {
-  return hmacBase64(user.passwordHash ?? '', `known-browser:${user.id}`);
+  return hmacBase64(user.passwordHash, `known-browser:${user.id}`);
 }
 
 /**
@@ -86,7 +86,9 @@ async function checkPassword(db: Db, account: string, from: Caller, password: st
   );
   if (!attempt) return { ok: false, reason: 'locked' };
 
-  const valid = await verifyPassword(password, user?.passwordHash ?? (await decoyHash()));
+  // No such person, or one who signs in with a passkey only: as slow as a wrong password, so neither shows.
+  const real = !!user && hasPassword(user.passwordHash);
+  const valid = (await verifyPassword(password, real ? user.passwordHash : await decoyHash())) && real;
   if (!user || !valid || user.disabled) return { ok: false, reason: 'invalid' };
 
   await attempt.forgive();
@@ -103,6 +105,16 @@ export async function startSession(session: AstroSession | undefined, db: Db, us
   await session?.regenerate();
   session?.set('userId', userId);
   session?.set('epoch', u?.sessionEpoch ?? 0);
+  session?.set('signedInAt', Date.now());
+}
+
+/** Changing how you sign in needs a sign-in this recent (D77), so an unlocked laptop isn't enough to take an account. */
+const LATELY_MS = 15 * 60 * 1000;
+/** The Console asks again after a working day (D77): it reaches every business. */
+export const CONSOLE_SESSION_MS = 12 * 60 * 60 * 1000;
+export async function signedInLately(session: AstroSession | undefined, within = LATELY_MS): Promise<boolean> {
+  const at = await session?.get('signedInAt');
+  return typeof at === 'number' && Date.now() - at < within;
 }
 
 /** A new password: every session this user started before now ends. Returns the new epoch. */

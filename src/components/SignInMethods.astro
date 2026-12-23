@@ -1,0 +1,140 @@
+---
+import type { OwnSignIn } from '~/modules/passkeys/page';
+
+/** How you sign in (D77): your passkeys and your password. Used by a business's "Your account" and the Console's. */
+interface Props {
+  signIn: OwnSignIn;
+  email: string;
+  /** This page's address. */
+  back: string;
+}
+const { signIn, email, back } = Astro.props;
+const { passkeys, password, lately, problem } = signIn;
+const day = (d: Date) => d.toLocaleDateString('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', year: 'numeric' });
+const here = passkeys.filter((p) => p.host === Astro.url.hostname);
+const again = `/login?again=1&next=${encodeURIComponent(back)}`;
+---
+
+<section class="panel">
+  <h2>Passkeys</h2>
+  <p class="muted mb-0">Sign in with your fingerprint, face or device PIN instead of a password. Nobody can guess it or trick you into typing it on a fake site.</p>
+  {
+    passkeys.map((p) => (
+      <div class="key">
+        <div>
+          <strong>{p.name}</strong>
+          <div class="muted small">
+            Added {day(p.createdAt)} · {p.lastUsedAt ? `last used ${day(p.lastUsedAt)}` : 'not used yet'}
+            {p.host !== Astro.url.hostname && ` · only works at ${p.host}`}
+          </div>
+        </div>
+        {lately && (
+          <form method="post" action={back}>
+            <input type="hidden" name="intent" value="remove-passkey" />
+            <input type="hidden" name="passkey" value={p.id} />
+            <button class="btn btn-sm btn-outline-secondary" aria-label={`Remove ${p.name}`}>Remove</button>
+          </form>
+        )}
+      </div>
+    ))
+  }
+  {
+    lately ? (
+      <passkey-add data-back={back}>
+        <form>
+          <label>Name <input name="name" maxlength="40" required autocomplete="off" /></label>
+          <button class="btn btn-primary">Add a passkey</button>
+        </form>
+        <p class="field-error mb-0" role="alert" hidden />
+      </passkey-add>
+    ) : (
+      <div><a class="btn btn-outline-secondary" href={again}>Sign in again to change passkeys</a></div>
+    )
+  }
+  {here.length === 1 && <p class="muted mb-0">Add a second one on another device, in case you lose this one.</p>}
+</section>
+
+<form method="post" action={back} class="panel">
+  <h2>{password ? 'Change password' : 'Password'}</h2>
+  {!password && <p class="muted mb-0">Your password is off: you sign in with a passkey only. You can set one again here.</p>}
+  <input type="hidden" name="intent" value="password" />
+  <input type="text" name="username" autocomplete="username" value={email} hidden />
+  {
+    (password || lately) && (
+      <>
+        {password && (
+          <label>Current password
+            <input name="current" type="password" required autocomplete="current-password" class="pw" />
+            {problem?.fields.current && <span class="field-error">{problem.fields.current}</span>}
+          </label>
+        )}
+        <label>New password
+          <input name="password" type="password" required minlength="10" maxlength="200" autocomplete="new-password" class="pw" />
+          {problem?.fields.password && <span class="field-error">{problem.fields.password}</span>}
+        </label>
+        <label>New password again
+          <input name="confirm" type="password" required maxlength="200" autocomplete="new-password" class="pw" />
+          {problem?.fields.confirm && <span class="field-error">{problem.fields.confirm}</span>}
+        </label>
+        <p class="muted mb-0">At least 10 characters. You’ll be signed out everywhere else.</p>
+        <div><button class="btn btn-primary">{password ? 'Change password' : 'Set password'}</button></div>
+      </>
+    )
+  }
+</form>
+
+{
+  password && lately && here.length > 0 && (
+    <form method="post" action={back} class="panel">
+      <h2>Passkey only</h2>
+      <p class="muted mb-0">
+        Turn your password off, so there’s none to steal. If you lose every device with your passkey, someone else has to let you back in
+        {here.length === 1 && ', so add a second passkey first if you can'}.
+      </p>
+      <input type="hidden" name="intent" value="no-password" />
+      <div><button class="btn btn-outline-secondary">Turn off my password</button></div>
+    </form>
+  )
+}
+
+<script>
+  import { addPasskey, passkeyProblem, passkeysWork, thisDevice } from '~/client/passkeys';
+
+  customElements.define(
+    'passkey-add',
+    class extends HTMLElement {
+      connectedCallback() {
+        const form = this.querySelector('form')!;
+        const button = this.querySelector('button')!;
+        const error = this.querySelector<HTMLElement>('[role=alert]')!;
+        const name = form.elements.namedItem('name') as HTMLInputElement;
+        const say = (problem: string | null) => ((error.textContent = problem), (error.hidden = !problem));
+        name.value = thisDevice();
+        if (!passkeysWork()) {
+          form.hidden = true;
+          return say('This browser doesn’t have passkeys. Try another browser or device.');
+        }
+        form.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          button.disabled = true;
+          say(null);
+          try {
+            await addPasskey(name.value);
+            location.assign(`${this.dataset.back}?note=saved`);
+          } catch (err) {
+            say(passkeyProblem(err));
+            button.disabled = false;
+          }
+        });
+      }
+    },
+  );
+</script>
+
+<style>
+  .key { display: flex; gap: 1rem; align-items: center; justify-content: space-between; padding-top: 12px; border-top: 1px solid var(--line); }
+  .small { font-size: 12.5px; }
+  .pw { max-width: 20rem; }
+  passkey-add form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; }
+  passkey-add form[hidden] { display: none; }
+</style>

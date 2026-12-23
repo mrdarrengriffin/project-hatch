@@ -54,6 +54,10 @@ export async function verifyPassword(password: string, stored: string): Promise<
   return equalConstantTime(actual, expected);
 }
 
+/** In place of a hash for someone who signs in with a passkey only (D77). Random, so nothing made from it can be guessed. */
+export const noPassword = (): string => `none$${crypto.randomUUID()}`;
+export const hasPassword = (stored: string): boolean => stored.startsWith(`${ALGORITHM}$`);
+
 /** A real hash of a random password, verified against when the email is unknown so timing doesn't reveal it. */
 let decoy: Promise<string> | undefined;
 export function decoyHash(): Promise<string> {

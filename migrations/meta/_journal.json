@@ -260,6 +260,13 @@
       "when": 1797950253295,
       "tag": "0036_invoice-reissue",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "6",
+      "when": 1798032341596,
+      "tag": "0037_passkeys",
+      "breakpoints": true
     }
   ]
 }

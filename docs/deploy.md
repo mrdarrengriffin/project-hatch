@@ -99,7 +99,9 @@ Production is the default mode (`npx cf deploy` with no `--mode`). Not done yet;
    days).
 5. **Photos** live in the R2 bucket `hatch-media`: copy it somewhere else from time to time; R2 doesn't keep old
    versions.
-6. **Console sign-in**: a passkey for every platform user (#52) before the Console is reachable from the internet.
+6. **Console sign-in**: every platform user adds two passkeys (Your account) and turns their password off (D77) before
+   the Console is reachable from the internet. Locked out: `node scripts/console-user.ts --reset <email>` prints the SQL
+   and a new password; run it like the first login's.
 7. **`SECURITY.md`** is in place (private reports through GitHub); #25 stays public.
 
 To try a production build locally with pretend payments: `SIMULATE_PAYMENTS=yes npm run build && npm run preview`.

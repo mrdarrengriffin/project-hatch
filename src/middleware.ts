@@ -1,6 +1,6 @@
 import type { APIContext, MiddlewareNext } from 'astro';
 import { defineMiddleware } from 'astro:middleware';
-import { loadPlatformUser, loadSessionUser } from '~/server/auth/auth';
+import { CONSOLE_SESSION_MS, loadPlatformUser, signedInLately, loadSessionUser } from '~/server/auth/auth';
 import { canAccess, isApiPath, isKdsPath, ruleFor } from '~/server/auth/guard';
 import { consoleNeedsSignIn, consolePage, isConsolePath } from '~/modules/console/routing';
 import { CONSOLE_SLUG, DEV_FALLBACK_TENANT, hiddenFromSearch, PLATFORM_SLUG } from '~/server/config';
@@ -83,7 +83,7 @@ async function handle(context: APIContext, next: MiddlewareNext): Promise<Respon
     // Assets pass through; actions aren't served here yet (theirs all act on a business).
     if (!page) return context.url.pathname.startsWith('/_actions/') ? new Response('Not found', { status: 404 }) : next();
     const userId = await context.session?.get('userId');
-    context.locals.user = userId ? await loadPlatformUser(db, userId, await context.session?.get('epoch')) : null;
+    context.locals.user = userId && (await signedInLately(context.session, CONSOLE_SESSION_MS)) ? await loadPlatformUser(db, userId, await context.session?.get('epoch')) : null;
     if (context.locals.user) updateLogScope({ actor: `platform:${context.locals.user.id}` });
     context.locals.device = null;
     if (!context.locals.user && consoleNeedsSignIn(page)) {

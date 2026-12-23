@@ -986,3 +986,18 @@ over 30 days old, and in staff reports about an order (`src/modules/orders/names
 lines and money, for reports and tax. Print jobs already go after a week (#51). Names aren't sent to card providers.
 A database backup (Time Travel) can hold a name for up to 30 days more. Still needed before real customers: a privacy
 notice on the ordering pages and a data agreement with each business.
+
+### D77. Passkeys: signing in without a password
+Agreed 2026-12-23 (the owner asked for it for business owners as well as the Console; amends D73, which planned a second
+step for platform users only). Anyone who signs in can add passkeys on **Your account** (click your name in the sidebar)
+and use one instead of their password. No new dependency: WebAuthn with Web Crypto (`src/modules/passkeys/`).
+- **A passkey is enough on its own**: it must check the person (fingerprint, face or device PIN), so it is the device
+  and the person together. We store only its public key.
+- **The password can be turned off** once a passkey works at that address; then the last passkey can't be removed.
+- **Each works at one address.** `console.` and every business have their own, so moving to a new domain (#35) means
+  adding passkeys again: keep or set a password before a move.
+- **Changing how you sign in** needs a sign-in in the last 15 minutes, and signs you out everywhere else. Changing your
+  password always asks for the current one. The Console asks for a new sign-in after 12 hours.
+- **Locked out** (a lost phone, a forgotten password): an owner sets a new password for their people in Staff and access;
+  the Console sends a locked-out owner a new invite link; `node scripts/console-user.ts --reset <email>` resets a Console
+  login. Each removes the person's passkeys and signs them out.

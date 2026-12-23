@@ -1,6 +1,8 @@
 import { and, eq, gt, isNull } from 'drizzle-orm';
 import { invites, users } from '~/db/schema';
-import { createUser, normaliseEmail, type User } from '~/server/auth/auth';
+import { createUser, endOtherSessions, normaliseEmail, type User } from '~/server/auth/auth';
+import { hashPassword } from '~/server/auth/password';
+import { removeAllPasskeys } from '~/modules/passkeys/service';
 import { randomToken, tokenHash } from '~/server/crypto';
 import type { Db } from '~/server/db';
 import { AppError } from '~/server/errors';
@@ -60,9 +62,21 @@ export async function pendingInvites(db: Db, tenantId: string, now = Date.now())
     .where(and(eq(invites.tenantId, tenantId), isNull(invites.acceptedAt), gt(invites.expiresAt, new Date(now))));
 }
 
-/** Sets the password and makes the account; the invite can't be used again. */
+/**
+ * Sets the password and makes the account; the invite can't be used again. For an owner who already has one it's a way
+ * back in (a lost phone, a forgotten password; D77): a new password, no passkeys, signed out everywhere.
+ */
 export async function acceptInvite(db: Db, invite: Invite, input: { name: string; password: string }): Promise<User> {
   const taken = await db.query.users.findFirst({ where: and(eq(users.tenantId, invite.tenantId), eq(users.email, invite.email)) });
+  if (taken?.role === 'owner' && !taken.disabled) {
+    await db.batch([
+      db.update(users).set({ name: input.name, passwordHash: await hashPassword(input.password) }).where(eq(users.id, taken.id)),
+      removeAllPasskeys(db, taken.id),
+      db.update(invites).set({ acceptedAt: new Date() }).where(eq(invites.id, invite.id)),
+    ]);
+    await endOtherSessions(db, taken.id);
+    return taken;
+  }
   if (taken) throw new AppError('There is already an account with this email. Sign in instead.', 'conflict');
   const user = await createUser(db, { tenantId: invite.tenantId, email: invite.email, name: input.name, role: invite.role, password: input.password });
   await db.update(invites).set({ acceptedAt: new Date() }).where(eq(invites.id, invite.id));

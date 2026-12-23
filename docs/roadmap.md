@@ -30,10 +30,10 @@ Feature-by-feature status is in `docs/features.md`; the reasons behind each part
 
 #25 is the index. #46–#51 built and accepted by the owner (2026-12-22); end-to-end tests will cover them later.
 Left: **before the first production deploy** (#52; D73): live payments, sign-in throttling and `SECURITY.md` built;
-passkeys (plan on #52) and the migration squash left.
+passkeys built (D77; not yet accepted); the migration squash left.
 
 **Security review** (2026-12-23, D74, D75): what a stranger, a business's own staff or a stolen tablet could do. Its fixes
-are built. **Next: passkeys for the Console** (#52). Customers' names come off orders after 30 days (D76). Every
+are built. Passkeys for business owners, their staff and the Console are built (#52, D77). Customers' names come off orders after 30 days (D76). Every
 month, and before each release: an AI security review; before the first real customer: an outside tester.
 
 ## Next

@@ -196,7 +196,7 @@ const statusLabel = (s: string) => s[0]!.toUpperCase() + s.slice(1);
             {problem?.fields.email && <span class="field-error">{problem.fields.email}</span>}
           </label>
         </div>
-        <p class="muted">A new link for someone already invited replaces their old one.</p>
+        <p class="muted">A new link for someone already invited replaces their old one. For an owner who’s locked out (a lost phone, a forgotten password), use the same email: the link gives them a new password and removes their passkeys.</p>
         <div><button class="btn btn-primary">Make invite link</button></div>
       </form>
     </details>

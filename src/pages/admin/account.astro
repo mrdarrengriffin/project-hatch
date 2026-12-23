@@ -1,0 +1,21 @@
+---
+import AdminShell from '~/components/AdminShell.astro';
+import SignInMethods from '~/components/SignInMethods.astro';
+import { ownSignIn } from '~/modules/passkeys/page';
+import { noteFrom } from '~/server/admin/forms';
+
+/** Your account (D77): who you're signed in as and how you sign in. For everyone who signs in here, whatever their role. */
+const user = Astro.locals.user!;
+// A support visit is the Console's account, looked after there.
+if (user.supporting) return Astro.redirect('/admin');
+const signIn = await ownSignIn(Astro, '/admin/account');
+if (signIn.redirect) return Astro.redirect(signIn.redirect);
+---
+
+<AdminShell title="Your account" note={noteFrom(Astro.url)} problem={signIn.problem}>
+  <section class="panel">
+    <h2>Signed in as</h2>
+    <p class="mb-0">{user.name} · {user.email}</p>
+  </section>
+  <SignInMethods signIn={signIn} email={user.email} back="/admin/account" />
+</AdminShell>

@@ -121,7 +121,7 @@ const theme = themeCookie === 'day' || themeCookie === 'night' ? themeCookie : u
         user && (
           <div class="who">
             <span class="avatar" aria-hidden="true">{user.name.slice(0, 1).toUpperCase()}</span>
-            <span>{user.name}</span>
+            {user.supporting ? <span>{user.name}</span> : <a href="/admin/account" aria-current={Astro.url.pathname === '/admin/account' ? 'page' : undefined}>{user.name}</a>}
             <form method="post" action="/logout"><button>Sign out</button></form>
           </div>
         )

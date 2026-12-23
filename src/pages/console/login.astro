@@ -1,5 +1,6 @@
 ---
 import AuthCard from '~/components/AuthCard.astro';
+import PasskeySignIn from '~/components/PasskeySignIn.astro';
 import Base from '~/layouts/Base.astro';
 import { authenticatePlatform, KNOWN_BROWSER_COOKIE, KNOWN_BROWSER_SECONDS, knownBrowserToken, startSession } from '~/server/auth/auth';
 import { clientAddress } from '~/server/client-address';
@@ -8,7 +9,8 @@ import { getDb } from '~/server/db';
 
 // Console sign-in (issue #12): platform users only. Business owners and staff sign in on their own address.
 const next = safeNextPath(Astro.url.searchParams.get('next'), '/');
-if (Astro.locals.user) return Astro.redirect(next);
+// `again`: they're signed in, and proving it's still them before changing how they sign in (D77).
+if (Astro.locals.user && !Astro.url.searchParams.has('again')) return Astro.redirect(next);
 
 let error: string | null = null;
 let email = '';
@@ -33,12 +35,13 @@ if (Astro.request.method === 'POST') {
 
 <Base title="Sign in · Console">
   <AuthCard title="Console sign in" subtitle="For the people who run Hatch">
+    <PasskeySignIn next={next} />
     {error && <p class="error" role="alert">{error}</p>}
     <form method="post">
       <input type="hidden" name="next" value={next} />
       <label>Email <input name="email" type="email" autocomplete="username" required value={email} /></label>
       <label>Password <input name="password" type="password" autocomplete="current-password" required /></label>
-      <button class="btn btn-primary">Sign in</button>
+      <button class="btn">Sign in with password</button>
     </form>
   </AuthCard>
 </Base>

@@ -1,7 +1,6 @@
 import { defineAction } from 'astro:actions';
 import { z } from 'astro/zod';
 import { can, guarded } from '~/server/actions';
-import { startSession } from '~/server/auth/auth';
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '~/server/auth/password';
 import { getOverrides, saveOverrides } from '~/modules/settings/service';
 import { accessSettings } from '~/modules/settings/groups';
@@ -47,12 +46,7 @@ export const staffActions = {
   setPassword: defineAction({
     accept: 'form',
     input: z.object({ id, password }),
-    handler: (input, context) =>
-      guarded(OWNER, async ({ id, password }: typeof input, ctx) => {
-        await setStaffPassword(ctx, id, password);
-        // Their own password: this session carries on, signed in again with the new epoch (#48).
-        if (id === ctx.user?.id) await startSession(context.session, ctx.db, id);
-      })(input, context),
+    handler: guarded(OWNER, ({ id, password }, ctx) => setStaffPassword(ctx, id, password)),
   }),
   setPin: defineAction({
     accept: 'form',

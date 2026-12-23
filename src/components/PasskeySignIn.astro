@@ -1,0 +1,47 @@
+---
+/** "Sign in with a passkey" (D77), above the password form. Hidden where the browser has no passkeys. */
+interface Props {
+  next: string;
+}
+const { next } = Astro.props;
+---
+
+<passkey-sign-in data-next={next} hidden>
+  <button type="button" class="btn btn-primary">Sign in with a passkey</button>
+  <p class="error" role="alert" hidden></p>
+  <p class="or">or use your password</p>
+</passkey-sign-in>
+
+<script>
+  import { passkeyProblem, passkeysWork, signInWithPasskey } from '~/client/passkeys';
+
+  customElements.define(
+    'passkey-sign-in',
+    class extends HTMLElement {
+      connectedCallback() {
+        this.hidden = !passkeysWork();
+        const button = this.querySelector('button')!;
+        const error = this.querySelector<HTMLElement>('.error')!;
+        button.addEventListener('click', async () => {
+          button.disabled = true;
+          error.hidden = true;
+          try {
+            location.assign(await signInWithPasskey(this.dataset.next!));
+          } catch (e) {
+            const problem = passkeyProblem(e);
+            error.textContent = problem;
+            error.hidden = !problem;
+            button.disabled = false;
+          }
+        });
+      }
+    },
+  );
+</script>
+
+<style>
+  passkey-sign-in { display: grid; gap: .9rem; }
+  passkey-sign-in[hidden] { display: none; }
+  .or { display: flex; align-items: center; gap: .75rem; margin: 0; color: var(--muted); font-size: .9rem; }
+  .or::before, .or::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
+</style>
