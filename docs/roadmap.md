@@ -46,13 +46,14 @@ One feature at a time, in this order (agreed 2026-12-18). New ideas join the end
 5. **Receipt preview** (#53, D79): built 2026-12-23, for the owner to try. Left: compare it with a real print.
 6. **Device status live, and notifications** (#45, D80, D82): built 2026-12-23 (admin log, kitchen display cards and
     list, sounds, device bar), for the owner to try.
-7. **AI photos: looks and framings** (#15, D81): built 2026-12-23, for the owner to try. Left: photos for options.
+7. **AI photos: looks and framings** (#15, D81): built 2026-12-23, for the owner to try. Left: photos for options, and
+    choosing what a dish is served in (a plate, a takeaway box, an open pizza box).
 8. **Kiosk and kitchen display in one browser** (#56, D84): built 2026-12-23, for the owner to try. Later: a side-by-side
     demo page.
 9. **Demos for prospects** (#57): the `prospect-demo` skill turns a business's website into a demo with its own menu, and two
     reports. Built 2026-12-23, for the owner to try. Left: readers for more ordering systems, demos on the test site.
 10. **Order time slots** (#58, D85): phone customers choose when to collect, limited by how much food each slot can take.
-    Spec in `docs/time-slots.md`; design lab next.
+    Spec in `docs/time-slots.md`; design lab ready for the owner to choose from.
 
 (#40, then #53, #45, #15: order agreed with the owner 2026-12-23.)
 
