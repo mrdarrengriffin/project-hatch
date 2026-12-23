@@ -13,7 +13,9 @@ describe('crypto', () => {
   });
   it('refuses a tampered secret or the wrong key', async () => {
     const sealed = await encryptSecret('secret', key);
-    await expect(decryptSecret(sealed.slice(0, -2) + 'AA', key)).rejects.toThrow();
+    // Always a different character: a fixed one is now and then what was there already.
+    const at = sealed.length - 6;
+    await expect(decryptSecret(sealed.slice(0, at) + (sealed[at] === 'A' ? 'B' : 'A') + sealed.slice(at + 1), key)).rejects.toThrow();
     const other = btoa(String.fromCharCode(...new Uint8Array(32).fill(7)));
     await expect(decryptSecret(sealed, other)).rejects.toThrow();
   });
