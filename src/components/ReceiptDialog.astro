@@ -3,15 +3,22 @@ import { Font } from 'astro:assets';
 import '~/styles/receipt-preview.css';
 import { ctxFrom } from '~/server/context';
 import { jsonForScript } from '~/server/json-script';
+import { allows } from '~/modules/staff/permissions';
 import { previewReceipt } from '~/modules/printing/service';
 
-/** "View receipt" on an order (#53, D79): the receipt as it would print now, in a pop-up. */
+/**
+ * "View receipt" on an order (#53, D79): the receipt as it would print now, in a pop-up. Print sends it to the receipt
+ * printers (as Reprint on the kitchen display does, D86); without one, it prints from this computer.
+ */
 interface Props {
   orderId: string;
   title: string;
 }
 const { orderId, title } = Astro.props;
-const receipt = await previewReceipt(ctxFrom(Astro.locals), orderId);
+const ctx = ctxFrom(Astro.locals);
+const receipt = await previewReceipt(ctx, orderId);
+// The same access the action asks for.
+const mayPrint = !receipt.hasPrinter || (!!ctx.user && allows(ctx.user, 'orders'));
 ---
 
 <Font cssVariable="--font-roboto-mono" />
@@ -28,19 +35,49 @@ const receipt = await previewReceipt(ctxFrom(Astro.locals), orderId);
     </span>
   </div>
   <div class="receipt-stage"><div class="receipt-paper" data-paper></div></div>
-  <p class="receipt-says">As it would print now. The printer’s own lettering looks slightly different.</p>
+  <div class="receipt-foot">
+    <p class="receipt-says" role="status" data-print-says>As it would print now. The printer’s own lettering looks slightly different.</p>
+    {mayPrint && <button type="button" class="btn btn-primary" data-receipt-print={orderId}>Print</button>}
+  </div>
 </dialog>
 <script type="application/json" id="receipt-doc" set:html={jsonForScript(receipt)} />
 
 <script>
+  import { actions } from 'astro:actions';
   import { receiptPreview } from '~/client/receipt-svg';
   import type { PrintDocument } from '~/providers/printers/document';
 
   const dialog = document.querySelector<HTMLDialogElement>('[data-receipt-dialog]')!;
-  const { doc, columns } = JSON.parse(document.getElementById('receipt-doc')!.textContent!) as { doc: PrintDocument; columns: number };
+  const { doc, columns, hasPrinter } = JSON.parse(document.getElementById('receipt-doc')!.textContent!) as { doc: PrintDocument; columns: number; hasPrinter: boolean };
   receiptPreview(dialog, columns, () => doc);
   document.querySelector('[data-receipt-open]')!.addEventListener('click', () => dialog.showModal());
   dialog.querySelector('[data-receipt-close]')!.addEventListener('click', () => dialog.close());
+
+  const says = dialog.querySelector<HTMLElement>('[data-print-says]')!;
+  /** Just the receipt, from this computer's own print window. */
+  function printHere() {
+    const copy = dialog.querySelector('[data-paper]')!.cloneNode(true) as HTMLElement;
+    copy.classList.add('receipt-print');
+    document.body.appendChild(copy);
+    document.documentElement.classList.add('printing-receipt');
+    addEventListener('afterprint', () => {
+      copy.remove();
+      document.documentElement.classList.remove('printing-receipt');
+    }, { once: true });
+    print();
+  }
+  const button = dialog.querySelector<HTMLButtonElement>('[data-receipt-print]');
+  button?.addEventListener('click', async () => {
+    if (!hasPrinter) return printHere();
+    button.disabled = true;
+    says.textContent = 'Sending to the printer…';
+    const { data, error } = await actions.kds.reprint({ orderId: button.dataset.receiptPrint! }).catch(() => ({ data: undefined, error: { message: 'Couldn’t reach Hatch. Check your connection and try again.' } }));
+    button.disabled = false;
+    if (!data) return void (says.textContent = error?.message ?? 'That didn’t work. Try again.');
+    const off = data.printers.filter((p) => !p.online).map((p) => p.name);
+    says.textContent = off.length ? `${off.join(' and ')} ${off.length === 1 ? 'isn’t' : 'aren’t'} connected. It will print if ${off.length === 1 ? 'it’s' : 'they’re'} back within 15 minutes.` : `Sent to ${data.printers.map((p) => p.name).join(' and ')}.`;
+    button.textContent = 'Print again';
+  });
   // A tap outside closes it.
   dialog.addEventListener('click', (e) => e.target === dialog && dialog.close());
 </script>
@@ -52,7 +89,8 @@ const receipt = await previewReceipt(ctxFrom(Astro.locals), orderId);
   .receipt-bar { padding: 10px 8px 10px 18px; }
   .receipt-bar > span { display: inline-flex; align-items: center; gap: 4px; }
   .receipt-stage { border-radius: 0; padding: 22px 12px; }
-  .receipt-says { padding: 10px 18px; }
+  .receipt-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 12px 10px 18px; }
+  .receipt-foot .btn { flex: none; }
   @media (max-width: 640px) {
     .receipt-dialog { width: 100vw; max-width: none; max-height: 92dvh; margin: auto 0 0; border-radius: 14px 14px 0 0; }
   }

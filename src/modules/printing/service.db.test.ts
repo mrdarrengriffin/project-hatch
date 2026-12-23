@@ -6,7 +6,7 @@ import { devices, orderLines, orders, payments, printJobs, problems, variations 
 import { starPrinters } from '~/providers/printers/star';
 import { saveOverrides } from '~/modules/settings/service';
 import { printingSettings } from '~/modules/settings/groups';
-import { previewReceipt, printerHooks, purgeOldPrintJobs } from './service';
+import { previewReceipt, printerHooks, purgeOldPrintJobs, reprintOrder } from './service';
 
 let t: Awaited<ReturnType<typeof startTestDb>>;
 let demo: Ctx;
@@ -90,5 +90,20 @@ describe('an order’s receipt in the admin (#53)', () => {
     expect(doc.blocks.filter((b) => b.type === 'cut')).toHaveLength(1);
     expect(doc.blocks.some((b) => b.type === 'buzzer')).toBe(false);
     await expect(previewReceipt({ ...demo, tenantId: 't_other' }, o!.id)).rejects.toThrow();
+  });
+});
+
+describe('printing a receipt again (D86)', () => {
+  it('queues it on every active printer and says which are connected; never another business’s order', async () => {
+    const [order] = await t.db.insert(orders).values({ tenantId: 't_demo', brandId: 'b_burgers', channel: 'kiosk', subtotalPence: 100, totalPence: 100, paymentState: 'paid', number: 901, businessDate: '2027-01-01' }).returning();
+    await t.db.update(devices).set({ lastSeenAt: null }).where(and(eq(devices.tenantId, 't_demo'), eq(devices.kind, 'printer')));
+    await t.db.insert(devices).values({ tenantId: 't_demo', brandId: 'b_burgers', kind: 'printer', name: 'Awake printer', status: 'active', externalId: '00:11:62:00:00:09', lastSeenAt: new Date() });
+    const { printers } = await reprintOrder(demo, order!.id);
+    expect(printers.filter((p) => p.online).map((p) => p.name)).toEqual(['Awake printer']);
+    expect(printers.length).toBeGreaterThan(1);
+    expect(await t.db.select().from(printJobs).where(eq(printJobs.orderId, order!.id))).toHaveLength(printers.length);
+    const { tenants } = await import('~/db/schema');
+    await t.db.insert(tenants).values({ id: 't_print', slug: 'print', name: 'Other Truck' });
+    await expect(reprintOrder(await t.ctxFor('t_print'), order!.id)).rejects.toThrow();
   });
 });

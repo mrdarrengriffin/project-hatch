@@ -10,6 +10,7 @@ import { DEFAULT_PRINTER_PROVIDER, PRINTER_PROVIDERS, printerProvider, providerO
 import { printerCapabilityLabels } from '~/providers/printers/describe';
 import type { PrinterData, PrinterHooks, PrinterProvider, PrinterProviderId, PrinterSetup } from '~/providers/printers/types';
 import { getBrand } from '~/modules/tenancy/service';
+import { isOnline } from '~/modules/devices/health';
 import { touchDevice, type Device } from '~/modules/devices/service';
 import { notifyTruck } from '~/modules/live/notify';
 import { getTicket } from '~/modules/orders/service';
@@ -176,7 +177,7 @@ async function dropStaleReceipts(ctx: Ctx, device: Device, now = Date.now()) {
     .where(and(eq(printJobs.deviceId, device.id), eq(printJobs.kind, 'receipt'), inArray(printJobs.state, ['queued', 'sent']), lt(printJobs.createdAt, new Date(now - RECEIPT_STALE_MS))))
     .returning({ id: printJobs.id });
   if (dropped.length) {
-    await reportProblem(ctx.db, ctx.tenantId, 'printing', `${device.name}: ${dropped.length === 1 ? 'a receipt wasn’t' : `${dropped.length} receipts weren’t`} printed within 15 minutes, so ${dropped.length === 1 ? 'it was' : 'they were'} dropped. Reprint from the kitchen display if still wanted.`);
+    await reportProblem(ctx.db, ctx.tenantId, 'printing', `${device.name}: ${dropped.length === 1 ? 'a receipt wasn’t' : `${dropped.length} receipts weren’t`} printed within 15 minutes, so ${dropped.length === 1 ? 'it was' : 'they were'} dropped. Print again from the order, or the kitchen display, if still wanted.`);
   }
 }
 
@@ -259,10 +260,10 @@ export async function receiptColumns(ctx: Ctx, brandId: string): Promise<number>
 }
 
 /** An order's receipt as it would print now, once, for the admin to look at (#53). */
-export async function previewReceipt(ctx: Ctx, orderId: string): Promise<{ doc: PrintDocument; columns: number }> {
+export async function previewReceipt(ctx: Ctx, orderId: string): Promise<{ doc: PrintDocument; columns: number; hasPrinter: boolean }> {
   const { doc, brandId } = await receiptFor(ctx, orderId);
   const end = doc.blocks.findIndex((b) => b.type === 'cut');
-  return { doc: { blocks: doc.blocks.slice(0, end + 1).filter((b) => b.type !== 'buzzer') }, columns: await receiptColumns(ctx, brandId) };
+  return { doc: { blocks: doc.blocks.slice(0, end + 1).filter((b) => b.type !== 'buzzer') }, columns: await receiptColumns(ctx, brandId), hasPrinter: (await activePrinters(ctx, brandId)).length > 0 };
 }
 
 /**
@@ -283,12 +284,13 @@ export async function printNewOrder(ctx: Ctx, orderId: string, brandId: string) 
 }
 
 /** Staff tap Reprint on a ticket: every active printer for the brand prints it again. */
-export async function reprintOrder(ctx: Ctx, orderId: string) {
+export async function reprintOrder(ctx: Ctx, orderId: string): Promise<{ printers: { name: string; online: boolean }[] }> {
   const ticket = await getTicket(ctx, orderId);
   if (!ticket) throw notFound('Order');
   const printers = await activePrinters(ctx, ticket.order.brandId);
   if (!printers.length) throw new AppError('No printer is set up for this kitchen.', 'conflict');
   for (const p of printers) await queue(ctx, p, 'receipt', (await receiptFor(ctx, orderId, p)).doc, orderId);
+  return { printers: printers.map((p) => ({ name: p.name, online: isOnline(p) })) };
 }
 
 /** Test print: the short slip, or the full test page of everything a receipt can use (#13). */

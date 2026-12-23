@@ -1114,5 +1114,6 @@ the admin: a tablet can be flat, broken or at the truck when the owner isn't, an
   settings, when ordering is closed or phones are waiting for someone to open.
 - The same rules apply in both places: one service does the work.
 - Ticking off dishes and clearing the screen's own alerts belong to the screen, so they stay there.
-- Still only on the kitchen display, to add (#38): printing a receipt again, clearing a printer's queue, and taking an order
-  off the kitchen's screen.
+- **Printing a receipt again** is on the order, under View receipt. A business with no receipt printer prints it from the
+  computer instead.
+- Still only on the kitchen display, to add (#38): clearing a printer's queue, and taking an order off the kitchen's screen.
