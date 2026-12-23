@@ -1103,5 +1103,6 @@ Agreed with the owner 2026-12-23 (#58; the spec is `docs/time-slots.md`). Phone 
 - **Customers can cancel** until the kitchen starts their order, or earlier if the owner says so (#59).
 - **Each business chooses how slots fill** (owner, same day): share slots (the default), reserve slots, one slot only, or
   count orders for simple menus. A booked order never moves, except by staff.
-- **The kitchen gets a strip of slots** along the top; later orders become tickets when it's time to start.
-- Not yet decided: the top of the menu, asking for a phone number.
+- **The kitchen gets a strip of slots** along the top and an Upcoming tab; later orders become tickets when it's time to start.
+- **The menu says the earliest collection,** with a banner only when times are low or gone.
+- Not yet decided: asking for a phone number on orders for a later day.

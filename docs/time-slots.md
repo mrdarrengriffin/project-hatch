@@ -20,8 +20,9 @@ An optional feature: the Console gives it to a business (as D58), the owner swit
 - Times are shown as a **window** ("18:15 – 18:30") unless the owner picks one time ("18:15").
 - Customers can **cancel up to a point**, never once the kitchen may have started. Following an order and reminders: #59.
 - **Each business chooses how its slots fill,** because one way won't suit them all.
-- **The menu shows what's available before ordering:** the earliest collection, and when times are running low.
-- **Designs:** picker A (one line, "Change" opens the times); the kitchen's strip of slots, with Collect staying as tickets;
+- **The menu shows what's available before ordering:** the earliest collection on a quiet line under the name, and a banner only
+  when times are running low or gone (A in the lab).
+- **Designs:** picker A (one line, "Change" opens the times); the kitchen's strip of slots with an Upcoming tab, Collect staying as tickets;
   settings as in the lab; tracker A.
 - **Reminders** by calendar or by notification, the customer's choice (#59).
 
@@ -98,12 +99,13 @@ nothing here may depend on a "Preparing" or "Ready" one:
 - **Everything else** (joining the queue, freeing a slot, late) goes by times and closed statuses too.
 
 ## The kitchen
-- **Upcoming:** orders for later, soonest first, with their time. No sound beyond a quiet notice, and not in the queue.
+- **The Upcoming tab,** beside All, Kiosk and Collect: orders for later as a column per time, with their food, so staff can see
+  what to prepare for. No sound beyond a quiet notice, and not in the queue.
 - **Joining the queue:** an order becomes a normal new ticket, with the new order sound, one slot before its first slot of
   cooking. Staff can start one early.
 - The ticket shows the collection time, and its timer counts down to it. Late means past the collection time.
-- **The strip:** the next two hours along the top, each slot filling up. Tap one to see its orders, start one early, move it,
-  or close and reopen that time.
+- **The strip:** the next two hours along the top, each slot filling up. Tap one to go to it in Upcoming, where
+  staff can start an order early, move it, or close and reopen that time.
 - Pausing removes the times inside the pause; later ones stay. Paused until resumed, or Close, removes the rest of today.
 - **Stop orders for later days** is its own switch, and stays until switched back.
 - Staff can move an order to another time, even a full one, after a warning. Voiding an order frees its space.
@@ -149,12 +151,13 @@ biggest order, the first time offered, when cancelling stops. On a phone it goes
 as real orders (`plan.ts`), so it can't disagree with them, and warns when settings clash (20
 items allowed but only 16 portions fit). A location can be left out. Limits per location or time of day come later if a truck asks.
 
-## Data (proposed)
+## Data
 - `orders`: `collect_at` and `queue_at` (when it joins the queue), both empty for an order without a time.
 - `slot_bookings`: tenant, brand, location, order, slot start (UTC), portions. One row per slot an order uses, kiosk included.
 - `slot_changes`: a slot staff closed or gave a different limit.
 - `items.portions`, a whole number, 1 by default. Copied to the booking, so later menu edits don't change it.
-- Settings group `slots`. Module `src/modules/slots/`: `plan.ts` holds the pure rules (tested without a database).
+- Settings group `slots`. Module `src/modules/slots/`: `plan.ts` holds the pure rules (tested without a database),
+  `openings.ts` a location's hours in UTC, `service.ts` the booking.
 - **Booking** is one database statement that adds an order's rows only if every slot still has room, so two customers at
   the same moment can't both get the last space.
 
@@ -165,13 +168,12 @@ items allowed but only 16 portions fit). A location can be left out. Limits per 
 | 2022 | Day, then time; full and closed shown; reasons for closed days; time on receipts and orders; soonest first | Kiosk can count; the last space is held properly; later days are visible to staff |
 
 ## Still to decide
-1. **The top of the menu:** lab "Before ordering". Proposed: A, a line, and a banner only when it matters.
-2. **A phone number** for orders on a later day, so staff can say if the truck isn't coming? Proposed: yes, for later days
+- **A phone number** for orders on a later day, so staff can say if the truck isn't coming? Proposed: yes, for later days
    only, removed with the name after 30 days.
 
 ## Order of work
-1. Lab (done but for the list above).
-2. The rules and their tests, tables, settings, portions on items.
+1. Lab. **Done 2026-12-23.**
+2. The rules and their tests, tables and booking (**built 2026-12-23**); settings, portions on items.
 3. Phone: picker, booking, order page.
 4. Kitchen: upcoming, joining the queue, the strip, pause and close.
 5. Receipt, admin, reports, stock, waiting time.

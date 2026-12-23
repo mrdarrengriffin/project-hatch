@@ -20,3 +20,4 @@ export * from '../modules/billing/schema';
 export * from '../modules/logs/schema';
 export * from '../modules/issues/schema';
 export * from '../modules/notifications/schema';
+export * from '../modules/slots/schema';

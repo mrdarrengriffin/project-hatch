@@ -50,6 +50,8 @@ export const items = sqliteTable(
     quickAdd: bool('quick_add', true),
     /** Staff have checked the allergens; until then a customer using the filter sees "Ask us" (#46, D68). */
     allergensChecked: bool('allergens_checked', false),
+    /** How much of a time slot one of these takes (#58, D85): 0 needs no cooking, 2 or more is slow. */
+    portions: integer('portions').notNull().default(1),
     sort: sort(),
     archived: bool('archived', false),
   },

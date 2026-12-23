@@ -81,6 +81,10 @@ export const orders = sqliteTable(
     checkoutKey: text('checkout_key'),
     /** Set while a void, refund or comp is under way, so a second at the same moment is refused (#49, A7). */
     adjustingAt: timestamp('adjusting_at'),
+    /** The time slot the customer chose (#58, D85): its start. Null for an order made now. */
+    collectAt: timestamp('collect_at'),
+    /** When an order with a time joins the kitchen's queue; until then it's upcoming. */
+    queueAt: timestamp('queue_at'),
     createdAt: createdAt(),
     /** When it reached the kitchen (paid, cash ordered, or comped). */
     placedAt: timestamp('placed_at'),
