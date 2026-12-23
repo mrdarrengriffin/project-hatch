@@ -54,5 +54,5 @@ Status and next steps: `docs/roadmap.md`. Read this file, then only the doc the 
 `roadmap` status and next steps · `setup` setting up a machine to work on Hatch · `structure` who uses Hatch, navigation,
 on-screen words · `design` domain model, modules · `architecture` stack, repo layout, flows, tenancy, open questions ·
 `decisions` why each choice (read before changing the stack) · `features` parity list · `providers` payment and printer
-providers · `research/payments` every way to take payment in the UK, compared (Dec 2026) · `deploy` the test site on Cloudflare · `printing` Star CloudPRNT · `ai-photos` AI menu photos · `legacy-audit` the old
+providers · `research/payments` every way to take payment in the UK, compared (Dec 2026) · `deploy` the test site on Cloudflare · `printing` Star CloudPRNT · `ai-photos` AI menu photos · `time-slots` spec for collection times · `legacy-audit` the old
 system · `hosting-model` licence and hosted service · `archive/` historical plans.

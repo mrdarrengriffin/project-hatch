@@ -1090,3 +1090,12 @@ Agreed 2026-12-23 (#56). Showing someone the whole of Hatch on one computer mean
 - **Devices has Open kiosk and Open kitchen display** for anyone who may manage devices: no code, a new tab, and the same
   screen again next time. It's a real screen: its orders reach the kitchen, and a screen PIN still applies.
 - **Closing one opened this way is never a problem**: it shows as Closed and raises no alert.
+
+### D85. Time slots limit food, not orders
+Agreed with the owner 2026-12-23 (#58; the spec is `docs/time-slots.md`). Phone customers choose when to collect.
+- **Each slot takes so much food**, counted in portions per dish, because one order for ten pizzas isn't one order for one.
+  The old plugins counted orders.
+- **Part of phone ordering**, as an optional feature (D58). Whether kiosk orders use up slots is the owner's setting; a
+  kiosk order is never refused because of slots.
+- **Pay at the window first**, paying online (#39) straight after.
+- Not yet decided: how a big order spreads over slots, the picker, the kitchen's view, asking for a phone number.

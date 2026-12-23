@@ -1,0 +1,129 @@
+# Order time slots
+
+The spec for choosing a collection time (#58, D85). Reference: the owner's two WordPress plugins (2021 and 2022), read
+2026-12-23. **Agreed** says the owner has said yes; **Proposed** is the plan unless the design lab changes it.
+
+## In short
+A customer ordering on their phone picks when to collect. Each slot can only take so much food, so the kitchen is never
+promised more than it can cook. Orders for later wait out of the way and join the kitchen's queue when it's time to start.
+
+An optional feature: the Console gives it to a business (as D58), the owner switches it on. It is part of phone ordering
+(#29) and needs it. With it off, phone ordering works as it does today.
+
+## Agreed (owner, 2026-12-23)
+- The limit is on **food per slot**, not the number of orders.
+- It lives in the existing phone ordering.
+- Whether **kiosk orders use up slots is a setting**. Staff can also just pause or close the kiosk.
+- **Pay at the window first;** paying online (#39) straight after.
+- Designs, and how big orders behave, are tried in the lab before building.
+
+## How the food limit works (proposed)
+- Every dish counts as a number of **portions**: 1 unless changed, 0 for things that need no cooking (drinks, sauces), 2
+  or more for slow ones. Set on the item, and for many at once from the item list.
+- A slot has a **limit** in portions, such as 8 every 15 minutes.
+- An order for 18:15 fills 18:15 first. If it doesn't fit, the rest comes from the slot **before** (18:00), because big
+  orders are started earlier. **Big orders can use up to** 2 slots by default, so food isn't made too early.
+- A time is offered only if the whole order fits that way. So a small order may still get a time a big one can't, and a
+  big order needs more notice.
+- Slots that have passed, or are too soon to cook for, never count.
+- An order too big for the limit and spread together can never fit: the customer is told so, and to order at the hatch.
+  Settings shows the biggest order the numbers allow.
+
+Example, limit 8, up to 2 slots. 18:00 has 2 taken and 18:15 has 5. An order of 6 for 18:15 takes 3 from 18:15 and 3
+from 18:00. An order of 12 can't have 18:15 (only 9 free), so its first time is later.
+
+### Kiosk orders
+- **On** (proposed default): a kiosk order takes the first free space from now on, going forwards. It is **never refused
+  or delayed** by slots; if everything is full it goes over the limit. Phone customers then see later times.
+- **Off:** kiosk orders are ignored, and the limit is for phone orders only.
+- Orders staff ring in count the same way as kiosk orders.
+
+## Which times are offered (proposed)
+- From the location's opening hours, split shifts and closed days (already in Hatch), in Europe/London time. Hours that
+  run past midnight belong to the day they started.
+- First time: opening plus one slot, so there's time to cook. Last time: the last slot that starts before closing.
+- Soonest time today: now plus the **notice** needed (one slot by default).
+- **Days ahead:** today only by default, up to 14. Nothing is paid until collection, so far-ahead orders are the riskiest.
+- **Place:** each day shows where the truck will be. A location can be left out of time slots. The truck can't be in two
+  places, so if two locations' hours overlap, Settings says so and those times aren't offered until it's fixed.
+
+## The customer (phone)
+- Every phone order has a time. The soonest is already chosen, so someone standing at the truck taps nothing extra.
+- With "days ahead" on, or before opening, the menu can be ordered from while the truck is shut: "Order for later".
+- Full times are shown as full, not hidden; a closed day gives its reason.
+- If adding food means the chosen time no longer fits, it says so and offers the nearest that does.
+- **The last space can't be sold twice.** The server checks and books in one step. Whoever is second keeps their basket and
+  is offered the nearest time.
+- The order page shows the time, and lets the customer cancel until the kitchen starts it. That frees the space.
+- All wording is in the phone page's languages (D78).
+
+## The kitchen
+- **Upcoming:** orders for later, soonest first, with their time. No sound beyond a quiet notice, and not in the queue.
+- **Joining the queue:** an order becomes a normal new ticket, with the new order sound, one slot before its first slot of
+  cooking. Staff can start one early.
+- The ticket shows the collection time, and its timer counts down to it. Late means past the collection time.
+- **Slots list:** each slot today, how full it is, and a tap to close it, open it or see its orders.
+- Pausing removes the times inside the pause; later ones stay. Paused until resumed, or Close, removes the rest of today.
+- **Stop orders for later days** is its own switch, and stays until switched back.
+- Staff can move an order to another time, even a full one, after a warning. Voiding an order frees its space.
+- Opening at a different location from the one booked warns staff, with the number of orders affected.
+
+## Everything else it touches
+- **Receipt:** prints when the order joins the queue, not when booked, with the collection time in bold.
+- **Admin:** collection time on the order and in the order list (sortable, and a filter for upcoming).
+- **Numbers and reports:** the order belongs to the day it's collected and takes that day's next number. It joins that
+  day's trading session when one opens, so cash-up and the end-of-day report are right.
+- **Stock:** an order for today takes its stock when booked; one for a later day takes it when that day opens. If there
+  isn't enough, staff are told.
+- **Waiting time and busy badge (D59):** upcoming orders don't count until they join the queue, and orders with a time are
+  left out of what it learns from.
+- **Phone limits (D64):** still 2 unpaid per phone and the item and money limits. The cap of 25 unpaid orders counts only
+  orders in the queue; the slots cap the rest.
+- **Kitchen display gone quiet (#47):** only stops orders for the next hour. Later ones can still be booked.
+- **Names** come off 30 days after collection (D76).
+- **If slots fail,** the kiosk and existing orders carry on (D55). The phone says to order at the hatch.
+
+## Settings
+| Setting | Starts as |
+|---|---|
+| Time slots | Off |
+| Slot length | 15 minutes (5, 10, 15, 20, 30, 60) |
+| Food per slot | 8 portions |
+| Big orders can use up to | 2 slots |
+| Notice needed | One slot |
+| Days ahead | Today only |
+| Kiosk orders use slots | On |
+| Dish's portions (on the item) | 1 |
+
+A location can be left out. Limits per location or time of day come later if a truck asks.
+
+## Data (proposed)
+- `orders`: `collect_at` and `queue_at` (when it joins the queue), both empty for an order without a time.
+- `slot_bookings`: tenant, brand, location, order, slot start (UTC), portions. One row per slot an order uses, kiosk included.
+- `slot_changes`: a slot staff closed or gave a different limit.
+- `items.portions`, a whole number, 1 by default. Copied to the booking, so later menu edits don't change it.
+- Settings group `slots`. Module `src/modules/slots/`: `plan.ts` holds the pure rules (tested without a database).
+- **Booking** is one database statement that adds an order's rows only if every slot still has room, so two customers at
+  the same moment can't both get the last space.
+
+## Old plugins: what's kept
+| From | Kept | Changed |
+|---|---|---|
+| 2021 | Big orders use the slot before; choosing which products count; live list of slots; closed switch | One order per slot becomes a food limit; closed for today ends by itself |
+| 2022 | Day, then time; full and closed shown; reasons for closed days; time on receipts and orders; soonest first | Kiosk can count; the last space is held properly; later days are visible to staff |
+
+## Still to decide
+1. **Big orders:** share the slot before (proposed), take all of it, or have to fit in one slot. Lab: how it works.
+2. **The picker,** and showing "18:15" or "18:15 – 18:30". Lab: picker.
+3. **The kitchen's view** of upcoming orders and slots. Lab: kitchen.
+4. **A phone number** for orders on a later day, so staff can say if the truck isn't coming? Proposed: yes, for later days
+   only, removed with the name after 30 days.
+
+## Order of work
+1. Lab, and settle the list above.
+2. The rules and their tests, tables, settings, portions on items.
+3. Phone: picker, booking, order page.
+4. Kitchen: upcoming, joining the queue, slots list, pause and close.
+5. Receipt, admin, reports, stock, waiting time.
+6. Later days: ordering while shut, locations, the stop switch.
+7. Paying online (#39): the space is held for a few minutes while the customer pays.

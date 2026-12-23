@@ -53,7 +53,7 @@ current code.
 | Discounts / coupons | Later | Core | Off in the legacy site |
 | QR ordering from customers' phones | Done (pay at the window) | Core (optional feature) | #29, D64: QR poster, phone menu, live order page; paid at the window. The kiosk's "Dietary needs?" and languages, remembered on the phone (#40, D78). Paying online (#39) is on hold (owner, 2026-12-22; research: `docs/research/payments.md`). Legacy online ordering was barely used |
 | Email receipts + printable receipt | Later | Core | |
-| Order time slots | Later | Optional | Legacy plugin existed but was inactive: slot length, orders per slot, days ahead |
+| Order time slots | Next | Optional | #58, D85: spec in `docs/time-slots.md`, design lab first. Limited by food per slot. Legacy plugin (inactive) had slot length, orders per slot, days ahead |
 | Order tracker | Later | Optional | Customer status page updated live |
 | Billing: platform fee and monthly invoices (#26) | MVP | Core (off until switched on per business) | Built (D62): a share of takings, optional monthly minimum, VAT, invoices issued on the 1st, Billing in the admin, marked paid in the Console. Paying online, overdue warnings and per-channel rates wait for #23 |
 | AI menu photos | Later | Core, `src/modules/ai/` (D50, D52) | Optional paid add-on that tidies product photos; staff approve each result. Built for items (#11): Enhance photo and Enhance all photos, set per business in the Console. Looks and framings (#15, D81): eight backgrounds and four framings, one choice for the whole menu or just one dish, with example photos. Each dish keeps one AI photo beside its own, and staff switch between them (D83). Not yet: option photos, billing (#5). See `docs/ai-photos.md` |
