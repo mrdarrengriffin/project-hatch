@@ -103,7 +103,7 @@ dishes. Ingredients and extras don't count.
 | Show times as | A window, 18:15 – 18:30 (or one time) |
 | Customers can cancel until | The kitchen starts it (or 30 minutes, 1 or 2 hours before, or never) |
 | Offer a collection reminder (#59) | On |
-| Offer an order ready notification (#59) | On |
+| Offer an order ready notification (#59, later) | On |
 | Biggest phone order (built, #47) | 20 items, £150 |
 | Count kiosk orders | On |
 | Dish's portions (on the item) | 1 |
@@ -143,6 +143,6 @@ items allowed but only 16 portions fit). A location can be left out. Limits per 
 3. Phone: picker, booking, order page.
 4. Kitchen: upcoming, joining the queue, slots list, pause and close.
 5. Receipt, admin, reports, stock, waiting time.
-6. Reminders and the ready message (#59).
+6. The calendar reminder (#59). The order ready notification comes later.
 7. Later days: ordering while shut, locations, the stop switch.
 8. Paying online (#39): the space is held for a few minutes while the customer pays.
