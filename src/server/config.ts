@@ -6,11 +6,13 @@ export const DEV_FALLBACK_TENANT: string | null = import.meta.env.DEV ? 'demo' :
 /** Reserved subdomain for platform routes (card providers' OAuth return, webhooks); never a business's address. */
 export const PLATFORM_SLUG = 'auth';
 
-/**
- * Reserved subdomain for the Console (issue #12): where the platform admin runs Hatch itself. `console` unless the
- * deploy names another (the test site uses `hq`, as `console.<domain>` is taken there; D67).
- */
-export const CONSOLE_SLUG: string = ((env as unknown as Record<string, unknown>).CONSOLE_SUBDOMAIN as string | undefined) || 'console';
+/** Reserved subdomain for the Console (issue #12): where the platform admin runs Hatch itself. */
+export const CONSOLE_SLUG = 'console';
+
+/** The test site (#43) asks search engines to leave it out: it can hold a real menu. Unset everywhere else. */
+export function hiddenFromSearch(): boolean {
+  return (env as unknown as Record<string, unknown>).HIDE_FROM_SEARCH === 'yes';
+}
 
 /**
  * `live` (the default): card payments go through the business's card provider (D49). `simulated`: no provider is

@@ -4,18 +4,15 @@ import * as entrypoint from './src/worker.ts' with { type: 'cf-worker' };
 
 /**
  * Modes (#43): no mode is local development (`astro dev`, local D1, R2 and KV). `--mode test` is the test site on
- * Cloudflare: its own Worker, database and photo bucket (created on the first deploy), simulated payments, and only
- * named addresses routed to it: the Console at `hq.<domain>` and each business listed in TEST_BUSINESSES at
- * `<slug>.<domain>`; every other address on the domain is left alone (it may be a tunnel to a dev machine). The domain
- * and businesses are given when deploying, so they aren't written in this public repo:
- * `TEST_DOMAIN=<domain> TEST_BUSINESSES=<slug>,<slug> npx cf deploy --mode test`. Steps: docs/deploy.md.
+ * Cloudflare: its own Worker, database and photo bucket (created on the first deploy), simulated payments, and every
+ * subdomain routed to it (`console.<domain>`, `<slug>.<domain>`). A few addresses can be kept for a dev machine's
+ * tunnel with routes that have no Worker, made in the Cloudflare dashboard. The domain is given when deploying, so it
+ * isn't written in this public repo: `TEST_DOMAIN=<domain> npx cf deploy --mode test`. Steps: docs/deploy.md.
  */
 export default defineConfig(({ mode }) => {
   const test = mode === 'test';
   const domain = process.env.TEST_DOMAIN?.trim();
-  const businesses = (process.env.TEST_BUSINESSES ?? '').split(',').map((s) => s.trim()).filter(Boolean);
   if (test && !domain) throw new Error('Set TEST_DOMAIN to the test site’s domain (see docs/deploy.md).');
-  const hosts = ['hq', ...businesses].map((h) => `${h}.${domain}`);
   // Simulated card payments (#52, A1): only the dev server, the test site, or a local build made with
   // SIMULATE_PAYMENTS=yes (for `npm run preview`). Every other build, production included, takes real payments.
   const simulated = test || mode === 'development' || process.env.SIMULATE_PAYMENTS === 'yes';
@@ -35,8 +32,8 @@ export default defineConfig(({ mode }) => {
         PHONE_ORDER_LIMIT: bindings.rateLimit({ namespace: test ? '4702' : '4701', simple: { limit: 5, period: 60 } }),
         // simulated (no card provider is called) or live; see `simulated` above.
         PAYMENTS_MODE: bindings.text(simulated ? 'simulated' : 'live'),
-        // The Console's subdomain: `console` unless set (the test site's is `hq`).
-        ...(test ? { CONSOLE_SUBDOMAIN: bindings.text('hq') } : {}),
+        // The test site asks search engines to leave it out (`hiddenFromSearch`).
+        ...(test ? { HIDE_FROM_SEARCH: bindings.text('yes') } : {}),
         // The test site has no card provider or AI keys: it runs on simulated payments, and Cloudflare won't make a new
         // Worker until every declared secret is set. Code treats a missing secret as "not set up".
         ...(test ? {} : {
@@ -67,10 +64,10 @@ export default defineConfig(({ mode }) => {
         default: exports.worker(),
         TruckHub: exports.durableObject({ storage: 'sqlite' }),
       },
-      // The test site answers on its named addresses, not on workers.dev, whose one address can't name a business.
+      // The test site answers on its domain, not on workers.dev, whose one address can't name a business.
       ...(test ? { workersDev: false } : {}),
       triggers: [
-        ...(test ? hosts.map((h) => triggers.fetch({ pattern: `${h}/*`, zone: domain })) : []),
+        ...(test ? [triggers.fetch({ pattern: `*.${domain}/*`, zone: domain! })] : []),
         // The scheduled jobs (`src/modules/jobs/`); keep EVERY_MINUTES in `src/modules/jobs/rules.ts` in step.
         triggers.scheduled({ schedule: '*/5 * * * *' }),
       ],

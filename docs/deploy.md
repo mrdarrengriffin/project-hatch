@@ -15,12 +15,19 @@ mode.
 | Photos (R2) | local `hatch-media` | `hatch-test-media`, created by the first deploy |
 | Sessions (KV) | local | created by the first deploy |
 | Payments | simulated | simulated (Approve / Decline on the kiosk) |
-| Addresses | `localhost`, `<slug>.localhost`, `console.localhost` | named ones only: `hq.<domain>` (the Console) and each business in `TEST_BUSINESSES` |
+| Addresses | `localhost`, `<slug>.localhost`, `console.localhost` | every subdomain: `console.<domain>` and `<slug>.<domain>`, except those kept for a dev machine (below) |
 | Secrets | `.dev.vars` | none declared: no card provider or AI keys |
 
-The domain and businesses are never written in the repo: every test-mode command needs `TEST_DOMAIN=<domain>` (it
-refuses to run without it) and `TEST_BUSINESSES=<slug>,<slug>`. Only those addresses are routed to the Worker, so the
-rest of the domain (a dev tunnel, say) keeps working. The Console is at `hq.` rather than `console.` there.
+The domain is never written in the repo: every test-mode command needs `TEST_DOMAIN=<domain>` and refuses to run
+without it. The site asks search engines to leave it out (`x-robots-tag`).
+
+**Addresses kept for a dev machine.** If the domain also has a tunnel to a dev machine (a proxied wildcard DNS record),
+keep a few exact addresses for it: in the dashboard, the domain → Workers Routes → Add route, one per address
+(`demo.<domain>/*`), with Worker set to **None**. An exact route beats the wildcard one, so those carry on to the
+tunnel. Keep `demo` and `taco-van` (the seed's businesses) and `auth` (card providers' returns to the dev machine). The
+dev Console is at `console.localhost`. Hatch knows nothing about these: a test-site business given one of those slugs
+just can't be reached. **Keep Cloudflare Access on every address that reaches the dev machine, the bare domain
+included:** its logins are public and the dev server hands out source files.
 
 ### First time
 
@@ -29,7 +36,7 @@ rest of the domain (a dev tunnel, say) keeps working. The Console is at `hq.` ra
    for a payment method). Then `npx cf r2 buckets create --name hatch-test-media`.
 3. **The domain** must be a zone on the account, its names proxied (orange cloud). A proxied wildcard record that
    already exists (such as a tunnel's) is enough: Worker routes take the named addresses before it.
-4. **Rehearse:** `TEST_DOMAIN=<domain> TEST_BUSINESSES=<slug> npx cf deploy --mode test --dry-run` builds and lists
+4. **Rehearse:** `TEST_DOMAIN=<domain> npx cf deploy --mode test --dry-run` builds and lists
    the bindings without uploading anything.
 5. **Deploy:** the same without `--dry-run`. The first deploy creates the database and session store and adds the
    routes.
@@ -43,18 +50,18 @@ rest of the domain (a dev tunnel, say) keeps working. The Console is at `hq.` ra
 7. **A Console login:** `node scripts/console-user.ts <email> "<name>"` prints the SQL and a password, once; run it
    with `npx cf d1 query <database id> --sql "<the SQL>"`. Never load `scripts/seed/0002_console.sql` here: its
    password is public.
-8. **Businesses:** add each in the Console at `https://hq.<domain>` with a slug from `TEST_BUSINESSES` (add a new
-   slug to it and deploy again first). For the made-up demo business instead, `node scripts/test-site-seed.ts` writes
-   the demo seed with new random passwords and prints them once; apply it with
-   `npx cf d1 migrations apply <database id> --dir .cloudflare/test-site-seed --table seed_migrations`, and list `demo`
-   in `TEST_BUSINESSES`.
+8. **Businesses:** add each in the Console at `https://console.<domain>`; its address works at once. For the made-up
+   demo business instead, `node scripts/test-site-seed.ts` writes the demo seed with new random passwords and prints
+   them once; apply it with
+   `npx cf d1 migrations apply <database id> --dir .cloudflare/test-site-seed --table seed_migrations`. Its slug is
+   `demo`, so don't also keep that address for a dev machine.
 9. **Check:** the Console, the business's admin, a kiosk paired from Devices, the kitchen display, a simulated
    payment, and Console → Logs.
 
 ### Optional secrets
 
 The test site declares none. To try a card provider or AI there, set them with
-`TEST_DOMAIN=<domain> TEST_BUSINESSES=<slugs> npx cf workers secrets update <NAME> --mode test`, in a terminal of your
+`TEST_DOMAIN=<domain> npx cf workers secrets update <NAME> --mode test`, in a terminal of your
 own (it asks for the value; never put one in a file in the repo). The secret works at once, with no redeploy:
 
 - `SQUARE_TOKEN_KEY` (`openssl rand -base64 32`): needed before connecting any card provider in Settings → Payments.
@@ -64,7 +71,7 @@ own (it asks for the value; never put one in a file in the repo). The secret wor
 
 ### After that
 
-`TEST_DOMAIN=<domain> TEST_BUSINESSES=<slugs> npx cf deploy --mode test` deploys the current code. When a change adds
+`TEST_DOMAIN=<domain> npx cf deploy --mode test` deploys the current code. When a change adds
 a migration, apply it first (step 6): the code expects its tables. Builds leave out the design lab (`public/lab/`).
 
 ## Production (before the first deploy)

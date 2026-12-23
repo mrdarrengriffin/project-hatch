@@ -3,7 +3,7 @@ import { defineMiddleware } from 'astro:middleware';
 import { loadPlatformUser, loadSessionUser } from '~/server/auth/auth';
 import { canAccess, isApiPath, isKdsPath, ruleFor } from '~/server/auth/guard';
 import { consoleNeedsSignIn, consolePage, isConsolePath } from '~/modules/console/routing';
-import { CONSOLE_SLUG, DEV_FALLBACK_TENANT, PLATFORM_SLUG } from '~/server/config';
+import { CONSOLE_SLUG, DEV_FALLBACK_TENANT, hiddenFromSearch, PLATFORM_SLUG } from '~/server/config';
 import { ctxForTenant } from '~/server/context';
 import { getDb, type Db } from '~/server/db';
 import { reportProblem } from '~/modules/problems/service';
@@ -43,6 +43,7 @@ export const onRequest = defineMiddleware((context, next) => {
     if (isDetailed() && !isRoutineFile(path)) log.info(`${res.status} in ${Date.now() - started} ms`);
     try {
       res.headers.set('x-request-id', requestId);
+      if (hiddenFromSearch()) res.headers.set('x-robots-tag', 'noindex, nofollow');
     } catch {
       // Some responses (redirects made with Response.redirect) can't be changed; the id is in the log anyway.
     }
