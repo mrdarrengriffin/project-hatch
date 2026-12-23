@@ -1055,3 +1055,13 @@ Agreed 2026-12-23 (#15; lab option A, then a paid test: `docs/ai-photos.md`, "Lo
   Front on isn't for food inside a box. Those are centred, and staff are told why.
 - **A repaired cut-out is a guess**, so staff must tick that they've compared the two before using it; the server checks.
 - **Example photos are our own** (public domain), never a business's.
+
+### D82. Kitchen display: recorded sounds, and a device bar
+Agreed 2026-12-23 (#45, from the labs).
+- **Sounds are real recordings**, not made by the browser: a bell tapped twice for a new order (it was a beep), a pan when
+  a device is in trouble, a softer pan when it works again. From the Versilian Community Sample Library (public domain,
+  CC0 1.0), in `public/sounds/kds/`. The bell goes first if both happen together. A device dropping in and out sounds
+  once, like its card (D80). The menu's Sounds switch covers all of them.
+- **Device bar:** a slim row along the bottom with every kiosk, card machine, printer and other kitchen display, only as
+  wide as it needs to be, on the left. A problem says what's wrong; working devices shrink to icons when it's tight. Tap
+  one for the same details and buttons as Devices. On by default; each screen can switch it off in its menu.

@@ -23,6 +23,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
       <div class="kb-wrap" data-bar></div>
     </div>
     <main class="kds-board" data-board></main>
+    <div class="kds-dock" data-dock hidden></div>
     <div class="kds-shade" data-shade hidden></div>
     <div class="kp" data-pop hidden></div>
     <div class="ka-toasts" data-alerts role="status"></div>
@@ -38,6 +39,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
   import { elapsed, ticketHtml, urgency, waited, type TicketData } from '~/client/kds/ticket';
   import { isNight, londonTime, type ThemeSetting } from '~/client/theme';
   import { CARD, newToasts, toastGap, type KitchenAlert, type Toast } from '~/client/kds/alerts';
+  import { kitchenSounds, soundsFor } from '~/client/kds/sounds';
   import { alertTitle } from '~/modules/notifications/rules';
   import { RECHECK } from '~/modules/live/events';
   import type { PrinterMake } from '~/modules/printing/service';
@@ -95,6 +97,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
   const brandId = root.dataset.brandId!;
   const barEl = $('[data-bar]');
   const board = $('[data-board]');
+  const dock = $('[data-dock]');
   const pop = $('[data-pop]');
   const shade = $('[data-shade]');
   const toastEl = $('[data-toast]');
@@ -134,6 +137,8 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     menu: false,
     notes: false,
     devices: false,
+    /** The device whose details are open above the device bar. */
+    device: null as string | null,
     /** Add a printer, once someone opens it: the address is a secret, so it isn't sent before (D75). */
     printerMakes: null as PrinterMake[] | null,
     /** Recent orders panel (D39): this session's orders, finished ones included. */
@@ -153,6 +158,8 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     sounds: true,
     prices: false,
     compact: false,
+    /** The device bar along the bottom (#45). */
+    bar: true,
     conn: 'connecting' as 'connecting' | 'live' | 'offline',
     /** Epoch ms the server was last heard from (socket open, any message, ping reply). */
     lastLive: 0,
@@ -196,12 +203,14 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
       ui.sounds = pref('sounds', ui.data.settings.sounds);
       ui.prices = pref('prices', ui.data.settings.showPrices);
       ui.compact = pref('compact', ui.data.settings.compactTickets);
+      ui.bar = pref('bar', true);
     }
     // Not on the first load; after that, any order not seen before, even one arriving on an empty board (#48, A3).
     const fresh = first ? [] : ui.data.orders.filter((o) => !ui.known.has(o.id));
-    if (fresh.length) beep();
     ui.known = new Set(ui.data.orders.map((o) => o.id));
-    if (!first && !quietly) popUp(newToasts(ui.alerts, ui.data.alerts));
+    const toasts = first || quietly ? [] : newToasts(ui.alerts, ui.data.alerts);
+    if (toasts.length) popUp(toasts);
+    if (ui.sounds) for (const { sound, after } of soundsFor(fresh.length, toasts)) void sounds.play(sound, after);
     ui.alerts = new Map(ui.data.alerts.map((a) => [a.id, a]));
     // The list is open: they're looking at it.
     if (ui.notes) seen();
@@ -300,7 +309,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     ${ui.menu ? menuHtml() : ''}${ui.notes ? notesHtml(d, notes) : ''}${ui.devices ? devicesHtml(d) : ''}${ui.recent ? recentHtml(d) : ''}`;
   }
 
-  const switchItem = (key: 'sounds' | 'prices' | 'compact', label: string) =>
+  const switchItem = (key: 'sounds' | 'prices' | 'compact' | 'bar', label: string) =>
     `<button class="km-item" data-switch="${key}" role="switch" aria-checked="${ui[key]}">${label}<span class="km-switch${ui[key] ? ' on' : ''}"></span></button>`;
 
   /** Saved for the whole brand (printing happens on the server), unlike the display switches above it. */
@@ -313,7 +322,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
   function menuHtml() {
     return `<div class="km km-left">
       <p class="km-title">Display</p>
-      ${switchItem('sounds', 'Sounds')}${switchItem('prices', 'Show prices')}${switchItem('compact', 'Compact tickets')}
+      ${switchItem('sounds', 'Sounds')}${switchItem('prices', 'Show prices')}${switchItem('compact', 'Compact tickets')}${switchItem('bar', 'Device bar')}
       <button class="km-item" data-theme-toggle role="switch" aria-checked="${nightNow()}">Dark screen<span class="km-switch${nightNow() ? ' on' : ''}"></span></button>
       <p class="km-title">Service</p>
       ${autoPrintItem()}
@@ -536,35 +545,34 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
   }
 
   /** Card machines (D36, D40): paired on their own, each assigned to a kiosk; a spare is swapped in when one fails. */
-  function terminalsHtml(d: Data) {
+  function terminalHtml(d: Data, t: TerminalRow) {
     const kioskOptions = (t: TerminalRow) =>
       `<option value="">Unassigned</option>` + d.devices.kiosks.map((k) => `<option value="${k.id}"${t.kioskId === k.id ? ' selected' : ''}>${esc(k.name)}</option>`).join('');
-    const rows = d.devices.terminals
-      .map((t) => {
-        if (!t.paired)
-          return `<div class="kd kd-pair" data-pairing="${t.id}">
-            <p>On the card machine choose <strong>Sign in with device code</strong> and enter:</p>
-            <p class="kd-code" aria-label="Device code ${esc(t.code ?? '')}">${esc(t.code ?? '')}</p>
-            <p class="kd-term">Waiting for the card machine${t.pairBy ? ` · code works until ${new Date(t.pairBy).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : ''}</p>
-            <div class="kd-actions"><button class="kb-text" data-pair-terminal="${esc(t.provider)}">New code</button><button class="kb-text" data-remove-yes="${t.id}">Cancel</button></div>
-          </div>`;
-        const state = stateHtml(t.state);
-        const name =
-          ui.renaming === t.id
-            ? `<input class="kb-field" data-rename-input value="${esc(t.name)}" maxlength="40" aria-label="Card machine name"><button class="kb-text go" data-rename-save="${t.id}">Save</button>`
-            : `<strong>${esc(t.name)}</strong>`;
-        return `<div class="kd" data-terminal="${t.id}">
-          <div class="kd-head">${name}<small>${state}</small></div>
-          ${healthLine(t)}
-          <label class="kd-term kd-assign">Assigned to <select class="kb-field" data-assign="${t.id}">${kioskOptions(t)}</select></label>
-          <div class="kd-actions">
-            <button class="kb-text" data-pause-card="${t.id}" data-value="${!t.paused}">${t.paused ? 'Resume card' : 'Pause card'}</button>
-            ${ui.renaming === t.id ? '' : `<button class="kb-text" data-rename="${t.id}">Rename</button>`}
-            ${ui.confirmRemove === t.id ? `<button class="kb-text danger" data-remove-yes="${t.id}">Remove ${esc(t.name)}?</button>` : `<button class="kb-text" data-remove="${t.id}">Remove</button>`}
-          </div>
-        </div>`;
-      })
-      .join('');
+    if (!t.paired)
+      return `<div class="kd kd-pair" data-pairing="${t.id}">
+        <p>On the card machine choose <strong>Sign in with device code</strong> and enter:</p>
+        <p class="kd-code" aria-label="Device code ${esc(t.code ?? '')}">${esc(t.code ?? '')}</p>
+        <p class="kd-term">Waiting for the card machine${t.pairBy ? ` · code works until ${new Date(t.pairBy).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : ''}</p>
+        <div class="kd-actions"><button class="kb-text" data-pair-terminal="${esc(t.provider)}">New code</button><button class="kb-text" data-remove-yes="${t.id}">Cancel</button></div>
+      </div>`;
+    const state = stateHtml(t.state);
+    const name =
+      ui.renaming === t.id
+        ? `<input class="kb-field" data-rename-input value="${esc(t.name)}" maxlength="40" aria-label="Card machine name"><button class="kb-text go" data-rename-save="${t.id}">Save</button>`
+        : `<strong>${esc(t.name)}</strong>`;
+    return `<div class="kd" data-terminal="${t.id}">
+      <div class="kd-head">${name}<small>${state}</small></div>
+      ${healthLine(t)}
+      <label class="kd-term kd-assign">Assigned to <select class="kb-field" data-assign="${t.id}">${kioskOptions(t)}</select></label>
+      <div class="kd-actions">
+        <button class="kb-text" data-pause-card="${t.id}" data-value="${!t.paused}">${t.paused ? 'Resume card' : 'Pause card'}</button>
+        ${ui.renaming === t.id ? '' : `<button class="kb-text" data-rename="${t.id}">Rename</button>`}
+        ${ui.confirmRemove === t.id ? `<button class="kb-text danger" data-remove-yes="${t.id}">Remove ${esc(t.name)}?</button>` : `<button class="kb-text" data-remove="${t.id}">Remove</button>`}
+      </div>
+    </div>`;
+  }
+  function terminalsHtml(d: Data) {
+    const rows = d.devices.terminals.map((t) => terminalHtml(d, t)).join('');
     const empty = d.devices.terminals.length ? '' : `<p class="kn-empty">No card machines yet.${d.devices.cashAccepted ? ' Kiosks take cash only.' : ''}</p>`;
     // One way in per card provider (D49): each pairs its own way (Square: a code; test mode: a simulated machine; standalone: just added).
     const addOne = (m: CardMachineMake) =>
@@ -602,65 +610,61 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
   }
 
   /** Kitchen displays, this one included: rename or remove (a removed one goes back to pairing). */
-  function screensHtml(d: Data) {
-    return d.devices.screens
-      .map((s) => {
-        const name =
-          ui.renaming === s.id
-            ? `<input class="kb-field" data-rename-input value="${esc(s.name)}" maxlength="40" aria-label="Kitchen display name"><button class="kb-text go" data-rename-save="${s.id}">Save</button>`
-            : `<strong>${esc(s.name)}</strong>`;
-        const state: DeviceState = s.self ? { level: 'ok', text: 'This screen' } : s.online ? { level: 'ok', text: 'Online' } : { level: 'off', text: `Last seen ${ago(s.lastSeenAt)}` };
-        return `<div class="kd" data-screen="${s.id}">
-          <div class="kd-head">${name}<small>${stateHtml(state)}</small></div>
-          <div class="kd-actions">
-            ${ui.renaming === s.id ? '' : `<button class="kb-text" data-rename="${s.id}">Rename</button>`}
-            ${ui.confirmRemove === s.id ? `<button class="kb-text danger" data-remove-yes="${s.id}">Remove ${esc(s.name)}?</button>` : `<button class="kb-text" data-remove="${s.id}">Remove</button>`}
-          </div>
-        </div>`;
-      })
-      .join('');
+  type ScreenRow = Data['devices']['screens'][number];
+  const screenState = (s: ScreenRow): DeviceState => (s.self ? { level: 'ok', text: 'This screen' } : s.online ? { level: 'ok', text: 'Online' } : { level: 'off', text: `Last seen ${ago(s.lastSeenAt)}` });
+  function screenHtml(s: ScreenRow) {
+    const name =
+      ui.renaming === s.id
+        ? `<input class="kb-field" data-rename-input value="${esc(s.name)}" maxlength="40" aria-label="Kitchen display name"><button class="kb-text go" data-rename-save="${s.id}">Save</button>`
+        : `<strong>${esc(s.name)}</strong>`;
+    return `<div class="kd" data-screen="${s.id}">
+      <div class="kd-head">${name}<small>${stateHtml(screenState(s))}</small></div>
+      <div class="kd-actions">
+        ${ui.renaming === s.id ? '' : `<button class="kb-text" data-rename="${s.id}">Rename</button>`}
+        ${ui.confirmRemove === s.id ? `<button class="kb-text danger" data-remove-yes="${s.id}">Remove ${esc(s.name)}?</button>` : `<button class="kb-text" data-remove="${s.id}">Remove</button>`}
+      </div>
+    </div>`;
   }
+  const screensHtml = (d: Data) => d.devices.screens.map(screenHtml).join('');
 
+  function kioskHtml(d: Data, k: Data['devices']['kiosks'][number]) {
+    const state = stateHtml(k.state);
+    const name =
+      ui.renaming === k.id
+        ? `<input class="kb-field" data-rename-input value="${esc(k.name)}" maxlength="40" aria-label="Kiosk name"><button class="kb-text go" data-rename-save="${k.id}">Save</button>`
+        : `<strong>${esc(k.name)}</strong>`;
+    return `<div class="kd" data-kiosk="${k.id}">
+      <div class="kd-head">${name}<small>${state}</small></div>
+      ${kioskCardLine(d, k)}
+      ${detailsHtml(k.details)}
+      <div class="kd-actions">
+        <button class="kb-text" data-online="${k.id}" data-value="${k.status === 'offline'}">${k.status === 'offline' ? 'Bring online' : 'Take offline'}</button>
+        ${ui.renaming === k.id ? '' : `<button class="kb-text" data-rename="${k.id}">Rename</button>`}
+        ${ui.confirmRemove === k.id ? `<button class="kb-text danger" data-remove-yes="${k.id}">Remove ${esc(k.name)}?</button>` : `<button class="kb-text" data-remove="${k.id}">Remove</button>`}
+      </div>
+    </div>`;
+  }
+  function printerHtml(p: Data['devices']['printers'][number]) {
+    const state = stateHtml(p.state);
+    const name =
+      ui.renaming === p.id
+        ? `<input class="kb-field" data-rename-input value="${esc(p.name)}" maxlength="40" aria-label="Printer name"><button class="kb-text go" data-rename-save="${p.id}">Save</button>`
+        : `<strong>${esc(p.name)}</strong>`;
+    return `<div class="kd" data-printer="${p.id}">
+      <div class="kd-head">${name}<small>${state}</small></div>
+      ${detailsHtml(p.details)}
+      <div class="kd-actions">
+        <button class="kb-text" data-test-print="${p.id}">Test print</button>
+        ${p.queued ? `<button class="kb-text" data-clear-queue="${p.id}">Clear queue</button>` : ''}
+        <button class="kb-text" data-online="${p.id}" data-value="${p.status === 'offline'}">${p.status === 'offline' ? 'Bring online' : 'Take offline'}</button>
+        ${ui.renaming === p.id ? '' : `<button class="kb-text" data-rename="${p.id}">Rename</button>`}
+        ${ui.confirmRemove === p.id ? `<button class="kb-text danger" data-remove-yes="${p.id}">Remove ${esc(p.name)}?</button>` : `<button class="kb-text" data-remove="${p.id}">Remove</button>`}
+      </div>
+    </div>`;
+  }
   function devicesHtml(d: Data) {
-    const rows = d.devices.kiosks
-      .map((k) => {
-        const state = stateHtml(k.state);
-        const name =
-          ui.renaming === k.id
-            ? `<input class="kb-field" data-rename-input value="${esc(k.name)}" maxlength="40" aria-label="Kiosk name"><button class="kb-text go" data-rename-save="${k.id}">Save</button>`
-            : `<strong>${esc(k.name)}</strong>`;
-        return `<div class="kd" data-kiosk="${k.id}">
-          <div class="kd-head">${name}<small>${state}</small></div>
-          ${kioskCardLine(d, k)}
-          ${detailsHtml(k.details)}
-          <div class="kd-actions">
-            <button class="kb-text" data-online="${k.id}" data-value="${k.status === 'offline'}">${k.status === 'offline' ? 'Bring online' : 'Take offline'}</button>
-            ${ui.renaming === k.id ? '' : `<button class="kb-text" data-rename="${k.id}">Rename</button>`}
-            ${ui.confirmRemove === k.id ? `<button class="kb-text danger" data-remove-yes="${k.id}">Remove ${esc(k.name)}?</button>` : `<button class="kb-text" data-remove="${k.id}">Remove</button>`}
-          </div>
-        </div>`;
-      })
-      .join('');
-    const printers = d.devices.printers
-      .map((p) => {
-        const state = stateHtml(p.state);
-        const name =
-          ui.renaming === p.id
-            ? `<input class="kb-field" data-rename-input value="${esc(p.name)}" maxlength="40" aria-label="Printer name"><button class="kb-text go" data-rename-save="${p.id}">Save</button>`
-            : `<strong>${esc(p.name)}</strong>`;
-        return `<div class="kd" data-printer="${p.id}">
-          <div class="kd-head">${name}<small>${state}</small></div>
-          ${detailsHtml(p.details)}
-          <div class="kd-actions">
-            <button class="kb-text" data-test-print="${p.id}">Test print</button>
-            ${p.queued ? `<button class="kb-text" data-clear-queue="${p.id}">Clear queue</button>` : ''}
-            <button class="kb-text" data-online="${p.id}" data-value="${p.status === 'offline'}">${p.status === 'offline' ? 'Bring online' : 'Take offline'}</button>
-            ${ui.renaming === p.id ? '' : `<button class="kb-text" data-rename="${p.id}">Rename</button>`}
-            ${ui.confirmRemove === p.id ? `<button class="kb-text danger" data-remove-yes="${p.id}">Remove ${esc(p.name)}?</button>` : `<button class="kb-text" data-remove="${p.id}">Remove</button>`}
-          </div>
-        </div>`;
-      })
-      .join('');
+    const rows = d.devices.kiosks.map((k) => kioskHtml(d, k)).join('');
+    const printers = d.devices.printers.map(printerHtml).join('');
     // Add a printer: each make sets up its own way (D33); today every make's printer calls Hatch at an address.
     const makes = ui.printerMakes ?? [];
     const setup = makes
@@ -718,7 +722,60 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     noticeBanner.hidden = !ui.data.notice;
     drawBar(ui.data);
     drawBoard(ui.data);
+    drawDock(ui.data);
   }
+
+  // ---------- Device bar (#45, D82) ----------
+  interface DockDevice { id: string; icon: string; name: string; state: DeviceState; html: () => string }
+  function dockDevices(d: Data): DockDevice[] {
+    const v = d.devices;
+    return [
+      ...v.kiosks.map((k) => ({ id: k.id, icon: 'kiosk', name: k.name, state: k.state, html: () => kioskHtml(d, k) })),
+      ...v.terminals.filter((t) => t.paired).map((t) => ({ id: t.id, icon: 'terminal', name: t.name, state: t.state, html: () => terminalHtml(d, t) })),
+      ...v.printers.map((p) => ({ id: p.id, icon: 'printer', name: p.name, state: p.state, html: () => printerHtml(p) })),
+      ...v.screens.filter((s) => !s.self).map((s) => ({ id: s.id, icon: 'kds', name: s.name, state: screenState(s), html: () => screenHtml(s) })),
+    ];
+  }
+
+  let dockPainted = '';
+  function drawDock(d: Data) {
+    const all = ui.bar ? dockDevices(d) : [];
+    const open = all.find((x) => x.id === ui.device);
+    if (!open) ui.device = null;
+    dock.hidden = !all.length;
+    const row = all
+      .map((x) => {
+        const trouble = x.state.level === 'bad' || x.state.level === 'warn';
+        return `<button class="db-dev${trouble ? ` prob ${x.state.level}` : ''}${x === open ? ' on' : ''}" data-device="${x.id}" aria-expanded="${x === open}" aria-label="${esc(x.name)}: ${esc(x.state.text)}">${svg(DEVICE_ICON[x.icon]!)}<span class="db-name">${esc(x.name)}</span>${trouble ? `<b>${esc(x.state.text)}</b>` : `<span class="kd-dot ${x.state.level}"></span>`}</button>`;
+      })
+      .join('');
+    const html = `<div class="db" role="group" aria-label="Devices">${row}</div>${open ? `<div class="km db-pop">${open.html()}</div>` : ''}`;
+    if (html === dockPainted) return;
+    // Keep a half-typed name across a live redraw.
+    const typed = dock.querySelector<HTMLInputElement>('[data-rename-input]');
+    const { value, focused } = { value: typed?.value, focused: typed === document.activeElement };
+    dockPainted = dock.innerHTML = html;
+    const input = dock.querySelector<HTMLInputElement>('[data-rename-input]');
+    if (input && value !== undefined) (input.value = value), focused && input.focus();
+    fitDock();
+  }
+
+  /** Names give way when they don't all fit: working devices shrink to their icon first, a problem keeps its words longest. */
+  function fitDock() {
+    const row = dock.querySelector<HTMLElement>('.db');
+    if (!row || dock.hidden) return;
+    row.classList.remove('tight', 'tighter');
+    for (const c of ['tight', 'tighter']) if (row.scrollWidth > row.clientWidth) row.classList.add(c);
+    const card = dock.querySelector<HTMLElement>('.db-pop');
+    const button = row.querySelector<HTMLElement>('.on');
+    if (!card || !button) return;
+    button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const at = dock.getBoundingClientRect();
+    const b = button.getBoundingClientRect();
+    card.style.left = `${Math.max(0, Math.min(at.width - card.offsetWidth, b.left - at.left + b.width / 2 - card.offsetWidth / 2))}px`;
+  }
+  window.addEventListener('resize', fitDock);
+  void document.fonts.ready.then(fitDock);
 
   // ---------- Ticket menu (•••) ----------
   function closePop() {
@@ -834,26 +891,8 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     toastTimer = window.setTimeout(() => (toastEl.hidden = true), 3000);
   }
 
-  // Browsers only allow sound after a touch: "Tap anywhere to continue" unlocks this, silently.
-  let audio: AudioContext | null = null;
-  function unlockAudio() {
-    try {
-      audio ??= new AudioContext();
-      void audio.resume();
-    } catch {
-      // No Web Audio: the KDS just stays silent.
-    }
-  }
-
-  /** New-order beep, on the audio unlocked by the first tap. */
-  function beep() {
-    if (!ui.sounds || !audio || audio.state !== 'running') return;
-    const osc = audio.createOscillator();
-    osc.frequency.value = 880;
-    osc.connect(audio.destination);
-    osc.start();
-    osc.stop(audio.currentTime + 0.25);
-  }
+  // Browsers only allow sound after a touch: "Tap anywhere to continue" unlocks these, silently.
+  const sounds = kitchenSounds();
 
   /** Run an action, show any error, and reload (the broadcast reloads every other screen too). */
   async function run(call: () => Promise<{ error?: { message: string }; data?: unknown }>, done?: string) {
@@ -869,18 +908,25 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     const t = e.target as HTMLElement;
     if (t.closest('[data-tap]')) {
       $('[data-tap]').hidden = true;
-      unlockAudio();
+      sounds.unlock();
       return;
     }
     if (t.closest('[data-shade]')) return closePop();
     const btn = t.closest<HTMLElement>('button');
     if (!btn) {
-      if (!t.closest('.km, select, input') && (ui.menu || ui.notes || ui.devices || ui.recent)) (ui.menu = ui.notes = ui.devices = ui.recent = false), (ui.renaming = ui.confirmRemove = null), draw();
+      if (!t.closest('.km, select, input') && (ui.menu || ui.notes || ui.devices || ui.recent || ui.device)) (ui.device = null), (ui.menu = ui.notes = ui.devices = ui.recent = false), (ui.renaming = ui.confirmRemove = null), draw();
       return;
     }
     const d = btn.dataset;
     const data = ui.data!;
     const orderId = btn.closest<HTMLElement>('[data-order]')?.dataset.order ?? ui.selected ?? '';
+    if (d.device) {
+      ui.device = ui.device === d.device ? null : d.device;
+      ui.menu = ui.notes = ui.devices = ui.recent = false;
+      ui.renaming = ui.confirmRemove = null;
+      return draw();
+    }
+    if (d.toggle) ui.device = null;
     if (d.toggle === 'menu') return (ui.menu = !ui.menu), (ui.notes = ui.devices = ui.recent = false), draw();
     if (d.toggle === 'notes' || 'openNotes' in d) return toggleNotes();
     if (d.do === 'clear-alerts') return run(() => actions.kds.clearAlerts());
@@ -902,10 +948,10 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     if (d.rename) {
       ui.renaming = d.rename;
       draw();
-      return barEl.querySelector<HTMLInputElement>('[data-rename-input]')?.focus();
+      return root.querySelector<HTMLInputElement>('[data-rename-input]')?.focus();
     }
     if (d.renameSave) {
-      const name = barEl.querySelector<HTMLInputElement>('[data-rename-input]')?.value.trim() ?? '';
+      const name = root.querySelector<HTMLInputElement>('[data-rename-input]')?.value.trim() ?? '';
       ui.renaming = null;
       return run(() => actions.kds.renameDevice({ id: d.renameSave!, name }), 'Renamed');
     }
@@ -937,7 +983,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
       return run(() => actions.kds.setAutoPrint({ brandId, on }), on ? 'New orders will print' : 'Auto-print off');
     }
     if (d.switch) {
-      const k = d.switch as 'sounds' | 'prices' | 'compact';
+      const k = d.switch as 'sounds' | 'prices' | 'compact' | 'bar';
       ui[k] = !ui[k];
       savePref(k, ui[k]);
       return draw();

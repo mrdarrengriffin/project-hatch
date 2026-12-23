@@ -44,9 +44,8 @@ One feature at a time, in this order (agreed 2026-12-18). New ideas join the end
     native speaker's check of the translations before real customers rely on them.
 4. **Test site on Cloudflare** (#43, D67): demo businesses on a test domain, simulated payments. Started early at the owner's request (2026-12-21): deployed with one demo business (`docs/deploy.md`). Open to tablets, printers and customers since 2026-12-23 (only the Console and the dev machine's addresses keep Cloudflare Access). Left: try a real printer and a kiosk tablet on it.
 5. **Receipt preview** (#53, D79): built 2026-12-23, for the owner to try. Left: compare it with a real print.
-6. **Device status live, and notifications** (#45, D80): notifications built 2026-12-23 (admin log, kitchen display cards
-    and list). Left: the alert sound and the device bar along the bottom of the kitchen display, waiting for the owner's
-    choice (labs).
+6. **Device status live, and notifications** (#45, D80, D82): built 2026-12-23 (admin log, kitchen display cards and
+    list, sounds, device bar), for the owner to try.
 7. **AI photos: looks and framings** (#15, D81): built 2026-12-23, for the owner to try. Left: photos for options.
 
 (#40, then #53, #45, #15: order agreed with the owner 2026-12-23.)

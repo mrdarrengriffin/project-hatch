@@ -109,6 +109,26 @@ input.kb-field { width: 9.5rem; }
 @keyframes ka-in { from { opacity: 0; transform: translateY(16px); } }
 @media (prefers-reduced-motion: reduce) { .ka-new, .ka-left { animation: none; } }
 
+/* Device bar (#45, D82): every device and how it is, as wide as it needs to be. Tap one for its details above it. */
+.kds-dock { position: relative; z-index: 4; flex: none; }
+.kds-dock[hidden] { display: none; }
+.db { display: flex; gap: 3px; width: fit-content; max-width: 100%; height: 48px; padding: 3px; overflow: auto hidden; scrollbar-width: none; background: var(--k-bar); border: 1px solid var(--k-line); border-radius: 12px; }
+.db-dev { flex: none; display: flex; align-items: center; gap: 8px; height: 100%; padding: 0 13px; border: 0; border-radius: 9px; background: none; color: var(--k-muted); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.db-dev svg { width: 18px; height: 18px; flex: none; }
+.db-dev .kd-dot { width: 9px; height: 9px; flex: none; }
+.db-dev.bad { --bg: var(--bad-bg); --ln: var(--bad-ln); --fg: var(--bad); }
+.db-dev.warn { --bg: var(--warn-bg); --ln: var(--warn-ln); --fg: var(--warn); }
+.db-dev.prob { background: var(--bg); box-shadow: inset 0 0 0 1px var(--ln); color: var(--k-ink); }
+.db-dev.prob b, .db-dev.prob svg { color: var(--fg); }
+.db-dev.on { outline: 2px solid var(--k-ink); outline-offset: -2px; }
+.db.tight .db-dev:not(.prob) { padding: 0 10px; }
+.db.tight .db-dev:not(.prob) .db-name, .db.tighter .db-name { display: none; }
+/* So crowded that the row scrolls: problems first, never off the edge. */
+.db.tighter .prob { order: -1; }
+.db-pop { top: auto; bottom: calc(100% + 8px); width: min(340px, 100%); padding: 0; }
+.db-pop .kd { margin: 0; padding: 14px; background: none; }
+.kds-dock:not([hidden]) ~ .kds-toast { bottom: 76px; }
+
 /* The list under the bell. */
 .km-notes { width: min(370px, calc(100vw - 24px)); padding: 14px; }
 .km-notes header { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; }
