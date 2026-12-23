@@ -51,7 +51,7 @@ One Astro 7 app, deployed as a single Cloudflare Worker, serves every tenant (tr
 One handler in `src/worker.ts`; each job runs on its own, and a failure goes to the problems log.
 - Expire unpaid orders, close shifts left open, expire unused pairing codes.
 - Refresh Square tokens, settle pending card refunds, read card machine health.
-- AI photo costs from the gateway, and discard AI results nobody chose.
+- AI photo costs from the gateway, and remove AI photos whose dish has a new photo.
 - Housekeeping: old sign-in failures and old problems.
 
 ### Reports

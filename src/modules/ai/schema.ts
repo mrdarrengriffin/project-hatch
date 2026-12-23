@@ -19,14 +19,15 @@ export const businessAi = sqliteTable('business_ai', {
 });
 
 /**
- * Ready: waiting for staff. Used: staff chose it. Discarded: staff kept their own. Refused: the photo check turned the
+ * Ready: made and kept, but not on the menu. Used: on the menu. Discarded: staff threw it away, or its dish has a new photo. Refused: the photo check turned the
  * photo away (only the check was paid for). Failed: the model didn't answer.
  */
 export type AiGenerationStatus = 'ready' | 'used' | 'discarded' | 'refused' | 'failed';
 
 /**
  * Every AI run for a business (issue #11): what it was for, which model, how it ended and what it cost, so the
- * Console can show usage and costs. A result waits in R2 (`result_key`) until staff use or discard it.
+ * Console can show usage and costs. A photo is kept in R2 (`result_key`) until staff
+ * discard it: each dish has one at most (D83).
  */
 export const aiGenerations = sqliteTable(
   'ai_generations',
@@ -47,10 +48,12 @@ export const aiGenerations = sqliteTable(
     /** A piece lost to a bad background removal was filled in: a guess, so staff must say they've compared it. */
     repaired: integer('repaired', { mode: 'boolean' }).notNull().default(false),
     status: text('status').$type<AiGenerationStatus>().notNull(),
-    /** Why it was refused or failed, as shown to staff. */
+    /** Shown to staff: why it was refused or failed, or notes on a photo (one a line). */
     message: text('message'),
     sourceKey: text('source_key'),
     resultKey: text('result_key'),
+    /** The browser has finished it (cut-outs trimmed and centred); until then `result_key` is as the model made it. */
+    finished: integer('finished', { mode: 'boolean' }).notNull().default(false),
     /** The AI Gateway log entries of every request (check and enhance), for their costs. */
     logIds: text('log_ids', { mode: 'json' }).$type<string[]>().notNull().default([]),
     /** What the requests cost us, in millionths of a US dollar (the gateway bills in dollars); null until known. */

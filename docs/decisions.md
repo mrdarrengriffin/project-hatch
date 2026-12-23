@@ -1045,14 +1045,15 @@ Agreed 2026-12-23 (#45; labs: admin option A, toasts B, shade 1).
 ### D81. Photo looks: a background and a framing, one choice for the whole menu
 Agreed 2026-12-23 (#15; lab option A, then a paid test: `docs/ai-photos.md`, "Looks and framings").
 - **Eight backgrounds** (white table, white background, no background, oak table, dark slate, pale stone, at the truck,
-  picnic table) **and six framings** (centred, close in, to one side, table setting, front on, from above). One pair is
+  picnic table) **and four framings** (centred, looking up, table setting, from above; close in, to one side and front on
+  were dropped the same day: they looked like centred, or weren't wanted). One pair is
   the menu's look, so the menu looks like one set; a single dish can be made differently on its own page. A business that
   hasn't chosen gets a white table, centred: the dish sits on something rather than floating.
 - **The model stays the Console's choice**, per business. Nano Banana 3 is the starting default (it was FLUX.2 max); all
   four are still offered, with what the tests found. "No background" is offered only where the model can do it.
 - **The photo check is now Claude Haiku 5.5** (was Llama 4 Scout, which missed food erased by a bad background removal).
   It turns away photos that are dark *and* blurry, and says when a framing won't suit a dish: From above is for bowls,
-  Front on isn't for food inside a box. Those are centred, and staff are told why.
+  Looking up isn't for food inside a box or photographed from above. Those are centred, and staff are told why.
 - **A repaired cut-out is a guess**, so staff must tick that they've compared the two before using it; the server checks.
 - **Example photos are our own** (public domain), never a business's.
 - **Every photo made costs money**, so Menu photos has a button on each one; doing them all is a second choice that says how
@@ -1067,3 +1068,12 @@ Agreed 2026-12-23 (#45, from the labs).
 - **Device bar:** a slim row along the bottom with every kiosk, card machine, printer and other kitchen display, only as
   wide as it needs to be, on the left. A problem says what's wrong; working devices shrink to icons when it's tight. Tap
   one for the same details and buttons as Devices. On by default; each screen can switch it off in its menu.
+
+### D83. Each dish keeps one AI photo
+The owner, 2026-12-23 (#15). Replaces "use it or lose it": a result nobody chose was deleted within a day, and couldn't be
+found again once the page was closed.
+- **One AI photo per dish**, kept until staff discard it, beside their own. They switch between the two at any time. To
+  make another they discard the one that's there, so nobody piles up twenty paid-for versions.
+- **It's kept from the moment it's made**, even if they leave the page meanwhile. The browser's finishing (trimming a
+  cut-out) is done then, or the next time someone opens the page.
+- **A new photo of the dish** drops the AI one made from the old photo.

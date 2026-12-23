@@ -140,11 +140,11 @@ The 11 photos plus two made blurry on purpose, three Cloudflare vision models, o
 
 ## As built (2026-12-18, D52)
 
-- **Item page:** "Enhance photo" under the photo (only when the Console has AI photos on and the item has a photo).
-  The result shows beside the staff's photo with **Use this photo** / **Keep my photo**; once used, **Restore original
-  photo** puts their own back. Enhancing again always starts from their own photo.
-- **Enhance all photos** (`/admin/items/photos`, linked from Items when any photo hasn't been enhanced): every such
-  item, one at a time; each result can be used or kept as soon as it arrives. A refused photo shows why.
+- **Item page:** "AI photo" under the photo (only when the Console has AI photos on and the item has a photo). It shows
+  staff's own photo and the dish's AI photo side by side (D83): **Enhance photo** makes one, **Use this one** switches
+  between them, **Discard AI photo** makes room for another. It always starts from their own photo.
+- **Menu photos** (`/admin/items/photos`, linked from Items): the look for the whole menu, then the same two photos for
+  every dish. One at a time, or all the missing ones after asking. A refused photo shows why.
 - **Code:** prompts `src/modules/ai/photos/prompts.ts` (copied from below; change both), the check and size
   `check.ts`, the looks `looks.ts`, each model's request body `requests.ts`, the flow `service.ts`, finishing `src/client/finish-photo.ts`.
 - **Finishing in the browser:** the models' "pure white" comes back at about 253, which showed as a box against the
@@ -167,6 +167,11 @@ About 150 pictures across six rounds, scored by eye:
 - **Only add a line when the photo needs it.** Lines about cut-outs, softness and repairs go in only when the photo check
   says so; left in for every photo, they caused the faults they describe.
 - **Moving the camera makes the model guess.** From above kept every piece in a bowl but invented chips on a tray.
+- **Looking up needs its own prompt.** With "keep the meal identical, same position and shape", the background moved and
+  the food didn't, however the camera was described. It works when the camera comes first and the food may be redrawn from
+  there, with its ingredients, amounts and order fixed. 19 pictures: burgers and stacks tower, with every layer kept, on
+  both Nano Banana 3 and FLUX 3.1. Food in a tray hardly changes, and a heap photographed from above gets rearranged, so
+  those are centred instead.
 - **Dark and blurry together can't be fixed:** carrot became tomato. Slightly blurry alone sharpens well.
 - **White table** needed the wall and table described separately, a visible shadow asked for, and "never grey, cream or
   blue". Then it was right first time on all three models tried.

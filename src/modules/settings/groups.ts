@@ -202,8 +202,9 @@ export const photoSettings = defineGroup({
   label: 'Menu photos',
   scopes: ['account'],
   schema: z.object({
-    look: z.enum(LOOK_IDS).default('white-table'),
-    framing: z.enum(FRAMING_IDS).default('centre'),
+    // One saved before it was taken away falls back.
+    look: z.enum(LOOK_IDS).default('white-table').catch('white-table'),
+    framing: z.enum(FRAMING_IDS).default('centre').catch('centre'),
   }),
 });
 

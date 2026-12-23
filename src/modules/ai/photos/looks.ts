@@ -8,7 +8,7 @@ import type { AiModel } from '../catalogue';
 export const LOOK_IDS = ['white-table', 'white', 'none', 'oak', 'slate', 'stone', 'truck', 'picnic'] as const;
 export type LookId = (typeof LOOK_IDS)[number];
 
-export const FRAMING_IDS = ['centre', 'close', 'side', 'table', 'front', 'above'] as const;
+export const FRAMING_IDS = ['centre', 'low', 'table', 'above'] as const;
 export type FramingId = (typeof FRAMING_IDS)[number];
 
 export interface Look {
@@ -26,21 +26,19 @@ export interface Look {
 
 export const LOOKS: readonly Look[] = [
   { id: 'white-table', name: 'White table', help: 'Bright and clean, sitting on a white table with a soft shadow.', cutout: false, not: [] },
-  { id: 'white', name: 'White background', help: 'Plain white with no shadow, like a menu board.', cutout: true, not: ['table', 'front', 'above'] },
-  { id: 'none', name: 'No background', help: 'Just the dish. Your kiosk’s own colour shows behind it.', cutout: true, not: ['table', 'front', 'above'] },
+  { id: 'white', name: 'White background', help: 'Plain white with no shadow, like a menu board.', cutout: true, not: ['low', 'table', 'above'] },
+  { id: 'none', name: 'No background', help: 'Just the dish. Your kiosk’s own colour shows behind it.', cutout: true, not: ['low', 'table', 'above'] },
   { id: 'oak', name: 'Oak table', help: 'A light wooden table and a plain, warm wall.', cutout: false, not: [] },
   { id: 'slate', name: 'Dark slate', help: 'Dark and moody. Best for bright food in pale boxes.', cutout: false, not: [] },
   { id: 'stone', name: 'Pale stone', help: 'Light grey and airy.', cutout: false, not: [] },
-  { id: 'truck', name: 'At the truck', help: 'On a serving counter, with a food truck blurred behind.', cutout: false, not: ['close', 'table', 'above'] },
-  { id: 'picnic', name: 'Picnic table', help: 'Outdoors on wooden planks, with grass behind.', cutout: false, not: ['close', 'above'] },
+  { id: 'truck', name: 'At the truck', help: 'On a serving counter, with a food truck blurred behind.', cutout: false, not: ['table', 'above'] },
+  { id: 'picnic', name: 'Picnic table', help: 'Outdoors on wooden planks, with grass behind.', cutout: false, not: ['above'] },
 ];
 
 export const FRAMINGS: readonly { id: FramingId; name: string; help: string }[] = [
   { id: 'centre', name: 'Centred', help: 'In the middle, with space all round. Works for everything.' },
-  { id: 'close', name: 'Close in', help: 'The food fills the picture.' },
-  { id: 'side', name: 'To one side', help: 'Smaller, on the right, with calm empty space beside it.' },
+  { id: 'low', name: 'Looking up', help: 'From down low, so the food towers over you. For burgers and stacks.' },
   { id: 'table', name: 'Table setting', help: 'Seen from a seat at the table, with a napkin and wooden fork.' },
-  { id: 'front', name: 'Front on', help: 'Low and level, to show height. For burgers, stacks and wraps.' },
   { id: 'above', name: 'From above', help: 'Looking straight down. For bowls.' },
 ];
 
@@ -78,14 +76,14 @@ export interface DishView {
 
 /**
  * The framing for one dish: moving the camera makes the model guess at what the photo didn't show, so From above is
- * only for bowls (it invented chips on a tray) and Front on isn't for food inside a box or seen from above. Those are
+ * only for bowls (it invented chips on a tray) and Looking up isn't for food inside a box or seen from above. Those are
  * centred instead, and `why` tells the owner.
  */
 export function framingFor(framing: FramingId, dish: DishView | null): { framing: FramingId; why: string | null } {
   if (framing === 'above' && dish && !dish.bowl && dish.angle !== 'above') {
     return { framing: 'centre', why: 'From above only works for bowls, so this one is centred.' };
   }
-  if (framing === 'front' && dish?.openTop) return { framing: 'centre', why: 'Front on would hide the food behind its container, so this one is centred.' };
-  if (framing === 'front' && dish?.angle === 'above') return { framing: 'centre', why: 'This photo was taken from above, so its front can’t be shown. It’s centred instead.' };
+  if (framing === 'low' && dish?.openTop) return { framing: 'centre', why: 'Looking up would hide the food behind its container, so this one is centred.' };
+  if (framing === 'low' && dish?.angle === 'above') return { framing: 'centre', why: 'This photo was taken from above, so its side can’t be shown. It’s centred instead.' };
   return { framing, why: null };
 }

@@ -11,4 +11,7 @@ export const exports = {
   },
 };
 
+/** Work that outlives a request: the test awaits what it needs itself. */
+export const waitUntil = () => {};
+
 export class DurableObject {}

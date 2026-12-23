@@ -10,7 +10,7 @@ import { formatPence } from '~/modules/catalogue/pricing/price-basket';
 import { BADGES } from '~/modules/catalogue/labels';
 import { priceNow } from '~/modules/catalogue/sale';
 import { aiFeature } from '~/modules/ai/service';
-import { FEATURE as AI_PHOTOS } from '~/modules/ai/photos/service';
+import { aiPhotosFor, FEATURE as AI_PHOTOS } from '~/modules/ai/photos/service';
 
 /**
  * The shared catalogue (#28): every item in one list, by category in kiosk order, with tabs for a category and a
@@ -32,7 +32,8 @@ if (redirect) return Astro.redirect(redirect);
 const ctx = ctxFrom(Astro.locals);
 const [cats, items, aiPhotos, soldOutIds] = await Promise.all([listCategories(ctx), listItems(ctx), aiFeature(ctx, AI_PHOTOS), soldOutItemIds(ctx)]);
 const skipped = Astro.url.searchParams.get('skipped');
-const toEnhance = aiPhotos ? items.filter((i) => i.imageKey && !i.originalImageKey).length : 0;
+const madePhotos = aiPhotos ? await aiPhotosFor(ctx, items) : null;
+const toEnhance = madePhotos ? items.filter((i) => i.imageKey && !madePhotos.has(i.id)).length : 0;
 const now = Date.now();
 const range = (p: number[]) => (Math.min(...p) === Math.max(...p) ? formatPence(p[0]!) : `${formatPence(Math.min(...p))}–${formatPence(Math.max(...p))}`);
 const rows = items.map((i) => {
@@ -59,8 +60,8 @@ const soldOutCount = rows.filter((r) => r.out).length;
     aiPhotos && items.some((i) => i.imageKey) && (
       <div class="panel enhance">
         <AdminIcon name="ai" />
-        <span>{toEnhance ? `${toEnhance} ${toEnhance === 1 ? 'photo hasn’t' : 'photos haven’t'} been enhanced yet.` : 'Every photo has been enhanced.'}</span>
-        <a class="btn btn-sm" href="/admin/items/photos">{toEnhance ? 'Enhance photos' : 'Change the look'}</a>
+        <span>{toEnhance ? `${toEnhance} ${toEnhance === 1 ? 'dish has' : 'dishes have'} no AI photo yet.` : 'Every dish with a photo has an AI photo.'}</span>
+        <a class="btn btn-sm" href="/admin/items/photos">Menu photos</a>
       </div>
     )
   }

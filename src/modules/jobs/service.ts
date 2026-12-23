@@ -150,8 +150,8 @@ export const JOBS: readonly Job[] = [
   },
   {
     id: 'discard-ai-photos',
-    name: 'Discard unchosen AI photos',
-    description: 'AI photos staff didn’t use or discard within a day are removed.',
+    name: 'Remove leftover AI photos',
+    description: 'AI photos made from a photo that’s since been replaced or removed.',
     run: (db) => discardStaleResults(db),
     summary: counted('AI photo', 'AI photos', 'discarded'),
   },

@@ -1,6 +1,6 @@
-import { and, eq, gt, isNull, lt, ne } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import { env } from 'cloudflare:workers';
-import { aiGenerations, type AiGenerationStatus } from '~/db/schema';
+import { aiGenerations, items, type AiGenerationStatus } from '~/db/schema';
 import type { Ctx } from '~/server/context';
 import type { Db } from '~/server/db';
 import { AppError, notFound } from '~/server/errors';
@@ -9,10 +9,10 @@ import { getItem, setItemPhotos } from '~/modules/catalogue/service';
 import { getSettings, saveOverrides } from '~/modules/settings/service';
 import { photoSettings } from '~/modules/settings/groups';
 import { checkAiAllowance, aiFeature } from '../service';
-import type { AiModel } from '../catalogue';
+import { findModel, type AiModel } from '../catalogue';
 import { fetchResultImage, requestCost, runModel } from '../gateway';
 import { CHECK_MODEL, imageSize, parseCheck, planFor } from './check';
-import { usableLook, type FramingId, type LookId, type PhotoLook } from './looks';
+import { FRAMING_IDS, LOOK_IDS, lookName, usableLook, type PhotoLook } from './looks';
 import { CLOSEUP_PROMPT, scenePrompt, studioPrompt } from './prompts';
 import { answerText } from '../translate/prompt';
 import { checkInput, dataUri, editInput, findImage } from './requests';
@@ -20,26 +20,72 @@ import { log } from '~/server/log';
 
 /**
  * AI menu photos (issue #11, `docs/ai-photos.md`): check the photo, enhance it with the business's model, then staff
- * use or discard the result. The original is always kept and can be restored.
+ * switch between it and their own photo, or discard it (D83). Their own is always kept.
  */
 
 export const FEATURE = 'menu-photos';
 
-export type EnhanceResult =
-  | { refused: string }
-  | {
-      id: string;
-      before: string;
-      after: string;
-      prompt: 'studio' | 'scene' | 'closeup';
-      transparent: boolean;
-      look: LookId;
-      framing: FramingId;
-      /** What staff should know, e.g. why it isn't framed as asked. */
-      notes: string[];
-      /** A missing piece was filled in, so staff must compare the two before using it. */
-      repaired: boolean;
-    };
+type Item = typeof items.$inferSelect;
+type AiGeneration = typeof aiGenerations.$inferSelect;
+
+/** The dish's AI photo, as pages and the browser get it. One per dish (D83): it's kept until staff discard it. */
+export interface AiPhoto {
+  id: string;
+  url: string;
+  /** False until the browser has finished it: it does that as soon as it sees one. */
+  finished: boolean;
+  /** How to finish it: a cut-out is trimmed and centred, the rest only re-encoded. */
+  finish: { studio: boolean; transparent: boolean; noBackground: boolean };
+  /** "Oak table, centred"; null on older ones. */
+  look: string | null;
+  /** What staff should know, e.g. why it isn't framed as asked. */
+  notes: string[];
+  /** A missing piece was filled in, and nobody has said yet that they compared the two. */
+  compare: boolean;
+  /** Customers see this one; otherwise they see staff's own photo. */
+  onMenu: boolean;
+}
+export type EnhanceResult = { refused: string } | AiPhoto;
+
+type Dish = Pick<Item, 'id' | 'imageKey' | 'originalImageKey'>;
+const ownPhoto = (item: Pick<Dish, 'imageKey' | 'originalImageKey'>) => item.originalImageKey ?? item.imageKey;
+/** Photos that are kept: on the menu or not. */
+const kept = (ctx: Ctx, itemId?: string) =>
+  and(
+    eq(aiGenerations.tenantId, ctx.tenantId),
+    eq(aiGenerations.feature, FEATURE),
+    inArray(aiGenerations.status, ['ready', 'used']),
+    isNotNull(aiGenerations.resultKey),
+    itemId ? eq(aiGenerations.subjectId, itemId) : undefined,
+  );
+
+function aiPhoto(gen: AiGeneration, item: Dish): AiPhoto {
+  const studio = gen.prompt === 'studio';
+  // Older runs may have a framing that's since been taken away.
+  const known = gen.look && gen.framing && LOOK_IDS.includes(gen.look) && FRAMING_IDS.includes(gen.framing);
+  return {
+    id: gen.id,
+    url: imageUrl(gen.resultKey)!,
+    finished: gen.finished,
+    finish: { studio, transparent: studio && !!findModel('image-edit', gen.model)?.transparent, noBackground: gen.look === 'none' },
+    look: known ? lookName({ look: gen.look!, framing: gen.framing! }) : null,
+    notes: gen.message?.split('\n') ?? [],
+    compare: gen.repaired && !gen.decidedAt,
+    onMenu: item.imageKey === gen.resultKey,
+  };
+}
+
+/** The AI photo of each of these dishes that has one. One made from a photo that's since been replaced doesn't count. */
+export async function aiPhotosFor(ctx: Ctx, dishes: Dish[]): Promise<Map<string, AiPhoto>> {
+  const byId = new Map(dishes.map((d) => [d.id, d]));
+  const gens = await ctx.db.select().from(aiGenerations).where(kept(ctx, dishes.length === 1 ? dishes[0]!.id : undefined)).orderBy(aiGenerations.createdAt);
+  const out = new Map<string, AiPhoto>();
+  for (const g of gens) {
+    const dish = byId.get(g.subjectId);
+    if (dish && g.sourceKey === ownPhoto(dish)) out.set(dish.id, aiPhoto(g, dish));
+  }
+  return out;
+}
 
 /** The look this business's photos are made in, as its model can make it. */
 export async function menuLook(ctx: Ctx, model: AiModel): Promise<PhotoLook> {
@@ -55,15 +101,16 @@ export async function saveMenuLook(ctx: Ctx, chosen: PhotoLook): Promise<void> {
 
 /**
  * Enhance an item's photo, in the menu's look or `just` for this dish: always from the staff's own photo, never an
- * enhanced one. Nothing changes until staff choose.
+ * enhanced one. A dish has one AI photo at a time, so staff discard it before making another. The menu doesn't change.
  */
 export async function enhanceItemPhoto(ctx: Ctx, itemId: string, just?: PhotoLook): Promise<EnhanceResult> {
   const model = await aiFeature(ctx, FEATURE);
   if (!model) throw new AppError('AI photos aren’t turned on for this business.', 'forbidden');
-  await checkAiAllowance(ctx);
   const item = await getItem(ctx, itemId);
   if (!item) throw notFound('Item');
-  const sourceKey = item.originalImageKey ?? item.imageKey;
+  if ((await aiPhotosFor(ctx, [item])).size) throw new AppError('This dish already has an AI photo. Discard it first to make a new one.', 'conflict');
+  await checkAiAllowance(ctx);
+  const sourceKey = ownPhoto(item);
   const source = sourceKey ? await env.MEDIA.get(sourceKey) : null;
   if (!sourceKey || !source) throw new AppError('Add a photo first, then enhance it.');
   const bytes = new Uint8Array(await source.arrayBuffer());
@@ -112,62 +159,67 @@ export async function enhanceItemPhoto(ctx: Ctx, itemId: string, just?: PhotoLoo
     await record('failed', { prompt: plan.prompt, message: 'The photo service didn’t return a photo.', logIds });
     throw e instanceof AppError ? e : new AppError('The photo couldn’t be enhanced this time. Please try again.');
   }
-  const id = await record('ready', { prompt: plan.prompt, framing, repaired, resultKey, logIds });
-  return { id, before: imageUrl(sourceKey)!, after: imageUrl(resultKey)!, prompt: plan.prompt, transparent, look: wanted.look, framing, notes, repaired };
+  const id = await record('ready', { prompt: plan.prompt, framing, repaired, resultKey, logIds, message: notes.join('\n') || null });
+  const gen = await ctx.db.query.aiGenerations.findFirst({ where: and(kept(ctx, item.id), eq(aiGenerations.id, id)) });
+  return aiPhoto(gen!, item);
 }
 
-async function readyGeneration(ctx: Ctx, id: string) {
-  const gen = await ctx.db.query.aiGenerations.findFirst({
-    where: and(eq(aiGenerations.tenantId, ctx.tenantId), eq(aiGenerations.id, id), eq(aiGenerations.status, 'ready')),
-  });
-  if (!gen) throw new AppError('This result has already been used or discarded. Enhance the photo again.', 'not_found');
-  return gen;
+/** The dish and its AI photo, or an error staff can act on. */
+async function dishAndPhoto(ctx: Ctx, itemId: string) {
+  const item = await getItem(ctx, itemId);
+  if (!item) throw notFound('Item');
+  const photo = (await aiPhotosFor(ctx, [item])).get(item.id);
+  const gen = photo && (await ctx.db.query.aiGenerations.findFirst({ where: and(kept(ctx, item.id), eq(aiGenerations.id, photo.id)) }));
+  if (!gen) throw new AppError('This dish’s AI photo is no longer there. Load the page again.', 'not_found');
+  return { item, gen };
 }
 
-const decide = (ctx: Ctx, id: string, status: AiGenerationStatus) =>
+/** Keep the photo as the browser finished it, in place of the model's own. Two pages may both finish it: the first counts. */
+export async function finishItemPhoto(ctx: Ctx, itemId: string, generationId: string, finished: File): Promise<AiPhoto> {
+  const { item, gen } = await dishAndPhoto(ctx, itemId);
+  if (gen.id !== generationId || gen.finished) return aiPhoto(gen, item);
+  const key = await storeImage(env.MEDIA, ctx.tenantId, finished);
+  const done = await ctx.db
+    .update(aiGenerations)
+    .set({ resultKey: key, finished: true })
+    .where(and(kept(ctx, item.id), eq(aiGenerations.id, gen.id), eq(aiGenerations.finished, false)))
+    .returning();
+  await deleteImages(env.MEDIA, [done.length ? gen.resultKey : key]);
+  return done.length ? aiPhoto(done[0]!, item) : aiPhoto((await dishAndPhoto(ctx, itemId)).gen, item);
+}
+
+const mark = (ctx: Ctx, id: string, status: AiGenerationStatus) =>
   ctx.db
     .update(aiGenerations)
-    .set({ status, resultKey: null, decidedAt: new Date() })
+    .set({ status, decidedAt: new Date() })
     .where(and(eq(aiGenerations.tenantId, ctx.tenantId), eq(aiGenerations.id, id)));
 
-/**
- * Staff chose the result. `finished` is it after the browser's finishing (trimmed, centred, cleaned): it becomes the
- * item's photo, and the staff's own photo is kept as the original.
- */
-export async function useItemPhoto(ctx: Ctx, generationId: string, finished: File, compared = false): Promise<{ itemId: string }> {
-  const gen = await readyGeneration(ctx, generationId);
-  if (gen.repaired && !compared) throw new AppError('Compare it with your own photo first, then tick the box.');
-  const item = await getItem(ctx, gen.subjectId);
-  if (!item) throw notFound('Item');
-  const original = item.originalImageKey ?? item.imageKey;
-  if (original !== gen.sourceKey) throw new AppError('The photo changed after this was made. Enhance it again.', 'conflict');
-  const key = await storeImage(env.MEDIA, ctx.tenantId, finished);
-  try {
-    await setItemPhotos(ctx, item.id, { imageKey: key, originalImageKey: original });
-  } catch (e) {
-    await deleteImages(env.MEDIA, [key]);
-    throw e;
-  }
-  await decide(ctx, gen.id, 'used');
-  // The enhanced photo it replaces (if one was in use) and the unfinished result.
-  await deleteImages(env.MEDIA, [item.originalImageKey ? item.imageKey : null, gen.resultKey]);
-  return { itemId: item.id };
+/** Show customers the AI photo. Staff's own is kept, and they can switch back whenever they like. */
+export async function useItemPhoto(ctx: Ctx, itemId: string, compared = false): Promise<void> {
+  const { item, gen } = await dishAndPhoto(ctx, itemId);
+  if (item.imageKey === gen.resultKey) return;
+  if (!gen.finished) throw new AppError('The photo isn’t quite ready. Load the page again.', 'conflict');
+  if (gen.repaired && !gen.decidedAt && !compared) throw new AppError('Compare it with your own photo first, then tick the box.');
+  await setItemPhotos(ctx, item.id, { imageKey: gen.resultKey, originalImageKey: ownPhoto(item) });
+  await mark(ctx, gen.id, 'used');
 }
 
-/** Staff kept their own photo. */
-export async function discardItemPhoto(ctx: Ctx, generationId: string): Promise<void> {
-  const gen = await readyGeneration(ctx, generationId);
-  await decide(ctx, gen.id, 'discarded');
-  await deleteImages(env.MEDIA, [gen.resultKey]);
-}
-
-/** Back to the staff's own photo; the enhanced one is deleted. */
+/** Show customers staff's own photo. The AI one is kept. */
 export async function restoreItemPhoto(ctx: Ctx, itemId: string): Promise<void> {
   const item = await getItem(ctx, itemId);
   if (!item) throw notFound('Item');
-  if (!item.originalImageKey) throw new AppError('This item is already showing its original photo.');
+  if (!item.originalImageKey) return;
+  const gen = await ctx.db.query.aiGenerations.findFirst({ where: and(kept(ctx, item.id), eq(aiGenerations.resultKey, item.imageKey!)) });
   await setItemPhotos(ctx, item.id, { imageKey: item.originalImageKey, originalImageKey: null });
-  await deleteImages(env.MEDIA, [item.imageKey]);
+  if (gen) await mark(ctx, gen.id, 'ready');
+}
+
+/** Throw the AI photo away, so another can be made. If it was on the menu, staff's own goes back. */
+export async function discardItemPhoto(ctx: Ctx, itemId: string): Promise<void> {
+  await restoreItemPhoto(ctx, itemId);
+  const gone = await ctx.db.select({ key: aiGenerations.resultKey }).from(aiGenerations).where(kept(ctx, itemId));
+  await ctx.db.update(aiGenerations).set({ status: 'discarded', resultKey: null, decidedAt: new Date() }).where(kept(ctx, itemId));
+  await deleteImages(env.MEDIA, gone.map((g) => g.key));
 }
 
 // ---------- Housekeeping (cron, across businesses) ----------
@@ -191,12 +243,20 @@ export async function fillAiCosts(db: Db): Promise<number> {
   return filled;
 }
 
-/** Results nobody chose within a day (the page was closed) are discarded, so R2 doesn't fill with them. */
+/** AI photos whose dish has a new photo, or none, or is gone: they show food that isn't in use, so they're removed. */
 export async function discardStaleResults(db: Db): Promise<number> {
   const stale = await db
     .select({ id: aiGenerations.id, resultKey: aiGenerations.resultKey })
     .from(aiGenerations)
-    .where(and(eq(aiGenerations.status, 'ready'), lt(aiGenerations.createdAt, new Date(Date.now() - 24 * HOUR))))
+    .leftJoin(items, and(eq(items.id, aiGenerations.subjectId), eq(items.tenantId, aiGenerations.tenantId)))
+    .where(
+      and(
+        eq(aiGenerations.feature, FEATURE),
+        inArray(aiGenerations.status, ['ready', 'used']),
+        isNotNull(aiGenerations.resultKey),
+        sql`coalesce(${items.originalImageKey}, ${items.imageKey}) is not ${aiGenerations.sourceKey}`,
+      ),
+    )
     .limit(100);
   for (const row of stale) {
     await db.update(aiGenerations).set({ status: 'discarded', resultKey: null, decidedAt: new Date() }).where(eq(aiGenerations.id, row.id));

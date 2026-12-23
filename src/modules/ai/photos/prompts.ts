@@ -64,13 +64,24 @@ const SCENES: Record<Exclude<LookId, 'white' | 'none'>, string> = {
   picnic: 'SCENE: the dish stands on a clean, dry, weathered wooden picnic table with wide planks, outdoors. Well behind it, strongly blurred, is green grass and foliage. The green stays in the background and does not tint the food. The dish casts one soft shadow on the planks towards the front right and sits firmly on it.',
 };
 
-const COMPOSITIONS: Record<FramingId, string> = {
+const COMPOSITIONS: Record<Exclude<FramingId, 'low'>, string> = {
   centre: 'COMPOSITION: the same camera height and tilt as the original photo, held level. The whole dish sits in the centre of a square picture and fills about 80% of its width, with clear space between the whole container and every edge of the picture. The dish is the only thing on the surface.',
-  close: 'COMPOSITION: the same camera height and tilt as the original photo, held level, moved closer. The food fills a square picture almost edge to edge. The rim of the container may run slightly out of the picture at the left and right; all of the food is inside it. The dish is the only thing on the surface.',
-  side: 'COMPOSITION: the same camera height and tilt as the original photo, held level, from further back. In a square picture, the whole dish is small and sits to the right: it is about half as wide as the picture, and its middle is two thirds of the way across. The left third of the picture is calm, empty surface and background. The dish is the only thing on the surface.',
   table: 'COMPOSITION: a three-quarter view, the camera looking down at about 40 degrees, as someone sitting at the table sees their meal. In a square picture, the whole dish sits slightly left of centre and fills about 60% of the width. To its right, partly out of the picture and clear of the dish, lie one folded plain off-white paper napkin and one plain wooden fork at true size. Only the camera has moved: every piece of food stays where it is in the dish. Parts the original photo did not show are the same container or the same food carried on plainly.',
-  front: 'COMPOSITION: a low, front-on view, the camera level with the middle of the food and tilted down only about 10 degrees, so its height and layers show. In a square picture, the whole dish sits in the centre and fills about 70% of the width. The layers keep the same order, number and thickness. The dish is the only thing on the surface. Only the camera has moved: every piece of food stays where it is in the dish. Parts the original photo did not show are the same container or the same food carried on plainly.',
   above: 'COMPOSITION: a flat lay, the camera directly above, looking straight down. The surface fills the whole square picture behind the dish. The container\'s outline is a true circle or rectangle, in the centre, and fills about 75% of the width. The dish is the only thing on the surface. Only the camera has moved: every piece of food stays where it is in the dish. Parts the original photo did not show are the same container or the same food carried on plainly.',
+};
+
+/**
+ * Looking up needs its own prompt: with the "keep it identical" words the camera moved and the food didn't. So the camera
+ * comes first, and the food may be redrawn from there while its ingredients, amounts and order stay.
+ */
+const LOW = {
+  camera:
+    "Photograph this meal again from a completely different camera position: a worm's-eye view, looking UP at it.\n\nNEW CAMERA POSITION, obviously different from the original at a glance. The camera lies on the table right in front of the food, lower than its base, pointing upwards at about 30 degrees, with a 20mm wide-angle lens almost touching the food. The food towers overhead like a skyscraper. We see the underside of whatever overhangs: the underneath of the top layer, the bottom of the filling, the lower edge of the base. The top surface is out of sight. The base is close and wide; the food tapers as it rises, and its top is small and far away.",
+  keep: 'SAME MEAL: the same ingredients, toppings and sauces, in the same amounts, the same order and the same colours, in the same container or none. Nothing added, removed, swapped or repeated: the same number of layers, each the same thickness. What changes is how it looks from the new camera position: outlines, overlaps and perspective are redrawn as they would really appear from there. Parts the original photo did not show are the same food carried on plainly. Everything else in the original (hands, worktop, cutlery, other dishes) is gone.',
+  table: 'The table edge is a thin strip at the very bottom of the picture; most of the background is what is above and behind the food.',
+  light: 'The background is lit as brightly as the scene describes: a white wall stays fresh, bright white right up to the top of the picture, never grey or darker at the corners.',
+  finish:
+    'Square picture, the food centred, filling about 85% of the height, nothing cut off. It looks like a real, unretouched photograph of this meal: crisp natural texture, all of the food in focus, background softly blurred. No lettering, logos, people or other food.',
 };
 
 /** Added only when the photo check says so. */
@@ -92,9 +103,12 @@ export interface PhotoFaults {
 /** The prompt for a scene: what stays, the light, any fault to put right, the scene, the framing, the finish. */
 export function scenePrompt({ look, framing }: PhotoLook, faults: PhotoFaults): string {
   if (look === 'white' || look === 'none') throw new Error(`${look} is a cut-out, not a scene`);
-  return [KEEP, LIGHT, faults.blankWhite && CUT_OUT, faults.missing && repair(faults.missing), faults.soft && SOFT, SCENES[look], COMPOSITIONS[framing], CAMERA]
-    .filter(Boolean)
-    .join('\n\n');
+  const faulty = [faults.blankWhite && CUT_OUT, faults.missing && repair(faults.missing), faults.soft && SOFT];
+  const parts =
+    framing === 'low'
+      ? [LOW.camera, LOW.keep, ...faulty, SCENES[look], LOW.table, `${LIGHT} ${LOW.light}`, LOW.finish]
+      : [KEEP, LIGHT, ...faulty, SCENES[look], COMPOSITIONS[framing], CAMERA];
+  return parts.filter(Boolean).join('\n\n');
 }
 
 /**

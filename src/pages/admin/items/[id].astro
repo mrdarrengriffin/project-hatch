@@ -15,7 +15,7 @@ import { formatPence } from '~/modules/catalogue/pricing/price-basket';
 import { getItem, itemLists, soldOutItemIds, itemOverrides, listCategories, listModifierLists, listTaxRates } from '~/modules/catalogue/service';
 import { listIngredients, recipesFor } from '~/modules/inventory/service';
 import { aiFeature } from '~/modules/ai/service';
-import { FEATURE as AI_PHOTOS, menuLook } from '~/modules/ai/photos/service';
+import { aiPhotosFor, FEATURE as AI_PHOTOS, menuLook } from '~/modules/ai/photos/service';
 import { recipeCost } from '~/modules/inventory/stock';
 import { hasFeature } from '~/modules/features/service';
 
@@ -35,7 +35,6 @@ const { redirect, problem } = afterActions(Astro, [
   [actions.menu.moveLinkedList, null],
   [actions.menu.setListRules, 'saved'],
   [actions.menu.setOverride, 'saved'],
-  [actions.menu.restorePhoto, 'saved'],
 ]);
 if (redirect) return Astro.redirect(redirect);
 
@@ -304,7 +303,7 @@ const margin = (price: number, cost: number | null) => (cost === null ? '' : `${
       <section class="panel photo-card">
         <PhotoInput imageKey={item?.imageKey} form="item" />
         {err.image && <span class="field-error">{err.image}</span>}
-        {item?.imageKey && aiPhotos && <PhotoEnhance itemId={item.id} enhanced={!!item.originalImageKey} model={aiPhotos} look={await menuLook(ctx, aiPhotos)} />}
+        {item?.imageKey && aiPhotos && <PhotoEnhance item={item} ai={(await aiPhotosFor(ctx, [item])).get(item.id) ?? null} model={aiPhotos} look={await menuLook(ctx, aiPhotos)} />}
       </section>
 
       {

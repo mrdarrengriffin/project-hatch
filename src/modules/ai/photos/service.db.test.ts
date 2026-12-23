@@ -1,0 +1,112 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { eq } from 'drizzle-orm';
+import { startTestDb } from '~/test/d1';
+import { env } from '~/test/cloudflare-workers';
+import type { Ctx } from '~/server/context';
+import { aiGenerations, businessFeatures, items } from '~/db/schema';
+import { aiPhotosFor, discardItemPhoto, discardStaleResults, enhanceItemPhoto, finishItemPhoto, restoreItemPhoto, useItemPhoto, type AiPhoto } from './service';
+
+let t: Awaited<ReturnType<typeof startTestDb>>;
+let demo: Ctx;
+const files = new Map<string, Uint8Array>();
+const JPG = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 0]);
+const OWN = 't_demo/11111111-1111-4111-8111-111111111111.jpg';
+const check = { food: true, cutOff: false, angle: 'angled', openTop: false, bowl: false, soft: 'no', dark: false, blankWhite: false, damaged: false, damagedWhere: 'none', damagedSure: 0 };
+let answer: Record<string, unknown> = check;
+
+beforeAll(async () => {
+  t = await startTestDb();
+  demo = await t.ctxFor('t_demo');
+  env.CLOUDFLARE_ACCOUNT_ID = env.CLOUDFLARE_AI_TOKEN = 'test';
+  env.MEDIA = {
+    get: async (k: string) => (files.has(k) ? { arrayBuffer: async () => files.get(k)!.slice().buffer } : null),
+    put: async (k: string, v: Uint8Array) => void files.set(k, v),
+    delete: async (keys: string[]) => keys.forEach((k) => files.delete(k)),
+  };
+  await t.db.insert(businessFeatures).values({ tenantId: 't_demo', feature: 'ai' }).onConflictDoNothing();
+}, 30_000);
+afterAll(() => t?.stop());
+afterEach(() => void vi.unstubAllGlobals());
+
+beforeEach(async () => {
+  answer = check;
+  files.clear();
+  files.set(OWN, JPG);
+  await t.db.delete(aiGenerations);
+  await t.db.update(items).set({ imageKey: OWN, originalImageKey: null }).where(eq(items.id, 'i_classic'));
+  vi.stubGlobal('fetch', async (_: string, init: { body: string }) => {
+    const photo = JSON.parse(init.body).model.startsWith('anthropic/');
+    return Response.json({ success: true, result: photo ? { content: [{ type: 'text', text: JSON.stringify(answer) }] } : { image: `data:image/jpeg;base64,${btoa(String.fromCharCode(...JPG))}` } });
+  });
+});
+
+const dish = async () => (await t.db.query.items.findFirst({ where: eq(items.id, 'i_classic') }))!;
+const slot = async () => (await aiPhotosFor(demo, [await dish()])).get('i_classic');
+const make = async () => (await enhanceItemPhoto(demo, 'i_classic')) as AiPhoto;
+const finish = (p: AiPhoto) => finishItemPhoto(demo, 'i_classic', p.id, new File([JPG], 'photo.jpg', { type: 'image/jpeg' }));
+
+describe('a dish’s AI photo (D83), on a real local D1', () => {
+  it('is kept without being chosen, off the menu, and finished once', async () => {
+    const made = await make();
+    expect(made).toMatchObject({ finished: false, onMenu: false, look: 'White table, centred', notes: [], compare: false });
+    expect(await slot()).toMatchObject({ id: made.id });
+    await expect(useItemPhoto(demo, 'i_classic')).rejects.toThrow('isn’t quite ready');
+    const done = await finish(made);
+    expect(done).toMatchObject({ id: made.id, finished: true });
+    expect(await finish(made)).toEqual(done);
+    expect(files.size).toBe(2); // staff's own and the finished one
+    expect((await dish()).imageKey).toBe(OWN);
+  });
+
+  it('switches back and forth without losing either', async () => {
+    await finish(await make());
+    for (let i = 0; i < 2; i++) {
+      await useItemPhoto(demo, 'i_classic');
+      expect(await slot()).toMatchObject({ onMenu: true });
+      expect((await dish()).originalImageKey).toBe(OWN);
+      await restoreItemPhoto(demo, 'i_classic');
+      expect(await slot()).toMatchObject({ onMenu: false });
+      expect(await dish()).toMatchObject({ imageKey: OWN, originalImageKey: null });
+    }
+    expect(files.size).toBe(2);
+  });
+
+  it('makes another only after the first is discarded, which puts staff’s own back', async () => {
+    await finish(await make());
+    await useItemPhoto(demo, 'i_classic');
+    await expect(make()).rejects.toThrow('Discard it first');
+    await discardItemPhoto(demo, 'i_classic');
+    expect(await slot()).toBeUndefined();
+    expect(await dish()).toMatchObject({ imageKey: OWN, originalImageKey: null });
+    expect([...files.keys()]).toEqual([OWN]);
+    expect((await make()).onMenu).toBe(false);
+  });
+
+  it('asks for a repaired photo to be compared, once', async () => {
+    answer = { ...check, blankWhite: true, damaged: true, damagedWhere: 'left of the bun', damagedSure: 95 };
+    await finish(await make());
+    await expect(useItemPhoto(demo, 'i_classic')).rejects.toThrow('Compare it');
+    await useItemPhoto(demo, 'i_classic', true);
+    await restoreItemPhoto(demo, 'i_classic');
+    await useItemPhoto(demo, 'i_classic');
+    expect(await slot()).toMatchObject({ onMenu: true, compare: false });
+  });
+
+  it('is dropped once the dish has a new photo, but not before', async () => {
+    await finish(await make());
+    await useItemPhoto(demo, 'i_classic');
+    expect(await discardStaleResults(t.db)).toBe(0);
+    await t.db.update(items).set({ imageKey: 't_demo/22222222-2222-4222-8222-222222222222.jpg', originalImageKey: null }).where(eq(items.id, 'i_classic'));
+    expect(await slot()).toBeUndefined();
+    expect(await discardStaleResults(t.db)).toBe(1);
+    expect([...files.keys()]).toEqual([OWN]);
+  });
+
+  it('is only the business’s own', async () => {
+    await finish(await make());
+    const other = { ...demo, tenantId: 't_other' };
+    expect((await aiPhotosFor(other, [await dish()])).size).toBe(0);
+    await expect(discardItemPhoto(other, 'i_classic')).rejects.toThrow();
+    expect(await slot()).toBeDefined();
+  });
+});

@@ -37,7 +37,7 @@ describe('photo check', () => {
 
   it('picks the prompt from the look, or a close-up when the food runs off the edges', () => {
     expect(planFor(big, ok, oak)).toMatchObject({ prompt: 'scene', framing: 'centre', notes: [] });
-    expect(planFor(big, ok, { look: 'white', framing: 'side' })).toMatchObject({ prompt: 'studio', framing: 'side' });
+    expect(planFor(big, ok, { look: 'white', framing: 'centre' })).toMatchObject({ prompt: 'studio', framing: 'centre' });
     const closeup = planFor(big, { ...ok, cutOff: true }, oak);
     expect(closeup).toMatchObject({ prompt: 'closeup' });
     expect('notes' in closeup && closeup.notes[0]).toContain('Oak table, centred');
@@ -62,14 +62,14 @@ describe('looks and framings', () => {
   it('centres a dish the framing would get wrong, and says why', () => {
     expect(planFor(big, ok, { look: 'oak', framing: 'above' })).toMatchObject({ framing: 'centre', notes: [expect.stringContaining('bowls')] });
     expect(planFor(big, { ...ok, bowl: true, openTop: true }, { look: 'oak', framing: 'above' })).toMatchObject({ framing: 'above', notes: [] });
-    expect(planFor(big, { ...ok, openTop: true }, { look: 'oak', framing: 'front' })).toMatchObject({ framing: 'centre' });
-    expect(planFor(big, { ...ok, angle: 'above' }, { look: 'oak', framing: 'front' })).toMatchObject({ framing: 'centre' });
+    expect(planFor(big, { ...ok, openTop: true }, { look: 'oak', framing: 'low' })).toMatchObject({ framing: 'centre' });
+    expect(planFor(big, { ...ok, angle: 'above' }, { look: 'oak', framing: 'low' })).toMatchObject({ framing: 'centre' });
   });
 
   it('offers No background only on a model that can do it', () => {
     expect(looksFor(model('nano-banana-3')).map((l) => l.id)).toContain('none');
     expect(looksFor(model('flux-3.1')).map((l) => l.id)).not.toContain('none');
-    expect(usableLook({ look: 'none', framing: 'side' }, model('flux-3.1'))).toEqual({ look: 'white', framing: 'side' });
+    expect(usableLook({ look: 'none', framing: 'centre' }, model('flux-3.1'))).toEqual({ look: 'white', framing: 'centre' });
     expect(usableLook({ look: 'truck', framing: 'above' }, model('nano-banana-3'))).toEqual({ look: 'truck', framing: 'centre' });
   });
 
@@ -78,6 +78,13 @@ describe('looks and framings', () => {
     for (const l of LOOKS.filter((x) => !x.cutout)) for (const f of FRAMINGS) if (goesWith(l.id, f.id)) expect(scenePrompt({ look: l.id, framing: f.id }, fine)).not.toContain('undefined');
     expect(scenePrompt(oak, fine)).not.toMatch(/REPAIR|CUT-OUT|SOFT OR DARK/);
     expect(scenePrompt(oak, { blankWhite: true, soft: true, missing: 'left of the bun' })).toMatch(/CUT-OUT[\s\S]*\(left of the bun\)[\s\S]*SOFT OR DARK/);
+  });
+
+  it('looks up with its own words: the camera first, and nothing that pins the food in place', () => {
+    const low = scenePrompt({ look: 'oak', framing: 'low' }, { blankWhite: true, soft: false, missing: null });
+    expect(low).toMatch(/^Photograph this meal again[\s\S]*CUT-OUT[\s\S]*oak table/);
+    expect(low).not.toContain('KEEP THE MEAL IDENTICAL');
+    expect(planFor(big, ok, { look: 'oak', framing: 'low' })).toMatchObject({ framing: 'low', notes: [] });
   });
 
   it('has an example photo for every look and framing', () => {

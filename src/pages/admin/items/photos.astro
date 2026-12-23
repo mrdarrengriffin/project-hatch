@@ -3,17 +3,18 @@ import { actions } from 'astro:actions';
 import AdminShell from '~/components/AdminShell.astro';
 import PhotoExamples from '~/components/PhotoExamples.astro';
 import PhotoLookPicker from '~/components/PhotoLookPicker.astro';
+import PhotoSlot from '~/components/PhotoSlot.astro';
 import { afterActions, noteFrom } from '~/server/admin/forms';
 import { lookName } from '~/modules/ai/photos/looks';
 import { ctxFrom } from '~/server/context';
-import { imageUrl } from '~/server/media/images';
 import { listItems } from '~/modules/catalogue/service';
 import { aiFeature } from '~/modules/ai/service';
-import { FEATURE as AI_PHOTOS, menuLook } from '~/modules/ai/photos/service';
+import { aiPhotosFor, FEATURE as AI_PHOTOS, menuLook } from '~/modules/ai/photos/service';
 
 /**
- * Menu photos (issue #11, #15): the look for the whole menu, then every item whose photo hasn't been enhanced yet (or
- * all of them, to change the look), one at a time or all in turn; staff use or keep each result as it arrives. Only there when the Console has AI photos on for the business.
+ * Menu photos (issue #11, #15): the look for the whole menu, then every dish with its own photo and its AI photo
+ * (`PhotoSlot`): make one, switch between them, or discard it. One at a time, or all the missing ones in turn. Only there when
+ * the Console has AI photos on for the business.
  */
 const { redirect, problem } = afterActions(Astro, [[actions.menu.saveLook, 'saved', () => '/admin/items/photos']]);
 if (redirect) return Astro.redirect(redirect);
@@ -21,11 +22,9 @@ const ctx = ctxFrom(Astro.locals);
 const model = await aiFeature(ctx, AI_PHOTOS);
 if (!model) return Astro.redirect('/admin/items');
 const look = await menuLook(ctx, model);
-const withPhoto = (await listItems(ctx)).filter((i) => i.imageKey);
-const done = withPhoto.filter((i) => i.originalImageKey).length;
-// `?all`: photos already enhanced too, made again from staff's own photo.
-const all = Astro.url.searchParams.has('all');
-const items = all ? withPhoto : withPhoto.filter((i) => !i.originalImageKey);
+const items = (await listItems(ctx)).filter((i) => i.imageKey);
+const made = await aiPhotosFor(ctx, items);
+const missing = items.filter((i) => !made.has(i.id)).length;
 ---
 
 <AdminShell title="Menu photos" note={noteFrom(Astro.url)} problem={problem}>
@@ -36,23 +35,21 @@ const items = all ? withPhoto : withPhoto.filter((i) => !i.originalImageKey);
     <PhotoLookPicker model={model} chosen={look} />
     <div><button class="btn btn-primary">Save look</button></div>
   </form>
-  <h2>Enhance your photos</h2>
+  <h2>Your photos</h2>
   <p class="muted">
-    Choose <strong>Enhance</strong> on the photos you want. They’re made in your saved look (<b>{lookName(look)}</b>). For each one,
-    choose <strong>Use this photo</strong> or <strong>Keep my photo</strong>. Nothing changes on the menu until you
-    choose, and your own photos are always kept.
+    <strong>Enhance photo</strong> makes an AI photo in your saved look (<b>{lookName(look)}</b>). Each dish keeps one, and
+    you can switch between it and your own at any time. To make a new one, discard the one that’s there.
   </p>
   {
     items.length === 0 ? (
-      <p class="panel">{withPhoto.length ? 'Every item with a photo already has an enhanced one.' : 'Add photos to your items first, then enhance them here.'} {done > 0 && <a href="?all">Make them again in this look</a>}</p>
+      <p class="panel">Add photos to your items first, then enhance them here.</p>
     ) : (
       <photo-batch>
-        {done > 0 && <p class="muted">{all ? <>Including {done} already enhanced. <a href="/admin/items/photos">Only the new ones</a></> : <>{done} already enhanced, not included. <a href="?all">Include them</a></>}</p>}
-        {items.length > 1 && (
+        {missing > 1 && (
           <p class="row">
-            <button type="button" class="btn" data-start>Enhance all {items.length}</button>
+            <button type="button" class="btn" data-start>Enhance all {missing} that don’t have one</button>
             <span class="row" data-sure hidden>
-              <span>Make <b data-count>{items.length}</b> new photos, one after another?</span>
+              <span>Make <b data-count>{missing}</b> new photos, one after another?</span>
               <button type="button" class="btn btn-primary" data-yes>Yes, make them all</button>
               <button type="button" class="btn" data-no>Cancel</button>
             </span>
@@ -62,19 +59,9 @@ const items = all ? withPhoto : withPhoto.filter((i) => !i.originalImageKey);
         )}
         <div class="cards">
           {items.map((i) => (
-            <article class="panel card" data-item={i.id}>
-              <h2>{i.name}</h2>
-              <div class="pair">
-                <figure><img src={imageUrl(i.originalImageKey ?? i.imageKey)} alt={`${i.name}: your photo`} /><figcaption>Your photo</figcaption></figure>
-                <figure><img data-after alt={`${i.name}: enhanced`} hidden /><span class="muted" data-note>Not made yet</span><figcaption>Enhanced</figcaption></figure>
-              </div>
-              <p class="muted small mb-0" data-says hidden></p>
-              <label class="repair" data-repair hidden><input type="checkbox" /> <span>Part of the food was missing, so it’s been filled in as a guess. I’ve compared the two and the food is right.</span></label>
-              <p class="row" data-make><button type="button" class="btn btn-primary small" data-one aria-label={`Enhance ${i.name}`}>Enhance</button></p>
-              <p class="row" data-choose hidden>
-                <button type="button" class="btn btn-primary small" data-use>Use this photo</button>
-                <button type="button" class="btn small" data-keep>Keep my photo</button>
-              </p>
+            <article class="panel card">
+              <h3><a href={`/admin/items/${i.id}`}>{i.name}</a></h3>
+              <PhotoSlot item={i} ai={made.get(i.id) ?? null} />
             </article>
           ))}
         </div>
@@ -86,71 +73,68 @@ const items = all ? withPhoto : withPhoto.filter((i) => !i.originalImageKey);
 <style>
   .look { display: grid; gap: 14px; }
   .with-help { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; }
-  .repair { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; font-size: 14px; }
-  .repair input { width: 20px; height: 20px; flex: none; }
-  .repair[hidden] { display: none; }
   photo-batch { display: grid; gap: 12px; }
   photo-batch > p { margin: 0; }
-  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: 1rem; align-items: start; }
-  .card h2 { font-size: 1.1rem; }
-  .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
-  .pair figure { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; }
-  .pair img, .pair [data-note] { width: 100%; aspect-ratio: 1; object-fit: contain; background: #fff; border: 1px solid var(--line); border-radius: .5rem; }
-  .pair img.clear { background: repeating-conic-gradient(#e2e2e2 0 25%, #fff 0 50%) 0 0 / 20px 20px; }
-  .pair [data-note] { display: grid; place-items: center; padding: .5rem; text-align: center; font-size: .8rem; line-height: 1.3; }
-  .pair img[hidden], .pair [data-note][hidden], [data-choose][hidden], [data-make][hidden], [data-sure][hidden], [data-start][hidden], [data-stop][hidden] { display: none; }
-  .pair figcaption { text-align: center; }
+  photo-batch > p [hidden], photo-batch > p[hidden] { display: none; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr)); gap: 1rem; align-items: start; }
+  .card { display: grid; gap: 10px; }
+  .card h3 { font-size: 1.1rem; margin: 0; }
+  .card h3 a { color: inherit; }
 </style>
 
 <script>
-  import { discardEnhanced, enhanceItem, useEnhanced } from '~/client/enhance-photo';
+  import type { PhotoSlotElement } from '~/client/enhance-photo';
 
-  /** Enhances one card, or all of them in turn; only one is made at a time, and cards can be decided on meanwhile. */
+  /** Only one photo is made at a time, wherever it was asked for; and all the missing ones in turn, after asking. */
   class PhotoBatch extends HTMLElement {
     #stop = false;
+    #running = false;
 
     connectedCallback() {
-      const cards = [...this.querySelectorAll<HTMLElement>('[data-item]')];
-      for (const card of cards)
-        card.querySelector('[data-one]')!.addEventListener('click', async () => {
-          this.#working(true);
-          await this.#enhance(card);
-          this.#working(false);
-        });
+      const slots = [...this.querySelectorAll<PhotoSlotElement>('photo-slot')];
+      const lock = (on: boolean) => {
+        for (const b of this.querySelectorAll<HTMLButtonElement>('[data-enhance], [data-start], [data-yes]')) b.disabled = on;
+      };
+      this.addEventListener('slot-working', (e) => lock((e as CustomEvent<boolean>).detail || this.#running));
 
       const start = this.querySelector<HTMLButtonElement>('[data-start]');
       if (!start) return;
       const sure = this.querySelector<HTMLElement>('[data-sure]')!;
       const stop = this.querySelector<HTMLButtonElement>('[data-stop]')!;
       const status = this.querySelector('[data-status]')!;
-      const left = () => cards.filter((c) => !c.dataset.done);
+      const left = () => slots.filter((s) => !s.full);
       // Every photo costs money to make, so all of them is asked about first.
       const ask = (on: boolean) => ((sure.hidden = !on), (start.hidden = on));
+      const label = () => {
+        const n = left().length;
+        start.hidden = !n;
+        start.textContent = n === 1 ? 'Enhance the one that’s left' : `Enhance all ${n} that don’t have one`;
+      };
+      this.addEventListener('slot-change', () => !this.#running && sure.hidden && label());
       start.addEventListener('click', () => {
-        if (!left().length) return void (status.textContent = 'Every photo here has been made.');
         this.querySelector('[data-count]')!.textContent = String(left().length);
         status.textContent = '';
         ask(true);
       });
-      this.querySelector('[data-no]')!.addEventListener('click', () => ask(false));
+      this.querySelector('[data-no]')!.addEventListener('click', () => (ask(false), label()));
       this.querySelector('[data-yes]')!.addEventListener('click', async () => {
         sure.hidden = true;
         stop.hidden = false;
         this.#stop = false;
-        this.#working(true);
+        this.#running = true;
+        this.dataset.busy = '';
         const todo = left();
-        for (const [n, card] of todo.entries()) {
+        for (const [n, slot] of todo.entries()) {
           if (this.#stop) break;
           status.textContent = `Enhancing ${n + 1} of ${todo.length}…`;
-          await this.#enhance(card);
+          await slot.enhance();
         }
-        this.#working(false);
+        this.#running = false;
+        delete this.dataset.busy;
+        lock(false);
         stop.hidden = true;
-        const rest = left().length;
-        status.textContent = rest ? 'Stopped.' : 'All done. Choose a photo for each item.';
-        // Stopped part way: the rest can be carried on with.
-        start.hidden = !rest;
-        start.textContent = `Enhance the other ${rest}`;
+        status.textContent = this.#stop ? 'Stopped.' : left().length ? `Done. ${left().length} couldn’t be made: see why on each.` : 'All done. Choose which photo each dish shows.';
+        label();
       });
       stop.addEventListener('click', () => {
         this.#stop = true;
@@ -158,65 +142,6 @@ const items = all ? withPhoto : withPhoto.filter((i) => !i.originalImageKey);
         status.textContent = 'Stopping after this one…';
       });
     }
-
-    #working(on: boolean) {
-      // Results wait here for a choice: the admin's live reload mustn't throw them away (AdminShell).
-      this.dataset.busy = '';
-      for (const b of this.querySelectorAll<HTMLButtonElement>('[data-one], [data-start], [data-yes]')) b.disabled = on;
-    }
-
-    async #enhance(card: HTMLElement) {
-      const $ = <T extends HTMLElement = HTMLElement>(sel: string) => card.querySelector<T>(sel)!;
-      const [note, after, choose, make, says, repair] = [$('[data-note]'), $<HTMLImageElement>('[data-after]'), $('[data-choose]'), $('[data-make]'), $('[data-says]'), $('[data-repair]')];
-      const again = (label: string) => ((make.hidden = false), ($('[data-one]').textContent = label));
-      card.querySelector('.field-error')?.remove();
-      make.hidden = true;
-      note.textContent = 'Enhancing…';
-      const result = await enhanceItem(card.dataset.item!);
-      card.dataset.done = '1';
-      if (typeof result === 'string') {
-        note.textContent = result;
-        return again('Try again');
-      }
-      after.src = result.after;
-      after.classList.toggle('clear', result.look.look === 'none');
-      says.textContent = result.notes.join(' ');
-      says.hidden = !result.notes.length;
-      after.hidden = choose.hidden = false;
-      note.hidden = true;
-      const [use, keep] = [$<HTMLButtonElement>('[data-use]'), $<HTMLButtonElement>('[data-keep]')];
-      const compared = repair.querySelector('input')!;
-      repair.hidden = !result.repaired;
-      compared.checked = keep.disabled = false;
-      use.disabled = result.repaired;
-      // Set, not added: a card can be made more than once.
-      compared.onchange = () => (use.disabled = !compared.checked);
-      use.onclick = async () => {
-        use.disabled = keep.disabled = true;
-        const error = await useEnhanced(result, compared.checked);
-        if (error) {
-          use.disabled = keep.disabled = false;
-          return alertIn(card, error);
-        }
-        choose.hidden = repair.hidden = true;
-        after.parentElement!.querySelector('figcaption')!.textContent = 'Now on the menu';
-      };
-      keep.onclick = async () => {
-        use.disabled = keep.disabled = true;
-        await discardEnhanced(result);
-        choose.hidden = after.hidden = repair.hidden = says.hidden = true;
-        note.hidden = false;
-        note.textContent = 'Kept your photo';
-        again('Enhance again');
-      };
-    }
   }
-
-  function alertIn(card: HTMLElement, text: string) {
-    let p = card.querySelector<HTMLElement>('.field-error');
-    if (!p) (card as unknown as ParentNode).append((p = Object.assign(document.createElement('p'), { className: 'field-error' })));
-    p.textContent = text;
-  }
-
   customElements.define('photo-batch', PhotoBatch);
 </script>

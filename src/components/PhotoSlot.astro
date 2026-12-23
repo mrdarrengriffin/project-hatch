@@ -1,0 +1,184 @@
+---
+import type { AiPhoto } from '~/modules/ai/photos/service';
+import { imageUrl } from '~/server/media/images';
+
+/**
+ * A dish's two photos (#15, D83): staff's own, and one AI photo that's kept until they discard it. They switch between
+ * them whenever they like; to make another, they discard this one first. Used on the item page and on Menu photos.
+ */
+interface Props {
+  item: { id: string; name: string; imageKey: string | null; originalImageKey: string | null };
+  ai: AiPhoto | null;
+}
+const { item, ai } = Astro.props;
+---
+
+<photo-slot data-item={item.id} data-ai={ai ? JSON.stringify(ai) : undefined}>
+  <div class="pair">
+    <figure>
+      <img src={imageUrl(item.originalImageKey ?? item.imageKey)} alt={`${item.name}: your photo`} data-own />
+      <figcaption>Your photo</figcaption>
+      <span class="on" data-on="own" hidden>On the menu</span>
+      <button type="button" class="btn small" data-show="own" aria-label={`Use your own photo of ${item.name}`} hidden>Use this one</button>
+    </figure>
+    <figure>
+      <img alt={`${item.name}: AI photo`} data-made hidden />
+      <span class="empty muted" data-note role="status">Not made yet</span>
+      <figcaption>AI photo</figcaption>
+      <span class="on" data-on="ai" hidden>On the menu</span>
+      <button type="button" class="btn small" data-show="ai" aria-label={`Use the AI photo of ${item.name}`} hidden>Use this one</button>
+    </figure>
+  </div>
+  <p class="muted small says" data-says hidden></p>
+  <label class="repair" data-repair hidden><input type="checkbox" /> <span>Part of the food was missing from your photo, so it’s been filled in as a guess. I’ve compared the two and the food is right.</span></label>
+  <p class="field-error says" data-error role="alert" hidden></p>
+  <p class="row acts">
+    <button type="button" class="btn btn-primary small" data-enhance aria-label={`Enhance ${item.name}`} hidden>Enhance photo</button>
+    <button type="button" class="btn small" data-discard aria-label={`Discard the AI photo of ${item.name}`} hidden>Discard AI photo</button>
+    <span class="row sure" data-sure hidden>
+      <span>Discard it for good? You can then make a new one.</span>
+      <button type="button" class="btn danger small" data-discard-yes>Discard</button>
+      <button type="button" class="btn small" data-discard-no>Keep it</button>
+    </span>
+  </p>
+</photo-slot>
+
+<style>
+  photo-slot { display: grid; gap: 10px; }
+  photo-slot [hidden] { display: none !important; }
+  .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  figure { margin: 0; display: grid; gap: 6px; align-content: start; justify-items: center; text-align: center; font-size: 14px; }
+  figure img, .empty { width: 100%; aspect-ratio: 1; object-fit: contain; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
+  figure:has(.on:not([hidden])) img { outline: 3px solid var(--ink); outline-offset: 1px; }
+  figure img.clear { background: repeating-conic-gradient(#e2e2e2 0 25%, #fff 0 50%) 0 0 / 20px 20px; }
+  .empty { display: grid; place-items: center; padding: 8px; font-size: 13px; line-height: 1.3; background: transparent; border-style: dashed; }
+  figcaption { font-weight: 600; }
+  .on { font-size: 13px; font-weight: 600; line-height: 1.3; padding: 7px 0; }
+  .says, .acts { margin: 0; }
+  .repair { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; font-size: 14px; }
+  .repair input { width: 20px; height: 20px; flex: none; }
+  .sure { font-size: 14px; }
+</style>
+
+<script>
+  import { actions } from 'astro:actions';
+  import { finishAiPhoto, makeAiPhoto, type PhotoSlotElement } from '~/client/enhance-photo';
+  import type { PhotoLook } from '~/modules/ai/photos/looks';
+  import type { AiPhoto } from '~/modules/ai/photos/service';
+
+  /**
+   * Tells the page around it: `slot-working` while a photo is being made, `slot-change` (with the photo customers see)
+   * after anything changed. `data-just` on it is the look for this dish alone.
+   */
+  class PhotoSlot extends HTMLElement implements PhotoSlotElement {
+    #ai: AiPhoto | null = null;
+    #own = '';
+
+    connectedCallback() {
+      this.#ai = this.dataset.ai ? JSON.parse(this.dataset.ai) : null;
+      this.#own = this.#$<HTMLImageElement>('[data-own]').src;
+      const on = (sel: string, run: () => void) => this.#$(sel).addEventListener('click', run);
+      on('[data-enhance]', () => void this.enhance());
+      on('[data-show=own]', () => void this.#act(() => actions.menu.restorePhoto({ itemId: this.#item }), () => (this.#ai!.onMenu = false)));
+      on('[data-show=ai]', () =>
+        void this.#act(
+          () => actions.menu.usePhoto({ itemId: this.#item, compared: this.#compared.checked }),
+          () => Object.assign(this.#ai!, { onMenu: true, compare: false }),
+        ),
+      );
+      const sure = (ask: boolean) => ((this.#$('[data-sure]').hidden = !ask), (this.#$('[data-discard]').hidden = ask));
+      on('[data-discard]', () => sure(true));
+      on('[data-discard-no]', () => sure(false));
+      on('[data-discard-yes]', () => void this.#act(() => actions.menu.discardPhoto({ itemId: this.#item }), () => (this.#ai = null)));
+      this.#compared.addEventListener('change', () => this.#draw());
+      this.#draw();
+      // Made, but the page was closed before it was finished: finish it now.
+      if (this.#ai && !this.#ai.finished) void this.#make('Getting it ready…', () => finishAiPhoto(this.#item, this.#ai!));
+    }
+
+    get full() {
+      return !!this.#ai;
+    }
+
+    enhance() {
+      const just: PhotoLook | undefined = this.dataset.just ? JSON.parse(this.dataset.just) : undefined;
+      return this.#make('Enhancing… this can take up to a minute.', () => makeAiPhoto(this.#item, just));
+    }
+
+    get #item() {
+      return this.dataset.item!;
+    }
+    get #compared() {
+      return this.querySelector<HTMLInputElement>('[data-repair] input')!;
+    }
+    #$<T extends HTMLElement = HTMLElement>(sel: string) {
+      return this.querySelector<T>(sel)!;
+    }
+
+    async #make(saying: string, run: () => Promise<AiPhoto | string>) {
+      // The admin's live reload waits (AdminShell).
+      this.dataset.busy = '';
+      this.dispatchEvent(new CustomEvent('slot-working', { bubbles: true, detail: true }));
+      this.#lock(true);
+      this.#error('');
+      this.#$('[data-made]').hidden = true;
+      this.#$('[data-note]').hidden = false;
+      this.#$('[data-note]').textContent = saying;
+      const result = await run();
+      if (typeof result === 'string') this.#error(result);
+      else this.#ai = result;
+      this.#lock(false);
+      this.#draw();
+      delete this.dataset.busy;
+      this.dispatchEvent(new CustomEvent('slot-working', { bubbles: true, detail: false }));
+      this.#changed();
+    }
+
+    async #act(call: () => Promise<{ error?: { message: string } }>, then: () => void) {
+      this.#lock(true);
+      this.#error('');
+      const { error } = await call();
+      if (error) this.#error(error.message);
+      else then();
+      this.#lock(false);
+      this.#draw();
+      this.#changed();
+    }
+
+    #changed() {
+      this.dispatchEvent(new CustomEvent('slot-change', { bubbles: true, detail: this.#ai?.onMenu ? this.#ai.url : this.#own }));
+    }
+    #lock(on: boolean) {
+      for (const b of this.querySelectorAll('button')) b.disabled = on;
+    }
+    #error(text: string) {
+      this.#$('[data-error]').textContent = text;
+      this.#$('[data-error]').hidden = !text;
+    }
+
+    #draw() {
+      const ai = this.#ai;
+      const made = this.#$<HTMLImageElement>('[data-made]');
+      if (ai) made.src = ai.url;
+      made.classList.toggle('clear', !!ai?.finish.noBackground);
+      made.hidden = !ai;
+      this.#$('[data-note]').hidden = !!ai;
+      this.#$('[data-note]').textContent = 'Not made yet';
+      const says = [ai?.look, ...(ai?.notes ?? [])].filter(Boolean).join('. ');
+      this.#$('[data-says]').textContent = says;
+      this.#$('[data-says]').hidden = !says;
+      this.#$('[data-repair]').hidden = !ai?.compare;
+      if (!ai) this.#compared.checked = false;
+      const show = this.#$<HTMLButtonElement>('[data-show=ai]');
+      this.#$('[data-on=own]').hidden = !!ai?.onMenu;
+      this.#$('[data-on=ai]').hidden = !ai?.onMenu;
+      this.#$('[data-show=own]').hidden = !ai?.onMenu;
+      show.hidden = !ai || ai.onMenu;
+      show.disabled = !!ai && (!ai.finished || (ai.compare && !this.#compared.checked));
+      this.#$('[data-enhance]').hidden = !!ai;
+      this.#$('[data-discard]').hidden = !ai;
+      this.#$('[data-sure]').hidden = true;
+    }
+  }
+  customElements.define('photo-slot', PhotoSlot);
+</script>
