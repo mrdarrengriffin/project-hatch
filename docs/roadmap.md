@@ -55,6 +55,7 @@ One feature at a time, in this order (agreed 2026-12-18). New ideas join the end
 10. **Order time slots** (#58, D85): phone customers choose when to collect, limited by how much food each slot can take.
     Spec in `docs/time-slots.md`; designs chosen in the lab 2026-12-23, two small questions left.
 11. **Order tracker** (#59): follow an order, cancel in time, a collection reminder. The page and cancelling come with #58.
+12. **Suggest extras before paying** (#60): "Add a drink?" when the order has none, on the kiosk and phone. Lab first.
 
 (#40, then #53, #45, #15: order agreed with the owner 2026-12-23.)
 
