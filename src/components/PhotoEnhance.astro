@@ -4,7 +4,7 @@ import PhotoLookPicker from './PhotoLookPicker.astro';
 import PhotoSlot from './PhotoSlot.astro';
 import type { AiModel } from '~/modules/ai/catalogue';
 import { lookName, type PhotoLook } from '~/modules/ai/photos/looks';
-import type { AiPhoto } from '~/modules/ai/photos/service';
+import type { AiSlot } from '~/modules/ai/photos/service';
 
 /**
  * AI menu photos on the item page (issue #11, #15): the dish's own photo and its AI photo (`PhotoSlot`), and while there
@@ -13,12 +13,12 @@ import type { AiPhoto } from '~/modules/ai/photos/service';
  */
 interface Props {
   item: { id: string; name: string; imageKey: string | null; originalImageKey: string | null };
-  ai: AiPhoto | null;
+  state: AiSlot;
   model: AiModel;
   /** The whole menu's look. */
   look: PhotoLook;
 }
-const { item, ai, model, look } = Astro.props;
+const { item, state, model, look } = Astro.props;
 ---
 
 <photo-enhance class="panel" data-no-dirty>
@@ -27,7 +27,7 @@ const { item, ai, model, look } = Astro.props;
     New light and a new background for your photo, with the same food. The menu doesn’t change until you choose it, and
     you can switch back at any time.
   </p>
-  <div class="look" data-look-part hidden={!!ai}>
+  <div class="look" data-look-part hidden={!!state.photo || state.making}>
     <p class="mb-0"><span class="muted" data-whose>Your menu’s look:</span> <b data-look-name data-menu={lookName(look)}>{lookName(look)}</b></p>
     <details class="just" data-just>
       <summary>Change for this dish</summary>
@@ -35,7 +35,7 @@ const { item, ai, model, look } = Astro.props;
       <p class="muted small mb-0">Only this dish changes. <a href="/admin/items/photos">Change the look for the whole menu</a></p>
     </details>
   </div>
-  <PhotoSlot item={item} ai={ai} />
+  <PhotoSlot item={item} state={state} />
 </photo-enhance>
 
 <style>
@@ -67,7 +67,10 @@ const { item, ai, model, look } = Astro.props;
       };
       just.addEventListener('change', showLook);
       showLook(); // a reload can bring back what was picked
-      this.addEventListener('slot-working', () => (just.open = false));
+      this.addEventListener('slot-working', () => {
+        just.open = false;
+        $('[data-look-part]').hidden = true;
+      });
       this.addEventListener('slot-change', (e) => {
         $('[data-look-part]').hidden = !$('[data-made]').hidden;
         // The item's own photo field shows what customers see, unless a new file has just been picked there.

@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm';
 import { env } from 'cloudflare:workers';
 import { aiGenerations, items, type AiGenerationStatus } from '~/db/schema';
 import type { Ctx } from '~/server/context';
@@ -46,6 +46,19 @@ export interface AiPhoto {
   onMenu: boolean;
 }
 export type EnhanceResult = { refused: string } | AiPhoto;
+
+/** Where a dish's AI photo stands, the same on every page and after a refresh. */
+export interface AiSlot {
+  photo: AiPhoto | null;
+  /** One is being made right now. */
+  making: boolean;
+  /** Why the last try gave no photo. */
+  problem: string | null;
+}
+/** A photo takes up to a minute. One not back after this was cut off, so staff can try again. */
+const HOUR = 60 * 60 * 1000;
+const MAKING_MS = 3 * 60_000;
+const CUT_OFF = 'The photo didn’t come back. Please try again.';
 
 type Dish = Pick<Item, 'id' | 'imageKey' | 'originalImageKey'>;
 const ownPhoto = (item: Pick<Dish, 'imageKey' | 'originalImageKey'>) => item.originalImageKey ?? item.imageKey;
@@ -99,6 +112,43 @@ export async function saveMenuLook(ctx: Ctx, chosen: PhotoLook): Promise<void> {
   await saveOverrides(ctx, photoSettings, 'account', ctx.tenantId, { ...usableLook(chosen, model) });
 }
 
+/** Where each of these dishes stands: its AI photo, one being made, or why the last try failed (for a day). */
+export async function aiSlotsFor(ctx: Ctx, dishes: Dish[], now = Date.now()): Promise<Map<string, AiSlot>> {
+  const [photos, runs] = await Promise.all([
+    aiPhotosFor(ctx, dishes),
+    ctx.db
+      .select()
+      .from(aiGenerations)
+      .where(
+        and(
+          eq(aiGenerations.tenantId, ctx.tenantId),
+          eq(aiGenerations.feature, FEATURE),
+          gt(aiGenerations.createdAt, new Date(now - 24 * HOUR)),
+          dishes.length === 1 ? eq(aiGenerations.subjectId, dishes[0]!.id) : undefined,
+        ),
+      )
+      .orderBy(aiGenerations.createdAt),
+  ]);
+  const last = new Map(runs.map((r) => [r.subjectId, r]));
+  return new Map(
+    dishes.map((d): [string, AiSlot] => {
+      const photo = photos.get(d.id) ?? null;
+      const run = last.get(d.id);
+      if (photo || !run || run.sourceKey !== ownPhoto(d)) return [d.id, { photo, making: false, problem: null }];
+      const making = run.status === 'making' && now - run.createdAt.getTime() < MAKING_MS;
+      const failed = run.status === 'refused' || run.status === 'failed';
+      return [d.id, { photo, making, problem: failed ? run.message : run.status === 'making' && !making ? CUT_OFF : null }];
+    }),
+  );
+}
+
+/** One dish's, for a page waiting on a photo it didn't ask for itself. */
+export async function aiSlot(ctx: Ctx, itemId: string): Promise<AiSlot> {
+  const item = await getItem(ctx, itemId);
+  if (!item) throw notFound('Item');
+  return (await aiSlotsFor(ctx, [item])).get(item.id)!;
+}
+
 /**
  * Enhance an item's photo, in the menu's look or `just` for this dish: always from the staff's own photo, never an
  * enhanced one. A dish has one AI photo at a time, so staff discard it before making another. The menu doesn't change.
@@ -108,7 +158,9 @@ export async function enhanceItemPhoto(ctx: Ctx, itemId: string, just?: PhotoLoo
   if (!model) throw new AppError('AI photos aren’t turned on for this business.', 'forbidden');
   const item = await getItem(ctx, itemId);
   if (!item) throw notFound('Item');
-  if ((await aiPhotosFor(ctx, [item])).size) throw new AppError('This dish already has an AI photo. Discard it first to make a new one.', 'conflict');
+  const slot = (await aiSlotsFor(ctx, [item])).get(item.id)!;
+  if (slot.photo) throw new AppError('This dish already has an AI photo. Discard it first to make a new one.', 'conflict');
+  if (slot.making) throw new AppError('This dish’s photo is already being made.', 'conflict');
   await checkAiAllowance(ctx);
   const sourceKey = ownPhoto(item);
   const source = sourceKey ? await env.MEDIA.get(sourceKey) : null;
@@ -120,12 +172,14 @@ export async function enhanceItemPhoto(ctx: Ctx, itemId: string, just?: PhotoLoo
 
   const wanted = just ? usableLook(just, model) : await menuLook(ctx, model);
 
+  // Noted before anything is paid for, so every page knows it's on its way (and it can't be asked for twice).
+  const [run] = await ctx.db
+    .insert(aiGenerations)
+    .values({ tenantId: ctx.tenantId, feature: FEATURE, model: model.id, subject: 'item', subjectId: item.id, sourceKey, status: 'making', look: wanted.look, framing: wanted.framing })
+    .returning({ id: aiGenerations.id });
+  const id = run!.id;
   const record = (status: AiGenerationStatus, fields: Partial<typeof aiGenerations.$inferInsert>) =>
-    ctx.db
-      .insert(aiGenerations)
-      .values({ tenantId: ctx.tenantId, feature: FEATURE, model: model.id, subject: 'item', subjectId: item.id, sourceKey, status, look: wanted.look, framing: wanted.framing, ...fields })
-      .returning({ id: aiGenerations.id })
-      .then(([row]) => row!.id);
+    ctx.db.update(aiGenerations).set({ status, ...fields }).where(and(eq(aiGenerations.tenantId, ctx.tenantId), eq(aiGenerations.id, id)));
   const logIds: string[] = [];
 
   // A failed check isn't worth stopping for: carry on as normal and let staff judge the result.
@@ -156,10 +210,10 @@ export async function enhanceItemPhoto(ctx: Ctx, itemId: string, just?: PhotoLoo
     await env.MEDIA.put(resultKey, out, { httpMetadata: { contentType: IMAGE_CONTENT_TYPES[outType] } });
   } catch (e) {
     log.error('AI: enhance failed', e, { model: model.id, itemId });
-    await record('failed', { prompt: plan.prompt, message: 'The photo service didn’t return a photo.', logIds });
+    await record('failed', { prompt: plan.prompt, message: 'The photo couldn’t be enhanced this time. Please try again.', logIds });
     throw e instanceof AppError ? e : new AppError('The photo couldn’t be enhanced this time. Please try again.');
   }
-  const id = await record('ready', { prompt: plan.prompt, framing, repaired, resultKey, logIds, message: notes.join('\n') || null });
+  await record('ready', { prompt: plan.prompt, framing, repaired, resultKey, logIds, message: notes.join('\n') || null });
   const gen = await ctx.db.query.aiGenerations.findFirst({ where: and(kept(ctx, item.id), eq(aiGenerations.id, id)) });
   return aiPhoto(gen!, item);
 }
@@ -224,8 +278,6 @@ export async function discardItemPhoto(ctx: Ctx, itemId: string): Promise<void> 
 
 // ---------- Housekeeping (cron, across businesses) ----------
 
-const HOUR = 60 * 60 * 1000;
-
 /** Fill in what each recent run cost, from the gateway's logs (they appear a little after the request). */
 export async function fillAiCosts(db: Db): Promise<number> {
   const rows = await db
@@ -243,8 +295,12 @@ export async function fillAiCosts(db: Db): Promise<number> {
   return filled;
 }
 
-/** AI photos whose dish has a new photo, or none, or is gone: they show food that isn't in use, so they're removed. */
+/** Runs cut off part way are closed as failed; and AI photos whose dish has a new photo, or none, or is gone: they show food that isn't in use, so they're removed. */
 export async function discardStaleResults(db: Db): Promise<number> {
+  await db
+    .update(aiGenerations)
+    .set({ status: 'failed', message: CUT_OFF })
+    .where(and(eq(aiGenerations.status, 'making'), lt(aiGenerations.createdAt, new Date(Date.now() - MAKING_MS))));
   const stale = await db
     .select({ id: aiGenerations.id, resultKey: aiGenerations.resultKey })
     .from(aiGenerations)

@@ -19,10 +19,10 @@ export const businessAi = sqliteTable('business_ai', {
 });
 
 /**
- * Ready: made and kept, but not on the menu. Used: on the menu. Discarded: staff threw it away, or its dish has a new photo. Refused: the photo check turned the
+ * Making: asked for, not back yet. Ready: made and kept, but not on the menu. Used: on the menu. Discarded: staff threw it away, or its dish has a new photo. Refused: the photo check turned the
  * photo away (only the check was paid for). Failed: the model didn't answer.
  */
-export type AiGenerationStatus = 'ready' | 'used' | 'discarded' | 'refused' | 'failed';
+export type AiGenerationStatus = 'making' | 'ready' | 'used' | 'discarded' | 'refused' | 'failed';
 
 /**
  * Every AI run for a business (issue #11): what it was for, which model, how it ended and what it cost, so the

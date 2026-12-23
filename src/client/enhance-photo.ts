@@ -13,6 +13,19 @@ export async function makeAiPhoto(itemId: string, just?: PhotoLook): Promise<AiP
   return finishAiPhoto(itemId, data);
 }
 
+/** Wait for a photo that's already being made, asked for on another page or before a refresh. Null: it's gone. */
+export async function waitForAiPhoto(itemId: string): Promise<AiPhoto | string | null> {
+  // The server gives up on one after three minutes, and says so.
+  for (const until = Date.now() + 4 * 60_000; Date.now() < until; ) {
+    await new Promise((r) => setTimeout(r, 2500));
+    const { data } = await actions.menu.photoSlot({ itemId });
+    if (!data || data.making) continue; // no answer: a dropped connection, so ask again
+    if (!data.photo) return data.problem;
+    return data.photo.finished ? data.photo : finishAiPhoto(itemId, data.photo);
+  }
+  return 'This is taking longer than it should. Load the page again.';
+}
+
 /** Finish a photo and keep the result. Also for one left unfinished, when the page was closed while it was being made. */
 export async function finishAiPhoto(itemId: string, photo: AiPhoto): Promise<AiPhoto | string> {
   try {
@@ -30,7 +43,7 @@ export async function finishAiPhoto(itemId: string, photo: AiPhoto): Promise<AiP
 
 /** `<photo-slot>` (`PhotoSlot.astro`), for the pages around it. */
 export interface PhotoSlotElement extends HTMLElement {
-  /** It has an AI photo, so another can't be made. */
+  /** It has an AI photo, or one on its way, so another can't be made. */
   readonly full: boolean;
   enhance(): Promise<void>;
 }

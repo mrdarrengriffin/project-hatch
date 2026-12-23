@@ -9,7 +9,7 @@ import { lookName } from '~/modules/ai/photos/looks';
 import { ctxFrom } from '~/server/context';
 import { listItems } from '~/modules/catalogue/service';
 import { aiFeature } from '~/modules/ai/service';
-import { aiPhotosFor, FEATURE as AI_PHOTOS, menuLook } from '~/modules/ai/photos/service';
+import { aiSlotsFor, FEATURE as AI_PHOTOS, menuLook } from '~/modules/ai/photos/service';
 
 /**
  * Menu photos (issue #11, #15): the look for the whole menu, then every dish with its own photo and its AI photo
@@ -23,8 +23,8 @@ const model = await aiFeature(ctx, AI_PHOTOS);
 if (!model) return Astro.redirect('/admin/items');
 const look = await menuLook(ctx, model);
 const items = (await listItems(ctx)).filter((i) => i.imageKey);
-const made = await aiPhotosFor(ctx, items);
-const missing = items.filter((i) => !made.has(i.id)).length;
+const slots = await aiSlotsFor(ctx, items);
+const missing = items.filter((i) => !slots.get(i.id)!.photo && !slots.get(i.id)!.making).length;
 ---
 
 <AdminShell title="Menu photos" note={noteFrom(Astro.url)} problem={problem}>
@@ -61,7 +61,7 @@ const missing = items.filter((i) => !made.has(i.id)).length;
           {items.map((i) => (
             <article class="panel card">
               <h3><a href={`/admin/items/${i.id}`}>{i.name}</a></h3>
-              <PhotoSlot item={i} ai={made.get(i.id) ?? null} />
+              <PhotoSlot item={i} state={slots.get(i.id)!} />
             </article>
           ))}
         </div>
@@ -92,10 +92,13 @@ const missing = items.filter((i) => !made.has(i.id)).length;
 
     connectedCallback() {
       const slots = [...this.querySelectorAll<PhotoSlotElement>('photo-slot')];
-      const lock = (on: boolean) => {
+      // A slot being made, whoever asked for it, is marked busy.
+      const lock = () => {
+        const on = this.#running || !!this.querySelector('photo-slot[data-busy]');
         for (const b of this.querySelectorAll<HTMLButtonElement>('[data-enhance], [data-start], [data-yes]')) b.disabled = on;
       };
-      this.addEventListener('slot-working', (e) => lock((e as CustomEvent<boolean>).detail || this.#running));
+      this.addEventListener('slot-working', lock);
+      lock();
 
       const start = this.querySelector<HTMLButtonElement>('[data-start]');
       if (!start) return;
@@ -131,7 +134,7 @@ const missing = items.filter((i) => !made.has(i.id)).length;
         }
         this.#running = false;
         delete this.dataset.busy;
-        lock(false);
+        lock();
         stop.hidden = true;
         status.textContent = this.#stop ? 'Stopped.' : left().length ? `Done. ${left().length} couldn’t be made: see why on each.` : 'All done. Choose which photo each dish shows.';
         label();

@@ -51,7 +51,7 @@ function add(t: UsageTotals, g: UsageGroup): void {
   if (g.status === 'used') t.used += g.runs;
   else if (g.status === 'ready' || g.status === 'discarded') t.notUsed += g.runs;
   else if (g.status === 'refused') t.refused += g.runs;
-  else t.failed += g.runs;
+  else if (g.status === 'failed') t.failed += g.runs; // one still being made is only a run
 }
 
 /** Dearest first, then most runs. */

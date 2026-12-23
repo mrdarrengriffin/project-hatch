@@ -4,7 +4,7 @@ import { z } from 'astro/zod';
 import { can, guarded } from '~/server/actions';
 import { menuWrite } from '~/modules/catalogue/actions';
 import { FRAMING_IDS, LOOK_IDS } from './photos/looks';
-import { discardItemPhoto, enhanceItemPhoto, finishItemPhoto, restoreItemPhoto, saveMenuLook, useItemPhoto } from './photos/service';
+import { aiSlot, discardItemPhoto, enhanceItemPhoto, finishItemPhoto, restoreItemPhoto, saveMenuLook, useItemPhoto } from './photos/service';
 import { suggestTranslations } from './translate/service';
 
 const id = z.string().min(1).max(64);
@@ -25,6 +25,8 @@ export const photoActions = {
       return making;
     }),
   }),
+  /** How a photo that's being made is getting on, for a page that didn't start it (or was refreshed). */
+  photoSlot: defineAction({ input: z.object({ itemId: id }), handler: guarded(O, ({ itemId }, ctx) => aiSlot(ctx, itemId)) }),
   finishPhoto: defineAction({
     accept: 'form',
     input: z.object({ itemId: id, id, image: z.instanceof(File) }),

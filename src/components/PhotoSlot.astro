@@ -1,5 +1,5 @@
 ---
-import type { AiPhoto } from '~/modules/ai/photos/service';
+import type { AiSlot } from '~/modules/ai/photos/service';
 import { imageUrl } from '~/server/media/images';
 
 /**
@@ -8,12 +8,12 @@ import { imageUrl } from '~/server/media/images';
  */
 interface Props {
   item: { id: string; name: string; imageKey: string | null; originalImageKey: string | null };
-  ai: AiPhoto | null;
+  state: AiSlot;
 }
-const { item, ai } = Astro.props;
+const { item, state } = Astro.props;
 ---
 
-<photo-slot data-item={item.id} data-ai={ai ? JSON.stringify(ai) : undefined}>
+<photo-slot data-item={item.id} data-slot={JSON.stringify(state)}>
   <div class="pair">
     <figure>
       <img src={imageUrl(item.originalImageKey ?? item.imageKey)} alt={`${item.name}: your photo`} data-own />
@@ -23,7 +23,7 @@ const { item, ai } = Astro.props;
     </figure>
     <figure>
       <img alt={`${item.name}: AI photo`} data-made hidden />
-      <span class="empty muted" data-note role="status">Not made yet</span>
+      <span class="empty muted" data-note role="status">{state.making ? 'Enhancing…' : 'Not made yet'}</span>
       <figcaption>AI photo</figcaption>
       <span class="on" data-on="ai" hidden>On the menu</span>
       <button type="button" class="btn small" data-show="ai" aria-label={`Use the AI photo of ${item.name}`} hidden>Use this one</button>
@@ -62,9 +62,11 @@ const { item, ai } = Astro.props;
 
 <script>
   import { actions } from 'astro:actions';
-  import { finishAiPhoto, makeAiPhoto, type PhotoSlotElement } from '~/client/enhance-photo';
+  import { finishAiPhoto, makeAiPhoto, waitForAiPhoto, type PhotoSlotElement } from '~/client/enhance-photo';
   import type { PhotoLook } from '~/modules/ai/photos/looks';
-  import type { AiPhoto } from '~/modules/ai/photos/service';
+  import type { AiPhoto, AiSlot } from '~/modules/ai/photos/service';
+
+  const MAKING = 'Enhancing… this can take up to a minute.';
 
   /**
    * Tells the page around it: `slot-working` while a photo is being made, `slot-change` (with the photo customers see)
@@ -75,7 +77,8 @@ const { item, ai } = Astro.props;
     #own = '';
 
     connectedCallback() {
-      this.#ai = this.dataset.ai ? JSON.parse(this.dataset.ai) : null;
+      const { photo, making, problem } = JSON.parse(this.dataset.slot!) as AiSlot;
+      this.#ai = photo;
       this.#own = this.#$<HTMLImageElement>('[data-own]').src;
       const on = (sel: string, run: () => void) => this.#$(sel).addEventListener('click', run);
       on('[data-enhance]', () => void this.enhance());
@@ -92,17 +95,20 @@ const { item, ai } = Astro.props;
       on('[data-discard-yes]', () => void this.#act(() => actions.menu.discardPhoto({ itemId: this.#item }), () => (this.#ai = null)));
       this.#compared.addEventListener('change', () => this.#draw());
       this.#draw();
+      this.#error(problem ?? '');
+      // Asked for on another page, or before a refresh.
+      if (making) void this.#make(MAKING, () => waitForAiPhoto(this.#item));
       // Made, but the page was closed before it was finished: finish it now.
-      if (this.#ai && !this.#ai.finished) void this.#make('Getting it ready…', () => finishAiPhoto(this.#item, this.#ai!));
+      else if (this.#ai && !this.#ai.finished) void this.#make('Getting it ready…', () => finishAiPhoto(this.#item, this.#ai!));
     }
 
     get full() {
-      return !!this.#ai;
+      return !!this.#ai || 'busy' in this.dataset;
     }
 
     enhance() {
       const just: PhotoLook | undefined = this.dataset.just ? JSON.parse(this.dataset.just) : undefined;
-      return this.#make('Enhancing… this can take up to a minute.', () => makeAiPhoto(this.#item, just));
+      return this.#make(MAKING, () => makeAiPhoto(this.#item, just));
     }
 
     get #item() {
@@ -115,7 +121,7 @@ const { item, ai } = Astro.props;
       return this.querySelector<T>(sel)!;
     }
 
-    async #make(saying: string, run: () => Promise<AiPhoto | string>) {
+    async #make(saying: string, run: () => Promise<AiPhoto | string | null>) {
       // The admin's live reload waits (AdminShell).
       this.dataset.busy = '';
       this.dispatchEvent(new CustomEvent('slot-working', { bubbles: true, detail: true }));

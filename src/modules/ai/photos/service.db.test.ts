@@ -4,7 +4,7 @@ import { startTestDb } from '~/test/d1';
 import { env } from '~/test/cloudflare-workers';
 import type { Ctx } from '~/server/context';
 import { aiGenerations, businessFeatures, items } from '~/db/schema';
-import { aiPhotosFor, discardItemPhoto, discardStaleResults, enhanceItemPhoto, finishItemPhoto, restoreItemPhoto, useItemPhoto, type AiPhoto } from './service';
+import { aiPhotosFor, aiSlot, discardItemPhoto, discardStaleResults, enhanceItemPhoto, finishItemPhoto, restoreItemPhoto, useItemPhoto, type AiPhoto } from './service';
 
 let t: Awaited<ReturnType<typeof startTestDb>>;
 let demo: Ctx;
@@ -100,6 +100,32 @@ describe('a dish’s AI photo (D83), on a real local D1', () => {
     expect(await slot()).toBeUndefined();
     expect(await discardStaleResults(t.db)).toBe(1);
     expect([...files.keys()]).toEqual([OWN]);
+  });
+
+  it('shows as being made everywhere until it is back, and can’t be asked for twice', async () => {
+    let answerNow = () => {};
+    const waiting = new Promise<void>((r) => (answerNow = r));
+    const real = globalThis.fetch;
+    vi.stubGlobal('fetch', async (...a: Parameters<typeof fetch>) => (await waiting, real(...a)));
+    const making = make();
+    await vi.waitFor(async () => expect(await aiSlot(demo, 'i_classic')).toEqual({ photo: null, making: true, problem: null }));
+    await expect(make()).rejects.toThrow('already being made');
+    answerNow();
+    const made = await making;
+    expect(await aiSlot(demo, 'i_classic')).toEqual({ photo: made, making: false, problem: null });
+    expect(await t.db.$count(aiGenerations)).toBe(1);
+  });
+
+  it('says why the last try gave nothing, and lets go of one that never came back', async () => {
+    answer = { ...check, soft: 'badly' };
+    const { refused } = (await enhanceItemPhoto(demo, 'i_classic')) as unknown as { refused: string };
+    expect(await aiSlot(demo, 'i_classic')).toEqual({ photo: null, making: false, problem: refused });
+    await t.db.update(aiGenerations).set({ status: 'making', createdAt: new Date(Date.now() - 4 * 60_000) });
+    expect(await aiSlot(demo, 'i_classic')).toMatchObject({ making: false, problem: expect.stringContaining('try again') });
+    await discardStaleResults(t.db);
+    expect(await t.db.select().from(aiGenerations)).toMatchObject([{ status: 'failed' }]);
+    answer = check;
+    expect(await make()).toMatchObject({ onMenu: false });
   });
 
   it('is only the business’s own', async () => {

@@ -1076,4 +1076,7 @@ found again once the page was closed.
   make another they discard the one that's there, so nobody piles up twenty paid-for versions.
 - **It's kept from the moment it's made**, even if they leave the page meanwhile. The browser's finishing (trimming a
   cut-out) is done then, or the next time someone opens the page.
+- **"Enhancing…" shows everywhere** (owner, same day): the run is noted before anything is paid for, so a refresh or the other
+  page shows it, the photo appears there by itself, and it can't be asked for twice. If they leave, Cloudflare gives the
+  work about 30 seconds more; one not back after three minutes is let go, so they can try again.
 - **A new photo of the dish** drops the AI one made from the old photo.
