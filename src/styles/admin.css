@@ -281,6 +281,10 @@ body:has(> .admin), body:has(.admin) { background: #f7f7f5; }
 .admin .photo { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
 .admin .photo img { width: 120px; height: 120px; object-fit: cover; border-radius: var(--radius); }
 .admin .pill, .admin .badge { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; line-height: 1.5; padding: 1px 8px; border-radius: 5px; background: var(--soft); color: var(--muted); font-weight: 600; white-space: nowrap; vertical-align: middle; }
+/* Unread notifications, in the menu (#45). */
+.admin .count { margin-left: auto; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 999px; background: var(--bad); color: var(--surface); font-size: 11px; font-weight: 700; display: inline-grid; place-items: center; }
+.admin .tabbar button { position: relative; }
+.admin .tabbar .count { position: absolute; top: 0; left: calc(50% + 10px); margin: 0; min-width: 17px; height: 17px; }
 .admin .pill.out { background: var(--bad-soft); color: var(--bad); }
 .admin .text-bg-success { background: var(--ok-soft); color: var(--ok); }
 .admin .text-bg-warning { background: var(--warn-soft); color: var(--warn); }

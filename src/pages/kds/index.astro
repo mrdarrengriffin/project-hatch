@@ -25,6 +25,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     <main class="kds-board" data-board></main>
     <div class="kds-shade" data-shade hidden></div>
     <div class="kp" data-pop hidden></div>
+    <div class="ka-toasts" data-alerts role="status"></div>
     <div class="kds-toast" data-toast role="status" hidden></div>
     <div class="kds-lock" data-pinbox hidden></div>
     <ReportIssue />
@@ -36,6 +37,8 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
   import { actions } from 'astro:actions';
   import { elapsed, ticketHtml, urgency, waited, type TicketData } from '~/client/kds/ticket';
   import { isNight, londonTime, type ThemeSetting } from '~/client/theme';
+  import { CARD, newToasts, toastGap, type KitchenAlert, type Toast } from '~/client/kds/alerts';
+  import { alertTitle } from '~/modules/notifications/rules';
   import { RECHECK } from '~/modules/live/events';
   import type { PrinterMake } from '~/modules/printing/service';
   import type { CardMachineMake } from '~/modules/payments/terminals';
@@ -59,6 +62,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     reasons: { id: string; kind: 'void' | 'comp' | 'refund'; label: string }[];
     rules: { cancel: boolean; refund: boolean; comp: boolean; refundPin: boolean; screenPin: boolean };
     notifications: { id: string; kind: 'warn' | 'bad'; title: string; text: string }[];
+    alerts: KitchenAlert[];
     devices: {
       pending: { id: string; kind: string; name: string; code: string | null }[];
       pairing: { id: string; kind: 'kiosk' | 'kds'; name: string; code: string | null; pairBy: number }[];
@@ -94,9 +98,11 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
   const pop = $('[data-pop]');
   const shade = $('[data-shade]');
   const toastEl = $('[data-toast]');
+  const alertsEl = $('[data-alerts]');
   const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const svg = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
-  const ICON = { recent: 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2', menu: 'M4 6h16M4 12h16M4 18h16', bell: 'M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0' };
+  const ICON = { recent: 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2', menu: 'M4 6h16M4 12h16M4 18h16', bell: 'M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0', check: 'M5 12l5 5 9-10', stock: 'M3 7l9-4 9 4-9 4zM3 7v10l9 4 9-4V7M12 11v10' };
+  const DEVICE_ICON: Record<string, string> = { printer: 'M7 9V3h10v6M7 17H4v-8h16v8h-3M7 14h10v7H7z', terminal: 'M3 6h18v12H3zM3 10h18M7 15h3', kiosk: 'M6 3h12v14H6zM12 17v4M8 21h8', kds: 'M3 5h18v11H3zM8 20h8M12 16v4' };
   /** "12.50" / "£12.50" → 1250; blank or invalid → null. */
   const pence = (v: string) => {
     const n = Number(v.replace(/[£,\s]/g, ''));
@@ -140,6 +146,10 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     confirmClose: false,
     selected: null as string | null,
     dismissed: new Set<string>(),
+    /** Low stock and the like already looked at on this screen: they no longer count on the bell. */
+    noted: new Set<string>(),
+    /** Device alerts this screen knows about, to tell what's new. */
+    alerts: new Map<string, KitchenAlert>(),
     sounds: true,
     prices: false,
     compact: false,
@@ -173,7 +183,8 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
   // ---------- Loading ----------
   let hideTimer = 0;
   let loadedAt = 0;
-  async function reload() {
+  /** `quietly`: after a gap in the connection, catch up without popping up what was missed. */
+  async function reload(quietly = false) {
     loadedAt = Date.now();
     const res = await fetch(`/api/kds/orders`, { cache: 'no-store' }).catch(() => null);
     if (res?.status === 401) return void (location.href = '/pair');
@@ -190,13 +201,17 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     const fresh = first ? [] : ui.data.orders.filter((o) => !ui.known.has(o.id));
     if (fresh.length) beep();
     ui.known = new Set(ui.data.orders.map((o) => o.id));
+    if (!first && !quietly) popUp(newToasts(ui.alerts, ui.data.alerts));
+    ui.alerts = new Map(ui.data.alerts.map((a) => [a.id, a]));
+    // The list is open: they're looking at it.
+    if (ui.notes) seen();
     ui.updated = new Date();
     applyTheme();
     if (ui.recent) void loadRecent();
     draw();
     // Closed orders linger for the hide delay; reload once they're due to drop off.
     window.clearTimeout(hideTimer);
-    if (ui.data.orders.some((o) => o.closed)) hideTimer = window.setTimeout(reload, 15_000);
+    if (ui.data.orders.some((o) => o.closed)) hideTimer = window.setTimeout(() => void reload(), 15_000);
   }
 
   // ---------- Bar ----------
@@ -254,6 +269,13 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     }
   }
 
+  /** The bell: red with a count until someone looks, then a dot while something is still wrong. */
+  function bellHtml(d: Data, notes: Data['notifications']) {
+    const live = d.alerts.filter((a) => !a.endedAt);
+    const n = live.filter((a) => !a.seen).length + d.devices.pending.length + notes.filter((x) => !ui.noted.has(x.id)).length;
+    return `<button class="kb-btn kb-bell${n && !ui.notes ? ' unread' : ''}${ui.notes ? ' on' : ''}" data-toggle="notes" aria-label="Notifications${n ? `, ${n} new` : ''}" aria-expanded="${ui.notes}">${svg(ICON.bell)}${n && !ui.notes ? `<i>${n}</i>` : live.length ? '<span class="kb-still"></span>' : ''}</button>`;
+  }
+
   function paintBar(d: Data) {
     const notes = d.notifications.filter((n) => !ui.dismissed.has(n.id));
     const clock = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
@@ -272,7 +294,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
         <span class="kb-status" data-conn="${ui.conn}"><span class="kb-conn">${ui.conn === 'live' ? 'Live' : ui.conn === 'offline' ? 'Offline' : 'Connecting…'}</span><small data-ago>${liveAgo()}</small></span>
         <span class="kb-clock">${clock}</span>
         <button class="kb-btn${ui.recent ? ' on' : ''}" data-toggle="recent" aria-label="Recent orders" aria-expanded="${ui.recent}">${svg(ICON.recent)}</button>
-        <button class="kb-btn kb-bell${ui.notes ? ' on' : ''}" data-toggle="notes" aria-label="Notifications" aria-expanded="${ui.notes}">${svg(ICON.bell)}${notes.length + d.devices.pending.length ? `<i>${notes.length + d.devices.pending.length}</i>` : ''}</button>
+        ${bellHtml(d, notes)}
       </div>
     </div>
     ${ui.menu ? menuHtml() : ''}${ui.notes ? notesHtml(d, notes) : ''}${ui.devices ? devicesHtml(d) : ''}${ui.recent ? recentHtml(d) : ''}`;
@@ -315,11 +337,89 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
           <p class="kj-actions"><button class="kb-text" data-reject="${p.id}">Reject</button><button class="kb-text go" data-accept="${p.id}">Accept</button></p></div>`,
       )
       .join('');
-    return `<div class="km km-right"><p class="km-title">Notifications</p>${joins}${
-      notes.length || joins
-        ? notes.map((n) => `<div class="kn ${n.kind}"><div><small>${esc(n.title)}</small><p>${esc(n.text)}</p></div><button data-dismiss="${esc(n.id)}" aria-label="Dismiss">×</button></div>`).join('')
-        : '<p class="kn-empty">All clear.</p>'
-    }</div>`;
+    const now = d.alerts.filter((a) => !a.endedAt);
+    const over = d.alerts.filter((a) => a.endedAt);
+    const section = (title: string, html: string) => (html ? `<h3>${title}</h3>${html}` : '');
+    const worth = notes
+      .map((n) => `<div class="sn${n.kind === 'bad' ? ' live bad' : ''}">${svg(ICON.stock)}<b>${esc(n.title)}</b><button class="sn-x" data-dismiss="${esc(n.id)}" aria-label="Dismiss">×</button><p>${esc(n.text)}</p></div>`)
+      .join('');
+    return `<div class="km km-right km-notes"><header><h2>Notifications</h2>${over.length ? '<button class="kb-text" data-do="clear-alerts">Clear finished</button>' : ''}</header>
+      ${joins}${section('Happening now', now.map(alertHtml).join(''))}${section('Worth knowing', worth)}${section('Earlier', over.map(alertHtml).join(''))}
+      ${joins || now.length || worth || over.length ? '' : '<p class="kn-empty">All clear.</p>'}</div>`;
+  }
+
+  function alertHtml(a: KitchenAlert) {
+    const mins = Math.floor((Date.now() - a.startedAt) / 60_000);
+    const head = `${svg(DEVICE_ICON[a.device] ?? ICON.bell)}<b>${esc(alertTitle({ deviceName: a.name, what: a.what }))}</b>`;
+    const again = a.times > 1 ? `${a.times} times. ` : '';
+    return a.endedAt
+      ? `<div class="sn">${head}<time>${hhmm(a.startedAt)}</time><p>${again}${a.fixed ? 'Fixed' : 'Ended'} at ${hhmm(a.endedAt)}</p></div>`
+      : `<div class="sn live ${a.level}">${head}<time>${mins < 1 ? 'just now' : mins < 60 ? `${mins} min` : `since ${hhmm(a.startedAt)}`}</time><p>${again}${esc(a.detail)}</p></div>`;
+  }
+
+  // ---------- Alerts that pop up (#45): cards in the gap under the tickets, for a few seconds, then only in the list ----------
+  let waiting: Toast[] = [];
+  let showing: Toast[] = [];
+  let painted = '';
+  function popUp(fresh: Toast[]) {
+    if (!fresh.length || ui.notes) return;
+    for (const t of fresh) {
+      // Good news takes the place of the bad.
+      waiting = waiting.filter((w) => w.id !== t.id);
+      const up = showing.find((s) => s.id === t.id);
+      if (up) Object.assign(up, t, { from: Date.now() });
+      else waiting.push(t);
+    }
+    drawAlerts();
+  }
+  function hideAlerts() {
+    waiting = [];
+    showing = [];
+    drawAlerts();
+  }
+  function drawAlerts() {
+    showing = showing.filter((t) => Date.now() - t.from < t.ms);
+    if (!showing.length && !waiting.length) {
+      if (painted) alertsEl.innerHTML = painted = '';
+      return;
+    }
+    const at = root.getBoundingClientRect();
+    const gap = toastGap(board.getBoundingClientRect(), [...board.querySelectorAll('.kt')].map((k) => k.getBoundingClientRect()));
+    while (waiting.length && showing.length < (gap?.fits ?? 1)) showing.push({ ...waiting.shift()!, from: Date.now() });
+    // No room under any column: one at a time over the bar.
+    const bar = barEl.getBoundingClientRect();
+    const place = (i: number) =>
+      gap
+        ? `left:${gap.x - at.left}px;top:${gap.bottom - at.top - (Math.min(showing.length, gap.fits) - i) * (CARD.height + CARD.gap) + CARD.gap}px;width:${CARD.width}px;height:${CARD.height}px`
+        : `left:50%;translate:-50% 0;top:${bar.top - at.top}px;width:min(560px,calc(100% - 24px));height:${bar.height}px`;
+    const up = showing.slice(0, gap?.fits ?? 1);
+    const more = waiting.length + showing.length - up.length;
+    // Drawn again only when something changed, so a screen reader hears each once and the time bar runs on smoothly.
+    const key = JSON.stringify([up.map((t, i) => [t.id, t.level, place(i)]), more]);
+    if (key === painted) return;
+    const before = new Set([...alertsEl.children].map((e) => (e as HTMLElement).dataset.key));
+    painted = key;
+    alertsEl.innerHTML = up
+      .map(
+        (t, i) =>
+          `<button class="ka ${t.level}${gap ? '' : ' ka-over'}${before.has(t.id) ? '' : ' ka-new'}" data-key="${esc(t.id)}" data-open-notes style="${place(i)};--ms:${t.ms}ms;--ago:${t.from - Date.now()}ms">${svg(t.level === 'ok' ? ICON.check : (DEVICE_ICON[t.device] ?? ICON.bell))}<span class="ka-text"><b>${esc(t.title)}</b>${t.text ? `<span>${esc(t.text)}</span>` : ''}</span>${more && i === up.length - 1 ? `<span class="ka-more">+${more}</span>` : ''}<span class="ka-left"></span></button>`,
+      )
+      .join('');
+  }
+  window.setInterval(drawAlerts, 250);
+
+  /** The list was opened: nothing on it is new any more, here or on the other kitchen displays. */
+  function seen() {
+    ui.data!.notifications.forEach((n) => ui.noted.add(n.id));
+    if (!ui.data!.alerts.some((a) => !a.seen)) return;
+    ui.data!.alerts.forEach((a) => (a.seen = true));
+    void actions.kds.seeAlerts();
+  }
+  function toggleNotes() {
+    ui.notes = !ui.notes;
+    ui.menu = ui.devices = ui.recent = false;
+    if (ui.notes) hideAlerts(), seen();
+    draw();
   }
 
   /** Devices: this truck's kiosks, managed from here (D32). */
@@ -782,7 +882,8 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     const data = ui.data!;
     const orderId = btn.closest<HTMLElement>('[data-order]')?.dataset.order ?? ui.selected ?? '';
     if (d.toggle === 'menu') return (ui.menu = !ui.menu), (ui.notes = ui.devices = ui.recent = false), draw();
-    if (d.toggle === 'notes') return (ui.notes = !ui.notes), (ui.menu = ui.devices = ui.recent = false), draw();
+    if (d.toggle === 'notes' || 'openNotes' in d) return toggleNotes();
+    if (d.do === 'clear-alerts') return run(() => actions.kds.clearAlerts());
     if (d.toggle === 'devices') return (ui.devices = true), (ui.printerMakes = null), (ui.menu = ui.notes = ui.recent = false), draw();
     if (d.toggle === 'recent') {
       ui.recent = !ui.recent;
@@ -957,7 +1058,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
       retry = 0;
       ui.lastLive = Date.now();
       setConn('live');
-      reload();
+      void reload(true);
       ping = window.setInterval(() => ws.readyState === WebSocket.OPEN && ws.send('ping'), 15_000);
     });
     ws.addEventListener('message', (e) => {
@@ -972,7 +1073,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
       // Events for the account's other brands are ignored; menu changes may be statuses or reasons.
       if (event.type === RECHECK) return void (reload(), ws.close());
       if (event.brandId && event.brandId !== brandId) return;
-      if (['order.changed', 'ordering.changed', 'menu.changed', 'stock.low', 'device.changed'].includes(event.type ?? '')) reload();
+      if (['order.changed', 'ordering.changed', 'menu.changed', 'stock.low', 'device.changed', 'alerts.changed'].includes(event.type ?? '')) reload();
     });
     ws.addEventListener('close', () => {
       window.clearInterval(ping);

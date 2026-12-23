@@ -267,6 +267,13 @@
       "when": 1798032341596,
       "tag": "0037_passkeys",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "6",
+      "when": 1798036787128,
+      "tag": "0038_notifications",
+      "breakpoints": true
     }
   ]
 }

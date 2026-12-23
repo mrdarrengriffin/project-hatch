@@ -2,6 +2,8 @@ import type { APIRoute } from 'astro';
 import { businessToday } from '~/modules/settings/service';
 import { ctxFrom } from '~/server/context';
 import type { TicketData } from '~/client/kds/ticket';
+import type { KitchenAlert } from '~/client/kds/alerts';
+import { kitchenAlerts } from '~/modules/notifications/service';
 import { listStock } from '~/modules/inventory/service';
 import { formatQuantity } from '~/modules/inventory/stock';
 import { listReasons } from '~/modules/orders/adjustments';
@@ -11,7 +13,7 @@ import { getSettings } from '~/modules/settings/service';
 import { accessSettings, kdsSettings, kioskSettings, orderingSettings, paymentSettings } from '~/modules/settings/groups';
 import { listLocations, currentBrand } from '~/modules/tenancy/service';
 import { isOnline, listDevices, listKiosks, listPairing, listPending, midOrder, ordersByKiosk, PAIR_TTL_MS } from '~/modules/devices/service';
-import { kioskState, printerState, terminalState, type DeviceState } from '~/modules/devices/health';
+import { kioskState, printerState, terminalState } from '~/modules/devices/health';
 import { kioskDetails, printerDetails } from '~/modules/devices/describe';
 import { printStats, waitingJobs } from '~/modules/printing/service';
 import { activeEnvironment, brandProvider, inTestMode } from '~/modules/payments/connections';
@@ -68,7 +70,6 @@ export const GET: APIRoute = async ({ locals }) => {
   ]);
   // Devices are expected on while trading (D41): one switched off after closing isn't a problem.
   const trading = { trading: ordering.state !== 'closed' };
-  const alert = (s: DeviceState) => s.level === 'warn' || s.level === 'bad';
   const byKiosk = new Map(terminals.filter((t) => t.kioskId).map((t) => [t.kioskId!, t]));
   // A business that has never set up a card machine and takes cash is cash only: no nagging (D40).
   const usesCard = terminals.some((t) => t.status === 'active');
@@ -79,7 +80,11 @@ export const GET: APIRoute = async ({ locals }) => {
     brandProvider(ctx, brand.id),
     currentNotice(ctx.db),
   ]);
-  const cardMakes = await cardMachineMakes(ctx, provider);
+  const [cardMakes, alerts] = await Promise.all([
+    cardMachineMakes(ctx, provider),
+    // This session's device trouble; the last 12 hours' when nothing is open.
+    kitchenAlerts(ctx, brand.id, ordering.session?.openedAt ?? new Date(Date.now() - 12 * 3600_000)),
+  ]);
 
   const orders: TicketData[] = tickets.map(({ order, status, lines }) => ({
     id: order.id,
@@ -106,6 +111,7 @@ export const GET: APIRoute = async ({ locals }) => {
     })),
   }));
 
+  const droppedOut = (t?: (typeof terminals)[number]) => t?.status === 'active' && !t.info?.paused;
   const notifications: KdsNotification[] = [
     ...stock
       .filter((s) => s.quantity !== null && s.lowStockAt !== null && s.quantity <= s.lowStockAt)
@@ -121,29 +127,19 @@ export const GET: APIRoute = async ({ locals }) => {
       title: `Failed payment · ${clock(f.createdAt)}`,
       text: `${kdsTab(f.channel)} card payment of £${(f.totalPence / 100).toFixed(2)} didn't go through (order not sent)`,
     })),
-    // Kiosks that can't take card right now (D40): the kiosk shows cash only, or no payments at all.
+    // Kiosks set up so they can't take card (D40): cash only, or no payments at all. A card machine that has dropped out
+    // is an alert (#45).
     ...((await cardSimulated(ctx))
       ? []
       : kiosks
-          .filter((k) => k.status === 'active' && !canTakeCard(byKiosk.get(k.id)) && (usesCard || !pay.cashAccepted))
+          .filter((k) => k.status === 'active' && !canTakeCard(byKiosk.get(k.id)) && !droppedOut(byKiosk.get(k.id)) && (usesCard || !pay.cashAccepted))
           .map((k) => {
             const t = byKiosk.get(k.id);
-            const why = !t ? 'No card machine assigned' : t.status !== 'active' ? `${t.name} is still pairing` : t.info?.paused ? `Card paused on ${t.name}` : `${t.name} is disconnected`;
+            const why = !t ? 'No card machine assigned' : t.status !== 'active' ? `${t.name} is still pairing` : `Card paused on ${t.name}`;
             return pay.cashAccepted
               ? { id: `kiosk-card-${k.id}-${why}`, kind: 'warn' as const, title: `Kiosk · ${k.name}`, text: `${why}: cash only.` }
               : { id: `kiosk-card-${k.id}-${why}`, kind: 'bad' as const, title: `Kiosk · ${k.name}`, text: `${why}: it can't take payments.` };
           })),
-    // Device problems (D41): the same status Devices shows. A disconnected card machine on a kiosk is already said
-    // on the kiosk; one still pairing isn't a problem.
-    ...[
-      ...kiosks.map((k) => ({ d: k, title: `Kiosk · ${k.name}`, s: kioskState(k, trading) })),
-      ...terminals
-        .filter((t) => t.status === 'active' && !(t.kioskId && t.info?.health?.status === 'offline'))
-        .map((t) => ({ d: t, title: `Card machine · ${t.name}`, s: terminalState(t) })),
-      ...printers.map((p) => ({ d: p, title: `Printer · ${p.name}`, s: printerState(p, trading) })),
-    ]
-      .filter(({ s }) => alert(s))
-      .map(({ d, title, s }) => ({ id: `device-${d.id}-${s.text}`, kind: s.level as 'warn' | 'bad', title, text: s.text })),
   ];
 
   return Response.json(
@@ -179,6 +175,22 @@ export const GET: APIRoute = async ({ locals }) => {
       statuses: statuses.map((s) => ({ id: s.id, name: s.name, colour: s.colour, closed: s.closed, alerting: s.alerting })),
       reasons: reasons.filter((r) => r.kind !== 'waste').map((r) => ({ id: r.id, kind: r.kind, label: r.label })),
       notifications,
+      // What's wrong with a device, or was earlier (#45): pops up, then stays in the bell's list.
+      alerts: alerts.map(
+        (a): KitchenAlert => ({
+          id: a.id,
+          device: a.deviceKind,
+          name: a.deviceName,
+          level: a.level,
+          what: a.what,
+          detail: a.detail,
+          startedAt: a.startedAt.getTime(),
+          endedAt: a.endedAt?.getTime() ?? null,
+          fixed: a.endReason === 'fixed',
+          times: a.times,
+          seen: !!a.kdsSeenAt,
+        }),
+      ),
       devices: {
         pending: pending.map((d) => ({ id: d.id, kind: d.kind, name: d.name, code: d.pairingCode })),
         // Codes staff opened for a new kiosk or KDS to type (D43).

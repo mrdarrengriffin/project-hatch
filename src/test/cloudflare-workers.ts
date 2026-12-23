@@ -7,7 +7,7 @@ export const env: Record<string, unknown> = { PAYMENTS_MODE: 'simulated' };
 /** Live updates to the screens: accepted and dropped. */
 export const exports = {
   TruckHub: {
-    getByName: () => ({ broadcast: async () => {}, fetch: async () => new Response(null) }),
+    getByName: () => ({ broadcast: async () => {}, watch: async () => {}, fetch: async () => new Response(null) }),
   },
 };
 

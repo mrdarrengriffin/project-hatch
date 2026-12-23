@@ -84,11 +84,48 @@ input.kb-field { width: 9.5rem; }
 .km-switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #bdbdbd; }
 .km-switch.on { background: var(--green); }
 .km-switch.on::after { left: 19px; background: #fff; }
-.kn { display: flex; gap: var(--space-2); align-items: start; justify-content: space-between; margin: var(--space-1) var(--space-3); padding: var(--space-3); border-radius: var(--radius-sm); background: var(--k-soft); border-left: 4px solid var(--amber); }
-.kn.bad { border-left-color: var(--red); }
-.kn small { color: var(--night-ink-2); font-size: var(--text-xs); }
-.kn button { border: 0; background: none; color: var(--night-ink-2); font-size: var(--text-xl); line-height: 1; }
-.kn-empty { padding: var(--space-3) var(--space-4); color: var(--night-ink-2); }
+
+/* The bell: red with a count until someone looks; then a dot while something is still wrong (#45). */
+.kb-bell.unread { background: #da1e28; color: #fff; }
+.kb-bell.unread i { background: #fff; color: #b81922; }
+.kb-still { position: absolute; top: 9px; right: 9px; width: 11px; height: 11px; border-radius: 50%; background: var(--red); border: 2px solid var(--k-soft); }
+
+/* Alerts (#45). Tints, not solid blocks: solid red, amber and green already mean order statuses on the tickets. */
+.kds { --bad-bg: #2b0d10; --bad-ln: #8f2730; --bad: #ff8389; --warn-bg: #2b2205; --warn-ln: #7a5f0a; --warn: #f1c21b; --ok-bg: #0c2415; --ok-ln: #1f6b3a; --ok: #6fdc8c; }
+.kds[data-theme='day'] { --bad-bg: #fff1f1; --bad-ln: #f0a5aa; --bad: #b81922; --warn-bg: #fcf4d6; --warn-ln: #e3c766; --warn: #6b4d00; --ok-bg: #e6f4ea; --ok-ln: #9fd3ae; --ok: #146c2e; }
+.ka.bad, .sn.bad { --bg: var(--bad-bg); --ln: var(--bad-ln); --fg: var(--bad); }
+.ka.warn, .sn.warn { --bg: var(--warn-bg); --ln: var(--warn-ln); --fg: var(--warn); }
+.ka.ok { --bg: var(--ok-bg); --ln: var(--ok-ln); --fg: var(--ok); }
+.ka { position: absolute; z-index: 3; display: flex; align-items: center; gap: 12px; padding: 0 16px; border: 1px solid var(--ln); border-radius: 12px; background: var(--bg); color: var(--k-ink); text-align: left; line-height: 1.3; overflow: hidden; box-shadow: var(--shadow-2); }
+.ka-over { z-index: 6; }
+.ka svg { color: var(--fg); flex: none; }
+.ka-text { flex: 1; min-width: 0; font-size: 14px; }
+.ka-text b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--fg); font-size: 16px; font-weight: 700; line-height: 1.2; }
+.ka-text span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.ka-more { font-size: 13px; font-weight: 700; padding: 2px 9px; border-radius: var(--radius-pill); background: var(--k-ink); color: var(--k-on-ink); }
+.ka-left { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--fg); transform-origin: 0 0; animation: ka-left var(--ms) linear var(--ago) both; }
+.ka-new { animation: ka-in .22s ease-out; }
+@keyframes ka-left { to { transform: scaleX(0); } }
+@keyframes ka-in { from { opacity: 0; transform: translateY(16px); } }
+@media (prefers-reduced-motion: reduce) { .ka-new, .ka-left { animation: none; } }
+
+/* The list under the bell. */
+.km-notes { width: min(370px, calc(100vw - 24px)); padding: 14px; }
+.km-notes header { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; }
+.km-notes header .kb-text { min-height: 40px; font-size: var(--text-sm); }
+.km-notes h2 { font-size: 18px; }
+.km-notes h3 { margin: 14px 0 6px; font-size: 13px; font-weight: 700; color: var(--k-muted); }
+.km-notes .kj { margin: 6px 0; }
+.sn { display: grid; grid-template-columns: 24px 1fr auto; gap: 2px 12px; align-items: start; margin-bottom: 6px; padding: 12px; border-radius: 9px; background: var(--k-soft); font-size: 14px; line-height: 1.35; }
+.sn svg { color: var(--k-muted); }
+.sn b { font-size: 16px; font-weight: 700; }
+.sn p { grid-column: 2 / -1; color: var(--k-muted); }
+.sn time { color: var(--k-muted); font: 600 13px/1.6 var(--font-mono); white-space: nowrap; }
+.sn.live { background: var(--bg); box-shadow: inset 0 0 0 1px var(--ln); }
+.sn.live b, .sn.live svg { color: var(--fg); }
+.sn.live p { color: var(--k-ink); }
+.sn-x { width: 40px; height: 40px; margin: -10px -10px -14px 0; border: 0; background: none; color: var(--k-muted); font-size: var(--text-xl); line-height: 1; }
+.kn-empty { padding: 10px 2px; color: var(--k-muted); }
 
 /* Board: columns that wrap, as on the legacy KDS; padding keeps outlines inside the clipping scroll box. */
 .kds-board { flex: 1; display: flex; flex-direction: column; flex-wrap: wrap; align-content: flex-start; gap: var(--space-3); overflow-x: auto; min-height: 0; padding: 6px; }

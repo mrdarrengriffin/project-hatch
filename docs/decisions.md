@@ -1025,3 +1025,19 @@ width, redrawn as settings change and before saving; an order has "View receipt"
   business replaces its name further down), item codes, extras indented on every line, "Paid in cash" for cash, and
   "Cancelled" or "Not paid" where they used to say "Paid by card".
 - **Item codes are read when printing**, not copied onto the order: they're for the kitchen, not a record of the sale.
+
+### D80. Device trouble is noticed, kept, and shown once
+Agreed 2026-12-23 (#45; labs: admin option A, toasts B, shade 1).
+- **One row per problem, from start to finish** (`notifications`), kept 30 days. Only while a trading session is open:
+  before opening and after closing, devices being off is normal. Devices get 3 minutes to be switched on after opening,
+  and a kitchen display counts only once it's been used that session.
+- **Silence is noticed by the truck's Durable Object** (`TruckHub`), which already serves its screens: an alarm checks the
+  devices every 30 seconds while trading, and at once when a device or ordering changes. One object per business, so two
+  checks never race. The 5-minute cron restarts it if it ever stops. A device is silent after 90 seconds, so it's noticed
+  within two minutes. A kitchen display's live connection counts as being seen.
+- **On the kitchen display:** a card in the gap under the tickets, never on one (over the bar if there's no gap), for 10
+  seconds, or 5 for a fix. Then it's only in the list under the bell. Opening the list on one display marks it seen on all.
+  A device dropping in and out within 10 minutes stays one row and pops up once. After a lost connection the display
+  catches up without popping up what it missed.
+- **In the admin:** a Notifications page and an unread count, for those who may see Devices; read is per person.
+- Low stock, failed payments and kiosks with no card machine stay in the bell's list only.

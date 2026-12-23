@@ -18,6 +18,8 @@ export type TruckEvent =
    * id, never order data. Sent by the hub, not by core.
    */
   | { type: 'queue.changed'; brandId: string }
+  /** The kitchen's notifications were seen or cleared on one of its displays (#45). Staff only. */
+  | { type: 'alerts.changed'; brandId: string }
   /** A sale took ingredients down to their warning level. Staff only. */
   | { type: 'stock.low'; brandId: string; items: { name: string; quantity: number; unit: StockUnit }[] };
 
@@ -32,6 +34,7 @@ export function audiencesFor(event: TruckEvent): readonly Audience[] {
   switch (event.type) {
     case 'order.changed':
     case 'stock.low':
+    case 'alerts.changed':
       return ['kds'];
     case 'menu.changed':
     case 'ordering.changed':

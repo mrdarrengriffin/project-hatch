@@ -10,9 +10,18 @@ function hub(tenantId: string) {
 /** Tell this truck's screens. Never throws: a failed broadcast must not fail a payment or a save. */
 export async function notifyTruck(tenantId: string, event: TruckEvent): Promise<void> {
   try {
-    await hub(tenantId).broadcast(event);
+    await hub(tenantId).broadcast(event, tenantId);
   } catch (error) {
     await reportProblem(getDb(), tenantId, 'live', `Telling the screens about ${event.type} failed`, error);
+  }
+}
+
+/** Make sure this truck's devices are being checked while it trades (#45). Never throws. */
+export async function watchTruck(tenantId: string): Promise<void> {
+  try {
+    await hub(tenantId).watch(tenantId);
+  } catch (error) {
+    await reportProblem(getDb(), tenantId, 'live', 'Starting the device check failed', error);
   }
 }
 

@@ -6,6 +6,7 @@ describe('audiencesFor', () => {
     const events: TruckEvent[] = [
       { type: 'order.changed', brandId: 'b1', orderId: 'o1' },
       { type: 'stock.low', brandId: 'b1', items: [] },
+      { type: 'alerts.changed', brandId: 'b1' },
     ];
     for (const e of events) expect(audiencesFor(e)).toEqual(['kds']);
   });

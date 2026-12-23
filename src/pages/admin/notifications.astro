@@ -1,0 +1,96 @@
+---
+import { actions } from 'astro:actions';
+import AdminShell from '~/components/AdminShell.astro';
+import AdminIcon from '~/components/AdminIcon.astro';
+import type { DeviceKind } from '~/db/schema';
+import { afterActions } from '~/server/admin/forms';
+import { ctxFrom } from '~/server/context';
+import { listNotifications, readUpTo, type Notification } from '~/modules/notifications/service';
+import { alertTitle, KEEP_NOTIFICATIONS_DAYS } from '~/modules/notifications/rules';
+
+/** Notifications (#45, D80): what went wrong with the devices while ordering was open, one row from start to finish. */
+const ctx = ctxFrom(Astro.locals);
+const { redirect, problem } = afterActions(Astro, [[actions.notifications.markRead, 'done']]);
+if (redirect) return Astro.redirect('/admin/notifications');
+
+const KINDS: { kind?: DeviceKind; label: string }[] = [{ label: 'All' }, { kind: 'kiosk', label: 'Kiosks' }, { kind: 'terminal', label: 'Card machines' }, { kind: 'printer', label: 'Printers' }, { kind: 'kds', label: 'Kitchen displays' }];
+const kind = KINDS.find((k) => k.kind && k.kind === Astro.url.searchParams.get('kind'))?.kind;
+const [rows, read] = await Promise.all([listNotifications(ctx, kind), readUpTo(ctx)]);
+const unread = (n: Notification) => n.createdAt > read;
+
+const LONDON = { timeZone: 'Europe/London' } as const;
+const clock = (d: Date) => d.toLocaleTimeString('en-GB', { ...LONDON, hour: '2-digit', minute: '2-digit' });
+const dayOf = (d: Date) => d.toLocaleDateString('en-GB', { ...LONDON, weekday: 'long', day: 'numeric', month: 'long' });
+const today = dayOf(new Date());
+const yesterday = dayOf(new Date(Date.now() - 86_400_000));
+const days = new Map<string, Notification[]>();
+for (const n of rows) {
+  const day = dayOf(n.startedAt);
+  const name = day === today ? 'Today' : day === yesterday ? 'Yesterday' : day;
+  days.set(name, [...(days.get(name) ?? []), n]);
+}
+
+function lasted(n: Notification): string {
+  const min = Math.round((n.endedAt!.getTime() - n.startedAt.getTime()) / 60_000);
+  return min < 1 ? 'Under a minute' : min < 60 ? `${min} min` : `${Math.floor(min / 60)} hr${min % 60 ? ` ${min % 60} min` : ''}`;
+}
+const ENDED = { fixed: 'Fixed.', changed: 'Then something else went wrong.', off: 'Taken offline or paused.', removed: 'The device was removed.', closed: 'Still like this when ordering closed.' };
+const text = (n: Notification) => `${n.times > 1 ? `Happened ${n.times} times. ` : ''}${n.endedAt ? ENDED[n.endReason ?? 'fixed'] : n.detail}`;
+---
+
+<AdminShell title="Notifications" problem={problem}>
+  {
+    rows.some(unread) && (
+      <form method="post" action={actions.notifications.markRead} slot="actions">
+        <button class="btn">Mark all as read</button>
+      </form>
+    )
+  }
+  <nav class="filters" aria-label="Which devices">
+    {KINDS.map((k) => <a href={k.kind ? `?kind=${k.kind}` : '/admin/notifications'} aria-current={k.kind === kind ? 'true' : undefined}>{k.label}</a>)}
+  </nav>
+  {
+    [...days].map(([day, list]) => (
+      <section class="panel">
+        <h2>{day}</h2>
+        <div>
+          {list.map((n) => (
+            <div class:list={['note', !n.endedAt && n.level]}>
+              <span class="ic"><AdminIcon name={n.deviceKind} /></span>
+              <div>
+                <strong>{alertTitle(n)}{unread(n) && <span class="new" role="img" aria-label="Unread" />}</strong>
+                <p>{text(n)}</p>
+              </div>
+              <div class="when">
+                <span>{n.endedAt ? `${clock(n.startedAt)} to ${clock(n.endedAt)}` : `Since ${clock(n.startedAt)}`}</span>
+                <span class="pill">{n.endedAt ? lasted(n) : 'Happening now'}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+    ))
+  }
+  {!rows.length && <section class="panel"><p class="muted">Nothing has gone wrong{kind ? ' with these' : ''}. If a device stops working while ordering is open, it’s noted here.</p></section>}
+  <p class="muted small">Kept for {KEEP_NOTIFICATIONS_DAYS} days.</p>
+</AdminShell>
+
+<style>
+  .filters { display: flex; gap: 6px; flex-wrap: wrap; }
+  .filters a { border: 1px solid var(--line-strong); background: var(--surface); border-radius: 999px; padding: 5px 13px; font-size: 13px; font-weight: 600; color: var(--muted); text-decoration: none; }
+  .filters a[aria-current] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+  .note { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 2px 12px; padding: 12px 0; border-top: 1px solid var(--line); align-items: start; }
+  .note:first-child { border-top: 0; padding-top: 0; }
+  .note:last-child { padding-bottom: 0; }
+  .ic { width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; background: var(--soft); color: var(--muted); }
+  .note strong { font-weight: 600; }
+  .note p { color: var(--muted); font-size: 13px; }
+  .new { display: inline-block; width: 8px; height: 8px; margin-left: 7px; border-radius: 50%; background: var(--accent); vertical-align: middle; }
+  .when { display: grid; justify-items: end; gap: 3px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .bad .ic, .bad .pill { background: var(--bad-soft); color: var(--bad); }
+  .warn .ic, .warn .pill { background: var(--warn-soft); color: var(--warn); }
+  @media (max-width: 760px) {
+    .note { grid-template-columns: 34px minmax(0, 1fr); }
+    .when { grid-column: 2; display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+  }
+</style>

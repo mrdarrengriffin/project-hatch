@@ -26,6 +26,8 @@ export const users = sqliteTable(
     lastLoginAt: timestamp('last_login_at'),
     /** Goes up when the password changes: sessions started before then no longer count (#48). */
     sessionEpoch: integer('session_epoch').notNull().default(0),
+    /** When they last marked the admin's notifications as read (#45). */
+    notificationsSeenAt: timestamp('notifications_seen_at'),
   },
   (t) => [uniqueIndex('users_tenant_email_idx').on(t.tenantId, t.email)],
 );

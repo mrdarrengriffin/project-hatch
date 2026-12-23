@@ -227,6 +227,7 @@ const minutesLeft = (until: Date) => Math.max(1, Math.ceil((until.getTime() - Da
       {deviceCount > 0 && !needs.some((n) => n.detail.endsWith('Devices')) && (
         <p class="muted small">All {deviceCount} devices working{allows(user, 'devices') && <> · <a href="/admin/devices">Devices</a></>}</p>
       )}
+      {allows(user, 'devices') && <p class="small"><a href="/admin/notifications">All notifications</a></p>}
     </section>
     <section class="panel">
       <h2>Orders by hour</h2>

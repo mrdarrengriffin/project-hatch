@@ -12,6 +12,7 @@ import { reasonActions } from '~/modules/orders/reason-actions';
 import { taxRateActions } from '~/modules/catalogue/tax-rate-actions';
 import { photoActions } from '~/modules/ai/actions';
 import { issueActions } from '~/modules/issues/actions';
+import { kdsNotificationActions, notificationActions } from '~/modules/notifications/actions';
 import { searchActions } from '~/modules/search/actions';
 
 /**
@@ -23,7 +24,7 @@ export const server = {
   ...orderActions,
   ...kioskPaymentActions,
   ...deviceActions,
-  kds: { ...kdsActions, ...kdsDeviceActions, ...kdsPrintActions, ...kdsTerminalActions },
+  kds: { ...kdsActions, ...kdsDeviceActions, ...kdsPrintActions, ...kdsTerminalActions, ...kdsNotificationActions },
   printers: printerAddressActions,
   orders: adminOrderActions,
   menu: { ...catalogueActions, ...recipeActions, ...photoActions },
@@ -33,4 +34,5 @@ export const server = {
   staff: staffActions,
   support: issueActions,
   search: searchActions,
+  notifications: notificationActions,
 };

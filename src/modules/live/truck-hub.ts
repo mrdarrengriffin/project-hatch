@@ -1,13 +1,22 @@
 import { DurableObject } from 'cloudflare:workers';
+import { checkDevices, screensAlive } from '~/modules/notifications/service';
+import { errorText, reportOnce } from '~/modules/problems/service';
+import { ctxForTenant } from '~/server/context';
+import { getDb } from '~/server/db';
 import { AUDIENCE_HEADER, DEVICE_HEADER, RECHECK, audiencesFor, isAudience, publicEcho, type TruckEvent } from '~/modules/live/events';
 
-const deviceTag = (id: string) => `device:${id}`;
+const DEVICE_TAG = 'device:';
+const deviceTag = (id: string) => `${DEVICE_TAG}${id}`;
+/** How often devices are checked while ordering is open (#45). */
+const CHECK_EVERY_MS = 30_000;
+/** A kitchen display pings every 15 seconds. */
+const PINGED_WITHIN_MS = 45_000;
 
 /**
  * One per truck (addressed by tenant id). Holds the truck's WebSockets using the Hibernation API, so idle
  * screens cost nothing. Each socket is tagged with its audience (`kds` or the public `menu`), a KDS's
  * with its device too, and every
- * event goes only to the audiences allowed to see it.
+ * event goes only to the audiences allowed to see it. It also checks the truck's devices while ordering is open (#45).
  */
 export class TruckHub extends DurableObject {
   constructor(ctx: DurableObjectState, env: Env) {
@@ -29,10 +38,48 @@ export class TruckHub extends DurableObject {
   }
 
   /** RPC from the Worker after an order or menu write succeeds. */
-  async broadcast(event: TruckEvent): Promise<number> {
+  async broadcast(event: TruckEvent, tenantId: string): Promise<number> {
     const echo = publicEcho(event);
     const sent = this.send(event) + (echo ? this.send(echo) : 0);
+    // A device or ordering changed: see at once whether something went wrong or was fixed.
+    if (event.type === 'device.changed' || event.type === 'ordering.changed') await this.watch(tenantId);
     return sent;
+  }
+
+  /** Check the devices in a moment; the check then repeats by itself while ordering is open. */
+  async watch(tenantId: string): Promise<void> {
+    if ((await this.ctx.storage.get('tenant')) !== tenantId) await this.ctx.storage.put('tenant', tenantId);
+    await this.ctx.storage.setAlarm(Date.now() + 300);
+  }
+
+  override async alarm(): Promise<void> {
+    const tenantId = await this.ctx.storage.get<string>('tenant');
+    if (!tenantId) return;
+    const db = getDb();
+    let again = true;
+    try {
+      const tenant = await db.query.tenants.findFirst({ where: (t, { eq }) => eq(t.id, tenantId) });
+      if (!tenant) return;
+      const ctx = ctxForTenant(db, tenant);
+      await screensAlive(ctx, this.screensPinging());
+      const { trading, changed, brandId } = await checkDevices(ctx);
+      again = trading;
+      // Straight to the screens: `broadcast` would start another check.
+      if (changed) this.send({ type: 'device.changed', brandId });
+    } catch (error) {
+      await reportOnce(db, tenantId, 'live', `Checking the devices failed: ${errorText(error)}`);
+    }
+    // Not over one asked for meanwhile, which is sooner.
+    if (again && (await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + CHECK_EVERY_MS);
+  }
+
+  /** Kitchen displays heard from in the last few seconds. */
+  private screensPinging(): string[] {
+    const since = Date.now() - PINGED_WITHIN_MS;
+    return this.ctx
+      .getWebSockets('kds')
+      .filter((ws) => (this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0) > since)
+      .flatMap((ws) => this.ctx.getTags(ws).filter((t) => t.startsWith(DEVICE_TAG)).map((t) => t.slice(DEVICE_TAG.length)));
   }
 
   /** RPC when a KDS is removed, taken offline or locked: its sockets close, and reconnecting checks it again. */

@@ -20,6 +20,7 @@ Orders
 Menu             Items · Extras · Menus · Translations (kiosk languages) · Sold out
 Stock
 Reports
+Notifications    What went wrong with devices, and when
 Devices          Kiosks · Kitchen displays · Printers · Card machines
 Settings         its own page with a sections menu (below)
 Billing          owners only, once Hatch bills the business: fee so far, invoices, extras (#26)

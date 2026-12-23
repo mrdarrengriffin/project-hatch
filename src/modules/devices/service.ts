@@ -195,9 +195,15 @@ export async function renameDevice(ctx: Ctx, id: string, name: string) {
   await announce(ctx, d.brandId);
 }
 
-/** The tablet checks in: keeps "last seen" current (at most one write a minute). */
+/**
+ * How old "last seen" gets before a check-in writes it again. With check-ins every 30 s it's never more than a minute
+ * old, so a working device can't pass for a silent one (`ONLINE_WITHIN_MS`).
+ */
+const SEEN_EVERY_MS = 45_000;
+
+/** The tablet checks in: keeps "last seen" current. */
 export async function touchDevice(db: Db, d: Device) {
-  if (d.lastSeenAt && Date.now() - d.lastSeenAt.getTime() < 60_000) return;
+  if (d.lastSeenAt && Date.now() - d.lastSeenAt.getTime() < SEEN_EVERY_MS) return;
   await db.update(devices).set({ lastSeenAt: new Date() }).where(eq(devices.id, d.id));
 }
 
@@ -207,7 +213,7 @@ const lowBattery = (r?: KioskReport) => !!r && r.battery !== null && r.battery <
 
 /**
  * A kiosk checks in with its report (D41). Saved when something staff care about changed (screen, charging,
- * connection, errors, battery by 5%) or once a minute for "last seen"; screens are told when it comes back after
+ * connection, errors, battery by 5%) or to keep "last seen" current; screens are told when it comes back after
  * going quiet or its battery goes low.
  */
 export async function reportKiosk(ctx: Ctx, d: Device, report: KioskReport) {
@@ -219,7 +225,7 @@ export async function reportKiosk(ctx: Ctx, d: Device, report: KioskReport) {
     before.connection !== report.connection ||
     before.errors !== report.errors ||
     Math.abs((before.battery ?? -100) - (report.battery ?? -100)) >= 5;
-  const stale = !d.lastSeenAt || Date.now() - d.lastSeenAt.getTime() >= 60_000;
+  const stale = !d.lastSeenAt || Date.now() - d.lastSeenAt.getTime() >= SEEN_EVERY_MS;
   if (!changed && !stale) return;
   await ctx.db.update(devices).set({ info: { ...d.info, report }, lastSeenAt: new Date() }).where(eq(devices.id, d.id));
   if (lowBattery(before) !== lowBattery(report) || midOrder(before) !== midOrder(report) || !isOnline(d)) await announce(ctx, d.brandId);

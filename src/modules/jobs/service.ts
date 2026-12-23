@@ -16,6 +16,7 @@ import { closeStaleSessions } from '~/modules/sessions/service';
 import { purgeOldPrintJobs } from '~/modules/printing/service';
 import { counted, jobRun, mergeRuns, type JobRun } from './rules';
 import { purgeLogs } from '~/modules/logs/service';
+import { purgeOldNotifications, watchTradingTrucks } from '~/modules/notifications/service';
 import { currentRequestId, log, withLogScope } from '~/server/log';
 
 /**
@@ -76,6 +77,20 @@ export const JOBS: readonly Job[] = [
     description: 'Each card machine’s state is fetched for the health board.',
     run: (db) => syncAllTerminalHealth(db),
     summary: counted('card machine', 'card machines', 'checked'),
+  },
+  {
+    id: 'watch-devices',
+    name: 'Watch devices',
+    description: 'Trading businesses’ devices are checked every 30 seconds; this restarts the check if it ever stopped.',
+    run: (db) => watchTradingTrucks(db),
+    summary: counted('business', 'businesses', 'watched'),
+  },
+  {
+    id: 'clear-notifications',
+    name: 'Clear old notifications',
+    description: 'Device notifications are deleted after 30 days.',
+    run: (db) => purgeOldNotifications(db),
+    summary: counted('notification', 'notifications', 'deleted'),
   },
   {
     id: 'clear-sign-in-failures',

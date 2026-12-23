@@ -23,6 +23,7 @@ const PAGES: { title: string; href: string; sub: string; words: string; need?: N
   { title: 'Stock', href: '/admin/stock', sub: 'Ingredients, recipes and counts', words: 'stock ingredients inventory recipes counts', need: 'stock', feature: 'stock' },
   { title: 'Reports', href: '/admin/reports', sub: 'Sales, best sellers, busy times', words: 'reports sales takings best sellers tips vat', need: 'reports' },
   { title: 'Devices', href: '/admin/devices', sub: 'Kiosks, kitchen displays, card machines and printers', words: 'devices kiosk kds kitchen display card machine reader printer pair', need: 'devices' },
+  { title: 'Notifications', href: '/admin/notifications', sub: 'What went wrong with devices, and when', words: 'notifications alerts log history device offline paper battery', need: 'devices' },
   { title: 'Billing', href: '/admin/billing', sub: 'Your plan and invoices', words: 'billing invoices plan subscription', need: 'owner' },
 ];
 

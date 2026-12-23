@@ -44,8 +44,9 @@ One feature at a time, in this order (agreed 2026-12-18). New ideas join the end
     native speaker's check of the translations before real customers rely on them.
 4. **Test site on Cloudflare** (#43, D67): demo businesses on a test domain, simulated payments. Started early at the owner's request (2026-12-21): deployed with one demo business (`docs/deploy.md`). Open to tablets, printers and customers since 2026-12-23 (only the Console and the dev machine's addresses keep Cloudflare Access). Left: try a real printer and a kiosk tablet on it.
 5. **Receipt preview** (#53, D79): built 2026-12-23, for the owner to try. Left: compare it with a real print.
-6. **Device status live, and notifications** (#45): device status updates by itself in the admin and on the KDS;
-    one set of notifications shown as a log in the admin and as alerts on the KDS during service.
+6. **Device status live, and notifications** (#45, D80): notifications built 2026-12-23 (admin log, kitchen display cards
+    and list). Left: the alert sound and the device bar along the bottom of the kitchen display, waiting for the owner's
+    choice (labs).
 7. **AI photos: scenes and compositions, warm style, option photos** (#15): choose a scene when enhancing (studio, oak
     table, dark slate, at the truck…) and how the shot is composed (prompts that give different compositions), the warm
     style, photos for options; lab them first.
