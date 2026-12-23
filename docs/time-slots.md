@@ -106,7 +106,10 @@ dishes. Ingredients and extras don't count.
 | Kiosk orders use slots | On |
 | Dish's portions (on the item) | 1 |
 
-All in Settings → Phone ordering, with a summary beside them of what the numbers mean, and a warning when they clash (20
+All in Settings → Phone ordering. **"What this means"** sits beside them (agreed, owner 2026-12-23): it updates as they type,
+before saving, and puts the numbers in plain words using the business's own dishes: food an hour, what counts as big, the
+biggest order, the first time offered, when cancelling stops. On a phone it goes under the settings. It uses the same rules
+as real orders (`plan.ts`), so it can't disagree with them, and warns when settings clash (20
 items allowed but only 16 portions fit). A location can be left out. Limits per location or time of day come later if a truck asks.
 
 ## Data (proposed)
