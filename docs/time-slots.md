@@ -86,6 +86,17 @@ dishes. Ingredients and extras don't count.
   cut-off is when the order joins the queue, or earlier if the owner prefers; an order started early can't be cancelled.
 - All wording is in the phone page's languages (D78).
 
+### Kitchens that don't use every step
+Some only have New, then Completed, and call the customer over (owner, 2026-12-23). Statuses belong to each business, so
+nothing here may depend on a "Preparing" or "Ready" one:
+- **The steps show only when there are three or more** the customer may see. With fewer, the page says "We've got your order",
+  the collection time and "We'll call your name when it's ready". At the collection time it says to come to the window. It never
+  claims the food is being cooked or is ready.
+- **The order ready notification** is offered only when the owner has marked one of their statuses as "Ready to collect"
+  (on Order statuses). Otherwise the setting says why it's off, and customers get the reminder and running late only.
+- **Cancelling** goes by the time the order joins the queue, or staff starting it early, never by a status.
+- **Everything else** (joining the queue, freeing a slot, late) goes by times and closed statuses too.
+
 ## The kitchen
 - **Upcoming:** orders for later, soonest first, with their time. No sound beyond a quiet notice, and not in the queue.
 - **Joining the queue:** an order becomes a normal new ticket, with the new order sound, one slot before its first slot of
