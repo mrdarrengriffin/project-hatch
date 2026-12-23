@@ -85,7 +85,7 @@ export const catalogueActions = {
     accept: 'form',
     input: z.instanceof(FormData),
     handler: menuWrite(O, async (form: FormData, ctx) => {
-      if (!(await hasFeature(ctx, 'languages'))) throw new AppError('Kiosk languages aren’t switched on for this business.', 'forbidden');
+      if (!(await hasFeature(ctx, 'languages'))) throw new AppError('Languages aren’t switched on for this business.', 'forbidden');
       await saveMenuWords(ctx, wordsFromForm(form));
     }),
   }),

@@ -4,7 +4,12 @@ import { Font } from 'astro:assets';
 import Base from '~/layouts/Base.astro';
 import { ctxFrom } from '~/server/context';
 import { imageUrl } from '~/server/media/images';
-import { ALLERGEN_SHORT, ALLERGENS } from '~/modules/catalogue/labels';
+import LanguagePicker from '~/components/LanguagePicker.astro';
+import { DIETS } from '~/modules/catalogue/diet';
+import { ALLERGEN_ICONS, DIETARY_ICONS, iconSvg } from '~/modules/catalogue/icons';
+import { ALLERGEN_SHORT, ALLERGENS, type Allergen } from '~/modules/catalogue/labels';
+import { menuWords } from '~/modules/catalogue/translations';
+import { offeredLanguages } from '~/modules/kiosk/languages';
 import { loadBrandMenu } from '~/modules/catalogue/menu';
 import { hasFrom, menuIcons, onSale, toMenuData, wasFor } from '~/modules/catalogue/menu-data';
 import { formatPence } from '~/modules/catalogue/pricing/price-basket';
@@ -20,6 +25,8 @@ import { hasFeature } from '~/modules/features/service';
  * Phone ordering (#29, D64): the page the QR poster opens. The same menu, prices, sold out and allergens as the kiosk,
  * laid out for a phone (lab option 1, "The Pass"); the order is paid at the window. Display only: the server re-prices
  * and re-checks everything at checkout.
+ *
+ * Written in English: `data-tr` marks what the script shows in the customer's language (#40, D78).
  */
 const ctx = ctxFrom(Astro.locals);
 if (!(await hasFeature(ctx, 'phone'))) return new Response('Not found', { status: 404 });
@@ -34,6 +41,10 @@ const [menu, location, badge, wait] = await Promise.all([
   kioskBadge(ctx, brand.id, locationId),
   waitNow(ctx, brand.id, locationId),
 ]);
+
+// The kiosk's languages (#18), and the owner's translations of the menu.
+const languages = offeredLanguages(kiosk, await hasFeature(ctx, 'languages'));
+const words = await menuWords(ctx, languages);
 
 const items = menu.sections.flatMap((s) => s.items);
 const once = <T extends { id: string }>(list: T[]) => [...new Map(list.map((i) => [i.id, i])).values()];
@@ -51,12 +62,13 @@ const waitWords = orderingCfg.busyStatus === 'busy' ? (badge?.headline ?? 'Busie
 const status = closed === 'paused' ? 'Paused' : closed === 'closed' || closed === 'notTrading' || closed === 'kitchenQuiet' ? 'Closed' : closed === 'off' ? 'Not taking phone orders' : 'Open';
 
 const menuData = toMenuData(items, { quickAdd: kiosk.quickAdd });
-const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGENS, allergenShort: ALLERGEN_SHORT, closed: !!closed, closedMessage: phone.message };
+const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGENS, allergenShort: ALLERGEN_SHORT, closed: !!closed, closedMessage: phone.message, languages, menuWords: words };
 // JSON in a <script> tag: `<` escaped so a dish name can never close the tag.
 ---
 
 <Base title={`${brand.name} · Order`}>
   <Font cssVariable="--font-inter" preload slot="head" />
+  <LanguagePicker languages={languages} />
   <div class="app" data-live>
     {cover ? <div class="cover"><img src={cover} alt="" /></div> : <div class="cover none" />}
     <header class="pad head">
@@ -65,49 +77,50 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
       <p class="meta">
         {location && <span>{location.name}</span>}
         {location && <span aria-hidden="true">·</span>}
-        <span class:list={['st', closed === 'paused' ? 'paused' : closed ? 'closed' : 'open']}><i></i>{status}</span>
+        <span class:list={['st', closed === 'paused' ? 'paused' : closed ? 'closed' : 'open']} data-tr><i></i>{status}</span>
         {!closed && <span aria-hidden="true">·</span>}
-        {!closed && <span>{waitWords}</span>}
+        {!closed && <span data-tr>{waitWords}</span>}
       </p>
-      {closed && <p class:list={['banner', closed === 'paused' ? 'amber' : 'grey']} role="status">{phone.message}</p>}
+      {closed && <p class:list={['banner', closed === 'paused' ? 'amber' : 'grey']} role="status" data-tr>{phone.message}</p>}
       <button type="button" class="allergy" data-allergy-open>
         <span class="ai" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z" /></svg></span>
-        <span><b>Any allergies?</b><small data-allergy-summary>Tell us and we’ll mark what to avoid</small></span>
+        <span><b data-tr>Dietary needs?</b><small data-allergy-summary data-tr>Tell us and we’ll mark what doesn’t suit you</small></span>
         <span aria-hidden="true">›</span>
       </button>
     </header>
 
-    <nav class="pills" aria-label="Menu sections">
-      {groups.map((g, n) => <a href={`#${g.id}`} class:list={['pill', { on: n === 0 }]} data-pill={g.id}>{g.title}</a>)}
+    <nav class="pills" aria-label="Menu sections" data-tr-ph>
+      {groups.map((g, n) => <a href={`#${g.id}`} class:list={['pill', { on: n === 0 }]} data-pill={g.id} data-tr>{g.title}</a>)}
     </nav>
 
     <main class="pad">
       {
         groups.map((g) => (
           <section id={g.id} data-group>
-            <h2>{g.title}</h2>
+            <h2 data-tr>{g.title}</h2>
             {g.list.map((i) => {
               const photo = imageUrl(i.imageKey);
+              const listed = menuData[i.id]!.filterAllergens ?? i.allergens;
               return (
                 <button type="button" class:list={['row', { sold: i.soldOut }]} data-item={i.id} disabled={i.soldOut}>
                   <span class="row-t">
-                    <span class="row-n">
+                    <span class="row-n" data-tr>
                       {i.name}
-                      {!i.soldOut && (onSale(i) ? <span class="tag sale">Sale</span> : i.badge === 'new' && <span class="tag">New</span>)}
+                      {!i.soldOut && (onSale(i) ? <span class="tag sale" data-tr>Sale</span> : i.badge === 'new' && <span class="tag" data-tr>New</span>)}
                     </span>
-                    {i.description && <span class="row-d">{i.description}</span>}
+                    {i.description && <span class="row-d" data-tr>{i.description}</span>}
                     <span class="warn" data-warn hidden></span>
                     <span class="row-b">
                       {i.soldOut ? (
-                        <span class="so">Sold out</span>
+                        <span class="so" data-tr>Sold out</span>
                       ) : (
                         <span class="price">
                           {onSale(i) && <s>{wasFor(i)}</s>}
-                          {hasFrom(i) && <span class="from">from</span>}
+                          {hasFrom(i) && <span class="from" data-tr>from</span>}
                           {formatPence(i.fromPence)}
                         </span>
                       )}
-                      {i.allergens.length > 0 && <span class="als">{i.allergens.map((a) => ALLERGEN_SHORT[a]).join(' · ')}</span>}
+                      {listed.length > 0 && <span class="als">{listed.map((a) => <span data-tr>{ALLERGEN_SHORT[a]}</span>)}</span>}
                     </span>
                   </span>
                   {photo && (
@@ -122,7 +135,7 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
           </section>
         ))
       }
-      <p class="foot">Prices include VAT. Allergens are listed on each dish; ask at the hatch if you’re unsure.</p>
+      <p class="foot" data-tr>Prices include VAT. Allergens are listed on each dish; ask at the hatch if you’re unsure.</p>
     </main>
     <script type="application/json" id="menu-data" set:html={jsonForScript(menuData)} />
     <script type="application/json" id="menu-icons" set:html={jsonForScript(menuIcons(menuData))} />
@@ -131,24 +144,34 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
 
   <button type="button" class="bbar" data-basket-open hidden>
     <span class="bn" data-count>0</span>
-    <span>View order</span>
+    <span data-tr>View order</span>
     <b data-total>£0.00</b>
   </button>
 
   <!-- The dish, the order and the allergies open over the menu, filled in by the script below. -->
-  <div class="view" data-view="item" hidden role="dialog" aria-modal="true" aria-label="Dish"></div>
-  <div class="view" data-view="basket" hidden role="dialog" aria-modal="true" aria-label="Your order"></div>
+  <div class="view" data-view="item" hidden role="dialog" aria-modal="true" aria-label="Dish" data-tr-ph></div>
+  <div class="view" data-view="basket" hidden role="dialog" aria-modal="true" aria-label="Your order" data-tr-ph></div>
   <div class="scrim" data-scrim hidden></div>
   <div class="sheet" data-view="allergy" hidden role="dialog" aria-modal="true" aria-labelledby="allergy-title">
     <div class="grab" aria-hidden="true"></div>
-    <h3 id="allergy-title">Any allergies?</h3>
-    <p class="mute">Choose any you need to avoid. Dishes that contain them are marked. Always tell us at the hatch too.</p>
+    <h3 id="allergy-title" data-tr>Dietary needs?</h3>
+    <p class="mute" data-tr>Choose what you eat and what you avoid. Dishes that don’t suit you are dimmed and marked.</p>
+    <h4 data-tr>I eat</h4>
     <div class="algrid">
-      {Object.entries(ALLERGENS).map(([key, name]) => <button type="button" class="alt" data-allergen={key} aria-pressed="false">{name}</button>)}
+      {(Object.entries(DIETS) as [keyof typeof DIETS, string][]).map(([key, name]) => (
+        <button type="button" class="alt eat" data-eat={key} aria-pressed="false" data-tr><Fragment set:html={iconSvg(DIETARY_ICONS[key], 22)} />{name}</button>
+      ))}
     </div>
+    <h4 data-tr>I avoid</h4>
+    <div class="algrid">
+      {(Object.entries(ALLERGEN_SHORT) as [Allergen, string][]).map(([key, name]) => (
+        <button type="button" class="alt" data-allergen={key} aria-pressed="false" data-tr><Fragment set:html={iconSvg(ALLERGEN_ICONS[key], 22)} />{name}</button>
+      ))}
+    </div>
+    <p class="mute note" data-tr>We take care, but can’t rule out traces. Ask the team at the window if you’re unsure.</p>
     <div class="sheet-f">
-      <button type="button" class="ghost" data-allergy-clear>Clear</button>
-      <button type="button" class="cta" data-allergy-done>Done</button>
+      <button type="button" class="ghost" data-allergy-clear data-tr>Clear all</button>
+      <button type="button" class="cta" data-allergy-done data-tr>Show menu</button>
     </div>
   </div>
 </Base>
@@ -161,9 +184,12 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
   import { iconHtml } from '~/modules/catalogue/item-icons/render';
   import { watchMenu } from '~/client/menu-live';
   import { combinedAllergens } from '~/modules/catalogue/pricing/price-basket';
-  import type { Allergen } from '~/modules/catalogue/labels';
+  import { ALLERGENS, type Allergen } from '~/modules/catalogue/labels';
+  import { DIETS, dishForFilter, whyNot, type Diet, type Suitable } from '~/modules/catalogue/diet';
+  import type { Lang } from '~/modules/kiosk/words';
+  import { phoneWords } from '~/client/phone-language';
 
-  type Config = { basketKey: string; allergenNames: Record<Allergen, string>; allergenShort: Record<Allergen, string>; closed: boolean; closedMessage: string };
+  type Config = { basketKey: string; allergenNames: Record<Allergen, string>; allergenShort: Record<Allergen, string>; closed: boolean; closedMessage: string; languages: Lang[]; menuWords: Partial<Record<Lang, Record<string, string>>> };
   const readJson = <T,>(id: string, doc: Document = document) => JSON.parse(doc.getElementById(id)?.textContent ?? 'null') as T;
   let menu = readJson<MenuData>('menu-data');
   // Drawings for sizes and extras (#34): an icon id, or `no:` + id crossed out.
@@ -176,12 +202,22 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
   let config = readJson<Config>('phone-config');
   const basket = new Basket(config.basketKey, menu);
   const AVOID_KEY = 'phone-avoid';
+  const EATS_KEY = 'phone-eats';
   const NAME_KEY = 'phone-name';
-  let avoid = new Set<Allergen>(JSON.parse(localStorage.getItem(AVOID_KEY) ?? '[]') as Allergen[]);
+  // Kept on this phone only, for their next visit; never sent to us.
+  const avoid = new Set<Allergen>((JSON.parse(localStorage.getItem(AVOID_KEY) ?? '[]') as Allergen[]).filter((a) => a in ALLERGENS));
+  const savedDiet = localStorage.getItem(EATS_KEY);
+  let eats: Diet | null = savedDiet && savedDiet in DIETS ? (savedDiet as Diet) : null;
 
   const $ = <T extends Element = HTMLElement>(sel: string, root: Pick<Document, "querySelector"> = document) => root.querySelector<T>(sel)!;
   const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const money = (p: number) => `£${(p / 100).toFixed(2)}`;
+
+  // ---------- Language ----------
+  const words = phoneWords(() => config, () => markDiet());
+  const { tr } = words;
+  /** In their language, safe to put in HTML. */
+  const trh = (en: string) => esc(tr(en));
 
   // ---------- Views ----------
   const scrim = $('[data-scrim]');
@@ -207,37 +243,55 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
     show('basket');
   });
 
-  // ---------- Allergies ----------
-  function clashes(allergens: Allergen[]) {
-    return allergens.filter((a) => avoid.has(a));
+  // ---------- Dietary needs ----------
+  /** Why a dish or an extra doesn't suit them, in their language: "Not vegan", "Contains gluten, milk"; empty when it does. */
+  function problems(x: Suitable): string[] {
+    const w = whyNot(x, { eats, avoid });
+    return [w.diet, w.contains.length ? `Contains ${w.contains.map((a) => config.allergenShort[a].toLowerCase()).join(', ')}` : '', w.ask].filter(Boolean).map(tr);
   }
-  function markAllergies() {
+  /** Dim and mark the dishes that don't suit, and keep the button and the sheet in step. */
+  function markDiet() {
     for (const row of document.querySelectorAll<HTMLElement>('[data-item]')) {
       const item = menu[row.dataset.item!];
-      const hit = item ? clashes(item.allergens) : [];
+      const why = item ? problems(item) : [];
       const warn = $('[data-warn]', row);
-      warn.hidden = hit.length === 0;
-      warn.textContent = hit.length ? `Contains ${hit.map((a) => config.allergenNames[a].toLowerCase()).join(', ')}` : '';
-      row.classList.toggle('clash', hit.length > 0);
+      warn.hidden = why.length === 0;
+      warn.textContent = why.join(' · ');
+      row.classList.toggle('clash', why.length > 0);
     }
-    const summary = document.querySelector('[data-allergy-summary]');
-    if (summary) summary.textContent = avoid.size ? `Avoiding ${[...avoid].map((a) => config.allergenNames[a].toLowerCase()).join(', ')}` : 'Tell us and we’ll mark what to avoid';
+    const summary = $('[data-allergy-summary]');
+    const chosen = [eats ? DIETS[eats] : '', avoid.size ? `Avoiding ${[...avoid].map((a) => config.allergenShort[a].toLowerCase()).join(', ')}` : ''].filter(Boolean);
+    if (chosen.length) summary.textContent = chosen.map(tr).join(' · ');
+    else words.say(summary, 'Tell us and we’ll mark what doesn’t suit you');
+    $('[data-allergy-open]').classList.toggle('on', chosen.length > 0);
     for (const b of document.querySelectorAll<HTMLElement>('[data-allergen]')) b.setAttribute('aria-pressed', String(avoid.has(b.dataset.allergen as Allergen)));
+    for (const b of document.querySelectorAll<HTMLElement>('[data-eat]')) b.setAttribute('aria-pressed', String(eats === b.dataset.eat));
+  }
+  function dietChanged() {
+    if (avoid.size) localStorage.setItem(AVOID_KEY, JSON.stringify([...avoid]));
+    else localStorage.removeItem(AVOID_KEY);
+    if (eats) localStorage.setItem(EATS_KEY, eats);
+    else localStorage.removeItem(EATS_KEY);
+    markDiet();
   }
   document.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     if (t.closest('[data-allergy-open]')) show('allergy');
-    const al = t.closest<HTMLElement>('[data-allergen]');
-    if (al) {
-      const a = al.dataset.allergen as Allergen;
-      avoid.has(a) ? avoid.delete(a) : avoid.add(a);
-      localStorage.setItem(AVOID_KEY, JSON.stringify([...avoid]));
-      markAllergies();
+    const allergen = t.closest<HTMLElement>('[data-allergen]')?.dataset.allergen as Allergen | undefined;
+    if (allergen) {
+      avoid.has(allergen) ? avoid.delete(allergen) : avoid.add(allergen);
+      dietChanged();
+    }
+    const diet = t.closest<HTMLElement>('[data-eat]')?.dataset.eat as Diet | undefined;
+    if (diet) {
+      // One or the other: vegan already means vegetarian.
+      eats = eats === diet ? null : diet;
+      dietChanged();
     }
     if (t.closest('[data-allergy-clear]')) {
-      avoid = new Set();
-      localStorage.removeItem(AVOID_KEY);
-      markAllergies();
+      avoid.clear();
+      eats = null;
+      dietChanged();
     }
     if (t.closest('[data-allergy-done]')) show(null);
   });
@@ -260,7 +314,7 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
     if (!open) return null;
     for (const l of open.item.lists) {
       const n = l.modifiers.filter((m) => open!.chosen.has(m.id)).length;
-      if (n < l.minSelect) return l.minSelect === 1 ? `Choose ${l.name.toLowerCase()}` : `Choose at least ${l.minSelect}: ${l.name.toLowerCase()}`;
+      if (n < l.minSelect) return tr(l.minSelect === 1 ? `Still to choose: ${l.name}` : `Still to choose (at least ${l.minSelect}): ${l.name}`);
     }
     return null;
   }
@@ -276,37 +330,40 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
     if (!open) return;
     const { item } = open;
     const v = item.variations.find((x) => x.id === open!.variationId)!;
-    const mods = item.lists.flatMap((l) => l.modifiers).filter((m) => open!.chosen.has(m.id));
-    const allergens = combinedAllergens(item.allergens, mods.map((m) => m.allergens));
-    const hit = clashes(allergens);
+    // The dish as they have it now: the extras they've picked, and what comes with it whatever they pick (D68).
+    const now = dishForFilter(item, item.lists.map((l) => ({ minSelect: l.minSelect, modifiers: l.modifiers.map((m) => ({ ...m, isDefault: open!.chosen.has(m.id) })) })));
+    const allergens = combinedAllergens(now.allergens, []);
+    const why = problems({ allergens, suits: now.suits, checked: item.checked });
     const rule = (min: number, max: number) => (min === 0 ? (max === 1 ? 'Optional' : `Up to ${max}`) : min === max ? (min === 1 ? 'Required' : `Choose ${min}`) : `Choose ${min}–${max}`);
+    const extraWhy = (m: Suitable) => (problems(m).length ? ` <em class="hit">${esc(problems(m).join(' · '))}</em>` : '');
     const problem = listProblem();
     $('[data-view="item"]').innerHTML = `
       <div class="hero${item.imageUrl ? '' : ' none'}">${item.imageUrl ? `<img src="${esc(item.imageUrl)}" alt="">` : ''}
-        <button type="button" class="round" data-close aria-label="Back">‹</button></div>
+        <button type="button" class="round" data-close aria-label="${trh('Back')}">‹</button></div>
       <div class="pad body">
-        <h1>${esc(item.name)}</h1>
+        <h1>${trh(item.name)}</h1>
         <p class="price big">${v.wasPence ? `<s>${money(v.wasPence)}</s> ` : ''}${money(v.pricePence)}</p>
-        ${item.sale ? `<p class="sale-line">${esc(item.sale.save)}${item.sale.ends ? ` · ${esc(item.sale.ends)}` : ''}</p>` : ''}
-        ${item.description ? `<p class="mute">${esc(item.description)}</p>` : ''}
-        ${item.tags.length ? `<p class="tags">${item.tags.map((t) => `<span class="tag diet">${esc(t)}</span>`).join('')}</p>` : ''}
-        <div class="contains${hit.length ? ' clash' : ''}"><b>${allergens.length ? 'Contains' : 'No listed allergens'}</b>
-          ${allergens.map((a) => `<span class="${avoid.has(a) ? 'hit' : ''}">${esc(config.allergenNames[a])}</span>`).join('')}</div>
-        ${item.variations.length > 1 ? `<fieldset class="group"><legend>Size <small>Required</small></legend><div class="sizes">${item.variations
-          .map((s) => `<label class="opt-card${s.soldOut ? ' off' : ''}"><input type="radio" name="size" value="${s.id}" ${s.id === v.id ? 'checked' : ''} ${s.soldOut ? 'disabled' : ''}>${drawn(s.icon, 'size-icon')}<span>${esc(s.name)}</span><small>${s.soldOut ? 'Sold out' : money(s.pricePence)}</small></label>`)
+        ${item.sale ? `<p class="sale-line">${trh(item.sale.save)}${item.sale.ends ? ` · ${trh(item.sale.ends)}` : ''}</p>` : ''}
+        ${item.description ? `<p class="mute">${trh(item.description)}</p>` : ''}
+        ${item.tags.length ? `<p class="tags">${item.tags.map((t) => `<span class="tag diet">${trh(t)}</span>`).join('')}</p>` : ''}
+        ${why.length ? `<p class="unsuitable" role="status">${esc(why.join(' · '))}</p>` : ''}
+        <div class="contains"><b>${trh(allergens.length ? 'Allergens' : 'No declared allergens')}</b>
+          ${allergens.map((a) => `<span class="${avoid.has(a) ? 'hit' : ''}">${trh(config.allergenNames[a])}</span>`).join('')}</div>
+        ${item.variations.length > 1 ? `<fieldset class="group"><legend>${trh('Size')} <small>${trh('Required')}</small></legend><div class="sizes">${item.variations
+          .map((s) => `<label class="opt-card${s.soldOut ? ' off' : ''}"><input type="radio" name="size" value="${s.id}" ${s.id === v.id ? 'checked' : ''} ${s.soldOut ? 'disabled' : ''}>${drawn(s.icon, 'size-icon')}<span>${trh(s.name)}</span><small>${s.soldOut ? trh('Sold out') : money(s.pricePence)}</small></label>`)
           .join('')}</div></fieldset>` : ''}
-        ${item.lists.map((l) => `<fieldset class="group" data-list="${l.id}"><legend>${esc(l.name)} <small>${rule(l.minSelect, Math.min(l.maxSelect, l.modifiers.length))}</small></legend>
-          ${l.description ? `<p class="mute small">${esc(l.description)}</p>` : ''}
+        ${item.lists.map((l) => `<fieldset class="group" data-list="${l.id}"><legend>${trh(l.name)} <small>${trh(rule(l.minSelect, Math.min(l.maxSelect, l.modifiers.length)))}</small></legend>
+          ${l.description ? `<p class="mute small">${trh(l.description)}</p>` : ''}
           ${l.modifiers.map((m) => {
             const full = !open!.chosen.has(m.id) && l.maxSelect > 1 && l.modifiers.filter((x) => open!.chosen.has(x.id)).length >= l.maxSelect;
             return `<label class="mod${m.soldOut ? ' off' : ''}"><input type="${l.maxSelect === 1 ? 'radio' : 'checkbox'}" name="l-${l.id}" value="${m.id}" ${open!.chosen.has(m.id) ? 'checked' : ''} ${m.soldOut || full ? 'disabled' : ''}>
-              ${drawn(m.icon, 'mod-icon')}<span>${esc(m.name)}${clashes(m.allergens).length ? ' <em class="hit">contains ' + esc(clashes(m.allergens).map((a) => config.allergenNames[a].toLowerCase()).join(', ')) + '</em>' : ''}</span>
-              <small>${m.soldOut ? 'Sold out' : m.pricePence ? `+${money(m.pricePence)}` : ''}</small></label>`;
+              ${drawn(m.icon, 'mod-icon')}<span>${trh(m.name)}${extraWhy(m)}</span>
+              <small>${m.soldOut ? trh('Sold out') : m.pricePence ? `+${money(m.pricePence)}` : ''}</small></label>`;
           }).join('')}</fieldset>`).join('')}
       </div>
       <div class="foot-bar">
-        <div class="qty"><button type="button" data-qty="-1" aria-label="One fewer" ${open.quantity <= 1 ? 'disabled' : ''}>−</button><span>${open.quantity}</span><button type="button" data-qty="1" aria-label="One more">+</button></div>
-        <button type="button" class="cta${problem || config.closed ? ' off' : ''}" data-add ${config.closed ? 'disabled' : ''}>${config.closed ? 'Not taking orders' : problem ? esc(problem) : `Add to order · ${money(itemTotal())}`}</button>
+        <div class="qty"><button type="button" data-qty="-1" aria-label="${trh('One fewer')}" ${open.quantity <= 1 ? 'disabled' : ''}>−</button><span>${open.quantity}</span><button type="button" data-qty="1" aria-label="${trh('One more')}">+</button></div>
+        <button type="button" class="cta${problem || config.closed ? ' off' : ''}" data-add ${config.closed ? 'disabled' : ''}>${config.closed ? trh('Not taking orders') : problem ? esc(problem) : `${trh('Add to order')} · ${money(itemTotal())}`}</button>
       </div>`;
   }
 
@@ -343,8 +400,8 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
     if (!row || row.closest('[data-view]')) return;
     const item = menu[row.dataset.item!];
     if (!item) return;
-    // One tap adds a simple dish (drinks, sauces), as on the kiosk.
-    if (item.quickAdd && !config.closed && !(e.target as HTMLElement).closest('.row-t')) {
+    // One tap adds a simple dish (drinks, sauces), as on the kiosk; one that doesn't suit them opens, saying why (D68).
+    if (item.quickAdd && !config.closed && !problems(item).length && !(e.target as HTMLElement).closest('.row-t')) {
       basket.add({ variationId: item.variations[0]!.id, quantity: 1, modifierIds: [] });
       renderBar();
       return;
@@ -357,26 +414,26 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
     const lines = basket.lines;
     const name = localStorage.getItem(NAME_KEY) ?? '';
     $('[data-view="basket"]').innerHTML = `
-      <div class="top pad"><button type="button" class="round flat" data-close aria-label="Back to the menu">‹</button><h1>Your order</h1></div>
+      <div class="top pad"><button type="button" class="round flat" data-close aria-label="${trh('Back to the menu')}">‹</button><h1>${trh('Your order')}</h1></div>
       <div class="pad body">
-        ${lines.length === 0 ? '<p class="mute">Nothing here yet.</p>' : ''}
+        ${lines.length === 0 ? `<p class="mute">${trh('Your order is empty.')}</p>` : ''}
         <ul class="lines">${lines
           .map((l, i) => {
             const item = basket.item(l);
             const mods = basket.modifierNames(l);
             return `<li>${item?.imageUrl ? `<img src="${esc(item.imageUrl)}" alt="">` : '<span class="ph"></span>'}
-              <div><b>${esc(basket.lineName(l))}</b>${mods.length ? `<small>${esc(mods.join(', '))}</small>` : ''}
-              <div class="qty sm"><button type="button" data-step="${i}" data-by="-1" aria-label="One fewer">−</button><span>${l.quantity}</span><button type="button" data-step="${i}" data-by="1" aria-label="One more">+</button></div></div>
+              <div><b>${esc(basket.lineName(l, tr))}</b>${mods.length ? `<small>${esc(mods.map(tr).join(', '))}</small>` : ''}
+              <div class="qty sm"><button type="button" data-step="${i}" data-by="-1" aria-label="${trh('One fewer')}">−</button><span>${l.quantity}</span><button type="button" data-step="${i}" data-by="1" aria-label="${trh('One more')}">+</button></div></div>
               <b>${money(basket.lineTotal(l))}</b></li>`;
           })
           .join('')}</ul>
-        ${lines.length ? `<p class="total"><span>Total</span><b>${money(basket.total)}</b></p>
-        <label class="name">Your name <small>so we can call you when it’s ready</small>
+        ${lines.length ? `<p class="total"><span>${trh('Total')}</span><b>${money(basket.total)}</b></p>
+        <label class="name">${trh('Your name')} <small>${trh('so we can call you when it’s ready')}</small>
           <input name="customerName" maxlength="40" autocomplete="given-name" value="${esc(name)}" required></label>
-        <p class="pay-note">You pay at the window when you collect: card or cash.</p>` : ''}
-        ${message ? `<p class="banner red" role="alert">${esc(message)}</p>` : ''}
+        <p class="pay-note">${trh('You pay at the window when you collect: card or cash.')}</p>` : ''}
+        ${message ? `<p class="banner red" role="alert">${trh(message)}</p>` : ''}
       </div>
-      ${lines.length ? `<div class="foot-bar"><button type="button" class="cta${config.closed ? ' off' : ''}" data-place ${config.closed ? 'disabled' : ''}>${config.closed ? esc(config.closedMessage) : `Place order · ${money(basket.total)}`}</button></div>` : ''}`;
+      ${lines.length ? `<div class="foot-bar"><button type="button" class="cta${config.closed ? ' off' : ''}" data-place ${config.closed ? 'disabled' : ''}>${config.closed ? trh(config.closedMessage) : `${trh('Place order')} · ${money(basket.total)}`}</button></div>` : ''}`;
   }
 
   $('[data-view="basket"]').addEventListener('click', async (e) => {
@@ -396,7 +453,7 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
     localStorage.setItem(NAME_KEY, customerName);
     if (place.disabled) return;
     place.disabled = true;
-    place.textContent = 'Placing your order…';
+    place.textContent = tr('Placing your order…');
     const order = { lines: basket.lines, customerName };
     let answer;
     try {
@@ -452,9 +509,10 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
     scrollTo(0, y);
     findPills();
     document.querySelectorAll('[data-group]').forEach((s) => seen.observe(s));
-    markAllergies();
+    words.localise(); // the server's HTML is in English
+    markDiet();
     renderBar();
-    if (!$('[data-view="basket"]').hidden) renderBasket(dropped.length ? `${dropped.join(', ')} ${dropped.length === 1 ? 'has' : 'have'} sold out and left your order.` : '');
+    if (!$('[data-view="basket"]').hidden) renderBasket(dropped.length ? `${[...new Set(dropped)].join(', ')} ${dropped.length === 1 ? 'is' : 'are'} no longer available as chosen and ${dropped.length === 1 ? 'was' : 'were'} removed from your order.` : '');
     if (open && !$('[data-view="item"]').hidden) {
       const again = menu[open.item.id];
       if (!again || again.soldOut) show(null);
@@ -462,12 +520,12 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
   }
   watchMenu(refresh, undefined, ['menu.changed', 'ordering.changed'], { 'queue.changed': refresh });
 
-  markAllergies();
+  markDiet();
   renderBar();
 </script>
 
 <style>
-  :global(html), :global(body) { background: #fff; }
+  :global(html:root), :global(html body) { background: #fff; }
   :global(body) { margin: 0; color: #16181d; font-family: var(--font-inter), system-ui, sans-serif; font-size: 15px; line-height: 1.4; -webkit-font-smoothing: antialiased; }
   :global(body.locked) { overflow: hidden; }
   :global(*) { box-sizing: border-box; }
@@ -493,6 +551,8 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
   .allergy .ai { width: 38px; height: 38px; border-radius: 50%; background: color-mix(in srgb, var(--brand) 12%, #fff); color: var(--brand); display: grid; place-items: center; flex: none; }
   .allergy span:nth-child(2) { flex: 1; display: grid; }
   .allergy small { color: var(--mute); font-size: 13px; }
+  .allergy.on { border-color: #16794a; background: #f3faf5; }
+  .allergy.on small { color: #16794a; font-weight: 600; }
   .pills { position: sticky; top: 0; z-index: 5; background: rgb(255 255 255 / .96); backdrop-filter: blur(8px); display: flex; gap: 8px; padding: 12px 20px; margin-top: 18px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
   .pills::-webkit-scrollbar { display: none; }
   .pill { padding: 7px 14px; border-radius: 999px; background: var(--soft); font-weight: 600; font-size: 14px; white-space: nowrap; color: var(--ink); text-decoration: none; flex: none; }
@@ -512,9 +572,11 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
   .price s { color: var(--mute); font-weight: 500; font-size: 14px; margin-right: 4px; }
   .from { color: var(--mute); font-weight: 500; font-size: 13px; margin-right: 4px; }
   .so { color: var(--mute); font-weight: 600; font-size: 14px; }
-  .als { color: #8b9098; font-size: 12px; }
+  .als { color: #6b7079; font-size: 12px; }
+  .als span + span::before { content: ' · '; }
   .warn { color: #c4320a; font-size: 12.5px; font-weight: 600; margin-top: 6px; }
-  .row.clash .row-p img { opacity: .55; }
+  .row.clash .row-p img { opacity: .4; }
+  .row.clash .row-n, .row.clash .price { color: var(--mute); }
   .row-p { position: relative; flex: none; }
   .row-p img { width: 108px; height: 108px; border-radius: 14px; object-fit: cover; display: block; }
   .row.sold .row-p img { filter: grayscale(1); opacity: .6; }
@@ -548,12 +610,13 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
   .view :global(.price.big) { font-size: 20px; color: var(--brand); }
   .view :global(.sale-line) { color: #b42318; font-weight: 600; font-size: 13.5px; }
   .view :global(.tags) { display: flex; gap: 6px; flex-wrap: wrap; }
+  .view :global(.unsuitable) { padding: 12px 14px; border-radius: 12px; background: #fff4f1; color: #a62a09; font-weight: 600; font-size: 14px; }
   .view :global(.contains) { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 12px; border: 1px solid var(--line); border-radius: 12px; font-size: 13px; }
   .view :global(.contains b) { width: 100%; font-size: 14px; }
   .view :global(.contains span) { padding: 3px 9px; border-radius: 999px; background: var(--soft); font-weight: 600; }
   .view :global(.contains span.hit), .view :global(em.hit) { color: #c4320a; }
   .view :global(.contains span.hit) { background: #fff4f1; }
-  .view :global(em.hit) { font-style: normal; font-size: 12px; font-weight: 600; margin-left: 4px; }
+  .view :global(em.hit) { display: block; font-style: normal; font-size: 12px; font-weight: 600; }
   .view :global(.group) { border: 0; padding: 0; margin: 22px 0 0; }
   .view :global(legend) { font-weight: 700; font-size: 16px; display: flex; justify-content: space-between; width: 100%; padding: 0; margin-bottom: 8px; }
   .view :global(legend small) { font-weight: 600; font-size: 12px; color: var(--mute); background: var(--soft); padding: 2px 8px; border-radius: 999px; }
@@ -567,7 +630,7 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
   .view :global(.mod:has(input[type=radio])::before) { border-radius: 50%; }
   .view :global(.mod:has(input:checked)::before) { background: var(--brand); border-color: var(--brand); box-shadow: inset 0 0 0 3px #fff; }
   .view :global(.mod:has(input:focus-visible)), .view :global(.opt-card:has(input:focus-visible)) { outline: 2px solid var(--brand); outline-offset: 2px; }
-  .view :global(.mod span) { flex: 1; }
+  .view :global(.mod > span:not(.mod-icon)) { flex: 1; min-width: 0; }
   .view :global(.mod small) { color: var(--mute); font-weight: 600; }
   .view :global(.item-icon) { position: relative; display: inline-grid; flex: none; --icon-gap: #fff; }
   .view :global(.item-icon > svg) { width: 100%; height: 100%; display: block; }
@@ -601,8 +664,13 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
   .sheet p { font-size: 13.5px; margin: 4px 0 14px; }
   .grab { width: 40px; height: 5px; border-radius: 3px; background: #ddd; margin: 0 auto 14px; }
   .algrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .alt { padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; font-weight: 600; font-size: 14px; text-align: left; }
+  .sheet h4 { margin: 0 0 8px; font-size: 14px; }
+  .algrid + h4 { margin-top: 18px; }
+  .sheet .note { margin: 14px 0 0; }
+  .alt { display: flex; align-items: center; gap: 9px; min-height: 46px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; font-weight: 600; font-size: 14px; text-align: left; }
   .alt[aria-pressed='true'] { border-color: #c4320a; background: #fff4f1; color: #8a1c12; }
+  .alt.eat[aria-pressed='true'] { border-color: #16794a; background: #f3faf5; color: #0f5c37; }
+  .alt :global(svg) { flex: none; }
   .sheet-f { display: flex; gap: 10px; margin-top: 16px; }
   .ghost { min-height: 54px; padding: 0 20px; border-radius: 16px; border: 1px solid var(--line); font-weight: 600; }
 </style>

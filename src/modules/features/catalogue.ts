@@ -16,8 +16,8 @@ export const FEATURES = {
     description: 'Customers scan a QR code to order on their own phone, then pay at the window. The owner switches it on and prints the QR poster.',
   },
   languages: {
-    name: 'Kiosk languages',
-    description: 'Customers can switch the kiosk to Polish, Spanish or French; the owner picks which, and types translations of the menu.',
+    name: 'Languages',
+    description: 'Customers can switch the kiosk and the phone page to Polish, Spanish or French; the owner picks which, and types translations of the menu.',
   },
   search: {
     name: 'Admin search',

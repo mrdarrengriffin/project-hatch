@@ -211,7 +211,7 @@ export const FIELD_TEXT: Record<string, { label: string; help?: string }> = {
   'printing.buzzerEnd': { label: 'Beeps when a receipt is cut' },
   'printing.openCashDrawer': { label: 'Open the cash drawer for cash orders', help: 'Needs a cash drawer plugged into the printer.' },
 
-  'kiosk.offerPolish': { label: 'Polski (Polish)', help: 'Customers can switch the kiosk to this language; it goes back to English for the next customer. Dishes show your translations where you’ve added them.' },
+  'kiosk.offerPolish': { label: 'Polski (Polish)', help: 'Customers can switch the kiosk to this language, and the phone page if you take phone orders. The kiosk goes back to English for the next customer. Dishes show your translations where you’ve added them.' },
   'kiosk.offerSpanish': { label: 'Español (Spanish)' },
   'kiosk.offerFrench': { label: 'Français (French)' },
   'stock.clearSoldOutAtClose': { label: 'Clear sold-out items when you close', help: 'Items marked sold out come back for the next shift.' },

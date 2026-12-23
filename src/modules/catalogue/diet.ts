@@ -68,3 +68,28 @@ export function dishForFilter(
   }
   return { allergens: [...allergens], suits: [...suits] };
 }
+
+/** What this customer eats and avoids: chosen on the kiosk, or remembered on their own phone (#40). */
+export interface Needs {
+  eats: Diet | null;
+  avoid: ReadonlySet<Allergen>;
+}
+/** A dish or an extra, as the browser knows it. A dish also says whether staff checked its allergens (#46). */
+export interface Suitable {
+  allergens: readonly Allergen[];
+  suits: readonly Diet[];
+  filterAllergens?: readonly Allergen[];
+  checked?: boolean;
+}
+
+/**
+ * Why it doesn't suit them, in English ("Not vegan", "Contains milk", "Ask us about allergens"), one reason each; empty
+ * when it suits. The kiosk and the phone both ask this, so neither can call a dish safe when the other doesn't (D68).
+ */
+export function whyNot(x: Suitable, needs: Needs): { diet: string; contains: Allergen[]; ask: string } {
+  return {
+    diet: needs.eats && !x.suits.includes(needs.eats) ? `Not ${needs.eats}` : '',
+    contains: (x.filterAllergens ?? x.allergens).filter((a) => needs.avoid.has(a)),
+    ask: x.checked === false && needs.avoid.size > 0 ? 'Ask us about allergens' : '',
+  };
+}

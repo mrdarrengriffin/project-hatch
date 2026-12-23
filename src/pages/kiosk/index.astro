@@ -458,7 +458,10 @@ const howPay = offer.howPay;
   import { watchMenu } from '~/client/menu-live';
   import { isNight, londonTime, type ThemeSetting } from '~/client/theme';
   import { combinedAllergens } from '~/modules/catalogue/pricing/price-basket';
-  import { LANGUAGES, translate, type Lang } from '~/modules/kiosk/words';
+  import { LANGUAGES, type Lang } from '~/modules/kiosk/words';
+  import { createTranslator } from '~/client/translator';
+  import { whyNot, type Suitable } from '~/modules/catalogue/diet';
+  import type { Allergen } from '~/modules/catalogue/labels';
 
   const cfg = JSON.parse(document.getElementById('kiosk-config')!.textContent!) as {
     languages: Lang[];
@@ -487,40 +490,11 @@ const howPay = offer.howPay;
   // ---- Language (#18): the kiosk is written in English. Marked text ([data-tr], [data-tr-ph] for placeholders and
   // labels) and what this script writes go through translate(); text without a translation stays as it is. Dishes
   // show the owner's translations where they've added them. The next customer starts in English.
-  let lang: Lang = 'en';
-  const tr = (en: string) => translate(lang, en, cfg.menuWords[lang]);
-  const englishOf = new WeakMap<Text, string>();
-  const englishAttrs = new WeakMap<Element, { placeholder: string | null; label: string | null }>();
-  /** Translate an element's own text (not its children's, so icons and numbers inside stay), remembering the English. */
-  function trEl(el: Element) {
-    for (const node of el.childNodes) {
-      if (node.nodeType !== Node.TEXT_NODE || !node.textContent!.trim()) continue;
-      const t = node as Text;
-      const en = englishOf.get(t) ?? t.data.trim();
-      englishOf.set(t, en);
-      const next = t.data.replace(/^(\s*)[\s\S]*?(\s*)$/, (_, lead: string, tail: string) => lead + tr(en) + tail);
-      if (t.data !== next) t.data = next;
-    }
-  }
-  function trAttrs(el: Element) {
-    const en = englishAttrs.get(el) ?? { placeholder: el.getAttribute('placeholder'), label: el.getAttribute('aria-label') };
-    englishAttrs.set(el, en);
-    if (en.placeholder) el.setAttribute('placeholder', tr(en.placeholder));
-    if (en.label) el.setAttribute('aria-label', tr(en.label));
-  }
-  function localise(root: ParentNode = document) {
-    root.querySelectorAll('[data-tr]').forEach(trEl);
-    root.querySelectorAll('[data-tr-ph]').forEach(trAttrs);
-  }
-  /** Put English into marked text, shown in the current language. */
-  function say(el: Element, en: string) {
-    el.textContent = en;
-    trEl(el);
-  }
+  const words = createTranslator(() => cfg.menuWords);
+  const { tr, localise, say } = words;
   const langDialog = document.querySelector<HTMLDialogElement>('#lang-dialog');
   function setLang(l: Lang) {
-    lang = l;
-    document.documentElement.lang = l;
+    words.use(l);
     localise();
     document.querySelectorAll<HTMLElement>('[data-lang]').forEach((b) => b.classList.toggle('on', b.dataset.lang === l));
     const short = document.querySelector('[data-lang-short]');
@@ -635,18 +609,14 @@ const howPay = offer.howPay;
 
   // ---- Dietary needs? (#17): what this customer eats (vegetarian or vegan) and the allergens they avoid; cleared
   // when they finish. A dish that doesn't suit is dimmed and says why, never hidden.
-  const avoid = new Set<string>();
+  const avoid = new Set<Allergen>();
   let eats: 'vegetarian' | 'vegan' | null = null;
   const allergyDialog = $<HTMLDialogElement>('#allergy-dialog');
-  const avoided = (allergens: readonly string[]) => allergens.filter((a) => avoid.has(a));
-  /** A dish also brings what comes with it whatever is picked, and whether its allergens were checked (#46). */
-  type Suitable = { allergens: readonly string[]; suits: readonly string[]; filterAllergens?: readonly string[]; checked?: boolean };
-  /** Why a dish or extra doesn't suit: off the diet, the avoided allergens it has, or allergens nobody has checked. */
-  const why = (x: Suitable) => ({
-    diet: eats && !x.suits.includes(eats) ? `Not ${eats}` : '',
-    names: avoided(x.filterAllergens ?? x.allergens).map((a) => (cfg.allergenShort[a] ?? a).toLowerCase()),
-    ask: x.checked === false && avoid.size > 0 ? 'Ask us about allergens' : '',
-  });
+  /** Why a dish or extra doesn't suit (`whyNot`, shared with the phone), with the allergens' short names. */
+  const why = (x: Suitable) => {
+    const { diet, contains, ask } = whyNot(x, { eats, avoid });
+    return { diet, names: contains.map((a) => (cfg.allergenShort[a] ?? a).toLowerCase()), ask };
+  };
   /** In full: "Not vegan · Contains gluten, milk"; empty when it suits. */
   const problems = (x: Suitable) => {
     const w = why(x);
@@ -668,7 +638,7 @@ const howPay = offer.howPay;
     const count = n + (eats ? 1 : 0);
     $('[data-alg-count]', allergyDialog).textContent = count ? ` (${count})` : '';
     allergyDialog.querySelectorAll<HTMLElement>('[data-alg], [data-eat]').forEach((o) => {
-      const on = o.dataset.eat ? eats === o.dataset.eat : avoid.has(o.dataset.alg!);
+      const on = o.dataset.eat ? eats === o.dataset.eat : avoid.has(o.dataset.alg as Allergen);
       o.classList.toggle('on', on);
       o.setAttribute('aria-pressed', String(on));
     });
@@ -681,7 +651,7 @@ const howPay = offer.howPay;
         warn.textContent = el.classList.contains('pc') ? problemShort(item) : full.join(' · ');
         warn.hidden = !full.length;
       }
-      el.querySelectorAll<HTMLElement>('.algw [data-a]').forEach((s) => s.classList.toggle('hit', avoid.has(s.dataset.a!)));
+      el.querySelectorAll<HTMLElement>('.algw [data-a]').forEach((s) => s.classList.toggle('hit', avoid.has(s.dataset.a as Allergen)));
     });
   }
 
@@ -691,7 +661,7 @@ const howPay = offer.howPay;
     const opt = t.closest<HTMLElement>('[data-alg]');
     const eat = t.closest<HTMLElement>('[data-eat]');
     if (opt) {
-      const a = opt.dataset.alg!;
+      const a = opt.dataset.alg as Allergen;
       avoid.has(a) ? avoid.delete(a) : avoid.add(a);
       applyAllergies();
     } else if (eat) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dishForFilter, dishSuits, extraSuits } from './diet';
+import { dishForFilter, dishSuits, extraSuits, whyNot } from './diet';
 
 describe('dishSuits', () => {
   it('suits only what the dish is tagged with', () => {
@@ -49,5 +49,24 @@ describe('dishForFilter (#46)', () => {
     const fillings = { minSelect: 1, modifiers: [extra([], []), extra([], ['vegetarian'])] };
     expect(dishForFilter(vegan, [fillings]).suits).toEqual(['vegetarian']);
     expect(dishForFilter(vegan, [{ minSelect: 1, modifiers: [extra([], [])] }]).suits).toEqual([]);
+  });
+});
+
+describe('whyNot', () => {
+  const dish = { allergens: ['milk' as const], suits: ['vegetarian' as const], checked: true };
+  const needs = (eats: 'vegan' | 'vegetarian' | null, ...avoid: ('milk' | 'gluten')[]) => ({ eats, avoid: new Set(avoid) });
+  it('has nothing to say when the dish suits', () => {
+    expect(whyNot(dish, needs('vegetarian', 'gluten'))).toEqual({ diet: '', contains: [], ask: '' });
+  });
+  it('says each reason', () => {
+    expect(whyNot(dish, needs('vegan', 'milk', 'gluten'))).toEqual({ diet: 'Not vegan', contains: ['milk'], ask: '' });
+  });
+  it('counts what comes with the dish whatever is picked', () => {
+    expect(whyNot({ ...dish, filterAllergens: ['milk', 'gluten'] }, needs(null, 'gluten')).contains).toEqual(['gluten']);
+  });
+  it('never calls a dish safe when nobody checked its allergens (D68)', () => {
+    const unchecked = { ...dish, allergens: [], checked: false };
+    expect(whyNot(unchecked, needs(null, 'milk')).ask).toBe('Ask us about allergens');
+    expect(whyNot(unchecked, needs('vegetarian')).ask).toBe('');
   });
 });

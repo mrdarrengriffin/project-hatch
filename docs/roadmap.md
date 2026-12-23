@@ -40,22 +40,24 @@ month, and before each release: an AI security review; before the first real cus
 One feature at a time, in this order (agreed 2026-12-18). New ideas join the end of the list. Each issue holds the plan and where it stands.
 1. **Admin tidy-up** (#38): the parts of the admin that don't make sense yet, collected as they come up.
 2. **Phone ordering: pay online** (#39): Apple Pay, Google Pay and card on the phone. The research (#24, `docs/research/payments.md`) suggests starting with Square's hosted payment page. **On hold** (owner, 2026-12-22); the plan is on the issue.
-3. **Phone ordering: languages and "Dietary needs?"** (#40): the kiosk's languages and dietary filter on the phone.
+3. **Phone ordering: languages and "Dietary needs?"** (#40, D78): built 2026-12-23, for the owner to try. Left: a
+    native speaker's check of the translations before real customers rely on them.
 4. **Test site on Cloudflare** (#43, D67): demo businesses on a test domain, simulated payments. Started early at the owner's request (2026-12-21): deployed with one demo business (`docs/deploy.md`). Open to tablets, printers and customers since 2026-12-23 (only the Console and the dev machine's addresses keep Cloudflare Access). Left: try a real printer and a kiosk tablet on it.
-5. **Prices per location** (#44): one item with a different price where the truck is, instead of a copy per location;
-    the legacy importer then merges such products.
-6. **AI photos: scenes, warm style, option photos** (#15): choose a scene when enhancing (studio, oak table, dark
-    slate, at the truck…), the warm style, photos for options; lab the scenes first.
-7. **Device status live, and notifications** (#45): device status updates by itself in the admin and on the KDS;
-    one set of notifications shown as a log in the admin and as alerts on the KDS during service.
-8. **Receipt preview** (#53): see a receipt exactly as it prints, at the paper's real width, in the receipt
+5. **Receipt preview** (#53): see a receipt exactly as it prints, at the paper's real width, in the receipt
     settings and on an order; lab the look first.
+6. **Device status live, and notifications** (#45): device status updates by itself in the admin and on the KDS;
+    one set of notifications shown as a log in the admin and as alerts on the KDS during service.
+7. **AI photos: scenes and compositions, warm style, option photos** (#15): choose a scene when enhancing (studio, oak
+    table, dark slate, at the truck…) and how the shot is composed (prompts that give different compositions), the warm
+    style, photos for options; lab them first.
+
+(#40, then #53, #45, #15: order agreed with the owner 2026-12-23.)
 
 Open question: how Hatch charges businesses (#23), helped by the research on UK payment options (#24, done 2026-12-22: `docs/research/payments.md`, section 5).
 
 Accepted by the owner 2026-12-22, to be covered by end-to-end tests later: #33, #34, #36, #37, #41, #46–#51. Left over from #41: a request id on error pages, and reading Workers Logs from the Console after the first deploy.
 
-Later: public demo (#21) and self-service sign-up (#22), both moved out of Next 2026-12-19; legacy importer (#9, until the first trucks move across), several printers (#6, once there's a second printer to test with), design system (#4), loyalty (#3), Square sandbox e2e (#7), email (owner invites, problem alerts, receipts; open question 4 in architecture.md).
+Later: prices per location (#44, one item with a different price where the truck is; parked by the owner 2026-12-23), public demo (#21) and self-service sign-up (#22), both moved out of Next 2026-12-19; legacy importer (#9, until the first trucks move across), several printers (#6, once there's a second printer to test with), design system (#4), loyalty (#3), Square sandbox e2e (#7), email (owner invites, problem alerts, receipts; open question 4 in architecture.md).
 
 ## Phase 2: Migrate clients
 - Import each client's catalogue and settings; run Hatch alongside the legacy system for a service or two, then

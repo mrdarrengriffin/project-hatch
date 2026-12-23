@@ -1,11 +1,18 @@
 ---
 import { Font } from 'astro:assets';
 import Base from '~/layouts/Base.astro';
+import LanguagePicker from '~/components/LanguagePicker.astro';
 import { ctxFrom } from '~/server/context';
 import { formatPence } from '~/modules/catalogue/pricing/price-basket';
 import { getTicket, listStatuses } from '~/modules/orders/service';
 import { waitNow } from '~/modules/orders/waiting';
 import { waitPhrase } from '~/modules/orders/wait';
+import { menuWords } from '~/modules/catalogue/translations';
+import { hasFeature } from '~/modules/features/service';
+import { offeredLanguages } from '~/modules/kiosk/languages';
+import { kioskSettings } from '~/modules/settings/groups';
+import { getSettings } from '~/modules/settings/service';
+import { jsonForScript } from '~/server/json-script';
 import { getBrand } from '~/modules/tenancy/service';
 import { londonTime } from '~/server/time';
 
@@ -18,7 +25,14 @@ const ctx = ctxFrom(Astro.locals);
 const ticket = /^[0-9a-f-]{36}$/.test(Astro.params.id ?? '') ? await getTicket(ctx, Astro.params.id!) : null;
 if (!ticket || ticket.order.channel !== 'qr') return new Response('Order not found', { status: 404 });
 const { order, lines } = ticket;
-const [brand, statuses] = await Promise.all([getBrand(ctx, order.brandId), listStatuses(ctx)]);
+const [brand, statuses, kiosk, hasLanguages] = await Promise.all([
+  getBrand(ctx, order.brandId),
+  listStatuses(ctx),
+  getSettings(ctx, kioskSettings, { brandId: order.brandId, locationId: order.locationId ?? undefined }),
+  hasFeature(ctx, 'languages'),
+]);
+const languages = offeredLanguages(kiosk, hasLanguages);
+const words = { languages, menuWords: await menuWords(ctx, languages) };
 
 const cancelled = order.paymentState === 'voided';
 const refunded = order.paymentState === 'refunded' || order.paymentState === 'payment_cancelled';
@@ -32,34 +46,37 @@ const at = current ? Math.max(0, steps.findIndex((s) => s.id === current.id)) : 
 const finished = !!current?.closed;
 const wait = !finished && !cancelled ? await waitNow(ctx, brand.id, order.locationId) : null;
 const headline = cancelled ? 'Order cancelled' : refunded ? (order.paymentState === 'refunded' ? 'Order refunded' : 'Payment cancelled') : finished ? 'Enjoy your food!' : (current?.name ?? 'Order received');
+// The headline is one of their own statuses (the script looks those up apart from Hatch's words).
+const isStatus = !cancelled && !refunded && !finished && !!current;
 const sub = cancelled
-  ? 'Ask at the hatch if this isn’t right.'
+  ? ['Ask at the hatch if this isn’t right.']
   : finished || refunded
-    ? `Thanks for ordering from ${brand.name}.`
+    ? [`Thanks for ordering from ${brand.name}.`]
     : wait
-        ? `Ready ${waitPhrase(wait.minutes)}. We’ll call your name.`
-        : 'We’ll call your name.';
+        ? [`Ready ${waitPhrase(wait.minutes)}`, 'We’ll call your name.']
+        : ['We’ll call your name.'];
 const live = !cancelled && !refunded && !finished;
 ---
 
 <Base title={`Order ${order.number ?? ''} · ${brand.name}`}>
   <Font cssVariable="--font-inter" preload slot="head" />
+  <LanguagePicker languages={languages} />
   <main class="page" data-live data-done={live ? undefined : ''}>
     <p class="brand">{brand.name}</p>
     <div class:list={['ticket', { done: finished, cancelled }]} data-status={current?.id ?? ''}>
-      <span>Order</span>
+      <span data-tr>Order</span>
       <b>{order.number ?? '…'}</b>
     </div>
-    <h1>{headline}</h1>
-    <p class="sub">{sub}</p>
+    <h1 data-tr={isStatus ? 'status:' : ''}>{headline}</h1>
+    <p class="sub">{sub.map((s, n) => <>{n > 0 && ' · '}<span data-tr>{s}</span></>)}</p>
 
     {
       !cancelled && !refunded && steps.length > 1 && (
-        <ol class="steps" aria-label="Progress">
+        <ol class="steps" aria-label="Progress" data-tr-ph>
           {steps.map((s, n) => (
             <li class:list={{ done: n < at || finished, now: n === at && !finished }} aria-current={n === at && !finished ? 'step' : undefined}>
               <i aria-hidden="true"></i>
-              {s.name}
+              <span data-tr="status:">{s.name}</span>
             </li>
           ))}
         </ol>
@@ -69,38 +86,44 @@ const live = !cancelled && !refunded && !finished;
     {
       due && !cancelled && (
         <p class="pay">
-          <b>Pay {formatPence(order.totalPence)} at the window</b>
-          <span>Card or cash, when you collect.</span>
+          <b data-tr>Pay {formatPence(order.totalPence)} at the window</b>
+          <span data-tr>Card or cash, when you collect.</span>
         </p>
       )
     }
-    {live && <p class="keep">Keep this page open: it updates by itself.</p>}
+    {live && <p class="keep" data-tr>Keep this page open: it updates by itself.</p>}
 
     <section class="summary">
-      <h2>Your order <small>{order.customerName} · {londonTime(order.createdAt.getTime())}</small></h2>
+      <h2><span data-tr>Your order</span> <small>{order.customerName} · {londonTime(order.createdAt.getTime())}</small></h2>
       <ul>
         {
           lines.map((l) => (
             <li>
               <span class="q">{l.quantity}×</span>
               <span>
-                {l.itemName}
-                {l.variationName && ` (${l.variationName})`}
-                {l.modifiers.length > 0 && <small>{l.modifiers.map((m) => m.name).join(', ')}</small>}
+                <span><span data-tr>{l.itemName}</span>{l.variationName && <> (<span data-tr>{l.variationName}</span>)</>}</span>
+                {l.modifiers.length > 0 && <small>{l.modifiers.map((m, n) => <>{n > 0 && ', '}<span data-tr>{m.name}</span></>)}</small>}
               </span>
               <span>{formatPence(l.linePence)}</span>
             </li>
           ))
         }
       </ul>
-      <p class="total"><span>Total</span><b>{formatPence(order.totalPence)}</b></p>
+      <p class="total"><span data-tr>Total</span><b>{formatPence(order.totalPence)}</b></p>
     </section>
-    <p class="back"><a href="/order">Back to the menu</a></p>
+    <p class="back"><a href="/order" data-tr>Back to the menu</a></p>
   </main>
+  <script type="application/json" id="order-words" set:html={jsonForScript(words)} />
 </Base>
 
 <script>
   import { watchMenu } from '~/client/menu-live';
+  import { phoneWords } from '~/client/phone-language';
+  import type { Lang } from '~/modules/kiosk/words';
+
+  // In the language they ordered in (#40).
+  const said = JSON.parse(document.getElementById('order-words')!.textContent!) as { languages: Lang[]; menuWords: Partial<Record<Lang, Record<string, string>>> };
+  const words = phoneWords(() => said);
 
   // Follows the kitchen: when any order moves (the public `queue.changed`), and every 30 seconds as a backstop, the page
   // fetches itself and swaps in the new state. Stops once the order is finished or cancelled.
@@ -114,6 +137,7 @@ const live = !cancelled && !refunded && !finished;
       if (!fresh || !now) return;
       const was = now.querySelector<HTMLElement>('[data-status]')?.dataset.status;
       now.replaceWith(fresh);
+      words.localise(); // the server's HTML is in English
       // The order moved on: a buzz on phones that can.
       if (was !== fresh.querySelector<HTMLElement>('[data-status]')?.dataset.status) navigator.vibrate?.([200, 100, 200]);
     } catch {
@@ -126,9 +150,11 @@ const live = !cancelled && !refunded && !finished;
 </script>
 
 <style>
-  :global(html), :global(body) { background: #fff; }
+  :global(html:root), :global(html body) { background: #fff; }
   :global(body) { margin: 0; color: #16181d; font-family: var(--font-inter), system-ui, sans-serif; font-size: 15px; line-height: 1.4; }
   .page { --brand: #e8590c; --mute: #6b7079; --line: #ececec; --soft: #f5f5f4; max-width: 480px; margin: 0 auto; padding: 28px 20px 40px; text-align: center; }
+  /* Room for the language switch above the name. */
+  :global(.lang) + .page { padding-top: 72px; }
   .brand { margin: 0; font-weight: 600; color: var(--mute); }
   .ticket { width: 150px; height: 150px; margin: 18px auto 0; border-radius: 50%; background: color-mix(in srgb, var(--brand) 10%, #fff); color: var(--brand); display: grid; place-content: center; }
   .ticket span { font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }

@@ -1001,3 +1001,16 @@ and use one instead of their password. No new dependency: WebAuthn with Web Cryp
 - **Locked out** (a lost phone, a forgotten password): an owner sets a new password for their people in Staff and access;
   the Console sends a locked-out owner a new invite link; `node scripts/console-user.ts --reset <email>` resets a Console
   login. Each removes the person's passkeys and signs them out.
+
+### D78. The phone page has the kiosk's dietary filter and languages, and remembers them
+Agreed 2026-12-23 (#40; extends D60, D64 and D68). The phone page says "Dietary needs?" as the kiosk does, including
+"Ask us about allergens" for a dish whose allergens nobody has checked, which it didn't say before.
+- **One rule for both.** `whyNot()` in `src/modules/catalogue/diet.ts` decides why a dish doesn't suit, so the kiosk and
+  the phone can't disagree. An open dish on the phone is judged again as extras are picked.
+- **The same languages as the kiosk**, from the same settings and dictionary, with the owner's menu translations. The
+  switch is the phone's own picker; `src/client/translator.ts` is shared with the kiosk. The order's page follows too.
+  Orders, the KDS and receipts stay in English.
+- **Remembered on the phone** (unlike the kiosk, which clears for the next customer): language, diet and allergens stay
+  in the browser and are never sent to Hatch. A first visit starts in the phone's own language if it's offered.
+- **Order statuses** are translated while they keep Hatch's names, looked up as `status:New` so "New" isn't the word for
+  a new dish; an owner's own status stays as written.
