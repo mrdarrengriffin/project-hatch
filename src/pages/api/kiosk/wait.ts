@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { ctxFrom } from '~/server/context';
-import { DEVICE_COOKIE, deviceByToken } from '~/modules/devices/service';
+import { deviceFor } from '~/modules/devices/service';
 import { kioskBadge } from '~/modules/orders/waiting';
 import { orderingState } from '~/modules/sessions/service';
 
@@ -10,7 +10,7 @@ import { orderingState } from '~/modules/sessions/service';
  */
 export const GET: APIRoute = async ({ locals, cookies }) => {
   const ctx = ctxFrom(locals);
-  const device = await deviceByToken(ctx.db, ctx.tenantId, cookies.get(DEVICE_COOKIE)?.value);
+  const device = await deviceFor(ctx.db, ctx.tenantId, cookies, 'kiosk');
   if (!device || device.kind !== 'kiosk' || device.status !== 'active' || !device.brandId) return new Response(null, { status: 403 });
   const ordering = await orderingState(ctx, device.brandId);
   const badge = await kioskBadge(ctx, device.brandId, ordering.session?.locationId);

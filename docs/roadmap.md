@@ -47,6 +47,8 @@ One feature at a time, in this order (agreed 2026-12-18). New ideas join the end
 6. **Device status live, and notifications** (#45, D80, D82): built 2026-12-23 (admin log, kitchen display cards and
     list, sounds, device bar), for the owner to try.
 7. **AI photos: looks and framings** (#15, D81): built 2026-12-23, for the owner to try. Left: photos for options.
+8. **Kiosk and kitchen display in one browser** (#56, D84): built 2026-12-23, for the owner to try. Later: a side-by-side
+    demo page.
 
 (#40, then #53, #45, #15: order agreed with the owner 2026-12-23.)
 

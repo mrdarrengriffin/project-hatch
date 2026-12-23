@@ -1,16 +1,16 @@
 ---
 import Screen from '~/layouts/Screen.astro';
 import { ctxFrom } from '~/server/context';
-import { DEVICE_COOKIE, deviceByToken } from '~/modules/devices/service';
+import { deviceFor } from '~/modules/devices/service';
 
 /**
  * Where the kiosk page sends a tablet that can't take orders: "order at the window" while staff have it offline;
  * otherwise (never paired, or removed) on to pairing (D43).
  */
 const ctx = ctxFrom(Astro.locals);
-const device = await deviceByToken(ctx.db, ctx.tenantId, Astro.cookies.get(DEVICE_COOKIE)?.value);
+const device = await deviceFor(ctx.db, ctx.tenantId, Astro.cookies, 'kiosk');
 if (device?.kind === 'kiosk' && device.status === 'active') return Astro.redirect('/kiosk');
-if (device?.kind !== 'kiosk' || device.status !== 'offline') return Astro.redirect('/pair');
+if (device?.kind !== 'kiosk' || device.status !== 'offline') return Astro.redirect('/pair?for=kiosk');
 ---
 
 <Screen title="Kiosk offline">
@@ -29,7 +29,7 @@ if (device?.kind !== 'kiosk' || device.status !== 'offline') return Astro.redire
     if (!res?.ok) return;
     const { status } = (await res.json()) as { status: string };
     if (status === 'active') location.href = '/kiosk';
-    else if (status !== 'offline') location.href = '/pair';
+    else if (status !== 'offline') location.href = '/pair?for=kiosk';
   }, 4000);
 </script>
 

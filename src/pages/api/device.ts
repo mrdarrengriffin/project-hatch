@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { z } from 'astro/zod';
 import { ctxFrom } from '~/server/context';
-import { DEVICE_COOKIE, deviceByToken, kioskClosed, reportKiosk, touchDevice, type Device } from '~/modules/devices/service';
+import { deviceFor, kioskClosed, reportKiosk, touchDevice, type Device } from '~/modules/devices/service';
 import { describeAgent, hasBattery } from '~/modules/devices/health';
 
 /**
@@ -14,7 +14,7 @@ const reply = (device: Device | null) =>
 
 export const GET: APIRoute = async ({ locals, cookies }) => {
   const ctx = ctxFrom(locals);
-  const device = await deviceByToken(ctx.db, ctx.tenantId, cookies.get(DEVICE_COOKIE)?.value);
+  const device = await deviceFor(ctx.db, ctx.tenantId, cookies, 'kiosk');
   if (device && device.status !== 'pending') await touchDevice(ctx.db, device);
   return reply(device);
 };
@@ -32,7 +32,7 @@ const Report = z.object({
 
 export const POST: APIRoute = async ({ locals, cookies, request }) => {
   const ctx = ctxFrom(locals);
-  const device = await deviceByToken(ctx.db, ctx.tenantId, cookies.get(DEVICE_COOKIE)?.value);
+  const device = await deviceFor(ctx.db, ctx.tenantId, cookies, 'kiosk');
   const body = await request.json().catch(() => null);
   // The tab is closing (sent with sendBeacon): show it as closed now.
   if (device?.kind === 'kiosk' && (body as { bye?: unknown } | null)?.bye === true) {

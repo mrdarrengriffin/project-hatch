@@ -38,6 +38,11 @@ export interface KioskReport {
   closedAt?: string;
 }
 
+/** A kiosk or kitchen display opened from the admin (D84), not a tablet on the truck: closing it is never a problem. */
+export interface ScreenInfo {
+  fromAdmin?: boolean;
+}
+
 export interface KioskInfo {
   report?: KioskReport;
 }
@@ -78,7 +83,7 @@ export const devices = sqliteTable(
     terminalId: text('terminal_id'),
     printerId: text('printer_id'),
     /** What a printer reports about itself, read only by its provider (D33); a card machine's provider details (D36). */
-    info: text('info', { mode: 'json' }).$type<PrinterData & TerminalInfo & KioskInfo & KdsInfo>(),
+    info: text('info', { mode: 'json' }).$type<PrinterData & TerminalInfo & KioskInfo & KdsInfo & ScreenInfo>(),
     /** A card machine's kiosk (D36). */
     kioskId: text('kiosk_id'),
     pairedAt: timestamp('paired_at'),

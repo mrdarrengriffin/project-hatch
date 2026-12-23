@@ -1,14 +1,13 @@
 import { defineAction } from 'astro:actions';
 import { z } from 'astro/zod';
-import { asAction, guarded, kitchen } from '~/server/actions';
+import { asAction, can, guarded, kitchen, requireAccess } from '~/server/actions';
 import { clientAddress } from '~/server/client-address';
 import { ctxFrom } from '~/server/context';
 import { currentBrand, getBrand } from '~/modules/tenancy/service';
-import { acceptDevice, DEVICE_COOKIE, deviceByToken, pairWithCode, rejectDevice, removeDevice, renameDevice, setDeviceStatus, startDevicePairing } from './service';
+import { acceptDevice, deviceFor, keepDeviceKey, openScreen, pairWithCode, rejectDevice, removeDevice, renameDevice, setDeviceStatus, startDevicePairing, type PairableKind } from './service';
 
 const name = z.string().trim().min(1, 'Give it a name.').max(40);
 const id = z.string().min(1);
-const TEN_YEARS = 10 * 365 * 24 * 3600;
 
 /** A new tablet types the code staff opened in the admin or on the KDS (public; D43). */
 export const deviceActions = {
@@ -19,18 +18,34 @@ export const deviceActions = {
       asAction(async () => {
         const ctx = ctxFrom(context.locals);
         const caller = clientAddress(context.request);
-        const before = await deviceByToken(ctx.db, ctx.tenantId, context.cookies.get(DEVICE_COOKIE)?.value);
         const { device, token } = await pairWithCode(ctx, input.code, caller);
-        // This tablet was something else before (say a kiosk now becoming the KDS): the old one goes.
+        const kind = device.kind as PairableKind;
+        // It was already one of these: the old one goes. A kiosk that also becomes a kitchen display stays both (D84).
+        const before = await deviceFor(ctx.db, ctx.tenantId, context.cookies, kind);
         if (before && before.id !== device.id) await removeDevice(ctx, before.id);
-        context.cookies.set(DEVICE_COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: !import.meta.env.DEV, path: '/', maxAge: TEN_YEARS });
-        return { kind: device.kind };
+        keepDeviceKey(context.cookies, kind, token);
+        return { kind };
       }, context.locals),
   }),
 };
 
 /** Managing devices: the paired KDS, or a manager in the admin (D43). */
 export const kdsDeviceActions = {
+  /** Open the kiosk or kitchen display in this browser, straight from the admin (D84). */
+  openScreen: defineAction({
+    accept: 'form',
+    input: z.object({ kind: z.enum(['kiosk', 'kds']) }),
+    handler: async ({ kind }, context) => {
+      requireAccess(context.locals, can('devices'));
+      return asAction(async () => {
+        const ctx = ctxFrom(context.locals);
+        const brand = await currentBrand(ctx);
+        const { token } = await openScreen(ctx, kind, brand.id, await deviceFor(ctx.db, ctx.tenantId, context.cookies, kind));
+        if (token) keepDeviceKey(context.cookies, kind, token);
+        return { path: kind === 'kds' ? '/kds' : '/kiosk' };
+      }, context.locals);
+    },
+  }),
   /** Open a code for a new kiosk or KDS to type. */
   startPairing: defineAction({
     input: z.object({ kind: z.enum(['kiosk', 'kds']) }),

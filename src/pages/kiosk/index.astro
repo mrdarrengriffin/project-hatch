@@ -18,7 +18,7 @@ import { orderingState } from '~/modules/sessions/service';
 import { getSettings } from '~/modules/settings/service';
 import { kioskSettings, orderingSettings, paymentSettings } from '~/modules/settings/groups';
 import { getBrand, getLocation } from '~/modules/tenancy/service';
-import { DEVICE_COOKIE, deviceByToken, touchDevice } from '~/modules/devices/service';
+import { deviceFor, touchDevice } from '~/modules/devices/service';
 import { kioskPayment } from '~/modules/payments/terminals';
 import { kioskBadge } from '~/modules/orders/waiting';
 import { inTestMode } from '~/modules/payments/connections';
@@ -34,7 +34,7 @@ import { isNight, londonTime } from '~/client/theme';
  */
 const ctx = ctxFrom(Astro.locals);
 const { tenant } = Astro.locals;
-const device = await deviceByToken(ctx.db, ctx.tenantId, Astro.cookies.get(DEVICE_COOKIE)?.value);
+const device = await deviceFor(ctx.db, ctx.tenantId, Astro.cookies, 'kiosk');
 if (!device || device.kind !== 'kiosk' || device.status !== 'active' || !device.brandId) return Astro.redirect('/kiosk/setup');
 await touchDevice(ctx.db, device);
 const brand = await getBrand(ctx, device.brandId);

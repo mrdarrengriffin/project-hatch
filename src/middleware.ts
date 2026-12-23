@@ -8,7 +8,7 @@ import { ctxForTenant } from '~/server/context';
 import { getDb, type Db } from '~/server/db';
 import { reportProblem } from '~/modules/problems/service';
 import { findTenantBySlug, tenantSlugFromHost } from '~/modules/tenancy/service';
-import { DEVICE_COOKIE, deviceByToken, touchDevice } from '~/modules/devices/service';
+import { deviceFor, touchDevice } from '~/modules/devices/service';
 import { getSettings } from '~/modules/settings/service';
 import { accessSettings } from '~/modules/settings/groups';
 import { isLocked } from '~/modules/staff/service';
@@ -103,8 +103,8 @@ async function handle(context: APIContext, next: MiddlewareNext): Promise<Respon
   const path = context.url.pathname;
   const needsAuth = ruleFor(path) !== null;
   // A paired KDS screen (D43): its own cookie, only looked up on kitchen paths.
-  const kds = isKdsPath(path) ? await deviceByToken(db, tenant.id, context.cookies.get(DEVICE_COOKIE)?.value) : null;
-  context.locals.device = kds?.kind === 'kds' && kds.status === 'active' ? kds : null;
+  const kds = isKdsPath(path) ? await deviceFor(db, tenant.id, context.cookies, 'kds') : null;
+  context.locals.device = kds?.status === 'active' ? kds : null;
   if (context.locals.device) await touchDevice(db, context.locals.device);
   // Only touch the session (a KV read) where it matters: guarded paths, pages that show who is signed in, and
   // actions (public ones like checkout check roles themselves, e.g. a staff comp).
@@ -123,7 +123,7 @@ async function handle(context: APIContext, next: MiddlewareNext): Promise<Respon
   if (!canAccess(path, { user: context.locals.user, kds: !!context.locals.device })) {
     const signedIn = !!context.locals.user;
     // The KDS pages: a screen that isn't paired (or was removed) goes to pairing, whoever is signed in.
-    if (!isApiPath(path) && ruleFor(path)?.need === null) return context.redirect('/pair');
+    if (!isApiPath(path) && ruleFor(path)?.need === null) return context.redirect('/pair?for=kds');
     if (isApiPath(path)) {
       // The KDS's own requests too: a screen removed while open is told it isn't paired, even in a browser that's
       // also signed in to the admin, so it goes to pairing at once instead of showing the old board until a refresh.

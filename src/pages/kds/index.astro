@@ -194,7 +194,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
   async function reload(quietly = false) {
     loadedAt = Date.now();
     const res = await fetch(`/api/kds/orders`, { cache: 'no-store' }).catch(() => null);
-    if (res?.status === 401) return void (location.href = '/pair');
+    if (res?.status === 401) return void (location.href = '/pair?for=kds');
     if (res?.status === 423) return void showLock();
     if (!res?.ok) return;
     const first = ui.data === null;
@@ -1095,7 +1095,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     setConn('connecting');
     // The socket bypasses the session, so swap the session for a one-time ticket first.
     const res = await fetch('/api/kds/ticket', { method: 'POST' }).catch(() => null);
-    if (res?.status === 401) return void (location.href = '/pair');
+    if (res?.status === 401) return void (location.href = '/pair?for=kds');
     // Locked (D43): connect once someone has entered the screen PIN.
     if (res?.status === 423) return void showLock().then(connect);
     const ticket = res?.ok ? ((await res.json()) as { ticket: string }).ticket : '';

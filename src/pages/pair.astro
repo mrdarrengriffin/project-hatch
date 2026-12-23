@@ -2,18 +2,22 @@
 import { actions } from 'astro:actions';
 import Screen from '~/layouts/Screen.astro';
 import { ctxFrom } from '~/server/context';
-import { DEVICE_COOKIE, deviceByToken } from '~/modules/devices/service';
+import { deviceFor } from '~/modules/devices/service';
 
 /**
  * A tablet that isn't a kiosk or KDS yet: type the code staff opened with "Pair a kiosk" or "Pair a kitchen display"
- * in the admin or on the KDS (D43). Nothing here can ask to join on its own.
+ * in the admin or on the KDS (D43). Nothing here can ask to join on its own. One browser can be a kiosk and a kitchen
+ * display (D84): `?for=` says which it was sent here for, and goes straight there if it's already paired as that.
  */
 const ctx = ctxFrom(Astro.locals);
 const result = Astro.getActionResult(actions.pairWithCode);
 if (result?.data) return Astro.redirect(result.data.kind === 'kds' ? '/kds' : '/kiosk');
-const device = await deviceByToken(ctx.db, ctx.tenantId, Astro.cookies.get(DEVICE_COOKIE)?.value);
-if (device?.kind === 'kds' && device.status === 'active') return Astro.redirect('/kds');
-if (device?.kind === 'kiosk' && (device.status === 'active' || device.status === 'offline')) return Astro.redirect('/kiosk');
+const [kiosk, kds] = await Promise.all((['kiosk', 'kds'] as const).map((kind) => deviceFor(ctx.db, ctx.tenantId, Astro.cookies, kind)));
+const wanted = Astro.url.searchParams.get('for');
+const isKds = kds?.status === 'active';
+const isKiosk = kiosk?.status === 'active' || kiosk?.status === 'offline';
+if (wanted === 'kds' && isKds) return Astro.redirect('/kds');
+if (wanted === 'kiosk' && isKiosk) return Astro.redirect('/kiosk');
 ---
 
 <Screen title="Pair this device">
@@ -27,6 +31,11 @@ if (device?.kind === 'kiosk' && (device.status === 'active' || device.status ===
       </label>
       {result?.error && <p class="error" role="alert">{result.error.message}</p>}
       <button>Pair</button>
+      {(isKiosk || isKds) && (
+        <p class="muted">
+          Already paired here: {isKiosk && <a href="/kiosk">{kiosk!.name}</a>}{isKiosk && isKds && ' and '}{isKds && <a href="/kds">{kds!.name}</a>}
+        </p>
+      )}
     </form>
   </main>
 </Screen>
@@ -37,7 +46,8 @@ if (device?.kind === 'kiosk' && (device.status === 'active' || device.status ===
   h1 { font-size: var(--text-xl); }
   .muted { color: var(--ink-3); }
   label { display: grid; gap: var(--space-2); text-align: left; font-weight: var(--weight-medium); }
-  input { font: inherit; font-family: var(--font-mono); font-size: var(--text-2xl); letter-spacing: .2em; text-align: center; min-height: 64px; padding: 0 var(--space-4); border: 2px solid var(--line); border-radius: var(--radius-md); }
+  input { width: 100%; min-width: 0; font: inherit; font-family: var(--font-mono); font-size: var(--text-2xl); letter-spacing: .2em; text-align: center; min-height: 64px; padding: 0 var(--space-4); border: 2px solid var(--line); border-radius: var(--radius-md); }
   button { min-height: 56px; border: 0; border-radius: var(--radius-md); background: var(--ink); color: #fff; font-size: var(--text-lg); font-weight: var(--weight-bold); }
+  .muted a { color: var(--ink); font-weight: var(--weight-medium); }
   .error { color: var(--red); }
 </style>

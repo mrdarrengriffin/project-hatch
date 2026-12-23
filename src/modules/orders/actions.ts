@@ -16,7 +16,7 @@ import { approverByPin } from '~/modules/staff/service';
 import type { Ctx } from '~/server/context';
 import { clearSoldOut } from '~/modules/catalogue/service';
 import { getBrand } from '~/modules/tenancy/service';
-import { DEVICE_COOKIE, deviceByToken, midOrder } from '~/modules/devices/service';
+import { deviceFor, midOrder } from '~/modules/devices/service';
 import { compOrder, refundOrder, voidOrder } from './adjustments';
 import { advanceStatus, createOrder, getOrder, isRepeatCheckout, orderByCheckoutKey, ordersByIds, overPhoneLimit, removeFromKitchen, setStatus, toggleLineDone, unpaidPhoneOrders, type NewOrder, type Order } from './service';
 import { BUSINESS_UNPAID_LIMIT, PHONE_ORDERS_COOKIE, PHONE_UNPAID_LIMIT, phoneOrdering, readOrderIds, rememberOrder, tooBigForPhone } from './phone';
@@ -89,7 +89,7 @@ export const orderActions = {
     handler: (input, context) =>
       guarded('public', async (_: typeof input, ctx) => {
       // Only an accepted kiosk can take orders; its brand comes from its device record (D32).
-      const device = await deviceByToken(ctx.db, ctx.tenantId, context.cookies.get(DEVICE_COOKIE)?.value);
+      const device = await deviceFor(ctx.db, ctx.tenantId, context.cookies, 'kiosk');
       if (!device || device.kind !== 'kiosk' || device.status !== 'active' || !device.brandId) throw new AppError('This kiosk is not set up or is offline.', 'forbidden');
       // A repeat of a checkout that already made its order: that order, before any check that could now refuse it.
       const prior = input.checkoutKey ? await orderByCheckoutKey(ctx, input.checkoutKey) : null;
@@ -210,7 +210,7 @@ export const kioskPaymentActions = {
   input: z.object({ orderId: z.string().min(1) }),
   handler: (input, context) =>
     guarded('public', async ({ orderId }: typeof input, ctx) => {
-      const device = await deviceByToken(ctx.db, ctx.tenantId, context.cookies.get(DEVICE_COOKIE)?.value);
+      const device = await deviceFor(ctx.db, ctx.tenantId, context.cookies, 'kiosk');
       const order = await getOrder(ctx, orderId);
       if (!device || !order || order.deviceId !== device.id) throw new AppError('Not this kiosk’s order.', 'forbidden');
       await cancelTerminalPayment(ctx, orderId);

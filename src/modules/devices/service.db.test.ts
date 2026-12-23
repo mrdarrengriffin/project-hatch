@@ -3,7 +3,7 @@ import { like } from 'drizzle-orm';
 import { loginFailures } from '~/db/schema';
 import type { Ctx } from '~/server/context';
 import { startTestDb } from '~/test/d1';
-import { MAX_WRONG_CODES, pairWithCode, startDevicePairing } from './service';
+import { deviceFor, keepDeviceKey, MAX_WRONG_CODES, openScreen, pairWithCode, startDevicePairing } from './service';
 
 let t: Awaited<ReturnType<typeof startTestDb>>;
 let demo: Ctx;
@@ -28,5 +28,35 @@ describe('pairing codes (D43, D75), on a real local D1', () => {
     expect(answers.filter((a) => /didn’t work/.test(a)).length).toBeLessThanOrEqual(MAX_WRONG_CODES);
     expect(await said(pairWithCode(demo, kiosk.pairingCode!, '203.0.113.2'))).toMatch(/Too many/);
     expect(await said(pairWithCode(demo, kiosk.pairingCode!, '203.0.113.3'))).toBe('paired');
+  });
+});
+
+describe('one browser as both screens (D84)', () => {
+  /** A browser's cookies. */
+  const browser = () => {
+    const jar = new Map<string, string>();
+    return { jar, get: (n: string) => (jar.has(n) ? { value: jar.get(n)! } : undefined), set: (n: string, v: string) => void jar.set(n, v) } as never as Parameters<typeof deviceFor>[2] & { jar: Map<string, string> };
+  };
+  const open = async (c: ReturnType<typeof browser>, kind: 'kiosk' | 'kds', ctx = demo) => {
+    const { device, token } = await openScreen(ctx, kind, 'b_burgers', await deviceFor(ctx.db, ctx.tenantId, c, kind));
+    if (token) keepDeviceKey(c, kind, token);
+    return device.id;
+  };
+
+  it('opens a kiosk and a kitchen display side by side, and the same ones next time', async () => {
+    const c = browser();
+    const [kiosk, kds] = [await open(c, 'kiosk'), await open(c, 'kds')];
+    expect((await deviceFor(demo.db, 't_demo', c, 'kiosk'))?.id).toBe(kiosk);
+    expect((await deviceFor(demo.db, 't_demo', c, 'kds'))?.id).toBe(kds);
+    expect([await open(c, 'kiosk'), await open(c, 'kds')]).toEqual([kiosk, kds]);
+    expect(await deviceFor(demo.db, 't_other', c, 'kiosk')).toBeNull();
+  });
+
+  it('still knows a tablet paired before, only as what it was', async () => {
+    const c = browser();
+    const { token } = await pairWithCode(demo, (await startDevicePairing(demo, 'kds', 'b_burgers')).pairingCode!, '203.0.113.9');
+    c.jar.set('hatch-device', token);
+    expect((await deviceFor(demo.db, 't_demo', c, 'kds'))?.kind).toBe('kds');
+    expect(await deviceFor(demo.db, 't_demo', c, 'kiosk')).toBeNull();
   });
 });

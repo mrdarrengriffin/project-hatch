@@ -1,5 +1,6 @@
 import { and, asc, count, eq, gt, inArray, lt } from 'drizzle-orm';
 import { devices, orders, printJobs, type DeviceKind, type DeviceStatus, type KioskReport } from '~/db/schema';
+import type { AstroCookies } from 'astro';
 import type { Ctx } from '~/server/context';
 import { randomDigits } from '~/server/crypto';
 import type { Db } from '~/server/db';
@@ -11,8 +12,18 @@ import { LOW_BATTERY } from '~/providers/payments/health';
 
 export type Device = typeof devices.$inferSelect;
 
-/** The tablet's key lives in this httpOnly cookie; the server keeps only its hash. */
-export const DEVICE_COOKIE = 'hatch-device';
+/** Devices paired by a code typed on the device itself. */
+export type PairableKind = Extract<DeviceKind, 'kiosk' | 'kds'>;
+
+/**
+ * A device's key lives in an httpOnly cookie; the server keeps only its hash. A kiosk's and a kitchen display's are
+ * kept apart, so one browser can be both (D84).
+ */
+const SCREEN_COOKIE: Record<PairableKind, string> = { kiosk: 'device-kiosk', kds: 'device-kds' };
+/** The one cookie for either kind, from before D84: still read, so paired tablets stay paired. */
+const OLD_COOKIE = 'hatch-device';
+const TEN_YEARS = 10 * 365 * 24 * 3600;
+type Cookies = Pick<AstroCookies, 'get' | 'set'>;
 /** A pairing code works once, for this long (D43). */
 export const PAIR_TTL_MS = 10 * 60_000;
 /** Wrong codes allowed from one address in that time, so nobody can guess their way in. */
@@ -23,8 +34,6 @@ export const MAX_WRONG_CODES = 10;
  */
 export const MAX_WRONG_CODES_BUSINESS = 300;
 
-/** Devices paired by a code typed on the device itself. */
-export type PairableKind = Extract<DeviceKind, 'kiosk' | 'kds'>;
 const KIND_NAME: Record<PairableKind, string> = { kiosk: 'Kiosk', kds: 'Kitchen display' };
 
 const toHex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -44,11 +53,49 @@ async function announce(ctx: Ctx, brandId: string | null) {
 
 export { isOnline, ONLINE_WITHIN_MS } from './health';
 
-/** The device a tablet's cookie belongs to, if any. */
-export async function deviceByToken(db: Db, tenantId: string, token: string | undefined): Promise<Device | null> {
+/** The device a key belongs to, if any. */
+async function deviceByToken(db: Db, tenantId: string, token: string | undefined): Promise<Device | null> {
   if (!token || token.length > 100) return null;
   const tokenHash = await hashDeviceToken(token);
   return (await db.query.devices.findFirst({ where: and(eq(devices.tenantId, tenantId), eq(devices.tokenHash, tokenHash)) })) ?? null;
+}
+
+/** The kiosk, or the kitchen display, this browser is (D84), if it's paired as one. */
+export async function deviceFor(db: Db, tenantId: string, cookies: Cookies, kind: PairableKind): Promise<Device | null> {
+  for (const name of [SCREEN_COOKIE[kind], OLD_COOKIE]) {
+    const device = await deviceByToken(db, tenantId, cookies.get(name)?.value);
+    if (device?.kind === kind) return device;
+  }
+  return null;
+}
+
+/** Give this browser its key. */
+export function keepDeviceKey(cookies: Cookies, kind: PairableKind, token: string) {
+  cookies.set(SCREEN_COOKIE[kind], token, { httpOnly: true, sameSite: 'lax', secure: !import.meta.env.DEV, path: '/', maxAge: TEN_YEARS });
+}
+
+/** "Kiosk 2": the first number not taken. */
+async function nextName(ctx: Ctx, kind: PairableKind): Promise<string> {
+  const names = await ctx.db.select({ name: devices.name }).from(devices).where(and(eq(devices.tenantId, ctx.tenantId), eq(devices.kind, kind)));
+  const taken = new Set(names.map((r) => r.name));
+  let n = 1;
+  while (taken.has(`${KIND_NAME[kind]} ${n}`)) n++;
+  return `${KIND_NAME[kind]} ${n}`;
+}
+
+/**
+ * Someone signed in opens a kiosk or kitchen display in this browser (D84): no code, since they may pair devices
+ * anyway. The one it already has is used again; otherwise it becomes a new one, whose key the caller keeps.
+ */
+export async function openScreen(ctx: Ctx, kind: PairableKind, brandId: string, current: Device | null): Promise<{ device: Device; token: string | null }> {
+  if (current) return { device: current, token: null };
+  const token = newToken();
+  const [device] = await ctx.db
+    .insert(devices)
+    .values({ tenantId: ctx.tenantId, brandId, kind, name: await nextName(ctx, kind), status: 'active', tokenHash: await hashDeviceToken(token), info: { fromAdmin: true }, pairedAt: new Date(), lastSeenAt: new Date() })
+    .returning();
+  await announce(ctx, brandId);
+  return { device: device!, token };
 }
 
 /**
@@ -57,16 +104,12 @@ export async function deviceByToken(db: Db, tenantId: string, token: string | un
  */
 export async function startDevicePairing(ctx: Ctx, kind: PairableKind, brandId: string): Promise<Device> {
   await ctx.db.delete(devices).where(and(eq(devices.tenantId, ctx.tenantId), eq(devices.kind, kind), eq(devices.status, 'pending')));
-  const names = await ctx.db.select({ name: devices.name }).from(devices).where(and(eq(devices.tenantId, ctx.tenantId), eq(devices.kind, kind)));
-  const taken = new Set(names.map((r) => r.name));
-  let n = 1;
-  while (taken.has(`${KIND_NAME[kind]} ${n}`)) n++;
   const others = new Set((await listPairing(ctx)).map((p) => p.pairingCode));
   let code = randomDigits(6);
   while (others.has(code)) code = randomDigits(6);
   const [device] = await ctx.db
     .insert(devices)
-    .values({ tenantId: ctx.tenantId, brandId, kind, name: `${KIND_NAME[kind]} ${n}`, status: 'pending', pairingCode: code })
+    .values({ tenantId: ctx.tenantId, brandId, kind, name: await nextName(ctx, kind), status: 'pending', pairingCode: code })
     .returning();
   await announce(ctx, brandId);
   return device!;

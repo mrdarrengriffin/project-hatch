@@ -30,13 +30,14 @@ export interface StateOptions {
 const clock = (d: Date) => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' });
 
 function notSeen(d: Device, o: StateOptions): DeviceState {
+  if (d.info?.fromAdmin) return { level: 'off', text: 'Closed' };
   if (!d.lastSeenAt) return { level: o.trading ? 'warn' : 'off', text: 'Never connected' };
   return o.trading ? { level: 'bad', text: `Not responding since ${clock(d.lastSeenAt)}` } : { level: 'off', text: `Off since ${clock(d.lastSeenAt)}` };
 }
 
 export function kioskState(k: Device, o: StateOptions): DeviceState {
   if (k.status === 'offline') return { level: 'off', text: 'Taken offline' };
-  const closed = k.info?.report?.closedAt;
+  const closed = !k.info?.fromAdmin && k.info?.report?.closedAt;
   if (closed && !isOnline(k, o.now)) return { level: o.trading ? 'bad' : 'off', text: `Kiosk closed at ${clock(new Date(closed))}` };
   if (!isOnline(k, o.now)) return notSeen(k, o);
   const r = k.info?.report;

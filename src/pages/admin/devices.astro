@@ -1,4 +1,5 @@
 ---
+import { actions } from 'astro:actions';
 import { businessToday } from '~/modules/settings/service';
 import AdminShell from '~/components/AdminShell.astro';
 import { ctxFrom } from '~/server/context';
@@ -20,6 +21,9 @@ import { currentBrand } from '~/modules/tenancy/service';
  * kitchen display (the same actions and rules). Kiosks and kitchen displays pair with a code opened here (D43); card
  * machines are paired on their own and assigned to a kiosk (D40).
  */
+// Open the kiosk or kitchen display (D84): the form's new tab goes straight to it.
+const opened = Astro.getActionResult(actions.kds.openScreen);
+if (opened?.data) return Astro.redirect(opened.data.path);
 const ctx = ctxFrom(Astro.locals);
 const brand = await currentBrand(ctx);
 const [pending, kiosks, printers, terminals, mode, pay, screens, pairing, provider] = await Promise.all([
@@ -54,6 +58,16 @@ const healthFrom = [...new Set(terminals.filter((t) => providerOfMachine(t)?.cap
 ---
 
 <AdminShell title="Devices">
+  <section class="panel">
+    <h2 class="h5">Open on this computer</h2>
+    <p class="text-body-secondary small">Each opens in its own tab, with no code to type. Orders placed here are real: they go to the kitchen like any other.</p>
+    {opened?.error && <p class="text-danger" role="alert">{opened.error.message}</p>}
+    <form method="post" action={actions.kds.openScreen} target="_blank" class="actions">
+      <button class="btn btn-sm btn-primary" name="kind" value="kiosk">Open kiosk</button>
+      <button class="btn btn-sm btn-primary" name="kind" value="kds">Open kitchen display</button>
+    </form>
+  </section>
+
   <section class="panel">
     <h2 class="h5">Pair a device</h2>
     {

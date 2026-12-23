@@ -134,7 +134,7 @@ const lists = [...new Map(items.flatMap((i) => i.lists).map((l) => [l.id, l])).v
     const { error } = await actions.stock.setSoldOut(new FormData(form));
     button.disabled = false;
     if (error) {
-      if (error.code === 'UNAUTHORIZED') location.href = '/pair';
+      if (error.code === 'UNAUTHORIZED') location.href = '/pair?for=kds';
       else alert(error.message);
     }
     // The menu.changed broadcast redraws the lists (here and on every other screen).

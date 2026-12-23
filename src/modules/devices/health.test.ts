@@ -8,6 +8,12 @@ const open = { trading: true, now };
 const closed = { trading: false, now };
 
 describe('device status (D41)', () => {
+  it('never makes a problem of closing one opened from the admin (D84)', () => {
+    const gone = device({ lastSeenAt: new Date(now - 100_000), info: { fromAdmin: true } });
+    expect(kioskState(gone, { trading: true, now })).toEqual({ level: 'off', text: 'Closed' });
+    expect(kioskState(device({ info: { fromAdmin: true } }), { trading: true, now }).level).toBe('ok');
+  });
+
   it('a kiosk that stops checking in is a problem only while trading', () => {
     const gone = device({ lastSeenAt: new Date(now - 10 * 60_000) });
     expect(kioskState(gone, open)).toEqual({ level: 'bad', text: 'Not responding since 16:50' });

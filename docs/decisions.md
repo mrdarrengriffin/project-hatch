@@ -1080,3 +1080,12 @@ found again once the page was closed.
   page shows it, the photo appears there by itself, and it can't be asked for twice. If they leave, Cloudflare gives the
   work about 30 seconds more; one not back after three minutes is let go, so they can try again.
 - **A new photo of the dish** drops the AI one made from the old photo.
+
+### D84. One browser can be a kiosk and a kitchen display
+Agreed 2026-12-23 (#56). Showing someone the whole of Hatch on one computer meant unpairing one screen to pair the other.
+- **A kiosk's key and a kitchen display's key are kept in separate cookies**, so both stay open side by side. Pairing a
+  second kiosk in the same browser still replaces the first. The single cookie from before is still read, so paired
+  tablets stay paired.
+- **Devices has Open kiosk and Open kitchen display** for anyone who may manage devices: no code, a new tab, and the same
+  screen again next time. It's a real screen: its orders reach the kitchen, and a screen PIN still applies.
+- **Closing one opened this way is never a problem**: it shows as Closed and raises no alert.

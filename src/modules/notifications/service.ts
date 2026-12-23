@@ -86,9 +86,10 @@ async function troubles(ctx: Ctx, brandId: string, session: TradingSession, now:
     const kiosk = t.kioskId && kioskName.get(t.kioskId);
     add(t, terminalState(t), (x) => (x.level === 'bad' && kiosk ? `${kiosk} ${pay.cashAccepted ? 'is cash only' : 'can’t take payments'}. ${x.advice}` : x.advice));
   }
-  // A kitchen display counts only once it's been used this session: a spare one in a drawer isn't a problem.
+  // A kitchen display counts only once it's been used this session: a spare one in a drawer isn't a problem,
+  // nor is closing one opened from the admin (D84).
   for (const s of screens)
-    if (usedToday(s)) add(s, s.status === 'offline' ? { level: 'off', text: 'Taken offline' } : isOnline(s, o.now) ? { level: 'ok', text: 'Online' } : { level: 'warn', text: 'Not responding' });
+    if (usedToday(s) && !(s.info?.fromAdmin && !isOnline(s, o.now))) add(s, s.status === 'offline' ? { level: 'off', text: 'Taken offline' } : isOnline(s, o.now) ? { level: 'ok', text: 'Online' } : { level: 'warn', text: 'Not responding' });
   return found;
 }
 
