@@ -33,7 +33,7 @@ Left: **before the first production deploy** (#52; D73): live payments, sign-in 
 passkeys (plan on #52) and the migration squash left.
 
 **Security review** (2026-12-23, D74, D75): what a stranger, a business's own staff or a stolen tablet could do. Its fixes
-are built. **Next: passkeys for the Console** (#52). Still to decide: how long customers' names stay on orders. Every
+are built. **Next: passkeys for the Console** (#52). Customers' names come off orders after 30 days (D76). Every
 month, and before each release: an AI security review; before the first real customer: an outside tester.
 
 ## Next

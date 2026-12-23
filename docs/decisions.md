@@ -979,3 +979,10 @@ reaches another business's data, changes a price or fakes a payment. What they d
 - **GitHub Actions** are pinned to commits and can only read.
 
 Not done: a limit on live-update connections (they carry no order data), and Turnstile for phone orders (D70).
+
+### D76. Customers' names come off orders after 30 days
+Agreed 2026-12-23 (UK GDPR: personal data is kept no longer than it's needed). A nightly job empties the name on orders
+over 30 days old, and in staff reports about an order (`src/modules/orders/names.ts`). The order stays, with its number,
+lines and money, for reports and tax. Print jobs already go after a week (#51). Names aren't sent to card providers.
+A database backup (Time Travel) can hold a name for up to 30 days more. Still needed before real customers: a privacy
+notice on the ordering pages and a data agreement with each business.

@@ -5,6 +5,7 @@ import type { Db } from '~/server/db';
 import { purgeOldLoginFailures } from '~/server/auth/auth';
 import { discardStaleResults, fillAiCosts } from '~/modules/ai/photos/service';
 import { expirePendingDevices } from '~/modules/devices/service';
+import { removeOldNames } from '~/modules/orders/names';
 import { expireStaleOpenOrders } from '~/modules/orders/service';
 import { refreshDueConnections } from '~/modules/payments/connections';
 import { syncAllPendingRefunds } from '~/modules/payments/service';
@@ -103,6 +104,13 @@ export const JOBS: readonly Job[] = [
     description: 'Print jobs are deleted after a week: they keep customer names and logos (#51).',
     run: (db) => purgeOldPrintJobs(db),
     summary: counted('print job', 'print jobs', 'deleted'),
+  },
+  {
+    id: 'remove-names',
+    name: 'Remove customers’ names',
+    description: 'Names come off orders after 30 days, nightly at 3am; the orders stay for reports (D76).',
+    run: (db, manual) => removeOldNames(db, manual),
+    summary: counted('name', 'names', 'removed'),
   },
   {
     id: 'ai-costs',

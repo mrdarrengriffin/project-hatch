@@ -66,7 +66,8 @@ export async function startTerminalPayment(ctx: Ctx, order: Order): Promise<Term
         amountPence: order.totalPence,
         deviceId: terminal.externalId,
         referenceId: order.id,
-        note: order.customerName ? `Kiosk order for ${order.customerName}` : 'Kiosk order',
+        // No name: what a provider is told, it keeps (D76).
+        note: 'Kiosk order',
         allowTipping: pay.terminalTipping,
         skipReceiptScreen: !pay.terminalReceiptPrompt,
       });
