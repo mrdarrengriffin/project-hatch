@@ -127,7 +127,8 @@ items allowed but only 16 portions fit). A location can be left out. Limits per 
 ## Still to decide
 1. **Big orders:** share the slot before (proposed), take all of it, or have to fit in one slot. Lab: how it works.
 2. **The picker.** Lab: picker.
-3. **The kitchen's view** of upcoming orders and slots. Lab: kitchen.
+3. **The kitchen's view.** The owner likes the strip of slots and the upcoming columns together (2026-12-23). Lab round 2:
+   the Collect tab shows what's cooking now, then each later time, as orders or as food added up (proposed).
 4. **A phone number** for orders on a later day, so staff can say if the truck isn't coming? Proposed: yes, for later days
    only, removed with the name after 30 days.
 
