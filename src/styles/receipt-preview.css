@@ -1,7 +1,8 @@
-/* The receipt on screen (#53): the paper at its real width, in the receipt settings and on an order. */
+/* The receipt on screen (#53), in the receipt settings and on an order. A browser's millimetre is only right on a 96 dpi
+   screen; most are denser, so the paper is drawn a quarter bigger to look its real size. Printed, it's exact. */
 .receipt-stage { background: var(--soft); border-radius: var(--radius-sm); padding: 16px 8px; overflow: auto; overscroll-behavior: contain; }
-.receipt-paper { width: 80mm; max-width: 100%; margin: 0 auto; background: #fdfdfb; box-shadow: 0 1px 2px rgb(0 0 0 / .12), 0 6px 20px rgb(0 0 0 / .1); }
-.receipt-paper.narrow { width: 58mm; }
+.receipt-paper { --mm: 1.25mm; width: calc(80 * var(--mm)); max-width: 100%; margin: 0 auto; background: #fdfdfb; box-shadow: 0 1px 2px rgb(0 0 0 / .12), 0 6px 20px rgb(0 0 0 / .1); }
+.receipt-paper.narrow { width: calc(58 * var(--mm)); }
 .receipt-paper svg { display: block; width: 100%; height: auto; font-family: var(--font-roboto-mono), monospace; }
 .receipt-paper image { image-rendering: pixelated; }
 .receipt-paper text { white-space: pre; }
@@ -16,5 +17,5 @@
 .receipt-print { display: none; }
 @media print {
   .printing-receipt body > :not(.receipt-print) { display: none !important; }
-  .printing-receipt .receipt-print { display: block; margin: 0; box-shadow: none; background: #fff; }
+  .printing-receipt .receipt-print { --mm: 1mm; display: block; margin: 0; box-shadow: none; background: #fff; }
 }

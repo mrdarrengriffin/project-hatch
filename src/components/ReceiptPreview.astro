@@ -118,7 +118,7 @@ const data = { business: { brandName: brand.name, header: brand.receiptHeader, f
 </script>
 
 <style>
-  .receipt-cols { display: grid; grid-template-columns: minmax(0, 1fr) 350px; gap: 16px; align-items: start; }
+  .receipt-cols { display: grid; grid-template-columns: minmax(0, 1fr) 424px; gap: 16px; align-items: start; }
   .receipt-cols > div { display: grid; gap: 16px; min-width: 0; }
   .receipt-side { position: sticky; top: 16px; padding: 14px; display: grid; gap: 10px; }
   .receipt-side .receipt-stage { max-height: calc(100vh - 250px); }
@@ -126,7 +126,7 @@ const data = { business: { brandName: brand.name, header: brand.receiptHeader, f
   .receipt-peek, .receipt-side .receipt-close { display: none; }
   .receipt-cols :global(.setting.wide .setting-control) { min-width: 150px; max-width: 170px; }
   /* No room beside the form: it waits at the bottom with the top of the receipt showing, and a tap opens it. */
-  @media (max-width: 1150px) {
+  @media (max-width: 1224px) {
     .receipt-cols { grid-template-columns: minmax(0, 1fr); }
     .receipt-cols :global(.setting.wide .setting-control) { max-width: none; }
     .receipt-side { top: auto; bottom: 0; z-index: 30; height: 104px; overflow: hidden; border-radius: 14px 14px 0 0; padding: 0; gap: 0; background: var(--soft); align-content: start; box-shadow: 0 -4px 16px rgb(0 0 0 / .08); }
