@@ -37,6 +37,21 @@ const devTunnel = {
   },
 };
 
+/**
+ * Dev only: keeps the fonts when the dev server restarts itself (a settings file such as `.dev.vars` changed). Astro
+ * empties its list of fonts as the old server closes, but the new server shares that list, so every font was a 404 until
+ * the server was stopped and started. The list only needs emptying after a build. Seen in Astro 7; try without it after an update.
+ */
+/** @type {import('vite').Plugin} */
+const keepFontsOnRestart = {
+  name: 'keep-fonts-on-restart',
+  apply: 'serve',
+  configResolved(config) {
+    const fonts = config.plugins.find((p) => p.name === 'astro:fonts');
+    if (fonts) delete fonts.buildEnd;
+  },
+};
+
 export default defineConfig({
   output: 'server',
   integrations: [noLab, devTunnel],
@@ -48,6 +63,7 @@ export default defineConfig({
   // Local test domains: *.hatch-app.dev through the Cloudflare Tunnel (https), *.hatch.test on the LAN (AdGuard
   // DNS), <slug>.localhost on this machine. Each subdomain is a business.
   vite: {
+    plugins: [keepFontsOnRestart],
     // strictPort (Vite's, Astro's server has none): if the port is taken, stop with an error instead of quietly moving
     // to the next one (devices expect 4380).
     server: { allowedHosts: ['.hatch-app.dev', '.hatch.test', '.localhost'], strictPort: true },
