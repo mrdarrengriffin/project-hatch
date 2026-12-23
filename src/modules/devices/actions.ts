@@ -1,6 +1,7 @@
 import { defineAction } from 'astro:actions';
 import { z } from 'astro/zod';
 import { asAction, guarded, kitchen } from '~/server/actions';
+import { clientAddress } from '~/server/client-address';
 import { ctxFrom } from '~/server/context';
 import { currentBrand, getBrand } from '~/modules/tenancy/service';
 import { acceptDevice, DEVICE_COOKIE, deviceByToken, pairWithCode, rejectDevice, removeDevice, renameDevice, setDeviceStatus, startDevicePairing } from './service';
@@ -17,14 +18,14 @@ export const deviceActions = {
     handler: async (input, context) =>
       asAction(async () => {
         const ctx = ctxFrom(context.locals);
-        const caller = context.request.headers.get('cf-connecting-ip') ?? 'local';
+        const caller = clientAddress(context.request);
         const before = await deviceByToken(ctx.db, ctx.tenantId, context.cookies.get(DEVICE_COOKIE)?.value);
         const { device, token } = await pairWithCode(ctx, input.code, caller);
         // This tablet was something else before (say a kiosk now becoming the KDS): the old one goes.
         if (before && before.id !== device.id) await removeDevice(ctx, before.id);
         context.cookies.set(DEVICE_COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: !import.meta.env.DEV, path: '/', maxAge: TEN_YEARS });
         return { kind: device.kind };
-      }),
+      }, context.locals),
   }),
 };
 

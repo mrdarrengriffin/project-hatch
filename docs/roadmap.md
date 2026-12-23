@@ -32,6 +32,10 @@ Feature-by-feature status is in `docs/features.md`; the reasons behind each part
 Left: **before the first production deploy** (#52; D73): live payments, sign-in throttling and `SECURITY.md` built;
 passkeys (plan on #52) and the migration squash left.
 
+**Security review** (2026-12-23, D74, D75): what a stranger, a business's own staff or a stolen tablet could do. Its fixes
+are built. **Next: passkeys for the Console** (#52). Still to decide: how long customers' names stay on orders. Every
+month, and before each release: an AI security review; before the first real customer: an outside tester.
+
 ## Next
 One feature at a time, in this order (agreed 2026-12-18). New ideas join the end of the list. Each issue holds the plan and where it stands.
 1. **Admin tidy-up** (#38): the parts of the admin that don't make sense yet, collected as they come up.

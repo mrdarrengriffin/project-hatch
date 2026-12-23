@@ -63,6 +63,8 @@ export default defineConfig({
     // them. Not active under `astro dev`; check with a build and `astro preview` (D48). The build's warning that 'self'
     // doesn't reach style-src-attr is expected: attributes only need 'unsafe-inline'.
     csp: {
+      // No other site may show Hatch in a frame, and a page can't be given another base address or a plug-in (D75).
+      directives: ["base-uri 'self'", "object-src 'none'", "frame-ancestors 'self'"],
       styleDirective: { resources: ["'self'", { resource: "'unsafe-inline'", kind: 'attribute' }] },
     },
   },

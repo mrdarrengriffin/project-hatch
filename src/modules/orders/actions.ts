@@ -2,15 +2,16 @@ import { defineAction } from 'astro:actions';
 import { env } from 'cloudflare:workers';
 import { z } from 'astro/zod';
 import { can, guarded, kitchen } from '~/server/actions';
+import { clientAddress } from '~/server/client-address';
 import { AppError } from '~/server/errors';
 import { loadBrandMenu } from '~/modules/catalogue/menu';
 import { SALE_GRACE_MS } from '~/modules/catalogue/sale';
 import { MAX_LINE_QUANTITY, priceBasket, PricingError } from '~/modules/catalogue/pricing/price-basket';
-import { cancelTerminalPayment, collectPayment, listPayments, payAtWindow, startTerminalPayment, type TerminalCheckout } from '~/modules/payments/service';
+import { cancelTerminalPayment, collectPayment, listPayments, payAtWindow, refundableAmount, startTerminalPayment, type TerminalCheckout } from '~/modules/payments/service';
 import { kioskPayment } from '~/modules/payments/terminals';
 import { closeSession, openSession, pauseOrdering, resumeOrdering, sessionForOrder, setBusy } from '~/modules/sessions/service';
 import { getSettings } from '~/modules/settings/service';
-import { accessSettings, kioskSettings, orderingSettings, paymentSettings, stockSettings } from '~/modules/settings/groups';
+import { accessSettings, orderingSettings, paymentSettings, stockSettings } from '~/modules/settings/groups';
 import { approverByPin } from '~/modules/staff/service';
 import type { Ctx } from '~/server/context';
 import { clearSoldOut } from '~/modules/catalogue/service';
@@ -29,6 +30,8 @@ const basketLine = z.object({
 });
 
 const id = z.string().min(1);
+/** A customer's name as typed, without control characters (it goes on the screen and the receipt; D75). */
+const customerName = z.string().transform((s) => s.replace(/\p{Cc}/gu, ' ').replace(/\s+/g, ' ').trim());
 /** A key the kiosk or phone makes for one checkout and repeats only when it got no answer (#47, A8). */
 const checkoutKey = z.uuid().optional();
 
@@ -78,7 +81,7 @@ export const orderActions = {
     input: z.object({
       lines: z.array(basketLine).min(1).max(50),
       tender: z.enum(['card', 'window']).default('card'),
-      customerName: z.string().trim().max(40).optional(),
+      customerName: customerName.pipe(z.string().max(40)).optional(),
       /** The kiosk is finishing a customer who started before staff paused or closed (D42). */
       finishing: z.boolean().default(false),
       checkoutKey,
@@ -138,7 +141,7 @@ export const orderActions = {
   phoneCheckout: defineAction({
     input: z.object({
       lines: z.array(basketLine).min(1).max(50),
-      customerName: z.string().trim().min(1, 'Add your name, so we can call you.').max(40),
+      customerName: customerName.pipe(z.string().min(1, 'Add your name, so we can call you.').max(40)),
       checkoutKey,
     }),
     handler: (input, context) =>
@@ -163,11 +166,11 @@ export const orderActions = {
         if (phone.closed || !phone.state.session) throw new AppError(phone.message, 'conflict');
         const { brand, state } = phone;
         const session = state.session!;
-        // A few orders a minute from one address at most (D70): a script can't flood the kitchen. Missing in tests.
+        // At most 20 orders a minute from one address (D70, D75): a script can't flood the kitchen. Missing in tests.
         const limiter = env.PHONE_ORDER_LIMIT as RateLimit | undefined;
-        const address = context.request.headers.get('cf-connecting-ip') ?? 'unknown';
+        const address = clientAddress(context.request);
         if (limiter && !(await limiter.limit({ key: `${ctx.tenantId}:${address}` })).success) {
-          throw new AppError('That’s a lot of orders from one phone. Please wait a minute, or order at the hatch.', 'conflict');
+          throw new AppError('A lot of orders are coming from this Wi-Fi or network. Please wait a minute, or order at the hatch.', 'conflict');
         }
         const mine = readOrderIds(context.cookies.get(PHONE_ORDERS_COOKIE)?.value);
         const [unpaidHere, unpaidAll] = await Promise.all([ordersByIds(ctx, mine), unpaidPhoneOrders(ctx, session.id)]);
@@ -215,19 +218,23 @@ export const kioskPaymentActions = {
   }),
 };
 
+/** An owner's or manager's PIN, when the business asks for one. */
+const pin = z.string().regex(/^\d{4,6}$/).optional();
 const KDS_RULE = { cancel: 'kdsCancel', refund: 'kdsRefund', comp: 'kdsComp' } as const;
 const KDS_WORD = { cancel: 'cancel orders', refund: 'refund orders', comp: 'give orders free' } as const;
 
 /**
- * On the KDS, cancel, refund and free follow the business's rules (Staff and access, D43); a refund may need an owner's
- * or manager's PIN, and is then recorded as theirs. People in the admin are checked by their permission instead.
+ * On the KDS, cancel, refund and free follow the business's rules (Staff and access, D43). Giving money back, whichever
+ * of the three does it, may need an owner's or manager's PIN (D75), and is then recorded as theirs. People in the admin are checked by their permission instead.
  */
-async function kdsMay(ctx: Ctx, what: keyof typeof KDS_RULE, pin?: string): Promise<Ctx> {
+async function kdsMay(ctx: Ctx, what: keyof typeof KDS_RULE, orderId: string, pin?: string): Promise<Ctx> {
   // From the KDS (its cookie), its rules apply even if someone is also signed in on that tablet.
   if (!ctx.device) return ctx;
   const rules = await getSettings(ctx, accessSettings);
   if (!rules[KDS_RULE[what]]) throw new AppError(`The kitchen display can’t ${KDS_WORD[what]}. Do it in the admin, or change this in Staff and access.`, 'forbidden');
-  if (what !== 'refund' || !rules.kdsRefundPin) return ctx;
+  if (!rules.kdsRefundPin) return ctx;
+  // Cancelling or freeing an order nobody has paid for gives nothing back.
+  if (what !== 'refund' && (await refundableAmount(ctx, orderId)) <= 0) return ctx;
   const approver = await approverByPin(ctx, ctx.device, pin);
   return { ...ctx, user: { id: approver.id, name: approver.name, email: approver.email, role: approver.role, tenantId: approver.tenantId, can: [] } };
 }
@@ -259,17 +266,17 @@ export const kdsActions = {
     handler: guarded(kitchen('orders'), ({ orderId, tender, reference }, ctx) => collectPayment(ctx, orderId, tender && { tender, reference })),
   }),
   void: defineAction({
-    input: adjustment,
-    handler: guarded(kitchen('refunds'), async (input, ctx) => voidOrder(await kdsMay(ctx, 'cancel'), input)),
+    input: adjustment.extend({ pin }),
+    handler: guarded(kitchen('refunds'), async ({ pin, ...input }, ctx) => voidOrder(await kdsMay(ctx, 'cancel', input.orderId, pin), input)),
   }),
   comp: defineAction({
-    input: adjustment,
-    handler: guarded(kitchen('refunds'), async (input, ctx) => compOrder(await kdsMay(ctx, 'comp'), input)),
+    input: adjustment.extend({ pin }),
+    handler: guarded(kitchen('refunds'), async ({ pin, ...input }, ctx) => compOrder(await kdsMay(ctx, 'comp', input.orderId, pin), input)),
   }),
   /** Money back for the whole order (staff meals: cash orders refunded with "Staff meal"). */
   refund: defineAction({
-    input: adjustment.extend({ pin: z.string().regex(/^\d{4,6}$/).optional() }),
-    handler: guarded(kitchen('refunds'), async ({ pin, ...input }, ctx) => refundOrder(await kdsMay(ctx, 'refund', pin), input)),
+    input: adjustment.extend({ pin }),
+    handler: guarded(kitchen('refunds'), async ({ pin, ...input }, ctx) => refundOrder(await kdsMay(ctx, 'refund', input.orderId, pin), input)),
   }),
 
   openOrdering: defineAction({

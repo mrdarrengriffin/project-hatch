@@ -6,6 +6,7 @@ import {
   ingredients,
   modifierRecipes,
   modifiers,
+  reasons,
   stockLevels,
   stockMovements,
   variationRecipes,
@@ -201,6 +202,13 @@ export async function setCounts(ctx: Ctx, brandId: string, ids: string[], quanti
 
 export async function recordMovement(ctx: Ctx, input: MovementInput) {
   if (input.kind === 'waste' && !input.reasonId) throw new AppError('Choose a reason for the waste.');
+  // Both ids come from the browser: only this business's own.
+  const [ing, reason] = await Promise.all([
+    ctx.db.query.ingredients.findFirst({ where: and(eq(ingredients.tenantId, ctx.tenantId), eq(ingredients.id, input.ingredientId)), columns: { id: true } }),
+    input.reasonId ? ctx.db.query.reasons.findFirst({ where: and(eq(reasons.tenantId, ctx.tenantId), eq(reasons.id, input.reasonId)), columns: { id: true } }) : null,
+  ]);
+  if (!ing) throw notFound('Ingredient');
+  if (input.reasonId && !reason) throw notFound('Reason');
   const delta = input.kind === 'waste' ? -input.qty : input.qty;
   await ctx.db.batch([...movementWrites(ctx, input.brandId, input.ingredientId, delta, input.kind, { reasonId: input.reasonId, note: input.note })] as Batch);
 }

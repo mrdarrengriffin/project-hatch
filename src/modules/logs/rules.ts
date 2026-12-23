@@ -87,13 +87,28 @@ export function redact(value: unknown, depth = 0): unknown {
   return out;
 }
 
+/**
+ * What an error says, safe to keep. A failed query's message is its SQL followed by every value sent with it (names,
+ * receipts): only the SQL and the database's own reason stay (D75).
+ */
+export function errorMessage(err: Error): string {
+  if (!err.message.startsWith('Failed query:')) return err.message || err.name;
+  const cause = err.cause instanceof Error ? err.cause.message : '';
+  return `${cause ? `${cause} · ` : ''}${err.message.split(/\nparams:/)[0]}`;
+}
+
 /** An error as plain fields: its name, message and the top of its stack. */
 export function errorFields(err: unknown): { name: string; message: string; stack?: string } | undefined {
   if (err === undefined || err === null) return undefined;
   if (err instanceof Error) {
-    return { name: err.name, message: redact(err.message) as string, stack: err.stack?.split('\n').slice(0, 8).join('\n') };
+    return { name: err.name, message: redact(errorMessage(err)) as string, stack: stackLines(err) };
   }
   return { name: 'Error', message: redact(typeof err === 'string' ? err : JSON.stringify(err)) as string };
+}
+
+/** Where it happened: the stack repeats the message first, so only its own lines are kept. */
+function stackLines(err: Error): string | undefined {
+  return err.stack?.split('\n').filter((l) => /^\s*at /.test(l)).slice(0, 8).join('\n') || undefined;
 }
 
 /** Context as stored: redacted JSON, cut to a sensible size; null when there is none. */

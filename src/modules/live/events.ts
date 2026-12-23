@@ -49,6 +49,10 @@ export function publicEcho(event: TruckEvent): TruckEvent | null {
 
 /** Header the Worker sets (overwriting anything the client sent) to tell the hub which audience a socket joins. */
 export const AUDIENCE_HEADER = 'x-hatch-audience';
+/** The same for which KDS a `kds` socket is, so removing or locking it can close the socket. */
+export const DEVICE_HEADER = 'x-screen-device';
+/** The last thing a removed or locked KDS hears: reconnect, which checks it again. */
+export const RECHECK = 'screen.recheck';
 
 export function isAudience(value: string | null): value is Audience {
   return value !== null && (AUDIENCES as readonly string[]).includes(value);

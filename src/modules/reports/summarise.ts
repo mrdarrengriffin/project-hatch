@@ -174,10 +174,13 @@ export function expectedCash(floatPence: number, summary: Pick<Summary, 'tenders
   return floatPence + (cash ? cash.takenPence - cash.refundedPence : 0);
 }
 
-/** CSV with a header row; fields quoted when needed. */
+/**
+ * CSV with a header row; fields quoted when needed. Text a spreadsheet would run as a formula (it starts with = + - @)
+ * gets an apostrophe first, so it stays text (D75).
+ */
 export function toCsv(header: readonly string[], rows: readonly (readonly (string | number)[])[]): string {
   const cell = (v: string | number) => {
-    const s = String(v);
+    const s = typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? `'${v}` : String(v);
     return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   return [header, ...rows].map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n';

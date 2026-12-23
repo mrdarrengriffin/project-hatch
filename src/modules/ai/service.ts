@@ -2,6 +2,7 @@ import { and, eq, gte, lt, sql } from 'drizzle-orm';
 import { aiGenerations, businessAi, platformSettings } from '~/db/schema';
 import type { Ctx } from '~/server/context';
 import type { Db } from '~/server/db';
+import { AppError } from '~/server/errors';
 import { hasFeature } from '~/modules/features/service';
 import type { AiModel } from './catalogue';
 import { resolveFeature, type AiDefaults, type BusinessAiState } from './rules';
@@ -16,6 +17,16 @@ const DEFAULTS_KEY = 'ai.defaults';
 export async function aiFeature(ctx: Ctx, featureId: string): Promise<AiModel | null> {
   const [given, state, defaults] = await Promise.all([hasFeature(ctx, 'ai'), businessAiState(ctx.db, ctx.tenantId), aiDefaults(ctx.db)]);
   return resolveFeature(given, state, defaults, featureId);
+}
+
+/** AI runs one business may make in 24 hours (D75): plenty for a whole menu's photos, and a ceiling on what we'd pay. */
+export const MAX_AI_RUNS_A_DAY = 200;
+
+/** Refuses once a business has used its AI for the day, so a stolen sign-in or a stuck page can't run up a bill. */
+export async function checkAiAllowance(ctx: Ctx): Promise<void> {
+  const since = new Date(Date.now() - 24 * 3600_000);
+  const runs = await ctx.db.$count(aiGenerations, and(eq(aiGenerations.tenantId, ctx.tenantId), gte(aiGenerations.createdAt, since)));
+  if (runs >= MAX_AI_RUNS_A_DAY) throw new AppError('That’s all the AI photos and translations for today. Try again tomorrow.', 'conflict');
 }
 
 // The rest is for the Console (D46), which works across businesses with the database rather than a business's Ctx.

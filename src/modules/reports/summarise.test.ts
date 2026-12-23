@@ -102,6 +102,7 @@ describe('cash and CSV', () => {
 
   it('quotes CSV fields that need it', () => {
     expect(toCsv(['Item', 'Qty'], [['Fries, large', 2], ['Say "hi"', 1]])).toBe('Item,Qty\r\n"Fries, large",2\r\n"Say ""hi""",1\r\n');
+    expect(toCsv(['Item', 'Change'], [['=HYPERLINK("x")', -5], ['+44', 1]])).toBe('Item,Change\r\n"\'=HYPERLINK(""x"")",-5\r\n\'+44,1\r\n');
   });
 });
 

@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { safeNextPath } from '~/server/auth/guard';
 import { getDb } from '~/server/db';
 import { log } from '~/server/log';
 import { markDealtWith } from '~/modules/problems/service';
@@ -11,6 +12,5 @@ export const POST: APIRoute = async ({ request, locals, redirect }) => {
   const n = await markDealtWith(getDb(), { tenantId: field('tenant') || null, source: field('source'), kind: field('kind') }, `platform:${locals.user.id}`);
   log.info('Problem marked dealt with', { source: field('source'), kind: field('kind'), business: field('tenant') || null, rows: n });
   // Back only to a Console page of our own.
-  const back = field('back');
-  return redirect(back.startsWith('/') && !back.startsWith('//') ? back : '/health');
+  return redirect(safeNextPath(field('back'), '/health'));
 };

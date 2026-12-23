@@ -195,13 +195,29 @@ export async function connectStateTenant(params: URLSearchParams): Promise<strin
   return state?.t ?? null;
 }
 
-/**
- * Step 2 (the provider sends the owner back to Hatch's fixed return address with a code): swap it for tokens and
- * store them on the brand named in the signed state. Returns where to send the owner next.
- */
-export async function finishConnect(db: Db, providerId: string, params: URLSearchParams): Promise<string> {
+async function readState(providerId: string, params: URLSearchParams): Promise<State> {
   const state = await verifyValue<State>(params.get('state') ?? '', key());
   if (!state || state.x < Date.now() || (state.p ?? 'square') !== providerId) throw new AppError('That connection link has expired. Please try again from the admin.');
+  return state;
+}
+
+/**
+ * Step 2 (the provider sends the owner back to Hatch's fixed return address with a code): pass them, code and all, to
+ * their own business's address, where they are signed in. Nothing is stored here: anyone could have been sent the link.
+ */
+export async function returnToBusiness(providerId: string, params: URLSearchParams): Promise<string> {
+  const state = await readState(providerId, params);
+  return `${state.o}/admin/settings/payments/connect/${encodeURIComponent(providerId)}/finish?${params}`;
+}
+
+/**
+ * Step 3 (on the business's own address): swap the code for tokens and store them on the brand named in the signed
+ * state, only for the signed-in person who started it (D75): an owner can't have someone else approve their link and
+ * end up with that person's account. Returns where to send the owner next.
+ */
+export async function finishConnect(ctx: Ctx, providerId: string, params: URLSearchParams): Promise<string> {
+  const state = await readState(providerId, params);
+  if (state.t !== ctx.tenantId || !state.u || state.u !== ctx.user?.id) throw new AppError('Someone else started this connection. Please start again from Payments.', 'forbidden');
   const provider = providerFor(providerId, state.e);
   const back = (q: string) => `${state.o}/admin/settings/payments?${q}`;
   if (params.get('error')) return back(`error=${encodeURIComponent(params.get('error_description') ?? `${provider.name} connection was cancelled.`)}`);
@@ -209,7 +225,7 @@ export async function finishConnect(db: Db, providerId: string, params: URLSearc
   if (!code) return back(`error=${encodeURIComponent(`No authorisation code from ${provider.name}.`)}`);
   const tokens = await need(provider, 'exchangeCode')(state.e, code);
   const locations = await need(provider, 'locations')(state.e, tokens.accessToken);
-  await save(db, state.t, state.b, provider, state.e, tokens, locations, state.u);
+  await save(ctx.db, ctx.tenantId, state.b, provider, state.e, tokens, locations, state.u);
   return back('connected=1');
 }
 

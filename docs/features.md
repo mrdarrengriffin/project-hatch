@@ -44,7 +44,7 @@ current code.
 | Feature | Phase | Where | Notes |
 |---|---|---|---|
 | Live KDS over WebSockets | MVP | Core | Built; replaces the legacy polling |
-| KDS as a paired device | MVP | Core | Built (D43): paired by code like a kiosk, no sign-in; rules for cancel, refund and free (refunds can need an owner's or manager's PIN); optional screen PIN with Lock screen |
+| KDS as a paired device | MVP | Core | Built (D43): paired by code like a kiosk, no sign-in; rules for cancel, refund and free (giving money back can need an owner's or manager's PIN, D75); optional screen PIN with Lock screen |
 | Live menu updates | MVP | Core | Built (D21) |
 | Optional features given per business | MVP | Core | Built (D58, #5): the Console gives stock tracking and AI per business, optionally until a date; new businesses start with the chosen ones |
 | Ingredient stock with recipes | MVP | Optional (D58) | Built (D22); given per business in the Console. Legacy only had per-product counters |

@@ -22,10 +22,11 @@ const worker: ExportedHandler<Env> = {
       const tenant = slug ? await findTenantBySlug(getDb(), slug) : null;
       if (!tenant) return new Response('Unknown truck', { status: 404 });
       if (url.pathname === MENU_SOCKET_PATH) return connectScreen(tenant.id, request, 'menu');
-      if (!(await redeemKdsTicket(url.searchParams.get('ticket'), tenant.id))) {
+      const deviceId = await redeemKdsTicket(url.searchParams.get('ticket'), tenant.id);
+      if (!deviceId) {
         return new Response('Sign in required', { status: 401 });
       }
-      return connectScreen(tenant.id, request, 'kds');
+      return connectScreen(tenant.id, request, 'kds', deviceId);
     }
     // Only the dev server has a tunnel in front of it to believe.
     return handle(import.meta.env.DEV ? request : withoutClaimedAddress(request), env, ctx);

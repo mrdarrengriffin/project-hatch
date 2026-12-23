@@ -3,7 +3,7 @@ import { inChunks } from '~/server/chunks';
 import { brands, businessFeatures, invites, locations, orderStatuses, reasons, settings, taxRates, tenants, users, type BusinessStatus } from '~/db/schema';
 import type { Db } from '~/server/db';
 import { AppError, notFound } from '~/server/errors';
-import { authenticatePlatform, endOtherSessions } from '~/server/auth/auth';
+import { authenticatePlatform, knownBrowserToken, endOtherSessions } from '~/server/auth/auth';
 import { hashPassword } from '~/server/auth/password';
 import type { Tenant } from '~/modules/tenancy/service';
 import { sortWithinKind } from '~/modules/tenancy/defaults';
@@ -109,7 +109,7 @@ export async function changePlatformPassword(db: Db, userId: string, current: st
   const user = await db.query.users.findFirst({ where: and(eq(users.id, userId), eq(users.role, 'platform')) });
   if (!user) throw notFound('Account');
   // The signed-in user's own account: counted under its own subject, never locking out their sign-in.
-  const check = await authenticatePlatform(db, user.email, current, `account:${userId}`);
+  const check = await authenticatePlatform(db, user.email, current, { address: `account:${userId}`, known: await knownBrowserToken(user) });
   if (!check.ok) {
     throw new AppError(
       check.reason === 'locked' ? 'Too many attempts. Please wait 15 minutes and try again.' : 'That isn’t your current password.',

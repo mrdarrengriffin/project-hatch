@@ -1,4 +1,4 @@
-import { align, bitmapBytes, fitBitmap, row, rowBytes, wrap, type Bitmap, type PrintDocument } from '../document';
+import { align, bitmapBytes, fitBitmap, printable, row, rowBytes, wrap, type Bitmap, type PrintDocument } from '../document';
 
 /**
  * StarPRNT command bytes (`application/vnd.star.starprnt`) for Star CloudPRNT printers such as the mC-Print2/3
@@ -19,7 +19,7 @@ class Bytes {
     return this;
   }
   text(s: string) {
-    this.parts.push(...new TextEncoder().encode(s));
+    this.parts.push(...new TextEncoder().encode(printable(s)));
     return this;
   }
   line(s: string) {
@@ -45,12 +45,12 @@ const partialCut = [ESC, 0x64, 0x03];
 
 /** ESC b: Code 128 (type 6), text underneath, 2-dot modules (fits 58 mm), `height` in dots (8 per mm). Ends with RS. */
 function barcode(data: string, height: number): number[] {
-  return [ESC, 0x62, 0x06, 0x02, 0x01, Math.min(255, Math.max(8, height)), ...new TextEncoder().encode(data), 0x1e];
+  return [ESC, 0x62, 0x06, 0x02, 0x01, Math.min(255, Math.max(8, height)), ...new TextEncoder().encode(printable(data)), 0x1e];
 }
 
 /** PDF417: ECC level 2, 2-dot modules, data (up to 1024 bytes), print. Size left to the printer's defaults. */
 function pdf417(data: string): number[] {
-  const bytes = new TextEncoder().encode(data).slice(0, 1024);
+  const bytes = new TextEncoder().encode(printable(data)).slice(0, 1024);
   return [...[ESC, GS, 0x78, 0x53, 0x31, 0x02], ...[ESC, GS, 0x78, 0x53, 0x32, 0x02], ...[ESC, GS, 0x78, 0x44, bytes.length & 0xff, bytes.length >> 8, ...bytes], ...[ESC, GS, 0x78, 0x50]];
 }
 
@@ -140,5 +140,5 @@ export function renderText(doc: PrintDocument, columns: number): Uint8Array {
     else if (b.type === 'image') lines.push(align('[logo]', 'center', columns));
     else if (b.type === 'cut') lines.push('', '', '');
   }
-  return new TextEncoder().encode(lines.join('\n') + '\n');
+  return new TextEncoder().encode(lines.map(printable).join('\n') + '\n');
 }

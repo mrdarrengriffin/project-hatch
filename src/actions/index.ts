@@ -3,7 +3,7 @@ import { countActions, inventoryActions, recipeActions } from '~/modules/invento
 import { adminOrderActions, kdsActions, kioskPaymentActions, orderActions, statusActions } from '~/modules/orders/actions';
 import { settingsActions } from '~/modules/settings/actions';
 import { deviceActions, kdsDeviceActions } from '~/modules/devices/actions';
-import { kdsPrintActions, receiptLogoActions } from '~/modules/printing/actions';
+import { kdsPrintActions, printerAddressActions, receiptLogoActions } from '~/modules/printing/actions';
 import { paymentConnectionActions } from '~/modules/payments/connection-actions';
 import { kdsTerminalActions } from '~/modules/payments/terminal-actions';
 import { staffActions } from '~/modules/staff/actions';
@@ -24,6 +24,7 @@ export const server = {
   ...kioskPaymentActions,
   ...deviceActions,
   kds: { ...kdsActions, ...kdsDeviceActions, ...kdsPrintActions, ...kdsTerminalActions },
+  printers: printerAddressActions,
   orders: adminOrderActions,
   menu: { ...catalogueActions, ...recipeActions, ...photoActions },
   inventory: inventoryActions,

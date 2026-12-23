@@ -73,6 +73,12 @@ export function fitBitmap(b: Bitmap, maxWidth: number): Bitmap {
   });
 }
 
+/**
+ * Text with nothing in it a printer could take as a command: control characters (a cash drawer signal, an escape
+ * sequence) become spaces. A customer types their own name, so text is never trusted (D75).
+ */
+export const printable = (text: string): string => text.replace(/\p{Cc}/gu, ' ');
+
 /** Word-wrap to `width` characters, breaking long words. */
 export function wrap(text: string, width: number): string[] {
   const out: string[] = [];

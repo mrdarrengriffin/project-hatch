@@ -1,12 +1,15 @@
 # Every push: types (.ts and .astro), unit tests, the migration sequence and a production build.
 name: Checks
 on: push
+# It only reads the code. Actions are pinned to a commit, so a changed tag can't run something else here (D75).
+permissions:
+  contents: read
 jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 24
           cache: npm

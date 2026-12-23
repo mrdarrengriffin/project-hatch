@@ -104,6 +104,11 @@ Production is the default mode (`npx cf deploy` with no `--mode`). Not done yet;
 
 To try a production build locally with pretend payments: `SIMULATE_PAYMENTS=yes npm run build && npm run preview`.
 
+Security, set once on the production domain's zone (D74, D75; the test site's has them):
+- Always Use HTTPS, minimum TLS 1.2, HSTS (start at 30 days).
+- Two-step sign-in on every GitHub, Cloudflare, Square and email account that can reach it.
+- An AI security review of the release and of the live site, and an outside tester before the first real customer.
+
 ## A legacy client's menu on the test site
 
 To show a client their own menu in Hatch, the legacy importer (#9, first pass) copies a WooCommerce site's catalogue

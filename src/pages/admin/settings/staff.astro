@@ -147,13 +147,13 @@ const when = (d: Date | null) => (d ? d.toLocaleString('en-GB', { timeZone: 'Eur
 
   <form method="post" action={actions.staff.saveKdsRules} class="panel">
     <h3 class="h5">Kitchen display</h3>
-    <p class="text-body-secondary small">What anyone at the kitchen display can do. If a tablet goes missing, remove it in Devices and it stops working at once.</p>
+    <p class="text-body-secondary small">What anyone at the kitchen display can do. If a tablet goes missing, remove it in Devices and it stops working at once, then change the printer address there too.</p>
     <div class="form-check"><input class="form-check-input" type="checkbox" id="kdsCancel" name="kdsCancel" checked={access.kdsCancel} /><label class="form-check-label" for="kdsCancel">Cancel orders</label></div>
     <div class="form-check"><input class="form-check-input" type="checkbox" id="kdsRefund" name="kdsRefund" checked={access.kdsRefund} /><label class="form-check-label" for="kdsRefund">Refund orders</label></div>
     <div class="form-check ms-4">
       <input class="form-check-input" type="checkbox" id="kdsRefundPin" name="kdsRefundPin" checked={access.kdsRefundPin} />
-      <label class="form-check-label" for="kdsRefundPin">Refunds need an owner’s or manager’s PIN</label>
-      <div class="form-text">The refund is then recorded as theirs. Set PINs under People.</div>
+      <label class="form-check-label" for="kdsRefundPin">Giving money back needs an owner’s or manager’s PIN</label>
+      <div class="form-text">For refunds, and for cancelling or giving free an order that’s been paid. It’s then recorded as theirs. Set PINs under People.</div>
     </div>
     <div class="form-check"><input class="form-check-input" type="checkbox" id="kdsComp" name="kdsComp" checked={access.kdsComp} /><label class="form-check-label" for="kdsComp">Give orders free</label></div>
     <button class="btn btn-primary mt-2">Save kitchen display</button>

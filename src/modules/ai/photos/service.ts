@@ -6,7 +6,7 @@ import type { Db } from '~/server/db';
 import { AppError, notFound } from '~/server/errors';
 import { deleteImages, detectImageType, IMAGE_CONTENT_TYPES, imageUrl, newImageKey, storeImage } from '~/server/media/images';
 import { getItem, setItemPhotos } from '~/modules/catalogue/service';
-import { aiFeature } from '../service';
+import { checkAiAllowance, aiFeature } from '../service';
 import { fetchResultImage, requestCost, runModel } from '../gateway';
 import { CHECK_MODEL, imageSize, parseCheck, planFor } from './check';
 import { CLOSEUP_PROMPT, studioPrompt } from './prompts';
@@ -28,6 +28,7 @@ export type EnhanceResult =
 export async function enhanceItemPhoto(ctx: Ctx, itemId: string): Promise<EnhanceResult> {
   const model = await aiFeature(ctx, FEATURE);
   if (!model) throw new AppError('AI photos aren’t turned on for this business.', 'forbidden');
+  await checkAiAllowance(ctx);
   const item = await getItem(ctx, itemId);
   if (!item) throw notFound('Item');
   const sourceKey = item.originalImageKey ?? item.imageKey;

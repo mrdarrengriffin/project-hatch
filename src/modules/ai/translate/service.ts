@@ -4,7 +4,7 @@ import { AppError } from '~/server/errors';
 import { hasFeature } from '~/modules/features/service';
 import { menuTexts, menuWords } from '~/modules/catalogue/translations';
 import { LANGUAGES, type Lang } from '~/modules/kiosk/words';
-import { aiFeature } from '../service';
+import { checkAiAllowance, aiFeature } from '../service';
 import { runModel } from '../gateway';
 import { answerText, BATCH, parseSuggestions, translateInput } from './prompt';
 import { log } from '~/server/log';
@@ -30,6 +30,7 @@ export async function suggestTranslations(ctx: Ctx, lang: Lang): Promise<{ sugge
   const [groups, words] = await Promise.all([menuTexts(ctx), menuWords(ctx, [lang])]);
   const blank = groups.flatMap((g) => g.texts).filter((t) => !words[lang]?.[t]);
   if (!blank.length) return { suggestions: {}, asked: 0 };
+  await checkAiAllowance(ctx);
 
   const suggestions: Record<string, string> = {};
   const logIds: string[] = [];

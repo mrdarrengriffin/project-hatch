@@ -52,6 +52,7 @@ const RULES: readonly Rule[] = [
   // Kitchen actions: the KDS, and people in the admin with the right permission (each action says which).
   { prefix: '/_actions/kds.', need: 'signedIn', kds: true },
   { prefix: '/_actions/stock.', need: 'stock', kds: true },
+  { prefix: '/_actions/printers.', need: 'devices' },
   { prefix: '/_actions/orders.', need: 'orders' },
   { prefix: '/_actions/inventory.', need: 'signedIn' },
   { prefix: '/_actions/menu.', need: 'menu' },

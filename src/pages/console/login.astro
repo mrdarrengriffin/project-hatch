@@ -1,7 +1,8 @@
 ---
 import AuthCard from '~/components/AuthCard.astro';
 import Base from '~/layouts/Base.astro';
-import { authenticatePlatform, startSession } from '~/server/auth/auth';
+import { authenticatePlatform, KNOWN_BROWSER_COOKIE, KNOWN_BROWSER_SECONDS, knownBrowserToken, startSession } from '~/server/auth/auth';
+import { clientAddress } from '~/server/client-address';
 import { safeNextPath } from '~/server/auth/guard';
 import { getDb } from '~/server/db';
 
@@ -16,9 +17,10 @@ if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
   email = String(form.get('email') ?? '').slice(0, 200);
   const password = String(form.get('password') ?? '').slice(0, 200);
-  const result = await authenticatePlatform(getDb(), email, password, Astro.request.headers.get('cf-connecting-ip') ?? 'unknown');
+  const result = await authenticatePlatform(getDb(), email, password, { address: clientAddress(Astro.request), known: Astro.cookies.get(KNOWN_BROWSER_COOKIE)?.value });
   if (result.ok) {
     await startSession(Astro.session, getDb(), result.user.id); // a new session id, and the password's epoch (#48)
+    Astro.cookies.set(KNOWN_BROWSER_COOKIE, await knownBrowserToken(result.user), { httpOnly: true, sameSite: 'lax', secure: Astro.url.protocol === 'https:', path: '/login', maxAge: KNOWN_BROWSER_SECONDS });
     return Astro.redirect(safeNextPath(String(form.get('next') ?? ''), next));
   }
   Astro.response.status = result.reason === 'locked' ? 429 : 401;

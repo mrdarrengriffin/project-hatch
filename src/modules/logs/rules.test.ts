@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { areaFor, atLeast, contextText, isRoutineFile, redact, requestIdFrom, safePath, shouldKeep } from './rules';
+import { areaFor, atLeast, contextText, errorFields, isRoutineFile, redact, requestIdFrom, safePath, shouldKeep } from './rules';
 
 describe('logs', () => {
   it('tells the area from the path', () => {
@@ -59,5 +59,15 @@ describe('logs', () => {
     expect(isRoutineFile('/_astro/fonts/inter.woff2')).toBe(true);
     expect(isRoutineFile('/media/abc.jpg')).toBe(true);
     expect(isRoutineFile('/admin/items')).toBe(false);
+  });
+});
+
+describe('a failed query (D75)', () => {
+  const err = Object.assign(new Error('Failed query: insert into print_jobs values (?, ?)\nparams: t_demo,Sam Customer'), { cause: new Error('D1_ERROR: no such table: print_jobs') });
+  it('keeps the SQL and the reason, never the values', () => {
+    const kept = JSON.stringify([errorFields(err), contextText({}, err)]);
+    expect(kept).not.toContain('Sam Customer');
+    expect(kept).toContain('insert into print_jobs');
+    expect(kept).toContain('no such table');
   });
 });

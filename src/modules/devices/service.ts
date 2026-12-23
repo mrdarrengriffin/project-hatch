@@ -1,9 +1,10 @@
-import { and, asc, count, eq, gt, inArray, like, lt } from 'drizzle-orm';
-import { devices, loginFailures, orders, printJobs, type DeviceKind, type DeviceStatus, type KioskReport } from '~/db/schema';
+import { and, asc, count, eq, gt, inArray, lt } from 'drizzle-orm';
+import { devices, orders, printJobs, type DeviceKind, type DeviceStatus, type KioskReport } from '~/db/schema';
 import type { Ctx } from '~/server/context';
 import type { Db } from '~/server/db';
 import { AppError, notFound } from '~/server/errors';
-import { notifyTruck } from '~/modules/live/notify';
+import { disconnectScreen, notifyTruck } from '~/modules/live/notify';
+import { clearAttempts, countAttempt } from '~/server/auth/attempts';
 import { isOnline, ONLINE_WITHIN_MS } from './health';
 import { LOW_BATTERY } from '~/providers/payments/health';
 
@@ -17,9 +18,9 @@ export const PAIR_TTL_MS = 10 * 60_000;
 export const MAX_WRONG_CODES = 10;
 /**
  * Wrong codes for the whole business in 10 minutes, from any address (#48): many addresses can't guess a 6-digit code
- * between them. Staff pairing a tablet only meet it under such an attack.
+ * between them (300 in a million), and it takes thirty of them to hold up staff pairing a tablet (D75).
  */
-export const MAX_WRONG_CODES_BUSINESS = 50;
+export const MAX_WRONG_CODES_BUSINESS = 300;
 
 /** Devices paired by a code typed on the device itself. */
 export type PairableKind = Extract<DeviceKind, 'kiosk' | 'kds'>;
@@ -88,13 +89,19 @@ export async function listPairing(ctx: Ctx): Promise<Device[]> {
  * puts in its cookie. Wrong codes are counted per address (`caller`) and refused after too many.
  */
 export async function pairWithCode(ctx: Ctx, code: string, caller: string): Promise<{ device: Device; token: string }> {
+  const wrong = new AppError('That code didn’t work. Check it, or start pairing again: codes last 10 minutes.', 'invalid');
+  // No code open: nothing to guess, so nothing to count. Strangers can't use up the tries before staff start (D75).
+  if (!(await listPairing(ctx)).length) throw wrong;
   const subject = `pair:${ctx.tenantId}:${caller}`;
-  const since = new Date(Date.now() - PAIR_TTL_MS);
-  const [[mine], [all]] = await ctx.db.batch([
-    ctx.db.select({ n: count() }).from(loginFailures).where(and(eq(loginFailures.subject, subject), gt(loginFailures.at, since))),
-    ctx.db.select({ n: count() }).from(loginFailures).where(and(like(loginFailures.subject, `pair:${ctx.tenantId}:%`), gt(loginFailures.at, since))),
-  ]);
-  if ((mine?.n ?? 0) >= MAX_WRONG_CODES || (all?.n ?? 0) >= MAX_WRONG_CODES_BUSINESS) throw new AppError('Too many wrong codes. Wait 10 minutes, then try again.', 'forbidden');
+  const attempt = await countAttempt(
+    ctx.db,
+    [
+      { subject, max: MAX_WRONG_CODES },
+      { subject: `pair-all:${ctx.tenantId}`, max: MAX_WRONG_CODES_BUSINESS },
+    ],
+    PAIR_TTL_MS,
+  );
+  if (!attempt) throw new AppError('Too many wrong codes. Wait 10 minutes, then try again.', 'forbidden');
   const token = newToken();
   const [device] = await ctx.db
     .update(devices)
@@ -109,11 +116,9 @@ export async function pairWithCode(ctx: Ctx, code: string, caller: string): Prom
       ),
     )
     .returning();
-  if (!device) {
-    await ctx.db.insert(loginFailures).values({ subject, at: new Date() });
-    throw new AppError('That code didn’t work. Check it, or start pairing again: codes last 10 minutes.', 'invalid');
-  }
-  await ctx.db.delete(loginFailures).where(eq(loginFailures.subject, subject));
+  if (!device) throw wrong;
+  await attempt.forgive();
+  await clearAttempts(ctx.db, subject);
   await announce(ctx, device.brandId);
   return { device, token };
 }
@@ -175,6 +180,7 @@ export async function removeDevice(ctx: Ctx, id: string) {
     ctx.db.update(devices).set({ kioskId: null }).where(and(eq(devices.tenantId, ctx.tenantId), eq(devices.kioskId, id))),
     ctx.db.delete(devices).where(eq(devices.id, id)),
   ]);
+  if (d.kind === 'kds') await disconnectScreen(ctx.tenantId, id);
   await announce(ctx, d.brandId);
 }
 
@@ -182,6 +188,7 @@ export async function setDeviceStatus(ctx: Ctx, id: string, status: Extract<Devi
   const d = await getDevice(ctx, id);
   if (d.status === 'pending' || d.status === 'rejected') throw new AppError('Pair it first.', 'conflict');
   await ctx.db.update(devices).set({ status }).where(eq(devices.id, id));
+  if (d.kind === 'kds' && status === 'offline') await disconnectScreen(ctx.tenantId, id);
   await announce(ctx, d.brandId);
 }
 

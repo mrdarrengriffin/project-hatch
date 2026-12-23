@@ -1,7 +1,9 @@
-import { and, count, eq, gt, isNull, lt, sql, type SQL } from 'drizzle-orm';
+import { and, eq, isNull, lt, sql, type SQL } from 'drizzle-orm';
 import type { AstroSession } from 'astro';
 import { loginFailures, users, type Role } from '~/db/schema';
 import type { Db } from '~/server/db';
+import { hmacBase64, safeEqual } from '~/server/crypto';
+import { clearAttempts, countAttempt } from '~/server/auth/attempts';
 import { decoyHash, hashPassword, verifyPassword } from '~/server/auth/password';
 import { supportIsOpen } from '~/modules/console/support-rules';
 import { permissionsFor, type Permission, type RolePermissions } from '~/modules/staff/permissions';
@@ -18,16 +20,19 @@ export type SessionUser = Pick<User, 'id' | 'name' | 'email' | 'role' | 'tenantI
 export const MAX_FAILURES = 10;
 /** Wrong passwords from one address, any email, before it waits: one address can't try account after account. */
 export const MAX_ADDRESS_FAILURES = 50;
+/** Wrong passwords for one account from everywhere together, on browsers its person hasn't used before (D75). */
+export const MAX_ACCOUNT_FAILURES = 100;
 export const FAILURE_WINDOW_MS = 15 * 60 * 1000;
 
 export function normaliseEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
-function failureSubject(tenantId: string, email: string, address: string) {
-  return `${tenantId}:${email}:${address}`;
+/** Who is signing in: their address (`clientAddress`) and what their browser's `KNOWN_BROWSER_COOKIE` says. */
+export interface Caller {
+  address: string;
+  known?: string;
 }
-const addressSubject = (address: string) => `address:${address}`;
 
 export type AuthResult = { ok: true; user: User } | { ok: false; reason: 'invalid' | 'locked' };
 
@@ -36,54 +41,56 @@ export type AuthResult = { ok: true; user: User } | { ok: false; reason: 'invali
  * come in from the Console (issue #12). Unknown emails still cost a full hash so timing
  * doesn't reveal them.
  */
-export async function authenticate(db: Db, tenantId: string, rawEmail: string, password: string, address = 'unknown'): Promise<AuthResult> {
+export async function authenticate(db: Db, tenantId: string, rawEmail: string, password: string, from: Caller): Promise<AuthResult> {
   const email = normaliseEmail(rawEmail);
-  return checkPassword(db, failureSubject(tenantId, email, address), address, password, and(eq(users.email, email), eq(users.tenantId, tenantId)));
+  return checkPassword(db, `${tenantId}:${email}`, from, password, and(eq(users.email, email), eq(users.tenantId, tenantId)));
 }
 
 /** Sign-in to the Console (issue #12): platform users only. */
-export async function authenticatePlatform(db: Db, rawEmail: string, password: string, address = 'unknown'): Promise<AuthResult> {
+export async function authenticatePlatform(db: Db, rawEmail: string, password: string, from: Caller): Promise<AuthResult> {
   const email = normaliseEmail(rawEmail);
-  return checkPassword(db, failureSubject('platform', email, address), address, password, and(
+  return checkPassword(db, `platform:${email}`, from, password, and(
     eq(users.email, email),
     isNull(users.tenantId),
     eq(users.role, 'platform'),
   ));
 }
 
-/** Wrong passwords for a subject in the last FAILURE_WINDOW_MS. */
-async function recentFailures(db: Db, subject: string, now: number): Promise<number> {
-  const [recent] = await db
-    .select({ n: count() })
-    .from(loginFailures)
-    .where(and(eq(loginFailures.subject, subject), gt(loginFailures.at, new Date(now - FAILURE_WINDOW_MS))));
-  return recent?.n ?? 0;
+/**
+ * A browser this person has signed in on before (D75): kept in its cookie, so a flood of guesses at their account from
+ * elsewhere never locks them out there. Made from the stored password hash, so a new password ends it.
+ */
+export const KNOWN_BROWSER_COOKIE = 'known-browser';
+export const KNOWN_BROWSER_SECONDS = 365 * 24 * 60 * 60;
+export function knownBrowserToken(user: Pick<User, 'id' | 'passwordHash'>): Promise<string> {
+  return hmacBase64(user.passwordHash ?? '', `known-browser:${user.id}`);
 }
 
 /**
  * Throttled by email and address together, and by address alone (#52, agreed in #25 question 11): someone guessing
- * from elsewhere locks only themselves out, never the owner.
+ * from elsewhere locks only themselves out, never the owner. A ceiling per account stops guesses spread over many
+ * addresses; a browser its person has used before isn't held by it (D75).
  */
-async function checkPassword(db: Db, subject: string, address: string, password: string, who: SQL | undefined): Promise<AuthResult> {
-  const now = Date.now();
-  const [mine, fromAddress] = await Promise.all([recentFailures(db, subject, now), recentFailures(db, addressSubject(address), now)]);
-  if (mine >= MAX_FAILURES || fromAddress >= MAX_ADDRESS_FAILURES) return { ok: false, reason: 'locked' };
-
+async function checkPassword(db: Db, account: string, from: Caller, password: string, who: SQL | undefined): Promise<AuthResult> {
   const user = await db.query.users.findFirst({ where: who });
+  const known = !!user?.passwordHash && !!from.known && safeEqual(from.known, await knownBrowserToken(user));
+  const mine = `${account}:${from.address}`;
+  const attempt = await countAttempt(
+    db,
+    [
+      { subject: mine, max: MAX_FAILURES },
+      { subject: `address:${from.address}`, max: MAX_ADDRESS_FAILURES },
+      ...(known ? [] : [{ subject: `account:${account}`, max: MAX_ACCOUNT_FAILURES }]),
+    ],
+    FAILURE_WINDOW_MS,
+  );
+  if (!attempt) return { ok: false, reason: 'locked' };
 
   const valid = await verifyPassword(password, user?.passwordHash ?? (await decoyHash()));
-  if (!user || !valid || user.disabled) {
-    await db.insert(loginFailures).values([
-      { subject, at: new Date(now) },
-      { subject: addressSubject(address), at: new Date(now) },
-    ]);
-    return { ok: false, reason: 'invalid' };
-  }
+  if (!user || !valid || user.disabled) return { ok: false, reason: 'invalid' };
 
-  await db.batch([
-    db.delete(loginFailures).where(eq(loginFailures.subject, subject)),
-    db.update(users).set({ lastLoginAt: new Date(now) }).where(eq(users.id, user.id)),
-  ]);
+  await attempt.forgive();
+  await db.batch([clearAttempts(db, mine), db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id))]);
   return { ok: true, user };
 }
 

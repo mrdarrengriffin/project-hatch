@@ -28,6 +28,19 @@ async function kept(next: MiddlewareNext, db: Db, tenantId: string | null, reque
 /** What a locked KDS may still reach: its own page (which shows the lock screen) and the unlock call. */
 const UNLOCKING = new Set(['/kds', '/api/kds/unlock']);
 
+/** Pages with orders or business details: never kept by a browser or a cache in between (D75). */
+const PRIVATE_PAGE = /^\/(admin|kds|console|order)(\/|$)/;
+
+/** What every response tells browsers (D75): trust its stated type, and tell other sites no more than our address. */
+function safeHeaders(path: string, sent: Headers): Record<string, string> {
+  const page = sent.get('content-type')?.startsWith('text/html');
+  return {
+    'x-content-type-options': 'nosniff',
+    'referrer-policy': 'strict-origin-when-cross-origin',
+    ...(page && !sent.has('cache-control') && PRIVATE_PAGE.test(path) ? { 'cache-control': 'private, no-store' } : {}),
+  };
+}
+
 /**
  * Every request runs in its own log scope (#41): lines logged anywhere while it runs carry its id, business, area and
  * who is acting, and the request id goes back as `x-request-id`.
@@ -45,6 +58,7 @@ export const onRequest = defineMiddleware((context, next) => {
     if (isDetailed() && !isRoutineFile(path)) log.info(`${res.status} in ${Date.now() - started} ms`);
     try {
       res.headers.set('x-request-id', requestId);
+      for (const [name, value] of Object.entries(safeHeaders(path, res.headers))) res.headers.set(name, value);
       if (hiddenFromSearch()) res.headers.set('x-robots-tag', 'noindex, nofollow');
     } catch {
       // Some responses (redirects made with Response.redirect) can't be changed; the id is in the log anyway.
@@ -122,8 +136,10 @@ async function handle(context: APIContext, next: MiddlewareNext): Promise<Respon
 
   // A KDS with a screen PIN shows only its lock screen until someone unlocks it (D43).
   const device = context.locals.device;
-  if (device && !UNLOCKING.has(path) && isLocked(device, (await accessOf()).kdsPinHash)) {
-    return isApiPath(path) ? Response.json({ error: 'locked' }, { status: 423 }) : context.redirect('/kds');
+  // Any page can be posted an action (`?_action=`), so its own page is only for looking at (D75).
+  const unlocking = UNLOCKING.has(path) && !context.url.searchParams.has('_action');
+  if (device && !unlocking && isLocked(device, (await accessOf()).kdsPinHash)) {
+    return isApiPath(path) || context.request.method !== 'GET' ? Response.json({ error: 'locked' }, { status: 423 }) : context.redirect('/kds');
   }
   return kept(next, db, tenant.id, context.request);
 }

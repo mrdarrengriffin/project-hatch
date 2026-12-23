@@ -957,3 +957,25 @@ now only `astro dev` trusts them (`devTunnel` in `astro.config.mjs`), and the Wo
 the request (`src/server/forwarded.ts`). At Cloudflare: https always, TLS 1.2 or newer, HSTS (30 days to start; longer
 once production is settled). On GitHub: Dependabot alerts and security updates, code scanning, and a rule that `main`
 can't be deleted or rewritten.
+
+### D75. Security review fixes
+Agreed 2026-12-23. Two reviews of what a stranger, a business's own staff and a stolen tablet could do found nothing that
+reaches another business's data, changes a price or fakes a payment. What they did find:
+- **Guess limits** (`src/server/auth/attempts.ts`): a guess is counted before it is checked, so guesses sent together
+  can't slip past. One IPv6 connection (a /64) is one caller. An account takes 100 wrong passwords in 15 minutes from
+  everywhere together, but a browser its person has signed in on before isn't held by that, so D73's promise stands:
+  a stranger never locks the owner out of their usual browser. Pairing codes count only while one is open (10 an
+  address, 300 a business).
+- **Giving money back needs the PIN** when the business asks for one, whichever button does it: Refund, or Cancel or
+  Free on an order that's been paid (amends D43). Unpaid orders can still be cancelled without one.
+- **The printer address** is a secret, so a KDS gets it only when someone opens Add a printer, and Devices can change it
+  after a tablet is lost. Changing it stops every printer until the new address is entered on each.
+- **Removed, offline or locked KDSs** lose their live connection at once, and a locked one can't run actions.
+- **Errors:** people see a plain sentence; problems and logs keep the SQL but never the values sent with it.
+- **Text to printers** can't carry control characters.
+- **Connecting a card provider** finishes on the business's own address, only for the signed-in person who started it.
+- **Browser protections:** no framing by other sites, stated types trusted, signed-in pages never cached.
+- **AI:** 200 runs a business a day. **Phone orders:** 20 a minute an address (was 5; queues share a Wi-Fi).
+- **GitHub Actions** are pinned to commits and can only read.
+
+Not done: a limit on live-update connections (they carry no order data), and Turnstile for phone orders (D70).

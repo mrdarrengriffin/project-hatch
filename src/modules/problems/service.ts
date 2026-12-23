@@ -2,6 +2,7 @@ import { and, count, desc, eq, gt, inArray, isNotNull, isNull, lt, sql, type SQL
 import { problems, type ProblemSource } from '~/db/schema';
 import type { Db } from '~/server/db';
 import { currentRequestId, log } from '~/server/log';
+import { errorMessage } from '~/modules/logs/rules';
 import { levelFor, problemKind, type ProblemLevel } from './rules';
 
 export type Problem = typeof problems.$inferSelect;
@@ -12,7 +13,7 @@ export const KEEP_PROBLEMS_DAYS = 30;
 /** An error as one short line: its message, without the stack. */
 export function errorText(err: unknown): string {
   if (err === undefined || err === null) return '';
-  const text = err instanceof Error ? err.message || err.name : typeof err === 'string' ? err : JSON.stringify(err);
+  const text = err instanceof Error ? errorMessage(err) : typeof err === 'string' ? err : JSON.stringify(err);
   return (text ?? '').slice(0, 500);
 }
 
@@ -44,6 +45,14 @@ export async function reportProblem(
   } catch (e) {
     console.error('problems: could not record', e);
   }
+}
+
+/** `reportProblem`, at most once every ten minutes for the same thing: for what strangers can cause (D75). */
+export async function reportOnce(db: Db, tenantId: string | null, source: ProblemSource, message: string, level?: ProblemLevel): Promise<void> {
+  const since = new Date(Date.now() - 10 * 60_000);
+  const same = and(eq(problems.source, source), eq(problems.kind, problemKind(message)), tenantId ? eq(problems.tenantId, tenantId) : isNull(problems.tenantId), gt(problems.at, since));
+  const [recent] = await db.select({ id: problems.id }).from(problems).where(same).limit(1);
+  if (!recent) await reportProblem(db, tenantId, source, message, undefined, level);
 }
 
 /** Newest first; one business's, or everyone's. */

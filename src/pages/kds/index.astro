@@ -36,6 +36,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
   import { actions } from 'astro:actions';
   import { elapsed, ticketHtml, urgency, waited, type TicketData } from '~/client/kds/ticket';
   import { isNight, londonTime, type ThemeSetting } from '~/client/theme';
+  import { RECHECK } from '~/modules/live/events';
   import type { PrinterMake } from '~/modules/printing/service';
   import type { CardMachineMake } from '~/modules/payments/terminals';
 
@@ -80,7 +81,6 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
       testMode: boolean;
       cardMakes: CardMachineMake[];
       printers: { id: string; name: string; status: 'active' | 'offline'; online: boolean; lastSeenAt: number | null; state: DeviceState; details: string[]; queued: number }[];
-      printerMakes: PrinterMake[];
     };
     orders: TicketData[];
   }
@@ -128,6 +128,8 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     menu: false,
     notes: false,
     devices: false,
+    /** Add a printer, once someone opens it: the address is a secret, so it isn't sent before (D75). */
+    printerMakes: null as PrinterMake[] | null,
     /** Recent orders panel (D39): this session's orders, finished ones included. */
     recent: false,
     recentData: null as Recent | null,
@@ -357,6 +359,9 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     return labels[o.paymentState] ?? (o.tender === 'cash' ? 'Paid cash' : 'Paid card');
   }
 
+  /** Said under Cancel and Free when they'd give money back and the business wants a PIN for that (D75). */
+  const pinNote = (d: Data, state: string) => (d.rules.refundPin && moneyTaken(state) ? ' Needs an owner’s or manager’s PIN.' : '');
+
   /** What staff can still do with a recent order: the ticket menu's choices that apply. */
   function recentActions(d: Data, o: RecentOrder): string {
     const reasons = (kind: 'void' | 'comp' | 'refund', cls: string) =>
@@ -364,9 +369,9 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     const live = !['voided', 'refunded', 'payment_cancelled', 'comped'].includes(o.paymentState);
     const parts = [];
     if (d.devices.printers.some((p) => p.status === 'active')) parts.push('<button class="kp-item" data-reprint>Reprint receipt</button>');
-    if (live && !o.closed && d.rules.cancel) parts.push(`<p class="km-title">Cancel order (not made)</p><p class="kp-hint">Money back, or cash due cancelled. Leaves the kitchen.</p>${reasons('void', 'danger')}`);
+    if (live && !o.closed && d.rules.cancel) parts.push(`<p class="km-title">Cancel order (not made)</p><p class="kp-hint">Money back, or cash due cancelled. Leaves the kitchen.${pinNote(d, o.paymentState)}</p>${reasons('void', 'danger')}`);
     if (live && o.paymentState !== 'comped' && d.rules.refund) parts.push(`<p class="km-title">Refund (keep the order)</p><p class="kp-hint">Money back to the card, or cash handed back.${d.rules.refundPin ? ' Needs an owner’s or manager’s PIN.' : ''}</p>${reasons('refund', '')}`);
-    if (live && d.rules.comp) parts.push(`<p class="km-title">Free</p><p class="kp-hint">Given free. Any money taken goes back.</p>${reasons('comp', '')}`);
+    if (live && d.rules.comp) parts.push(`<p class="km-title">Free</p><p class="kp-hint">Given free. Any money taken goes back.${pinNote(d, o.paymentState)}</p>${reasons('comp', '')}`);
     if (!parts.length) return '<p class="kn-empty">Nothing left to do with this order.</p>';
     return parts.join('');
   }
@@ -557,7 +562,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
       })
       .join('');
     // Add a printer: each make sets up its own way (D33); today every make's printer calls Hatch at an address.
-    const makes = d.devices.printerMakes;
+    const makes = ui.printerMakes ?? [];
     const setup = makes
       .map((m) => {
         const steps = m.setup.steps.map((s, i) => `<p class="kd-term">${i + 1}. ${esc(s)}</p>`).join('');
@@ -570,7 +575,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
       <p class="kd-term">${esc(m.name)}: ${esc(m.can.join(' · '))}</p>${steps}${address}
       <p class="kd-term">It prints a code; accept it from the bell.</p></div>`;
       })
-      .join('');
+      .join('') || '<div class="kd kd-setup"><div class="kd-actions"><button class="kb-text go" data-add-printer>Add a printer</button></div></div>';
     return `<div class="km km-left km-wide" data-devices-panel><p class="km-title">Pair a device</p>${pairingHtml(d)}<p class="km-title">Kiosks · ${esc(d.brand.name)}</p>${
       rows || '<p class="kn-empty">No kiosks yet. Choose Pair a kiosk above.</p>'
     }<p class="km-title">Kitchen displays</p>${screensHtml(d)}${terminalsHtml(d)}<p class="km-title">Printers</p>${printers}${setup}</div>`;
@@ -630,7 +635,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     pinBox.innerHTML = `<form class="kl-card"><p class="kl-title">${esc(title)}</p>
       <input class="kb-field kl-pin" type="password" inputmode="numeric" autocomplete="off" maxlength="6" aria-label="PIN">
       <p class="kl-error" role="alert">${esc(error)}</p>
-      <div class="kl-actions">${cancellable ? '<button type="button" class="kb-text" data-pin-cancel>Cancel</button>' : ''}<button class="kb-text solid">${esc(action)}</button></div></form>`;
+      <div class="kl-actions">${cancellable ? '<button type="button" class="kb-text" data-pin-cancel>Back</button>' : ''}<button class="kb-text solid">${esc(action)}</button></div></form>`;
     pinBox.hidden = false;
     const input = pinBox.querySelector('input')!;
     input.focus();
@@ -641,15 +646,25 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     });
   }
 
-  /** A refund from the KDS; asks for an owner's or manager's PIN when the business wants one. */
-  async function refund(orderId: string, reasonId: string) {
+  const GIVE_BACK = {
+    void: { ask: 'Cancel order: owner or manager PIN', button: 'Cancel order', done: 'Order cancelled' },
+    comp: { ask: 'Free: owner or manager PIN', button: 'Make it free', done: 'Order made free' },
+    refund: { ask: 'Refund: owner or manager PIN', button: 'Refund', done: 'Order refunded' },
+  };
+  /** Whether the customer's money has been taken, so cancelling or freeing the order gives it back. */
+  const moneyTaken = (state: string | undefined) => state === 'paid' || state === 'part_refunded';
+
+  /** Cancel, free or refund; asks for an owner's or manager's PIN when the business wants one and money goes back (D75). */
+  async function giveBack(kind: keyof typeof GIVE_BACK, orderId: string, reasonId: string) {
+    const words = GIVE_BACK[kind];
+    const order = ui.data?.orders.find((o) => o.id === orderId) ?? ui.recentData?.orders.find((o) => o.id === orderId);
     let pin: string | undefined;
-    if (ui.data?.rules.refundPin) {
-      const entered = await askPin('Refund: owner or manager PIN', 'Refund');
+    if (ui.data?.rules.refundPin && (kind === 'refund' || moneyTaken(order?.paymentState))) {
+      const entered = await askPin(words.ask, words.button);
       if (entered === null) return;
       pin = entered;
     }
-    await run(() => actions.kds.refund({ orderId, reasonId, pin }), 'Order refunded');
+    await run(() => actions.kds[kind]({ orderId, reasonId, pin }), words.done);
   }
 
   /** Locked with the screen PIN: nothing shows until it's entered. Unlocked, it stays so for a shift. */
@@ -696,9 +711,9 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
       .map((s) => `<button class="kp-item" data-set="${s.id}"><i style="--s:${s.colour}"></i>${esc(s.name)}</button>`)
       .join('')}
       ${settled ? `<p class="km-title">${o.paymentState === 'refunded' ? 'Refunded in full' : 'Payment cancelled'}</p><button class="kp-item" data-remove-order>Remove from kitchen</button>` : ''}
-      ${settled || !d.rules.cancel ? '' : `<p class="km-title">Cancel order (not made)</p><p class="kp-hint">Money back to the card, or cash due cancelled. Leaves the kitchen.</p>${reasons('void', 'danger')}`}
+      ${settled || !d.rules.cancel ? '' : `<p class="km-title">Cancel order (not made)</p><p class="kp-hint">Money back to the card, or cash due cancelled. Leaves the kitchen.${pinNote(d, o.paymentState)}</p>${reasons('void', 'danger')}`}
       ${o.paymentState === 'comped' || settled || !d.rules.refund ? '' : `<p class="km-title">Refund (keep the order)</p><p class="kp-hint">Money back, but the order is still made or kept: staff meal, unhappy customer.${d.rules.refundPin ? ' Needs an owner’s or manager’s PIN.' : ''}</p>${reasons('refund', '')}`}
-      ${o.paymentState === 'comped' || settled || !d.rules.comp ? '' : `<p class="km-title">Free</p><p class="kp-hint">Given free. Any money taken goes back.</p>${reasons('comp', '')}`}`;
+      ${o.paymentState === 'comped' || settled || !d.rules.comp ? '' : `<p class="km-title">Free</p><p class="kp-hint">Given free. Any money taken goes back.${pinNote(d, o.paymentState)}</p>${reasons('comp', '')}`}`;
     pop.hidden = false;
     const t = ticket.getBoundingClientRect();
     const sc = root.getBoundingClientRect();
@@ -767,7 +782,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     const orderId = btn.closest<HTMLElement>('[data-order]')?.dataset.order ?? ui.selected ?? '';
     if (d.toggle === 'menu') return (ui.menu = !ui.menu), (ui.notes = ui.devices = ui.recent = false), draw();
     if (d.toggle === 'notes') return (ui.notes = !ui.notes), (ui.menu = ui.devices = ui.recent = false), draw();
-    if (d.toggle === 'devices') return (ui.devices = true), (ui.menu = ui.notes = ui.recent = false), draw();
+    if (d.toggle === 'devices') return (ui.devices = true), (ui.printerMakes = null), (ui.menu = ui.notes = ui.recent = false), draw();
     if (d.toggle === 'recent') {
       ui.recent = !ui.recent;
       ui.menu = ui.notes = ui.devices = false;
@@ -804,6 +819,12 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     }
     if (d.testPrint) return run(() => actions.kds.testPrint({ id: d.testPrint! }), 'Test print sent');
     if (d.clearQueue) return run(() => actions.kds.clearPrintQueue({ id: d.clearQueue! }), 'Print queue cleared');
+    if (d.addPrinter !== undefined) {
+      const { data, error } = await actions.kds.printerSetup({});
+      if (error) return toast(error.message);
+      ui.printerMakes = data;
+      return draw();
+    }
     if (d.copyUrl) {
       void navigator.clipboard?.writeText(d.copyUrl).catch(() => {});
       return toast('Address copied');
@@ -843,9 +864,9 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     if (d.set) return closePop(), run(() => actions.kds.setStatus({ orderId, statusId: d.set! }));
     if (d.reprint !== undefined) return closePop(), run(() => actions.kds.reprint({ orderId }), 'Sent to the printer');
     if (d.removeOrder !== undefined) return closePop(), run(() => actions.kds.removeFromKitchen({ orderId }), 'Removed from the kitchen');
-    if (d.void) return closePop(), run(() => actions.kds.void({ orderId, reasonId: d.void! }), 'Order cancelled');
-    if (d.comp) return closePop(), run(() => actions.kds.comp({ orderId, reasonId: d.comp! }), 'Order made free');
-    if (d.refund) return closePop(), void refund(orderId, d.refund);
+    if (d.void) return closePop(), void giveBack('void', orderId, d.void);
+    if (d.comp) return closePop(), void giveBack('comp', orderId, d.comp);
+    if (d.refund) return closePop(), void giveBack('refund', orderId, d.refund);
     switch (d.do) {
       case 'pause':
         return run(() => actions.kds.pauseOrdering({ brandId, minutes: data.settings.pauseMinutes }), `Ordering paused for ${data.settings.pauseMinutes} minutes`);
@@ -948,6 +969,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
         return;
       }
       // Events for the account's other brands are ignored; menu changes may be statuses or reasons.
+      if (event.type === RECHECK) return void (reload(), ws.close());
       if (event.brandId && event.brandId !== brandId) return;
       if (['order.changed', 'ordering.changed', 'menu.changed', 'stock.low', 'device.changed'].includes(event.type ?? '')) reload();
     });

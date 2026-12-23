@@ -1,0 +1,7 @@
+# Security updates for npm packages are on in the repository's settings; this keeps the pinned actions current.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

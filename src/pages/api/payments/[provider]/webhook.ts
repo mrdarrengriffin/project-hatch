@@ -6,7 +6,7 @@ import { markRevoked, tenantById } from '~/modules/payments/connections';
 import { paymentByCheckout, refundUpdated, settleCheckout } from '~/modules/payments/service';
 import { devicePaired } from '~/modules/payments/terminals';
 import { notifyTruck } from '~/modules/live/notify';
-import { reportProblem } from '~/modules/problems/service';
+import { reportOnce } from '~/modules/problems/service';
 import { log } from '~/server/log';
 
 /**
@@ -27,7 +27,7 @@ export const POST: APIRoute = async ({ request, url, params }) => {
   }
   const db = getDb();
   if (!event) {
-    await reportProblem(db, null, 'payments', `A ${provider.name} webhook with a bad signature was ignored`, undefined, 'notice');
+    await reportOnce(db, null, 'payments', `A ${provider.name} webhook with a bad signature was ignored`, 'notice');
     return new Response('Bad signature', { status: 401 });
   }
   switch (event.type) {

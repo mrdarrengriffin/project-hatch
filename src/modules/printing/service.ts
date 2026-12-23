@@ -45,6 +45,14 @@ export async function printerKey(ctx: Ctx): Promise<string> {
   return key;
 }
 
+/**
+ * A new printer address (D75), for when the old one may have got out (a lost kitchen display). Every printer stops until
+ * someone enters the new address on it.
+ */
+export async function changePrinterKey(ctx: Ctx): Promise<void> {
+  await ctx.db.update(tenants).set({ printerKey: randomKey() }).where(eq(tenants.id, ctx.tenantId));
+}
+
 export async function checkPrinterKey(ctx: Ctx, key: string): Promise<boolean> {
   const t = await ctx.db.query.tenants.findFirst({ where: eq(tenants.id, ctx.tenantId) });
   return !!t?.printerKey && t.printerKey === key;

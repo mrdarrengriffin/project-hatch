@@ -13,7 +13,7 @@ import { listLocations, currentBrand } from '~/modules/tenancy/service';
 import { isOnline, listDevices, listKiosks, listPairing, listPending, midOrder, ordersByKiosk, PAIR_TTL_MS } from '~/modules/devices/service';
 import { kioskState, printerState, terminalState, type DeviceState } from '~/modules/devices/health';
 import { kioskDetails, printerDetails } from '~/modules/devices/describe';
-import { printerMakes, printStats, waitingJobs } from '~/modules/printing/service';
+import { printStats, waitingJobs } from '~/modules/printing/service';
 import { activeEnvironment, brandProvider, inTestMode } from '~/modules/payments/connections';
 import { cardMachineMakes } from '~/modules/payments/terminals';
 import { paymentProvider } from '~/providers/payments';
@@ -36,12 +36,12 @@ export interface KdsNotification {
  * state, reasons, settings and notifications. Loaded on every (re)connect and after each event, so the screen is
  * always the server's truth.
  */
-export const GET: APIRoute = async ({ locals, url }) => {
+export const GET: APIRoute = async ({ locals }) => {
   const ctx = ctxFrom(locals);
   const brand = await currentBrand(ctx);
   const ordering = await orderingState(ctx, brand.id);
   const chain = { brandId: brand.id, locationId: ordering.session?.locationId };
-  const [kds, kioskCfg, orderingCfg, statuses, reasons, locations, stock, failed, pending, kiosks, printers, makes] = await Promise.all([
+  const [kds, kioskCfg, orderingCfg, statuses, reasons, locations, stock, failed, pending, kiosks, printers] = await Promise.all([
     getSettings(ctx, kdsSettings, chain),
     getSettings(ctx, kioskSettings, chain),
     getSettings(ctx, orderingSettings, chain),
@@ -53,7 +53,6 @@ export const GET: APIRoute = async ({ locals, url }) => {
     listPending(ctx),
     listKiosks(ctx, brand.id),
     listDevices(ctx, brand.id, 'printer'),
-    printerMakes(ctx, url.origin),
   ]);
   const printerIds = printers.map((p) => p.id);
   const [queued, printed, kioskOrders, terminals, mode, pay, screens, pairing, access] = await Promise.all([
@@ -224,9 +223,6 @@ export const GET: APIRoute = async ({ locals, url }) => {
           details: printerDetails(d, printed.get(d.id), queued.get(d.id)),
           queued: queued.get(d.id) ?? 0,
         })),
-        // Add a printer: each make and how to set one up (D33). Addresses use the host staff are on; on a phone or
-        // laptop address they swap it for one the printer can reach.
-        printerMakes: makes,
       },
       orders,
     },

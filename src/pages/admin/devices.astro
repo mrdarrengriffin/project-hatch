@@ -274,6 +274,10 @@ const healthFrom = [...new Set(terminals.filter((t) => providerOfMachine(t)?.cap
           </div>
         ))
       }
+      <div class="new-address">
+        <p class="text-body-secondary small mb-0">Lost a kitchen display, or someone who knew this address has left? Change it. Printers stop until you enter the new address on each one.</p>
+        <button class="btn btn-sm btn-outline-secondary" data-do="change-address">Change printer address</button>
+      </div>
     </div>
   </section>
 
@@ -322,6 +326,14 @@ const healthFrom = [...new Set(terminals.filter((t) => providerOfMachine(t)?.cap
         return run(() => actions.kds.checkTerminals({}));
       case 'test-print':
         return run(() => actions.kds.testPrint({ id, full: btn.dataset.full === 'true' }));
+      case 'change-address':
+        if (btn.dataset.sure !== 'yes') {
+          btn.dataset.sure = 'yes';
+          btn.textContent = 'Change it? Printers will stop';
+          btn.classList.replace('btn-outline-secondary', 'btn-danger');
+          return;
+        }
+        return run(() => actions.printers.changePrinterAddress({}));
       case 'copy':
         void navigator.clipboard?.writeText(btn.dataset.value ?? '').catch(() => {});
         status.textContent = 'Address copied';
@@ -396,6 +408,7 @@ const healthFrom = [...new Set(terminals.filter((t) => providerOfMachine(t)?.cap
   .make select { width: auto; }
   .make-setup { display: grid; gap: .5rem; }
   .make-setup ol { padding-left: 1.25rem; }
+  .new-address { display: grid; justify-items: start; gap: .5rem; }
   .address { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
   .address code { padding: .3rem .5rem; border-radius: var(--radius-sm); background: var(--soft); word-break: break-all; }
 </style>

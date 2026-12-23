@@ -1,11 +1,13 @@
-import { and, asc, count, eq, gt, inArray, isNotNull } from 'drizzle-orm';
-import { devices, loginFailures, users, type Role } from '~/db/schema';
+import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm';
+import { devices, users, type Role } from '~/db/schema';
 import type { Ctx } from '~/server/context';
 import { AppError, notFound } from '~/server/errors';
 import { createUser, normaliseEmail, type User, endOtherSessions } from '~/server/auth/auth';
+import { clearAttempts, countAttempt } from '~/server/auth/attempts';
 import { hashPassword, verifyPassword } from '~/server/auth/password';
 import { getOverrides, getSettings, saveOverrides } from '~/modules/settings/service';
 import { accessSettings } from '~/modules/settings/groups';
+import { disconnectScreen } from '~/modules/live/notify';
 import type { Device } from '~/modules/devices/service';
 
 /** The roles a business gives its people (platform accounts run the hosted service and aren't listed). */
@@ -93,23 +95,16 @@ async function pinHolder(ctx: Ctx, pin: string, except?: string): Promise<User |
  */
 async function guardPinTries<T>(ctx: Ctx, device: Device, kind: 'screen' | 'manager', check: () => Promise<T | null>): Promise<T> {
   const subject = `pin:${kind}:${ctx.tenantId}:${device.id}`;
-  const [recent] = await ctx.db
-    .select({ n: count() })
-    .from(loginFailures)
-    .where(and(eq(loginFailures.subject, subject), gt(loginFailures.at, new Date(Date.now() - PIN_WINDOW_MS))));
-  if ((recent?.n ?? 0) >= MAX_WRONG_PINS) throw new AppError('Too many wrong PINs. Wait 15 minutes, then try again.', 'forbidden');
+  if (!(await countAttempt(ctx.db, [{ subject, max: MAX_WRONG_PINS }], PIN_WINDOW_MS))) throw new AppError('Too many wrong PINs. Wait 15 minutes, then try again.', 'forbidden');
   const found = await check();
-  if (found === null) {
-    await ctx.db.insert(loginFailures).values({ subject, at: new Date() });
-    throw new AppError('That PIN isn’t right.', 'forbidden');
-  }
-  await ctx.db.delete(loginFailures).where(eq(loginFailures.subject, subject));
+  if (found === null) throw new AppError('That PIN isn’t right.', 'forbidden');
+  await clearAttempts(ctx.db, subject);
   return found;
 }
 
-/** A refund on the KDS needs a manager's PIN (D43): who approved it, or an error. */
+/** Giving money back on the KDS needs a manager's PIN (D43, D75): who approved it, or an error. */
 export async function approverByPin(ctx: Ctx, device: Device, pin: string | undefined): Promise<User> {
-  if (!pin) throw new AppError('An owner or manager needs to enter their PIN to refund.', 'forbidden');
+  if (!pin) throw new AppError('An owner or manager needs to enter their PIN to give money back.', 'forbidden');
   return guardPinTries(ctx, device, 'manager', () => pinHolder(ctx, pin));
 }
 
@@ -117,6 +112,10 @@ export async function approverByPin(ctx: Ctx, device: Device, pin: string | unde
 export async function setKdsPin(ctx: Ctx, pin: string | null) {
   const current = await getOverrides(ctx, accessSettings, 'account', ctx.tenantId);
   await saveOverrides(ctx, accessSettings, 'account', ctx.tenantId, { ...current, kdsPinHash: pin ? await hashPassword(pin) : null });
+  if (!pin) return;
+  // Screens already open lock now, not at their next refresh (D75).
+  const screens = await ctx.db.select({ id: devices.id }).from(devices).where(and(eq(devices.tenantId, ctx.tenantId), eq(devices.kind, 'kds')));
+  await Promise.all(screens.map((s) => disconnectScreen(ctx.tenantId, s.id)));
 }
 
 /** Whether this KDS must be unlocked before it shows anything: there's a screen PIN and it isn't unlocked. */
@@ -138,4 +137,5 @@ export async function unlockKds(ctx: Ctx, device: Device, pin: string) {
 export async function lockKds(ctx: Ctx, device: Device) {
   const { unlockedUntil: _, ...info } = device.info ?? {};
   await ctx.db.update(devices).set({ info }).where(eq(devices.id, device.id));
+  await disconnectScreen(ctx.tenantId, device.id);
 }
