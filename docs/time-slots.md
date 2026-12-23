@@ -42,6 +42,7 @@ dishes. Ingredients and extras don't count.
 ### Kiosk orders
 - **On** (proposed default): a kiosk order takes the first free space from now on, going forwards. It is **never refused
   or delayed** by slots; if everything is full it goes over the limit. Phone customers then see later times.
+- **A booked order never moves.** Whatever comes in after it, kiosk or phone, works around it. Only staff can move it.
 - **Off:** kiosk orders are ignored, and the limit is for phone orders only.
 - Orders staff ring in count the same way as kiosk orders.
 
