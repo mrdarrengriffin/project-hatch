@@ -347,7 +347,7 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
         ${item.description ? `<p class="mute">${trh(item.description)}</p>` : ''}
         ${item.tags.length ? `<p class="tags">${item.tags.map((t) => `<span class="tag diet">${trh(t)}</span>`).join('')}</p>` : ''}
         ${why.length ? `<p class="unsuitable" role="status">${esc(why.join(' · '))}</p>` : ''}
-        <div class="contains"><b>${trh(allergens.length ? 'Allergens' : 'No declared allergens')}</b>
+        <div class="contains"><b>${trh(!item.checked && !item.allergens.length ? 'Ask us about allergens' : allergens.length ? 'Allergens' : 'No declared allergens')}</b>
           ${allergens.map((a) => `<span class="${avoid.has(a) ? 'hit' : ''}">${trh(config.allergenNames[a])}</span>`).join('')}</div>
         ${item.variations.length > 1 ? `<fieldset class="group"><legend>${trh('Size')} <small>${trh('Required')}</small></legend><div class="sizes">${item.variations
           .map((s) => `<label class="opt-card${s.soldOut ? ' off' : ''}"><input type="radio" name="size" value="${s.id}" ${s.id === v.id ? 'checked' : ''} ${s.soldOut ? 'disabled' : ''}>${drawn(s.icon, 'size-icon')}<span>${trh(s.name)}</span><small>${s.soldOut ? trh('Sold out') : money(s.pricePence)}</small></label>`)

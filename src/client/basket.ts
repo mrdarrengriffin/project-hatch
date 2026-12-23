@@ -55,7 +55,7 @@ export interface MenuDataItem {
   suits: Diet[];
   /** The allergens "Dietary needs?" judges it on: its own plus what comes with it whatever is picked (#46). */
   filterAllergens?: Allergen[];
-  /** Staff have checked its allergens; when false, a customer avoiding allergens sees "Ask us" (#46). */
+  /** Staff have checked its allergens; when false, a customer avoiding allergens sees "Ask us" (#46), and an empty list never reads as none. */
   checked?: boolean;
   quickAdd: boolean;
   soldOut: boolean;

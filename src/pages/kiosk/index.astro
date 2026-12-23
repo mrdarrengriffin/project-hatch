@@ -214,7 +214,7 @@ const howPay = offer.howPay;
                       {sale && <span class="saveline"><span data-tr>{sale.save}</span>{sale.ends && <> · <span data-tr>{sale.ends}</span></>}</span>}
                       <span class="warn" data-warn hidden></span>
                       <span class="algw">
-                        {(menuData[i.id]!.filterAllergens ?? i.allergens).length ? (menuData[i.id]!.filterAllergens ?? i.allergens).map((a) => <span data-a={a} data-tr><Fragment set:html={iconSvg(ALLERGEN_ICONS[a], 12)} />{ALLERGEN_SHORT[a]}</span>) : <span class="ok" data-tr>No declared allergens</span>}
+                        {(menuData[i.id]!.filterAllergens ?? i.allergens).length ? (menuData[i.id]!.filterAllergens ?? i.allergens).map((a) => <span data-a={a} data-tr><Fragment set:html={iconSvg(ALLERGEN_ICONS[a], 12)} />{ALLERGEN_SHORT[a]}</span>) : i.allergensChecked ? <span class="ok" data-tr>No declared allergens</span> : <span data-tr>Ask us about allergens</span>}
                       </span>
                     </span>
                   </button>
@@ -745,9 +745,11 @@ const howPay = offer.howPay;
     const ids = chosenIds();
     const mods = item.lists.flatMap((l) => l.modifiers.filter((m) => ids.includes(m.id)));
     const allergens = combinedAllergens(item.allergens, mods.map((m) => m.allergens));
-    $('[data-p-allergens]', productDialog).innerHTML = allergens.length
+    // Nobody has checked it (D68): never "none", and an extra's allergens aren't the whole story.
+    const unchecked = !item.checked && !item.allergens.length;
+    $('[data-p-allergens]', productDialog).innerHTML = (unchecked ? `<p class="ask">${trh('Ask us about allergens')}</p>` : '') + (allergens.length
       ? `<ul>${allergens.map((k) => `<li${avoid.has(k) ? ' class="hit"' : ''}>${cfg.allergenIcons[k] ? svg(cfg.allergenIcons[k]!, 20) : ''}${escapeHtml(tr(cfg.allergenNames[k] ?? k))}</li>`).join('')}</ul>`
-      : `<p class="none">${trh('No declared allergens.')}</p>`;
+      : unchecked ? '' : `<p class="none">${trh('No declared allergens.')}</p>`);
     $('[data-p-price]', productDialog).textContent = fmt(basket.lineTotal({ variationId: variation.id, quantity: current.qty, modifierIds: ids }));
     $('[data-p-qty]', productDialog).textContent = String(current.qty);
     $<HTMLButtonElement>('[data-p-add]', productDialog).disabled = !ok;
@@ -1490,6 +1492,7 @@ const howPay = offer.howPay;
   .sh-alg :global(li svg) { flex: none; color: var(--muted); }
   .sh-alg :global(li.hit) { color: var(--hit); }
   .sh-alg :global(li.hit svg) { color: var(--hit); }
+  .sh-alg :global(.ask) { font-weight: 600; }
   .sh-alg :global(.none) { color: var(--ok-fg); font-weight: 600; }
   .sh-alg .note { margin-top: 10px; color: var(--muted); font-size: 13px; line-height: 1.4; }
   .sh-r { position: relative; display: flex; flex-direction: column; min-height: 0; }

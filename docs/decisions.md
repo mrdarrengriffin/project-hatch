@@ -892,7 +892,8 @@ in SQLite rebuilds the table; Hatch fills in 'unset' on every insert, and the se
 avoiding allergens, the dish is dimmed with "Ask us about allergens"; an empty allergen list alone no longer reads as
 "free from". **Extras count:** the filter judges a dish on its own allergens and diet plus its default extras and
 anything every option of a required list has in common (`dishForFilter` in `src/modules/catalogue/diet.ts`). Sizes
-don't carry allergens for now. The quick-add "+" on a dish the filter marks opens its sheet instead of adding it.
+don't carry allergens for now. **Everywhere, not only the filter** (2026-12-23): a dish with no allergens listed and no tick
+says "Ask us about allergens" on the kiosk and the phone; "No declared allergens" is only for a ticked one. The quick-add "+" on a dish the filter marks opens its sheet instead of adding it.
 
 ### D69. Service tests run against a real local D1, through Miniflare
 Agreed 2026-12-22 (#49, from the audit #25, question 10: "tests first"). Unit tests cover pure code; money and

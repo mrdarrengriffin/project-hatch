@@ -2,7 +2,7 @@
 // sizes, shared extra lists with per-item prices, categories, one menu per legacy location, photos and costs.
 // Orders, customers and staff are never read. See docs/legacy-audit.md for how the legacy plugins store things.
 import type { Row } from './dump.ts';
-import type { Allergen } from '../../src/modules/catalogue/labels.ts';
+import type { Allergen, Badge, DietaryTag } from '../../src/modules/catalogue/labels.ts';
 
 export interface Tables {
   posts: Row[];
@@ -29,6 +29,8 @@ export interface Item {
   category: string;
   photo: string | null;
   allergens: Allergen[];
+  tags?: DietaryTag[];
+  badge?: Badge;
   quickAdd: boolean;
   variations: Variation[];
   lists: ListUse[];
@@ -42,12 +44,16 @@ export interface Modifier {
   pricePence: number;
   isDefault: boolean;
   photo: string | null;
+  /** A drawing from src/modules/catalogue/icons (#34). */
+  icon?: string;
 }
 export interface List {
   key: string;
   name: string;
   description: string;
   single: boolean;
+  /** One must be chosen. */
+  required?: boolean;
   modifiers: Modifier[];
 }
 export interface Catalogue {

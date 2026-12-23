@@ -49,6 +49,8 @@ One feature at a time, in this order (agreed 2026-12-18). New ideas join the end
 7. **AI photos: looks and framings** (#15, D81): built 2026-12-23, for the owner to try. Left: photos for options.
 8. **Kiosk and kitchen display in one browser** (#56, D84): built 2026-12-23, for the owner to try. Later: a side-by-side
     demo page.
+9. **Demos for prospects** (#57): the `prospect-demo` skill turns a business's website into a demo with its own menu, and two
+    reports. Built 2026-12-23, for the owner to try. Left: readers for more ordering systems, demos on the test site.
 
 (#40, then #53, #45, #15: order agreed with the owner 2026-12-23.)
 
