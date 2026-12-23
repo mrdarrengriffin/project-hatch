@@ -60,6 +60,7 @@ One feature at a time, in this order (agreed 2026-12-18). New ideas join the end
 14. **Device frames** (#62): the screens shown on a kiosk, phone and tablet, for promotion and demos.
 15. **A website** (#63): features, pricing, getting in touch. Needs a name (#35) and pricing (#23) first.
 16. **Credits** (#64): let a business off Hatch's fees for a while, set in the Console.
+17. **Staff feedback** (#65): ask how service went after closing, and a feedback button at any time. Lab first.
 
 (#40, then #53, #45, #15: order agreed with the owner 2026-12-23.)
 
