@@ -1101,4 +1101,7 @@ Agreed with the owner 2026-12-23 (#58; the spec is `docs/time-slots.md`). Phone 
 - **Times are shown as a window** ("18:15 – 18:30") by default; the owner can show one time. The limits, days ahead and the
   cancelling cut-off are the owner's settings too.
 - **Customers can cancel** until the kitchen starts their order, or earlier if the owner says so (#59).
-- Not yet decided: how a big order spreads over slots, the picker, the kitchen's view, asking for a phone number.
+- **Each business chooses how slots fill** (owner, same day): share slots (the default), reserve slots, one slot only, or
+  count orders for simple menus. A booked order never moves, except by staff.
+- **The kitchen gets a strip of slots** along the top; later orders become tickets when it's time to start.
+- Not yet decided: the top of the menu, asking for a phone number.

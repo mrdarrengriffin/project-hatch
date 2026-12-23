@@ -19,9 +19,26 @@ An optional feature: the Console gives it to a business (as D58), the owner swit
   are shown.
 - Times are shown as a **window** ("18:15 – 18:30") unless the owner picks one time ("18:15").
 - Customers can **cancel up to a point**, never once the kitchen may have started. Following an order and reminders: #59.
-- Designs, and how big orders behave, are tried in the lab before building.
+- **Each business chooses how its slots fill,** because one way won't suit them all.
+- **The menu shows what's available before ordering:** the earliest collection, and when times are running low.
+- **Designs:** picker A (one line, "Change" opens the times); the kitchen's strip of slots, with Collect staying as tickets;
+  settings as in the lab; tracker A.
+- **Reminders** by calendar or by notification, the customer's choice (#59).
 
-## How the food limit works (proposed)
+## How slots fill
+The owner picks one in Settings → Phone ordering, from four cards with a small picture each. It can be changed any time;
+orders already booked stay where they are.
+
+| Choice | A big order | Suits |
+|---|---|---|
+| **Share slots** (starts as this) | Uses space left in the slot before | Most trucks |
+| **Reserve slots** | Gets the slot before to itself (the 2021 plugin's way) | A calmer kitchen |
+| **One slot only** | Is sent to the hatch if it doesn't fit | Small kitchens |
+| **Count orders** | Counts the same as any other: so many orders a slot, no portions to set | Coffee, ice cream, simple menus |
+
+"Maximum slots per order" shows only for the first two, and portions for the first three.
+
+## How the food limit works (Share slots)
 - Every dish counts as a number of **portions**: 1 unless changed, 0 for things that need no cooking (drinks, sauces), 2
   or more for slow ones. Set on the item, and for many at once from the item list.
 - A slot has a **limit** in portions, such as 8 every 15 minutes.
@@ -40,7 +57,7 @@ from 18:00. An order of 12 can't have 18:15 (only 9 free), so its first time is 
 dishes. Ingredients and extras don't count.
 
 ### Kiosk orders
-- **On** (proposed default): a kiosk order takes the first free space from now on, going forwards. It is **never refused
+- **On** (the default): a kiosk order takes the first free space from now on, going forwards. It is **never refused
   or delayed** by slots; if everything is full it goes over the limit. Phone customers then see later times.
 - **A booked order never moves.** Whatever comes in after it, kiosk or phone, works around it. Only staff can move it.
 - **Off:** kiosk orders are ignored, and the limit is for phone orders only.
@@ -56,6 +73,9 @@ dishes. Ingredients and extras don't count.
   places, so if two locations' hours overlap, Settings says so and those times aren't offered until it's fixed.
 
 ## The customer (phone)
+- **Before ordering,** the top of the menu says the earliest collection. With 5 times or fewer left that day it says "Only 5
+  collection times left this evening" (the owner can switch that off). It counts times that still have room for one dish,
+  and is always true, never a sales trick. Fully booked, not open yet and closed each say what the customer can do instead.
 - Every phone order has a time. The soonest is already chosen, so someone standing at the truck taps nothing extra.
 - With "days ahead" on, or before opening, the menu can be ordered from while the truck is shut: "Order for later".
 - Full times are shown as full, not hidden; a closed day gives its reason.
@@ -71,7 +91,8 @@ dishes. Ingredients and extras don't count.
 - **Joining the queue:** an order becomes a normal new ticket, with the new order sound, one slot before its first slot of
   cooking. Staff can start one early.
 - The ticket shows the collection time, and its timer counts down to it. Late means past the collection time.
-- **Slots list:** each slot today, how full it is, and a tap to close it, open it or see its orders.
+- **The strip:** the next two hours along the top, each slot filling up. Tap one to see its orders, start one early, move it,
+  or close and reopen that time.
 - Pausing removes the times inside the pause; later ones stay. Paused until resumed, or Close, removes the rest of today.
 - **Stop orders for later days** is its own switch, and stays until switched back.
 - Staff can move an order to another time, even a full one, after a warning. Voiding an order frees its space.
@@ -97,14 +118,16 @@ dishes. Ingredients and extras don't count.
 |---|---|
 | Enable time slot ordering | Off |
 | Slot length | 15 minutes (5, 10, 15, 20, 30, 60) |
-| Food per slot | 8 portions |
+| Portions per slot (or orders per slot) | 8 |
+| How slots fill | Share slots |
+| Show when times are running low | On |
 | Maximum slots per order | 2 slots |
 | Minimum notice | One slot |
 | How far ahead customers can order | Today only (or tomorrow, a week, two weeks) |
 | Show times as | A window, 18:15 – 18:30 (or one time) |
 | Customers can cancel until | The kitchen starts it (or 30 minutes, 1 or 2 hours before, or never) |
 | Offer a collection reminder (#59) | On |
-| Offer an order ready notification (#59, later) | On |
+| Offer an order ready notification (#59) | On |
 | Biggest phone order (built, #47) | 20 items, £150 |
 | Count kiosk orders | On |
 | Dish's portions (on the item) | 1 |
@@ -131,19 +154,16 @@ items allowed but only 16 portions fit). A location can be left out. Limits per 
 | 2022 | Day, then time; full and closed shown; reasons for closed days; time on receipts and orders; soonest first | Kiosk can count; the last space is held properly; later days are visible to staff |
 
 ## Still to decide
-1. **Big orders:** share the slot before (proposed), take all of it, or have to fit in one slot. Lab: how it works.
-2. **The picker.** Lab: picker.
-3. **The kitchen's view.** The owner likes the strip of slots and the upcoming columns together (2026-12-23). Lab round 2:
-   the Collect tab shows what's cooking now, then each later time, as orders or as food added up (proposed).
-4. **A phone number** for orders on a later day, so staff can say if the truck isn't coming? Proposed: yes, for later days
+1. **The top of the menu:** lab "Before ordering". Proposed: A, a line, and a banner only when it matters.
+2. **A phone number** for orders on a later day, so staff can say if the truck isn't coming? Proposed: yes, for later days
    only, removed with the name after 30 days.
 
 ## Order of work
-1. Lab, and settle the list above.
+1. Lab (done but for the list above).
 2. The rules and their tests, tables, settings, portions on items.
 3. Phone: picker, booking, order page.
-4. Kitchen: upcoming, joining the queue, slots list, pause and close.
+4. Kitchen: upcoming, joining the queue, the strip, pause and close.
 5. Receipt, admin, reports, stock, waiting time.
-6. The calendar reminder (#59). The order ready notification comes later.
+6. Reminders (#59): the calendar first, then notifications.
 7. Later days: ordering while shut, locations, the stop switch.
 8. Paying online (#39): the space is held for a few minutes while the customer pays.
