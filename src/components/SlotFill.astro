@@ -1,0 +1,52 @@
+---
+/** "How slots fill" (#58, D85): four cards, each with a small picture of three slots, in place of a menu of choices. */
+interface Props {
+  name: string;
+  value: string;
+}
+const { name, value } = Astro.props;
+// Each picture is three slots, filled from the bottom: s a small order, b the big one, k kept empty for it (heights in %).
+const WAYS: { id: string; title: string; help: string; suits: string; slots: [kind: 's' | 'b' | 'k', height: number][][] }[] = [
+  { id: 'share', title: 'Share slots', help: 'A big order also uses space left in the slot before.', suits: 'Suits most trucks', slots: [[['s', 30]], [['s', 40], ['b', 30]], [['b', 100]]] },
+  { id: 'reserve', title: 'Reserve slots', help: 'A big order gets the slot before to itself.', suits: 'For a calmer kitchen', slots: [[['s', 30]], [['b', 30], ['k', 68]], [['b', 100]]] },
+  { id: 'one', title: 'One slot only', help: 'Bigger orders are sent to the hatch.', suits: 'For small kitchens', slots: [[['s', 30]], [['s', 40]], [['s', 50], ['s', 46]]] },
+  { id: 'orders', title: 'Count orders', help: 'So many orders a slot, whatever their size.', suits: 'For coffee, ice cream and simple menus', slots: [[['s', 31], ['s', 31]], [['s', 31]], [['s', 31], ['b', 31], ['s', 31]]] },
+];
+---
+
+<fieldset class="fill" data-slot-row>
+  <legend>How slots fill <span class="form-text">Orange is a big order.</span></legend>
+  <div class="fill-ways">
+    {WAYS.map((w) => (
+      <label class="fill-way">
+        <input type="radio" name={name} value={w.id} checked={w.id === value} />
+        <span class="fill-pic" aria-hidden="true">{w.slots.map((slot) => <span>{slot.map(([kind, h]) => <i class={`fill-${kind}`} style={`height:${h}%`} />)}</span>)}</span>
+        <b>{w.title}</b>
+        <span>{w.help}</span>
+        <em>{w.suits}</em>
+      </label>
+    ))}
+  </div>
+</fieldset>
+
+<style>
+  .fill { border: 0; border-top: 1px solid var(--line); margin: 0; padding: 14px 0; min-width: 0; }
+  .fill[hidden] { display: none; }
+  .fill legend { float: left; width: 100%; padding: 0 0 10px; font-weight: 600; font-size: 14px; }
+  .fill legend .form-text { font-weight: 400; font-size: 13px; }
+  .fill-ways { clear: both; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .fill-way { position: relative; display: grid; gap: 3px; align-content: start; margin: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-sm); cursor: pointer; font-weight: 400; }
+  .fill-way input { position: absolute; opacity: 0; }
+  .fill-way:has(:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .fill-way:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .fill-way b { font-size: 14px; }
+  .fill-way > span:not(.fill-pic) { font-size: 13px; color: var(--muted); }
+  .fill-way em { font-style: normal; font-size: 12.5px; font-weight: 600; }
+  .fill-pic { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; height: 54px; margin-bottom: 6px; }
+  .fill-pic > span { display: flex; flex-direction: column-reverse; gap: 2px; background: var(--soft); border-radius: 5px; overflow: hidden; }
+  .fill-pic i { display: block; border-radius: 3px; }
+  .fill-s { background: #2563c9; }
+  .fill-b { background: #c2410c; }
+  .fill-k { background: repeating-linear-gradient(45deg, #c2410c 0 4px, #e5a58c 4px 8px); }
+  @media (max-width: 480px) { .fill-ways { grid-template-columns: 1fr; } }
+</style>

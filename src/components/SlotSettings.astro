@@ -1,0 +1,131 @@
+---
+import { actions } from 'astro:actions';
+import { allows } from '~/modules/staff/permissions';
+import { listCategories, listItems } from '~/modules/catalogue/service';
+import { ctxFrom } from '~/server/context';
+
+/**
+ * Around the phone ordering settings of a business with time slots (#58): the portions of every dish under the form, and
+ * "What this means" beside it, rewritten as they type and before they save.
+ */
+const ctx = ctxFrom(Astro.locals);
+// Portions belong to the menu, so changing them needs that permission.
+const mayEdit = !!ctx.user && allows(ctx.user, 'menu');
+const [cats, items] = await Promise.all([listCategories(ctx), listItems(ctx)]);
+const byCat = cats.map((c) => ({ ...c, items: items.filter((i) => i.categoryId === c.id) })).filter((c) => c.items.length);
+---
+
+<div class="slot-cols" data-slots>
+  <div class="slot-main">
+    <slot />
+    {mayEdit && byCat.length > 0 && (
+      <form method="post" action={actions.menu.savePortions} class="panel portions" data-portions>
+        <h3>Portions per dish</h3>
+        <p class="form-text">How much of a slot each dish takes: 1 for most, 0 for drinks and sauces, 2 or more for slow ones.</p>
+        {byCat.map((c) => (
+          <details open={byCat.length < 4}>
+            <summary><span>{c.name}</span> <small>{c.items.length} {c.items.length === 1 ? 'dish' : 'dishes'}</small></summary>
+            {c.items.length > 1 && (
+              <div class="portion all">
+                <label for={`all-${c.id}`}>Set them all to</label>
+                <input id={`all-${c.id}`} type="number" min="0" max="50" step="1" inputmode="numeric" data-all />
+              </div>
+            )}
+            {c.items.map((i) => (
+              <div class="portion">
+                <label for={`p-${i.id}`}>{i.name}</label>
+                <input id={`p-${i.id}`} type="number" name={`p:${i.id}`} value={i.portions} min="0" max="50" step="1" inputmode="numeric" required data-dish={i.name} />
+              </div>
+            ))}
+          </details>
+        ))}
+        <div class="settings-save"><button class="btn">Save portions</button></div>
+      </form>
+    )}
+  </div>
+  <aside class="panel slot-means" aria-label="What this means">
+    <h3>What this means</h3>
+    <div data-means aria-live="polite"></div>
+  </aside>
+</div>
+
+<script>
+  import { explainSlots } from '~/modules/slots/explain';
+  import type { SlotSettings } from '~/modules/slots/settings';
+
+  const root = document.querySelector<HTMLElement>('[data-slots]')!;
+  const out = root.querySelector<HTMLElement>('[data-means]')!;
+  const field = (key: string) => root.querySelector<HTMLInputElement>(`[name="slots.${key}"]:is(:not([type=radio]), :checked)`);
+  const row = (key: string) => field(key)?.closest<HTMLElement>('.setting');
+  const whole = (el: HTMLInputElement | null, fallback: number) => (el && el.value.trim() !== '' && Number.isInteger(+el.value) ? +el.value : fallback);
+
+  /** The form as it stands, or null while something in it can't be saved (an empty number being retyped). */
+  function current(): SlotSettings | null {
+    const limit = whole(field('limit'), 0);
+    if (limit < 1 || limit > 500) return null;
+    const values: Record<string, unknown> = {};
+    for (const el of root.querySelectorAll<HTMLInputElement>('[name^="slots."]:is(:not([type=radio]), :checked)')) values[el.name.slice(6)] = el.type === 'checkbox' ? el.checked : el.value;
+    // Every field is on this form, and choices can only be ones the server knows.
+    return { ...values, limit } as SlotSettings;
+  }
+  /** `*stars*` are bold. Built from text, never HTML: dish names are the owner's own words. */
+  function line(tag: string, text: string, cls = '') {
+    const el = document.createElement(tag);
+    if (cls) el.className = cls;
+    text.split('*').forEach((part, i) => {
+      if (i % 2) el.appendChild(document.createElement('b')).textContent = part;
+      else el.appendChild(document.createTextNode(part));
+    });
+    return el;
+  }
+  function update() {
+    const s = current();
+    if (!s) return;
+    const orders = s.fill === 'orders';
+    for (const el of root.querySelectorAll<HTMLElement>('.setting:has([name^="slots."]), [data-slot-row]')) if (!el.querySelector('[name="slots.enabled"]')) el.hidden = !s.enabled;
+    if (s.enabled) row('maxSlots')!.hidden = orders || s.fill === 'one';
+    const limit = row('limit')!;
+    limit.querySelector('label')!.textContent = orders ? 'Orders per slot' : 'Portions per slot';
+    limit.querySelector('.form-text')!.textContent = orders ? 'How many orders you can finish in one slot.' : 'How many dishes you can finish in one slot.';
+    const portions = root.querySelector<HTMLElement>('[data-portions]');
+    if (portions) portions.hidden = !s.enabled || orders;
+    const dishes = [...root.querySelectorAll<HTMLInputElement>('[data-dish]')].map((el) => ({ name: el.dataset.dish!.replaceAll('*', ''), portions: whole(el, 1) }));
+    const { lines, warnings } = explainSlots(s, whole(root.querySelector('[name="phone.maxItems"]'), 20), dishes);
+    const list = document.createElement('ul');
+    for (const l of lines) list.appendChild(line('li', l));
+    out.replaceChildren(list);
+    for (const w of warnings) out.appendChild(line('p', w, 'slot-warn'));
+  }
+  root.addEventListener('input', (e) => {
+    const all = e.target as HTMLInputElement;
+    if ('all' in all.dataset && all.value !== '' && all.validity.valid) for (const el of all.closest('details')!.querySelectorAll<HTMLInputElement>('[data-dish]')) el.value = all.value;
+    update();
+  });
+  update();
+</script>
+
+<style>
+  .slot-cols { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+  .slot-main { display: grid; gap: 16px; min-width: 0; }
+  .slot-means { position: sticky; top: 16px; }
+  .slot-means h3, .portions h3 { font-size: 15px; }
+  .slot-means :global(ul) { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 9px; font-size: 14px; }
+  .slot-means :global(b) { white-space: nowrap; }
+  .slot-means :global(li)::marker { color: var(--accent); }
+  .slot-means :global(.slot-warn) { margin: 12px 0 0; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--warn-soft); font-size: 14px; }
+  .slot-cols :global(.setting[hidden]) { display: none; }
+  .portions { display: grid; gap: 8px; }
+  .portions[hidden] { display: none; }
+  .portions > p { margin: 0; }
+  .portions details { border-top: 1px solid var(--line); }
+  .portions summary { padding: 11px 0; cursor: pointer; font-weight: 600; font-size: 14px; }
+  .portions summary small { font-weight: 400; color: var(--muted); }
+  .portion { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 5px 0; }
+  .portion label { margin: 0; font-weight: 400; font-size: 14px; min-width: 0; overflow-wrap: anywhere; }
+  .portion.all label { color: var(--muted); }
+  .portion input { width: 84px; flex: none; text-align: right; }
+  @media (max-width: 1150px) {
+    .slot-cols { grid-template-columns: minmax(0, 1fr); }
+    .slot-means { position: static; }
+  }
+</style>

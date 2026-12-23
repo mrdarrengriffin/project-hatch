@@ -1,7 +1,10 @@
+import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startTestDb } from '~/test/d1';
 import type { Ctx } from '~/server/context';
-import { brands, locations, orders, slotChanges, tenants } from '~/db/schema';
+import { savePortions } from '~/modules/catalogue/service';
+import { portionsFromForm } from '~/modules/catalogue/inputs';
+import { brands, items, locations, orders, slotChanges, tenants } from '~/db/schema';
 import { bookSlots, bookWalkUp, releaseSlots, slotUse } from './service';
 
 let t: Awaited<ReturnType<typeof startTestDb>>;
@@ -61,5 +64,22 @@ describe('booking slots, on a real local D1', () => {
     expect(await used(demo, elsewhere, START)).toBe(0);
     await releaseSlots(demo, id);
     expect(await used(other, elsewhere, START)).toBe(8);
+  });
+});
+
+describe('portions per dish', () => {
+  const form = (fields: Record<string, string>) => portionsFromForm(Object.entries(fields).reduce((f, [k, v]) => (f.append(k, v), f), new FormData()));
+  it('saves the business’s own dishes, and refuses another business’s', async () => {
+    const [dish] = await demo.db.select().from(items).where(eq(items.tenantId, 't_demo')).limit(1);
+    const now = async () => (await demo.db.select({ n: items.portions }).from(items).where(eq(items.id, dish!.id)))[0]!.n;
+    expect(await now()).toBe(1);
+    await savePortions(demo, form({ [`p:${dish!.id}`]: '4', other: 'x' }));
+    expect(await now()).toBe(4);
+    await expect(savePortions(other, form({ [`p:${dish!.id}`]: '0' }))).rejects.toThrow();
+    expect(await now()).toBe(4);
+  });
+  it('takes whole numbers from 0 to 50', () => {
+    expect(form({ 'p:a': '0', 'p:b': '50' })).toEqual(new Map([['a', 0], ['b', 50]]));
+    for (const bad of ['', '-1', '1.5', '51', 'two']) expect(() => form({ 'p:a': bad })).toThrow('0 to 50');
   });
 });

@@ -2,6 +2,7 @@
 import { actions } from 'astro:actions';
 import SettingsShell from '~/components/SettingsShell.astro';
 import SettingsForm from '~/components/SettingsForm.astro';
+import SlotSettings from '~/components/SlotSettings.astro';
 import ReceiptPreview from '~/components/ReceiptPreview.astro';
 import { afterActions, noteFrom } from '~/server/admin/forms';
 import { canOpen, partsWith, sectionById } from '~/modules/settings/sections';
@@ -15,7 +16,7 @@ import { qrSvg } from '~/server/qr';
 const section = sectionById(Astro.params.section ?? '');
 if (!section) return new Response('Not found', { status: 404 });
 if (!canOpen(Astro.locals.user, section)) return new Response('You do not have access to these settings.', { status: 403 });
-const { redirect, problem } = afterActions(Astro, [[actions.settings.saveSection, 'saved']]);
+const { redirect, problem } = afterActions(Astro, [[actions.settings.saveSection, 'saved'], [actions.menu.savePortions, 'saved']]);
 if (redirect) return Astro.redirect(redirect);
 const ctx = ctxFrom(Astro.locals);
 const has = await features(ctx);
@@ -24,6 +25,7 @@ const parts = partsWith(section.parts, has);
 // Phone ordering (#29): the address the QR code opens, on this business's own subdomain.
 const orderUrl = `${Astro.url.origin}/order`;
 const phone = section.id === 'phone' ? await getSettings(ctx, phoneSettings) : null;
+const slots = !!phone && has.has('slots');
 ---
 
 <SettingsShell section={section} note={noteFrom(Astro.url)} problem={problem}>
@@ -39,7 +41,8 @@ const phone = section.id === 'phone' ? await getSettings(ctx, phoneSettings) : n
       </ReceiptPreview>
     )
   }
-  {section.custom ? <p class="text-body-secondary">This section is being built next.</p> : section.id !== 'printing' && <SettingsForm form={section.id} parts={parts} saveLabel={`Save ${section.label.toLowerCase()} settings`} />}
+  {section.custom ? <p class="text-body-secondary">This section is being built next.</p> : section.id !== 'printing' && !slots && <SettingsForm form={section.id} parts={parts} saveLabel={`Save ${section.label.toLowerCase()} settings`} />}
+  {slots && <SlotSettings><SettingsForm form={section.id} parts={parts} saveLabel={`Save ${section.label.toLowerCase()} settings`} /></SlotSettings>}
   {
     phone && (
       <section class="panel qr-panel">

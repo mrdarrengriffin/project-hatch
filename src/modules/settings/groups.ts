@@ -1,5 +1,6 @@
 import { z } from 'astro/zod';
 import { defineGroup } from './resolve';
+import { FILL_WAYS } from '../slots/plan';
 import { FRAMING_IDS, LOOK_IDS } from '../ai/photos/looks';
 import { DEFAULT_PERMISSIONS, PERMISSION_KEYS, type Permission } from '../staff/permissions';
 
@@ -196,6 +197,30 @@ export const phoneSettings = defineGroup({
   }),
 });
 
+/**
+ * Order time slots (#58, D85, `docs/time-slots.md`): phone customers choose when to collect. Lengths and times are choices,
+ * so they're stored as text; `rulesFrom` in `modules/slots/settings.ts` turns them into numbers.
+ */
+export const slotSettings = defineGroup({
+  id: 'slots',
+  label: 'Time slots',
+  scopes: ['account'],
+  schema: z.object({
+    enabled: z.boolean().default(false),
+    lengthMinutes: z.enum(['5', '10', '15', '20', '30', '60']).default('15'),
+    /** The soonest a new order can be ready; `slot` = one slot. */
+    notice: z.enum(['slot', '10', '15', '20', '30', '45', '60']).default('slot'),
+    showAs: z.enum(['window', 'time']).default('window'),
+    showLow: z.boolean().default(true),
+    cancelUntil: z.enum(['start', '30', '60', '120', 'never']).default('start'),
+    fill: z.enum(FILL_WAYS).default('share'),
+    /** Portions a slot takes, or orders when `fill` is `orders`. */
+    limit: z.number().int().min(1).max(500).default(8),
+    maxSlots: z.enum(['2', '3', '4']).default('2'),
+    countKiosk: z.boolean().default(true),
+  }),
+});
+
 /** The menu's look (#15, D81): what every enhanced photo is made to look like. Chosen on "Menu photos", not in Settings. */
 export const photoSettings = defineGroup({
   id: 'photos',
@@ -219,4 +244,5 @@ export const SETTINGS_GROUPS = [
   stockSettings,
   accessSettings,
   phoneSettings,
+  slotSettings,
 ] as const;

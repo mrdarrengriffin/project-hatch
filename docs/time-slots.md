@@ -41,7 +41,7 @@ orders already booked stay where they are.
 
 ## How the food limit works (Share slots)
 - Every dish counts as a number of **portions**: 1 unless changed, 0 for things that need no cooking (drinks, sauces), 2
-  or more for slow ones. Set on the item, and for many at once from the item list.
+  or more for slow ones. Set for the whole menu in one list, under the time slot settings.
 - A slot has a **limit** in portions, such as 8 every 15 minutes.
 - An order for 18:15 fills 18:15 first. If it doesn't fit, the rest comes from the slot **before** (18:00), because big
   orders are started earlier. **Big orders can use up to** 2 slots by default, so food isn't made too early.
@@ -143,7 +143,7 @@ nothing here may depend on a "Preparing" or "Ready" one:
 | Offer an order ready notification (#59) | On |
 | Biggest phone order (built, #47) | 20 items, £150 |
 | Count kiosk orders | On |
-| Dish's portions (on the item) | 1 |
+| Portions per dish (one list, by category) | 1 |
 
 All in Settings → Phone ordering. **"What this means"** sits beside them (agreed, owner 2026-12-23): it updates as they type,
 before saving, and puts the numbers in plain words using the business's own dishes: food an hour, what counts as big, the
@@ -173,7 +173,8 @@ items allowed but only 16 portions fit). A location can be left out. Limits per 
 
 ## Order of work
 1. Lab. **Done 2026-12-23.**
-2. The rules and their tests, tables and booking (**built 2026-12-23**); settings, portions on items.
+2. The rules and their tests, tables and booking (**built 2026-12-23**); settings with "What this means", portions per dish (**built 2026-12-23**;
+   days ahead and the two reminder settings appear when those parts are built).
 3. Phone: picker, booking, order page.
 4. Kitchen: upcoming, joining the queue, the strip, pause and close.
 5. Receipt, admin, reports, stock, waiting time.

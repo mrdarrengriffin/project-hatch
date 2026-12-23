@@ -535,6 +535,20 @@ export async function setItemsSoldOut(ctx: Ctx, ids: string[], isSoldOut: boolea
   for (const id of ids) await setSoldOut(ctx, brand.id, 'item', id, isSoldOut);
 }
 
+/** How much of a time slot each dish takes (#58). Only the ones that changed are written. */
+export async function savePortions(ctx: Ctx, wanted: ReadonlyMap<string, number>) {
+  const now = new Map((await ctx.db.select({ id: items.id, portions: items.portions }).from(items).where(and(eq(items.tenantId, ctx.tenantId), eq(items.archived, false)))).map((i) => [i.id, i.portions]));
+  const changed = new Map<number, string[]>();
+  for (const [id, portions] of wanted) {
+    if (!now.has(id)) throw notFound('Item');
+    if (now.get(id) !== portions) changed.set(portions, [...(changed.get(portions) ?? []), id]);
+  }
+  const updates = [...changed].flatMap(([portions, ids]) =>
+    chunk(ids).map((part) => ctx.db.update(items).set({ portions }).where(and(eq(items.tenantId, ctx.tenantId), inArray(items.id, part)))),
+  );
+  if (updates.length) await ctx.db.batch(updates as unknown as Batch);
+}
+
 /** Move items to the end of another category, keeping their order. */
 export async function moveItemsTo(ctx: Ctx, ids: string[], categoryId: string) {
   await assertCategory(ctx, categoryId);

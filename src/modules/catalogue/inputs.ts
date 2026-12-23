@@ -1,4 +1,5 @@
 import { isIconValue } from './item-icons';
+import { AppError } from '~/server/errors';
 import { fromLondonInput } from '~/server/time';
 import { z } from 'astro/zod';
 import { ALLERGENS, BADGES, DIETARY_TAGS, type Allergen, type Badge, type DietaryTag } from '~/modules/catalogue/labels';
@@ -234,3 +235,14 @@ export const bulkItemsInput = z.object({
 
 /** One item's sold-out switch: at one brand, or at every brand when none is given. */
 export const itemSoldOutInput = z.object({ itemId: id, soldOut: z.enum(['yes', 'no']) });
+
+/** Portions per dish (#58), from fields named `p:<item id>`: whole numbers from 0 to 50. */
+export function portionsFromForm(form: FormData): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const [key, value] of form) {
+    if (!key.startsWith('p:')) continue;
+    if (typeof value !== 'string' || !/^\d{1,2}$/.test(value.trim()) || +value > 50) throw new AppError('Portions are whole numbers from 0 to 50.');
+    out.set(key.slice(2), +value);
+  }
+  return out;
+}

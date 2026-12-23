@@ -1,6 +1,7 @@
 ---
 import { actions } from 'astro:actions';
-import { fieldsOf, OPTION_LABELS } from '~/modules/settings/form';
+import SlotFill from './SlotFill.astro';
+import { fieldsOf, optionLabel } from '~/modules/settings/form';
 import type { SectionPart } from '~/modules/settings/sections';
 import { getSettings } from '~/modules/settings/service';
 import { ctxFrom } from '~/server/context';
@@ -57,8 +58,9 @@ const id = (group: string, key: string) => `s-${group}-${key}`;
               </div>
             );
           }
+          if (name === 'slots.fill') return <SlotFill name={name} value={show(value)} />;
           if (options || f.input.kind === 'enum') {
-            const list = options ?? (f.input.kind === 'enum' ? f.input.options.map((o) => ({ value: o, label: OPTION_LABELS[o] ?? o })) : []);
+            const list = options ?? (f.input.kind === 'enum' ? f.input.options.map((o) => ({ value: o, label: optionLabel(name, o) })) : []);
             return (
               <div class="setting">
                 {text}

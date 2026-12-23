@@ -1,7 +1,7 @@
 import type { FeatureId } from '~/modules/features/catalogue';
 import { allows, type Need } from '../staff/permissions';
 import type { SettingsGroup } from './resolve';
-import { businessSettings, kdsSettings, kioskSettings, orderingSettings, paymentSettings, phoneSettings, printingSettings, stockSettings } from './groups';
+import { businessSettings, kdsSettings, kioskSettings, orderingSettings, paymentSettings, phoneSettings, printingSettings, slotSettings, stockSettings } from './groups';
 
 /**
  * The Settings page's sections (docs/structure.md): what each shows, in what order, and who may change it. Settings
@@ -81,6 +81,8 @@ export const SECTIONS: Section[] = [
     feature: 'phone',
     parts: [
       { group: phoneSettings, heading: 'Phone ordering', keys: ['enabled', 'posterHeading', 'posterNote'], feature: 'phone' },
+      { group: slotSettings, heading: 'Time slots', keys: ['enabled', 'lengthMinutes', 'notice', 'showAs', 'showLow', 'cancelUntil'], feature: 'slots' },
+      { group: slotSettings, heading: 'Kitchen capacity', keys: ['fill', 'limit', 'maxSlots', 'countKiosk'], feature: 'slots' },
       { group: phoneSettings, heading: 'Biggest phone order', keys: ['maxItems', 'maxOrderPence'], feature: 'phone' },
     ],
   },
@@ -183,8 +185,18 @@ export const FIELD_TEXT: Record<string, { label: string; help?: string }> = {
   'phone.enabled': { label: 'Take orders on phones', help: 'Customers who scan your QR code can order. Off: the page says you’re not taking phone orders. Pausing or closing on the kitchen display stops phone orders too.' },
   'phone.posterHeading': { label: 'Poster heading', help: 'The big words above the QR code.' },
   'phone.posterNote': { label: 'Poster note', help: 'One line under the QR code.' },
-  'phone.maxItems': { label: 'Most items in one order', help: 'A bigger order is asked to order at the hatch.' },
-  'phone.maxOrderPence': { label: 'Most one order can come to', help: 'Orders are paid at the window, so this limits what one person can order without paying.' },
+  'phone.maxItems': { label: 'Maximum items per order', help: 'A bigger order is asked to order at the hatch.' },
+  'phone.maxOrderPence': { label: 'Maximum order value', help: 'Orders are paid at the window, so this limits what one person can order without paying.' },
+  'slots.enabled': { label: 'Enable time slot ordering', help: 'Customers choose when to collect. Off: phone orders go straight to the kitchen.' },
+  'slots.lengthMinutes': { label: 'Slot length', help: 'How far apart the times are.' },
+  'slots.notice': { label: 'Minimum notice', help: 'The soonest a new order can be ready.' },
+  'slots.showAs': { label: 'Show times as', help: 'What customers see everywhere.' },
+  'slots.showLow': { label: 'Show when times are running low', help: 'On the menu: “Only 5 collection times left this evening”.' },
+  'slots.cancelUntil': { label: 'Customers can cancel until', help: 'Never once the kitchen has started.' },
+  'slots.fill': { label: 'How slots fill' },
+  'slots.limit': { label: 'Portions per slot', help: 'How many dishes you can finish in one slot.' },
+  'slots.maxSlots': { label: 'Maximum slots per order', help: 'A big order that doesn’t fit its slot also uses the ones before.' },
+  'slots.countKiosk': { label: 'Count kiosk orders', help: 'So walk-ups and collections don’t overload you together. A kiosk order is never refused.' },
   'kiosk.askCustomerName': { label: 'Ask for the customer\'s name', help: 'Shown on the kitchen display and receipt so you can call it out.' },
   'kiosk.showLocation': { label: 'Show where you are trading', help: 'e.g. "Today at Market Square" on the kiosk.' },
   'kiosk.quickAdd': { label: 'One tap to add simple items', help: 'Items with one size and no extras to choose (drinks, sauces) get a + that adds them straight to the basket.' },

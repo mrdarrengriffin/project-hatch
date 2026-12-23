@@ -91,6 +91,21 @@ export function readSettingsForm(group: SettingsGroup, form: FormData, base: boo
   return out;
 }
 
+/** What a choice is called: this field's own name for it, or the shared one. */
+export const optionLabel = (field: string, value: string) => FIELD_OPTIONS[field]?.[value] ?? OPTION_LABELS[value] ?? value;
+
+const minutes = (...n: number[]) => Object.fromEntries(n.map((m) => [String(m), m === 60 ? '1 hour' : `${m} minutes`]));
+
+/** Names for one field's choices, where the shared names below don't fit. Keyed `group.key`. */
+const FIELD_OPTIONS: Record<string, Record<string, string>> = {
+  'slots.lengthMinutes': minutes(5, 10, 15, 20, 30, 60),
+  'slots.notice': { slot: 'One slot', ...minutes(10, 15, 20, 30, 45, 60) },
+  'slots.showAs': { window: 'A window: 18:15 – 18:30', time: 'One time: 18:15' },
+  'slots.cancelUntil': { start: 'You start cooking it', '30': '30 minutes before', '60': '1 hour before', '120': '2 hours before', never: 'They can’t, only you can' },
+  'slots.fill': { share: 'Share slots', reserve: 'Reserve slots', one: 'One slot only', orders: 'Count orders' },
+  'slots.maxSlots': { '2': '2 slots', '3': '3 slots', '4': '4 slots' },
+};
+
 /** Friendly names for choice values in settings forms (others show as they are). */
 export const OPTION_LABELS: Record<string, string> = {
   live: 'Live: real card payments',

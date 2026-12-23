@@ -15,6 +15,10 @@ export const FEATURES = {
     name: 'Phone ordering',
     description: 'Customers scan a QR code to order on their own phone, then pay at the window. The owner switches it on and prints the QR poster.',
   },
+  slots: {
+    name: 'Order time slots',
+    description: 'Being built: only the settings so far. Phone customers choose when to collect, limited by how much food each slot can take. Needs phone ordering.',
+  },
   languages: {
     name: 'Languages',
     description: 'Customers can switch the kiosk and the phone page to Polish, Spanish or French; the owner picks which, and types translations of the menu.',

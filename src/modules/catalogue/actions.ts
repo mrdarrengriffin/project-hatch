@@ -18,6 +18,7 @@ import {
   categoryInput,
   itemSoldOutInput,
   parsePricePence,
+  portionsFromForm,
   idInput,
   itemInput,
   itemListInput,
@@ -160,6 +161,12 @@ export const catalogueActions = {
   deleteSection: defineAction({ accept: 'form', input: idInput, handler: menuWrite(O, ({ id }, ctx) => cat.deleteSection(ctx, id)) }),
   addMenuItem: defineAction({ accept: 'form', input: menuItemInput, handler: menuWrite(O, ({ sectionId, itemId }, ctx) => cat.addMenuItem(ctx, sectionId, itemId)) }),
   removeMenuItem: defineAction({ accept: 'form', input: menuItemInput, handler: menuWrite(O, ({ sectionId, itemId }, ctx) => cat.removeMenuItem(ctx, sectionId, itemId)) }),
+  /** Settings, Phone ordering (#58): how much of a time slot each dish takes. Fields are `p:<item id>`. */
+  savePortions: defineAction({
+    accept: 'form',
+    input: z.instanceof(FormData),
+    handler: menuWrite(O, (form: FormData, ctx) => cat.savePortions(ctx, portionsFromForm(form))),
+  }),
   /** The Items list's bar (#37): act on every ticked item at once. */
   bulkItems: defineAction({
     accept: 'form',

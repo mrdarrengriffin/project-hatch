@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fieldsOf } from './form';
-import { kdsSettings, kioskSettings, paymentSettings } from './groups';
+import { kdsSettings, kioskSettings, paymentSettings, phoneSettings, slotSettings } from './groups';
 import { canOpen, formParts, SECTIONS, sectionsFor, sectionsWith } from './sections';
 import { DEFAULT_PERMISSIONS, permissionsFor } from '../staff/permissions';
 
@@ -32,7 +32,7 @@ describe('settings sections (docs/structure.md)', () => {
     // Every field of these groups has a home (splashLogoKey is set by the logo upload, cardProvider by "Use for card
     // payments" under Card providers; neither is typed).
     const elsewhere = new Set(['splashLogoKey', 'cardProvider']);
-    for (const g of [kioskSettings, kdsSettings, paymentSettings]) {
+    for (const g of [kioskSettings, kdsSettings, paymentSettings, phoneSettings, slotSettings]) {
       for (const f of fieldsOf(g)) if (!elsewhere.has(f.key)) expect(shown).toContain(`${g.id}.${f.key}`);
     }
   });
