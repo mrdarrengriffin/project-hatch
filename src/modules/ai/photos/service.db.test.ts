@@ -3,8 +3,8 @@ import { eq } from 'drizzle-orm';
 import { startTestDb } from '~/test/d1';
 import { env } from '~/test/cloudflare-workers';
 import type { Ctx } from '~/server/context';
-import { aiGenerations, businessFeatures, items } from '~/db/schema';
-import { aiPhotosFor, aiSlot, discardItemPhoto, discardStaleResults, enhanceItemPhoto, finishItemPhoto, restoreItemPhoto, useItemPhoto, type AiPhoto } from './service';
+import { aiGenerations, businessFeatures, categories, items, tenants } from '~/db/schema';
+import { aiPhotosFor, aiSlot, discardItemPhoto, discardStaleResults, enhanceItemPhoto, finishItemPhoto, restoreItemPhoto, saveCategoryContainers, useItemPhoto, type AiPhoto } from './service';
 
 let t: Awaited<ReturnType<typeof startTestDb>>;
 let demo: Ctx;
@@ -134,5 +134,25 @@ describe('a dish’s AI photo (D83), on a real local D1', () => {
     expect((await aiPhotosFor(other, [await dish()])).size).toBe(0);
     await expect(discardItemPhoto(other, 'i_classic')).rejects.toThrow();
     expect(await slot()).toBeDefined();
+  });
+});
+
+describe('what the food is served in (D87)', () => {
+  it('follows the category, unless the dish says otherwise; only this business’s categories change', async () => {
+    const { categoryId } = await dish();
+    await saveCategoryContainers(demo, [{ id: categoryId!, container: 'takeaway' }]);
+    expect(await make()).toMatchObject({ look: 'White table, centred, in a takeaway box' });
+    await discardItemPhoto(demo, 'i_classic');
+    expect(await enhanceItemPhoto(demo, 'i_classic', undefined, 'plate')).toMatchObject({ look: 'White table, centred, on a plate' });
+    await discardItemPhoto(demo, 'i_classic');
+    answer = { ...check, cutOff: true };
+    expect(await make()).toMatchObject({ look: 'White table, centred', notes: [expect.stringContaining('in a takeaway box')] });
+
+    await t.db.insert(tenants).values({ id: 't_van', slug: 'van', name: 'Other Truck' });
+    await t.db.insert(businessFeatures).values({ tenantId: 't_van', feature: 'ai' }).onConflictDoNothing();
+    await saveCategoryContainers(await t.ctxFor('t_van'), [{ id: categoryId!, container: 'foam' }]);
+    expect((await t.db.query.categories.findFirst({ where: eq(categories.id, categoryId!) }))!.photoContainer).toBe('takeaway');
+    await saveCategoryContainers(demo, [{ id: categoryId!, container: 'same' }]);
+    expect((await t.db.query.categories.findFirst({ where: eq(categories.id, categoryId!) }))!.photoContainer).toBeNull();
   });
 });

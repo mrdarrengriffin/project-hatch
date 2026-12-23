@@ -169,6 +169,11 @@ items allowed but only 16 portions fit). A location can be left out. Limits per 
 | 2021 | Big orders use the slot before; choosing which products count; live list of slots; closed switch | One order per slot becomes a food limit; closed for today ends by itself |
 | 2022 | Day, then time; full and closed shown; reasons for closed days; time on receipts and orders; soonest first | Kiosk can count; the last space is held properly; later days are visible to staff |
 
+## Booking before anyone has opened
+Decided by the owner, 2026-12-23. With time slots on, customers can book from the opening hours; nobody has to tap Open
+ordering first. Pause, Close and closed days still stop orders. If there are bookings and nobody has opened by the time
+the first should be started, staff are warned. Without time slots, phones wait for someone to open, as today.
+
 ## Still to decide
 - **A phone number** for orders on a later day, so staff can say if the truck isn't coming? Proposed: yes, for later days
    only, removed with the name after 30 days.

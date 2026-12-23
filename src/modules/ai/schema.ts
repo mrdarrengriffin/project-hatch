@@ -1,7 +1,7 @@
 import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { createdAt, id, tenantId, timestamp } from '../../db/columns';
 import { tenants } from '../tenancy/schema';
-import type { FramingId, LookId } from './photos/looks';
+import type { ContainerId, FramingId, LookId } from './photos/looks';
 
 /** Per feature: on or off, and a model that overrides the platform default (null: use the default). */
 export type BusinessAiFeatures = Record<string, { on: boolean; model: string | null }>;
@@ -45,6 +45,8 @@ export const aiGenerations = sqliteTable(
     /** The look and framing asked for (#15, `photos/looks.ts`); null on translations and older runs. */
     look: text('look').$type<LookId>(),
     framing: text('framing').$type<FramingId>(),
+    /** What the food was put in (D87); null on older runs, which is as photographed. */
+    container: text('container').$type<ContainerId>(),
     /** A piece lost to a bad background removal was filled in: a guess, so staff must say they've compared it. */
     repaired: integer('repaired', { mode: 'boolean' }).notNull().default(false),
     status: text('status').$type<AiGenerationStatus>().notNull(),

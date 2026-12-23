@@ -1,14 +1,15 @@
 ---
+import PhotoContainerPicker from './PhotoContainerPicker.astro';
 import PhotoExamples from './PhotoExamples.astro';
 import PhotoLookPicker from './PhotoLookPicker.astro';
 import PhotoSlot from './PhotoSlot.astro';
 import type { AiModel } from '~/modules/ai/catalogue';
-import { lookName, type PhotoLook } from '~/modules/ai/photos/looks';
+import { lookName, type ContainerId, type PhotoLook } from '~/modules/ai/photos/looks';
 import type { AiSlot } from '~/modules/ai/photos/service';
 
 /**
  * AI menu photos on the item page (issue #11, #15): the dish's own photo and its AI photo (`PhotoSlot`), and while there
- * isn't one, the look it would be made in, which can be another just for this dish. Only shown when the Console has AI
+ * isn't one, what to show the food in (D87) and the look it would be made in, which can be another just for this dish. Only shown when the Console has AI
  * photos on for the business (`aiFeature`), and the item has a photo.
  */
 interface Props {
@@ -17,8 +18,10 @@ interface Props {
   model: AiModel;
   /** The whole menu's look. */
   look: PhotoLook;
+  /** What its category is served in. */
+  container: ContainerId;
 }
-const { item, state, model, look } = Astro.props;
+const { item, state, model, look, container } = Astro.props;
 ---
 
 <photo-enhance class="panel" data-no-dirty>
@@ -28,6 +31,7 @@ const { item, state, model, look } = Astro.props;
     you can switch back at any time.
   </p>
   <div class="look" data-look-part hidden={!!state.photo || state.making}>
+    <PhotoContainerPicker chosen={container} />
     <p class="mb-0"><span class="muted" data-whose>Your menu’s look:</span> <b data-look-name data-menu={lookName(look)}>{lookName(look)}</b></p>
     <details class="just" data-just>
       <summary>Change for this dish</summary>
@@ -39,9 +43,9 @@ const { item, state, model, look } = Astro.props;
 </photo-enhance>
 
 <style>
-  photo-enhance { display: grid; gap: 12px; }
+  photo-enhance { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .with-help { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; }
-  .look { display: grid; gap: 6px; }
+  .look { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .look[hidden] { display: none; }
   .just summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
   .just[open] { display: grid; gap: 12px; }
@@ -67,6 +71,10 @@ const { item, state, model, look } = Astro.props;
       };
       just.addEventListener('change', showLook);
       showLook(); // a reload can bring back what was picked
+      const container = $('photo-container-picker');
+      const showIn = () => (slot.dataset.container = container.querySelector<HTMLInputElement>(':checked')!.value);
+      container.addEventListener('change', showIn);
+      showIn();
       this.addEventListener('slot-working', () => {
         just.open = false;
         $('[data-look-part]').hidden = true;

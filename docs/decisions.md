@@ -1105,6 +1105,9 @@ Agreed with the owner 2026-12-23 (#58; the spec is `docs/time-slots.md`). Phone 
   count orders for simple menus. A booked order never moves, except by staff.
 - **The kitchen gets a strip of slots** along the top and an Upcoming tab; later orders become tickets when it's time to start.
 - **The menu says the earliest collection,** with a banner only when times are low or gone.
+- **Customers can book from the opening hours** without anyone tapping Open ordering (owner, same day). Pause, Close and
+  closed days still stop orders, and staff are warned when there are bookings but nobody has opened. Trucks without time
+  slots stay as they are: phones wait for someone to open.
 - Not yet decided: asking for a phone number on orders for a later day.
 
 ### D86. The kitchen display is never the only way to do something
@@ -1117,3 +1120,12 @@ the admin: a tablet can be flat, broken or at the truck when the owner isn't, an
 - **Printing a receipt again** is on the order, under View receipt. A business with no receipt printer prints it from the
   computer instead.
 - Still only on the kitchen display, to add (#38): clearing a printer's queue, and taking an order off the kitchen's screen.
+
+### D87. AI photos can show food in what it's served in
+Agreed with the owner 2026-12-23 (#15, from the lab). A pizza photographed on a board is sold in a box.
+- **Served in:** as photographed (the default), takeaway box, polystyrene box, plate or pizza box. Picture tiles on the dish,
+  just for the photo about to be made.
+- **Each category has a default**, on Menu photos: set Pizza to Pizza box once and every new pizza photo follows. Photos
+  already made keep theirs.
+- **It must be what customers really get**, and the page says so. Containers are plain, with no logo.
+- Card boxes for runny food get a note, not a block. A card tray was left out: it made portions look bigger.

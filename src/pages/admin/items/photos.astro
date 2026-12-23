@@ -5,9 +5,9 @@ import PhotoExamples from '~/components/PhotoExamples.astro';
 import PhotoLookPicker from '~/components/PhotoLookPicker.astro';
 import PhotoSlot from '~/components/PhotoSlot.astro';
 import { afterActions, noteFrom } from '~/server/admin/forms';
-import { lookName } from '~/modules/ai/photos/looks';
+import { CONTAINERS, lookName } from '~/modules/ai/photos/looks';
 import { ctxFrom } from '~/server/context';
-import { listItems } from '~/modules/catalogue/service';
+import { listCategories, listItems } from '~/modules/catalogue/service';
 import { aiFeature } from '~/modules/ai/service';
 import { aiSlotsFor, FEATURE as AI_PHOTOS, menuLook } from '~/modules/ai/photos/service';
 
@@ -16,13 +16,19 @@ import { aiSlotsFor, FEATURE as AI_PHOTOS, menuLook } from '~/modules/ai/photos/
  * (`PhotoSlot`): make one, switch between them, or discard it. One at a time, or all the missing ones in turn. Only there when
  * the Console has AI photos on for the business.
  */
-const { redirect, problem } = afterActions(Astro, [[actions.menu.saveLook, 'saved', () => '/admin/items/photos']]);
+const { redirect, problem } = afterActions(Astro, [
+  [actions.menu.saveLook, 'saved', () => '/admin/items/photos'],
+  [actions.menu.saveContainers, 'saved', () => '/admin/items/photos'],
+]);
 if (redirect) return Astro.redirect(redirect);
 const ctx = ctxFrom(Astro.locals);
 const model = await aiFeature(ctx, AI_PHOTOS);
 if (!model) return Astro.redirect('/admin/items');
 const look = await menuLook(ctx, model);
-const items = (await listItems(ctx)).filter((i) => i.imageKey);
+const [all, cats] = await Promise.all([listItems(ctx), listCategories(ctx)]);
+const items = all.filter((i) => i.imageKey);
+// Only categories with something in them.
+const used = cats.filter((c) => all.some((i) => i.categoryId === c.id));
 const slots = await aiSlotsFor(ctx, items);
 const missing = items.filter((i) => !slots.get(i.id)!.photo && !slots.get(i.id)!.making).length;
 ---
@@ -35,6 +41,27 @@ const missing = items.filter((i) => !slots.get(i.id)!.photo && !slots.get(i.id)!
     <PhotoLookPicker model={model} chosen={look} />
     <div><button class="btn btn-primary">Save look</button></div>
   </form>
+  {
+    used.length > 0 && (
+      <form method="post" action={actions.menu.saveContainers} class="panel look">
+        <h2 class="mb-0">What your food is served in</h2>
+        <p class="muted mb-0">New photos show each dish in what you choose here, so set Pizza to Pizza box once and every pizza follows. You can change a single dish on its own page. Choose what customers really get.</p>
+        <div class="served">
+          {used.map((c) => (
+            <label>
+              <span>{c.name}</span>
+              <input type="hidden" name="category" value={c.id} />
+              <select name="container">
+                {CONTAINERS.map((o) => <option value={o.id} selected={o.id === (c.photoContainer ?? 'same')}>{o.name}</option>)}
+              </select>
+            </label>
+          ))}
+        </div>
+        <p class="muted small mb-0">Card boxes don’t suit runny food.</p>
+        <div><button class="btn btn-primary">Save</button></div>
+      </form>
+    )
+  }
   <h2>Your photos</h2>
   <p class="muted">
     <strong>Enhance photo</strong> makes an AI photo in your saved look (<b>{lookName(look)}</b>). Each dish keeps one, and
@@ -72,6 +99,8 @@ const missing = items.filter((i) => !slots.get(i.id)!.photo && !slots.get(i.id)!
 
 <style>
   .look { display: grid; gap: 14px; }
+  .served { display: grid; gap: 8px; max-width: 460px; }
+  .served label { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 12px; }
   .with-help { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; }
   photo-batch { display: grid; gap: 12px; }
   photo-batch > p { margin: 0; }

@@ -1,6 +1,6 @@
 ---
 import type { AiModel } from '~/modules/ai/catalogue';
-import { FRAMINGS, looksFor } from '~/modules/ai/photos/looks';
+import { CONTAINERS, FRAMINGS, looksFor } from '~/modules/ai/photos/looks';
 
 /**
  * The help button beside the photo looks (#15): a pop-up showing one ordinary photo and how each look and framing comes
@@ -29,6 +29,15 @@ const { model } = Astro.props;
         ))}
       </div>
     </div>
+    <h3>Served in</h3>
+    <div class="row-of">
+      <figure class="before"><img src="/photo-examples/container-same.webp" alt="" loading="lazy" /><figcaption><b>Your photo</b></figcaption></figure>
+      <div class="after">
+        {CONTAINERS.filter((c) => c.id !== 'same').map((c) => (
+          <figure><img src={`/photo-examples/container-${c.id}.webp`} alt="" loading="lazy" /><figcaption><b>{c.name}</b> {c.help}</figcaption></figure>
+        ))}
+      </div>
+    </div>
     <h3>Framing</h3>
     <div class="row-of">
       <div class="before two">
@@ -45,7 +54,7 @@ const { model } = Astro.props;
     <ul>
       <li>Get the whole dish in the photo, with a little space round it.</li>
       <li>Use good light and hold the phone still. Dark or blurry photos are turned away, because the food could come out wrong.</li>
-      <li>Check the food in the new photo is what you serve. If anything’s different, keep your own.</li>
+      <li>Check the food in the new photo is what you serve, and no bigger: heaped food can look like more in a new box. If anything’s different, keep your own.</li>
     </ul>
   </div>
 </dialog>

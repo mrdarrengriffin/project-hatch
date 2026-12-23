@@ -180,8 +180,24 @@ About 150 pictures across six rounds, scored by eye:
   once on a scene, and was fine.
 - **Not tried:** a real badly cut-out photo (the damage was made on purpose), and every pair on every kind of dish.
 
-**The example photos** (`public/photo-examples/`) were made with these prompts from two public-domain (CC0) photos in the
-WordPress photo directory: [the burger](https://wordpress.org/photos/photo/9506b12271/) and
+## What it's served in (2026-12-23, #15, D87)
+
+The food can be moved into a takeaway box, polystyrene box, plate or pizza box (`CONTAINERS` in `looks.ts`). The "keep the
+meal identical" part of the prompt is replaced by `moved()` in `prompts.ts`; the light, scene and framing are the same. 30
+pictures on Nano Banana 3, the last six with the app's own wording:
+
+- **Pizzas and burgers move well:** toppings, cuts and layers all match, and no box came out with writing or a logo.
+- **Heaped food can look like a bigger portion.** The model fills in what the old container hid. Saying the portion doesn't
+  grow, and that the bare base shows, helped a little; the owner comparing the two photos is what catches it.
+- **Lids were cut off at the top** until the prompt ended by saying the whole box is in the picture.
+- **Runny food doesn't suit card:** the sauce pools as if the box could hold it. The page says so, but doesn't stop it.
+- **A card tray** was tried once, with fries, and looked fuller than the original. Left out for now.
+- **From above and Looking up** aren't offered with a new container: moving the camera and the food is too much to guess.
+- **Not tried:** other models, and a wide range of trucks' own phone photos.
+
+**The example photos** (`public/photo-examples/`) were made with these prompts from public-domain (CC0) photos in the
+WordPress photo directory: [the burger](https://wordpress.org/photos/photo/9506b12271/),
+[the pizza](https://wordpress.org/photos/photo/8366ab8b8a/) and
 [the noodle bowl](https://wordpress.org/photos/photo/6976a6954d/). If a prompt changes, make them again.
 
 ## The prompts

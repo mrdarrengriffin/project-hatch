@@ -11,6 +11,28 @@ export type LookId = (typeof LOOK_IDS)[number];
 export const FRAMING_IDS = ['centre', 'low', 'table', 'above'] as const;
 export type FramingId = (typeof FRAMING_IDS)[number];
 
+/** What the food is shown in (#15, D87): as it was photographed, or moved into what customers really get. */
+export const CONTAINER_IDS = ['same', 'takeaway', 'foam', 'plate', 'pizza'] as const;
+export type ContainerId = (typeof CONTAINER_IDS)[number];
+
+export interface Container {
+  id: ContainerId;
+  name: string;
+  /** For `lookName`: "in a pizza box". */
+  phrase: string | null;
+  /** Said when it's chosen. */
+  help: string;
+}
+
+export const CONTAINERS: readonly Container[] = [
+  { id: 'same', name: 'As photographed', phrase: null, help: 'Keeps whatever the food is in now.' },
+  { id: 'takeaway', name: 'Takeaway box', phrase: 'in a takeaway box', help: 'Plain brown card. Not for runny food.' },
+  { id: 'foam', name: 'Polystyrene box', phrase: 'in a polystyrene box', help: 'White, with a lid.' },
+  { id: 'plate', name: 'Plate', phrase: 'on a plate', help: 'Plain white.' },
+  { id: 'pizza', name: 'Pizza box', phrase: 'in a pizza box', help: 'Plain brown card. For whole pizzas.' },
+];
+export const containerById = (id: ContainerId) => CONTAINERS.find((c) => c.id === id)!;
+
 export interface Look {
   id: LookId;
   name: string;
@@ -52,8 +74,9 @@ export const lookById = (id: LookId) => LOOKS.find((l) => l.id === id)!;
 export const framingById = (id: FramingId) => FRAMINGS.find((f) => f.id === id)!;
 export const goesWith = (look: LookId, framing: FramingId) => !lookById(look).not.includes(framing);
 
-/** "White table, centred", as it's shown everywhere. */
-export const lookName = ({ look, framing }: PhotoLook) => `${lookById(look).name}, ${framingById(framing).name.toLowerCase()}`;
+/** "White table, centred", as it's shown everywhere; "White table, centred, in a pizza box" when it's been moved. */
+export const lookName = ({ look, framing }: PhotoLook, servedIn: ContainerId = 'same') =>
+  [lookById(look).name, framingById(framing).name.toLowerCase(), containerById(servedIn).phrase].filter(Boolean).join(', ');
 
 /** The looks a model can make: only some return a photo with no background. */
 export const looksFor = (model: AiModel) => LOOKS.filter((l) => l.id !== 'none' || model.transparent);
@@ -79,7 +102,11 @@ export interface DishView {
  * only for bowls (it invented chips on a tray) and Looking up isn't for food inside a box or seen from above. Those are
  * centred instead, and `why` tells the owner.
  */
-export function framingFor(framing: FramingId, dish: DishView | null): { framing: FramingId; why: string | null } {
+export function framingFor(framing: FramingId, dish: DishView | null, servedIn: ContainerId = 'same'): { framing: FramingId; why: string | null } {
+  // Moving the food and the camera at once leaves the model too much to guess.
+  if (servedIn !== 'same' && (framing === 'above' || framing === 'low')) {
+    return { framing: 'centre', why: `${framingById(framing).name} only works with the food as photographed, so this one is centred.` };
+  }
   if (framing === 'above' && dish && !dish.bowl && dish.angle !== 'above') {
     return { framing: 'centre', why: 'From above only works for bowls, so this one is centred.' };
   }

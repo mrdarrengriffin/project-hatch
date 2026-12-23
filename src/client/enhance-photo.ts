@@ -1,13 +1,13 @@
 import { actions } from 'astro:actions';
-import type { PhotoLook } from '~/modules/ai/photos/looks';
+import type { ContainerId, PhotoLook } from '~/modules/ai/photos/looks';
 import type { AiPhoto } from '~/modules/ai/photos/service';
 import { finishPhoto } from './finish-photo';
 
 /** The browser's side of AI menu photos (issue #11, D83): make one, and finish it here, so it's kept as customers would see it. */
 
-/** Make a dish's AI photo, in the menu's look or `just` for this dish; a string is the line to show staff instead (refused, or an error). */
-export async function makeAiPhoto(itemId: string, just?: PhotoLook): Promise<AiPhoto | string> {
-  const { data, error } = await actions.menu.enhancePhoto({ itemId, just });
+/** Make a dish's AI photo, in the menu's look or `just` for this dish, in what its category is served in or `container`; a string is the line to show staff instead (refused, or an error). */
+export async function makeAiPhoto(itemId: string, just?: PhotoLook, container?: ContainerId): Promise<AiPhoto | string> {
+  const { data, error } = await actions.menu.enhancePhoto({ itemId, just, container });
   if (error) return error.message;
   if ('refused' in data) return data.refused;
   return finishAiPhoto(itemId, data);

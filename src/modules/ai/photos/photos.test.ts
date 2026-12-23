@@ -2,8 +2,8 @@ import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { modelsFor } from '../catalogue';
 import { imageSize, MIN_PHOTO_SIDE, parseCheck, planFor } from './check';
-import { FRAMINGS, goesWith, LOOKS, looksFor, usableLook } from './looks';
-import { scenePrompt } from './prompts';
+import { CONTAINERS, FRAMINGS, goesWith, lookName, LOOKS, looksFor, usableLook } from './looks';
+import { scenePrompt, studioPrompt } from './prompts';
 import { checkInput, dataUri, EDIT_INPUTS, editInput, findImage } from './requests';
 
 const answer = { food: true, cutOff: false, angle: 'angled', openTop: false, bowl: false, soft: 'no', dark: false, blankWhite: false, damaged: false, damagedWhere: 'none', damagedSure: 0 };
@@ -159,5 +159,30 @@ describe('model requests', () => {
 
   it('encodes a photo as a data URI', () => {
     expect(dataUri(new Uint8Array([104, 105]), 'image/jpeg')).toBe('data:image/jpeg;base64,aGk=');
+  });
+});
+
+describe('what the food is served in (D87)', () => {
+  const fine = { blankWhite: false, soft: false, missing: null };
+  it('has an example picture for each', () => {
+    for (const c of CONTAINERS) expect(existsSync(`public/photo-examples/container-${c.id}.webp`)).toBe(true);
+  });
+  it('keeps the container, or moves the food without the portion growing; boxes keep their lid in the picture', () => {
+    expect(scenePrompt(oak, fine)).toContain('the same food in the same container');
+    for (const text of [scenePrompt(oak, fine, 'pizza'), studioPrompt(false, 'pizza'), studioPrompt(true, 'pizza')]) {
+      expect(text).toMatch(/PORTION DOES NOT GROW[\s\S]*pizza box[\s\S]*WHOLE BOX IS IN THE PICTURE/);
+      expect(text).not.toContain('the same food in the same container');
+    }
+    expect(scenePrompt(oak, fine, 'plate')).not.toContain('WHOLE BOX');
+    expect(studioPrompt(true, 'foam')).toContain('transparent background');
+  });
+  it('is centred when the camera would move too, and says why', () => {
+    expect(planFor(big, { ...ok, bowl: true }, { look: 'oak', framing: 'above' }, 'plate')).toMatchObject({ framing: 'centre', notes: [expect.stringContaining('From above')] });
+    expect(planFor(big, ok, { look: 'oak', framing: 'low' }, 'takeaway')).toMatchObject({ framing: 'centre' });
+    expect(planFor(big, ok, { look: 'oak', framing: 'table' }, 'pizza')).toMatchObject({ framing: 'table', notes: [] });
+  });
+  it('is part of the look’s name', () => {
+    expect(lookName(oak, 'pizza')).toBe('Oak table, centred, in a pizza box');
+    expect(lookName(oak)).toBe('Oak table, centred');
   });
 });

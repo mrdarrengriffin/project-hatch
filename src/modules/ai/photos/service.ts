@@ -1,6 +1,6 @@
 import { and, eq, gt, inArray, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm';
 import { env } from 'cloudflare:workers';
-import { aiGenerations, items, type AiGenerationStatus } from '~/db/schema';
+import { aiGenerations, categories, items, type AiGenerationStatus } from '~/db/schema';
 import type { Ctx } from '~/server/context';
 import type { Db } from '~/server/db';
 import { AppError, notFound } from '~/server/errors';
@@ -12,7 +12,7 @@ import { checkAiAllowance, aiFeature } from '../service';
 import { findModel, type AiModel } from '../catalogue';
 import { fetchResultImage, requestCost, runModel } from '../gateway';
 import { CHECK_MODEL, imageSize, parseCheck, planFor } from './check';
-import { FRAMING_IDS, LOOK_IDS, lookName, usableLook, type PhotoLook } from './looks';
+import { CONTAINER_IDS, FRAMING_IDS, LOOK_IDS, lookName, usableLook, type ContainerId, type PhotoLook } from './looks';
 import { CLOSEUP_PROMPT, scenePrompt, studioPrompt } from './prompts';
 import { answerText } from '../translate/prompt';
 import { checkInput, dataUri, editInput, findImage } from './requests';
@@ -81,7 +81,7 @@ function aiPhoto(gen: AiGeneration, item: Dish): AiPhoto {
     url: imageUrl(gen.resultKey)!,
     finished: gen.finished,
     finish: { studio, transparent: studio && !!findModel('image-edit', gen.model)?.transparent, noBackground: gen.look === 'none' },
-    look: known ? lookName({ look: gen.look!, framing: gen.framing! }) : null,
+    look: known ? lookName({ look: gen.look!, framing: gen.framing! }, gen.prompt !== 'closeup' && gen.container && CONTAINER_IDS.includes(gen.container) ? gen.container : 'same') : null,
     notes: gen.message?.split('\n') ?? [],
     compare: gen.repaired && !gen.decidedAt,
     onMenu: item.imageKey === gen.resultKey,
@@ -110,6 +110,21 @@ export async function saveMenuLook(ctx: Ctx, chosen: PhotoLook): Promise<void> {
   const model = await aiFeature(ctx, FEATURE);
   if (!model) throw new AppError('AI photos aren’t turned on for this business.', 'forbidden');
   await saveOverrides(ctx, photoSettings, 'account', ctx.tenantId, { ...usableLook(chosen, model) });
+}
+
+/** What each category's dishes are shown in (D87). Photos already made keep theirs. */
+export async function saveCategoryContainers(ctx: Ctx, chosen: { id: string; container: ContainerId }[]): Promise<void> {
+  if (!(await aiFeature(ctx, FEATURE))) throw new AppError('AI photos aren’t turned on for this business.', 'forbidden');
+  const updates = chosen.map(({ id, container }) =>
+    ctx.db.update(categories).set({ photoContainer: container === 'same' ? null : container }).where(and(eq(categories.tenantId, ctx.tenantId), eq(categories.id, id))),
+  );
+  if (updates.length) await ctx.db.batch(updates as [(typeof updates)[number], ...typeof updates]);
+}
+
+/** Its category's choice, or as photographed. */
+export async function containerFor(ctx: Ctx, item: Pick<Item, 'categoryId'>): Promise<ContainerId> {
+  const cat = item.categoryId ? await ctx.db.query.categories.findFirst({ where: and(eq(categories.tenantId, ctx.tenantId), eq(categories.id, item.categoryId)) }) : null;
+  return cat?.photoContainer && CONTAINER_IDS.includes(cat.photoContainer) ? cat.photoContainer : 'same';
 }
 
 /** Where each of these dishes stands: its AI photo, one being made, or why the last try failed (for a day). */
@@ -151,9 +166,9 @@ export async function aiSlot(ctx: Ctx, itemId: string): Promise<AiSlot> {
 
 /**
  * Enhance an item's photo, in the menu's look or `just` for this dish: always from the staff's own photo, never an
- * enhanced one. A dish has one AI photo at a time, so staff discard it before making another. The menu doesn't change.
+ * enhanced one. It's shown in what its category is served in, unless `servedIn` says otherwise. A dish has one AI photo at a time, so staff discard it before making another. The menu doesn't change.
  */
-export async function enhanceItemPhoto(ctx: Ctx, itemId: string, just?: PhotoLook): Promise<EnhanceResult> {
+export async function enhanceItemPhoto(ctx: Ctx, itemId: string, just?: PhotoLook, servedIn?: ContainerId): Promise<EnhanceResult> {
   const model = await aiFeature(ctx, FEATURE);
   if (!model) throw new AppError('AI photos aren’t turned on for this business.', 'forbidden');
   const item = await getItem(ctx, itemId);
@@ -171,11 +186,12 @@ export async function enhanceItemPhoto(ctx: Ctx, itemId: string, just?: PhotoLoo
   const image = dataUri(bytes, IMAGE_CONTENT_TYPES[type]);
 
   const wanted = just ? usableLook(just, model) : await menuLook(ctx, model);
+  const container = servedIn ?? (await containerFor(ctx, item));
 
   // Noted before anything is paid for, so every page knows it's on its way (and it can't be asked for twice).
   const [run] = await ctx.db
     .insert(aiGenerations)
-    .values({ tenantId: ctx.tenantId, feature: FEATURE, model: model.id, subject: 'item', subjectId: item.id, sourceKey, status: 'making', look: wanted.look, framing: wanted.framing })
+    .values({ tenantId: ctx.tenantId, feature: FEATURE, model: model.id, subject: 'item', subjectId: item.id, sourceKey, status: 'making', look: wanted.look, framing: wanted.framing, container })
     .returning({ id: aiGenerations.id });
   const id = run!.id;
   const record = (status: AiGenerationStatus, fields: Partial<typeof aiGenerations.$inferInsert>) =>
@@ -187,7 +203,7 @@ export async function enhanceItemPhoto(ctx: Ctx, itemId: string, just?: PhotoLoo
   if (check?.logId) logIds.push(check.logId);
   const answer = check ? parseCheck(answerText(check.result)) : null;
   if (check && !answer) log.warn('AI: photo check gave no usable answer', { reply: JSON.stringify(check.result).slice(0, 300) });
-  const plan = planFor(imageSize(bytes, type), answer, wanted);
+  const plan = planFor(imageSize(bytes, type), answer, wanted, container);
   if ('refused' in plan) {
     await record('refused', { message: plan.refused, logIds });
     return { refused: plan.refused };
@@ -196,7 +212,7 @@ export async function enhanceItemPhoto(ctx: Ctx, itemId: string, just?: PhotoLoo
   const transparent = model.transparent && plan.prompt === 'studio';
   const { framing, faults, notes } = plan;
   const repaired = faults.missing !== null;
-  const prompt = plan.prompt === 'closeup' ? CLOSEUP_PROMPT : plan.prompt === 'studio' ? studioPrompt(transparent) : scenePrompt({ look: wanted.look, framing }, faults);
+  const prompt = plan.prompt === 'closeup' ? CLOSEUP_PROMPT : plan.prompt === 'studio' ? studioPrompt(transparent, container) : scenePrompt({ look: wanted.look, framing }, faults, container);
   let resultKey: string;
   try {
     const run = await runModel(model.gateway, editInput(model, image, prompt, transparent));

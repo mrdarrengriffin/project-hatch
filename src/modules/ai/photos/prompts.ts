@@ -1,4 +1,4 @@
-import type { FramingId, LookId, PhotoLook } from './looks';
+import type { ContainerId, FramingId, LookId, PhotoLook } from './looks';
 
 /**
  * The menu photo prompts, as tested in `docs/ai-photos.md` (change them there first, with a test round). The
@@ -11,7 +11,7 @@ const WHITE =
 const TRANSPARENT =
   'remove the background surface completely. Return the food, its container and any sauce drops or crumbs from the original that sit beside it on a fully transparent background, with clean, crisp edges and no shadow, halo or white fringe.';
 
-export const studioPrompt = (transparent: boolean) => `Edit this photo into a professional commercial menu photograph of the same meal, in the style of a big fast-food chain's menu board: clean, bright, appetising and true to the product.
+const cutOut = (transparent: boolean) => `Edit this photo into a professional commercial menu photograph of the same meal, in the style of a big fast-food chain's menu board: clean, bright, appetising and true to the product.
 
 PRESERVE exactly, do not change:
 - The food: the same items, portion size, quantity, ingredients, toppings and sauces, in the same places. Do not add, remove, swap, rearrange or "improve" any food. No extra sauce, drizzle, garnish, herbs, seeds, cheese or condiments.
@@ -31,6 +31,19 @@ CHANGE only:
 
 The result must look like a real photograph of this exact meal as a customer would receive it. Photorealistic.`;
 
+/** White or no background, with the food as photographed or moved into another container. */
+export const studioPrompt = (transparent: boolean, servedIn: ContainerId = 'same') =>
+  servedIn === 'same'
+    ? cutOut(transparent)
+    : [
+        moved(servedIn),
+        `BACKGROUND: ${transparent ? TRANSPARENT : WHITE}`,
+        'Bright, even studio light, neutral white balance, natural detail. Centred in a square frame, filling about 80% of the width, nothing cut off. It looks like a real photograph.',
+        hasLid(servedIn) && WHOLE_LID,
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+
 export const CLOSEUP_PROMPT = `Improve this close-up food photo for a restaurant menu, keeping it a close-up.
 
 PRESERVE exactly, do not change:
@@ -48,6 +61,29 @@ The result must look like a real photograph of this exact dish. Photorealistic.`
 
 const KEEP =
   'Relight and re-photograph this exact meal as a professional menu photo: the same food in the same container, in a new setting, under new studio light.\n\nKEEP THE MEAL IDENTICAL. Every ingredient, topping and sauce stays in the same amount, position, shape, colour and proportion, and the container is filled to the same level. Loose sauce drops and crumbs beside the food stay where they are, with no new ones. The container and any paper keep their material, colour, pattern and size: a kraft paper bowl stays a kraft paper bowl, a card tray stays a card tray, a white foam box stays a white foam box. Food that has no container rests directly on the surface. Anything packed inside the container with the food, such as a sauce sachet or a pot, stays where it is and still covers what is under it. Everything outside the container is gone: hands, worktop, cutlery, receipts and other dishes.';
+
+// ---------- Moved into another container (#15, D87), tested in `docs/ai-photos.md` ----------
+
+const BOXES: Record<Exclude<ContainerId, 'same'>, string> = {
+  plate: 'a plain, round, white ceramic plate with a narrow rim, a little wider than the food',
+  takeaway: 'an open takeaway box made of plain brown kraft card, with folded card sides and its lid hinged fully back behind the food',
+  foam: 'an open white polystyrene clamshell box, softly rounded and matt, with its lid hinged fully back behind the food',
+  pizza: 'an open, square pizza box made of plain brown corrugated card, just larger than the pizza, with its lid hinged fully back behind the pizza',
+};
+const hasLid = (c: ContainerId) => c !== 'same' && c !== 'plate';
+
+/** In place of `KEEP`: the food stays, what it's in changes. Without the portion part, models filled the new box up. */
+const moved = (c: Exclude<ContainerId, 'same'>) => `Re-photograph this exact meal as a professional menu photo: the same food, moved into a different container, in a new setting, under new studio light.
+
+KEEP THE FOOD IDENTICAL. It is the same portion lifted across in one piece: every ingredient, topping and sauce stays in the same amount, position, shape, colour and proportion, the same number of pieces and layers, cut or whole exactly as in the original. Nothing is added to fill the space: no extra garnish, side, dip, salad or sauce. Sauce lying under or around the food comes with it, in the same amount.
+
+THE PORTION DOES NOT GROW. Show only the food that can be seen in the original, in the same heap with the same outline: count the pieces and keep that number, with no more cheese, herbs or topping than before. If the new container has room to spare, its bare base shows around the food. Runny sauce stays a small, shallow pool close around the food, no wider than in the original, and never spreads to the container's sides.
+
+NEW CONTAINER, the only thing about the meal that changes. The food is now in ${BOXES[c]}. The original plate, bowl, basket, board and paper are gone completely. The container is the right real-life size for this portion, so the food looks neither lost nor squashed in it. The food rests on its base with real weight and contact, its lower edge partly hidden by any sides, exactly as if it had just been served in it. The food is still clearly the subject, with its best side in full view. The container is brand new, clean, empty apart from this food, and completely plain: no printing, words, logo, sticker, pattern or liner paper. Everything outside it is gone: hands, worktop, cutlery, receipts, loose ingredients and other dishes.`;
+
+/** Last, for boxes: lids were cut off at the top until this was said. */
+const WHOLE_LID =
+  'THE WHOLE BOX IS IN THE PICTURE. The open lid counts as part of the dish. Step the camera back until every corner of the box and of its lid is inside the frame, with clear space on all four sides, even though the food then looks smaller. The lid never touches or runs off the edge of the picture.';
 
 const LIGHT =
   'NEW LIGHT, clearly different from the original at a glance. The flat overhead light, its reflections, its shadows and its colour cast are gone. One broad, soft, bright light comes from behind and to the left of the dish, at 10 o\'clock, about 45 degrees up. It skims across the food, so the left and top of every piece is bright and fresh, and texture and layers stand out, shading gently towards the right. The shadow side is lifted to about half the brightness, so every ingredient can be seen. Sauces and glazes carry soft, broad highlights; bread and fried coatings stay matt. The light is smooth and even across the background. White balance is neutral, about 5500K: whites are clean, greens fresh, meat and sauces their true colour. The exposure is bright and airy, with detail kept in pale packaging and in dark sauce. Only the effect of the light is seen: the picture shows the dish and its setting, never the lighting equipment.';
@@ -101,13 +137,14 @@ export interface PhotoFaults {
 }
 
 /** The prompt for a scene: what stays, the light, any fault to put right, the scene, the framing, the finish. */
-export function scenePrompt({ look, framing }: PhotoLook, faults: PhotoFaults): string {
+export function scenePrompt({ look, framing }: PhotoLook, faults: PhotoFaults, servedIn: ContainerId = 'same'): string {
   if (look === 'white' || look === 'none') throw new Error(`${look} is a cut-out, not a scene`);
+  if (framing === 'low' && servedIn !== 'same') throw new Error('Looking up is only for food as photographed');
   const faulty = [faults.blankWhite && CUT_OUT, faults.missing && repair(faults.missing), faults.soft && SOFT];
   const parts =
     framing === 'low'
       ? [LOW.camera, LOW.keep, ...faulty, SCENES[look], LOW.table, `${LIGHT} ${LOW.light}`, LOW.finish]
-      : [KEEP, LIGHT, ...faulty, SCENES[look], COMPOSITIONS[framing], CAMERA];
+      : [servedIn === 'same' ? KEEP : moved(servedIn), LIGHT, ...faulty, SCENES[look], COMPOSITIONS[framing], CAMERA, hasLid(servedIn) && WHOLE_LID];
   return parts.filter(Boolean).join('\n\n');
 }
 

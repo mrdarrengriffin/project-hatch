@@ -46,7 +46,7 @@ One feature at a time, in this order (agreed 2026-12-18). New ideas join the end
 5. **Receipt preview** (#53, D79): built 2026-12-23, for the owner to try. Left: compare it with a real print.
 6. **Device status live, and notifications** (#45, D80, D82): built 2026-12-23 (admin log, kitchen display cards and
     list, sounds, device bar), for the owner to try.
-7. **AI photos: looks and framings** (#15, D81): built 2026-12-23, for the owner to try. Left: photos for options, and
+7. **AI photos: looks, framings and what it's served in** (#15, D81, D87): built 2026-12-23, for the owner to try. Left: photos for options, and
     choosing what a dish is served in (a plate, a takeaway box, an open pizza box).
 8. **Kiosk and kitchen display in one browser** (#56, D84): built 2026-12-23, for the owner to try. Later: a side-by-side
     demo page.
@@ -56,6 +56,7 @@ One feature at a time, in this order (agreed 2026-12-18). New ideas join the end
     Spec in `docs/time-slots.md`; designs chosen in the lab, building started 2026-12-23 (rules, booking and settings done).
 11. **Order tracker** (#59): follow an order, cancel in time, a collection reminder. The page and cancelling come with #58.
 12. **Suggest extras before paying** (#60): "Add a drink?" when the order has none, on the kiosk and phone. Lab first.
+13. **Analytics** (#61): what's popular and how it's changing, for owners and the Console, perhaps with an AI summary. Lab first.
 
 (#40, then #53, #45, #15: order agreed with the owner 2026-12-23.)
 

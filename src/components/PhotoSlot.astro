@@ -63,14 +63,14 @@ const { item, state } = Astro.props;
 <script>
   import { actions } from 'astro:actions';
   import { finishAiPhoto, makeAiPhoto, waitForAiPhoto, type PhotoSlotElement } from '~/client/enhance-photo';
-  import type { PhotoLook } from '~/modules/ai/photos/looks';
+  import type { ContainerId, PhotoLook } from '~/modules/ai/photos/looks';
   import type { AiPhoto, AiSlot } from '~/modules/ai/photos/service';
 
   const MAKING = 'Enhancing… this can take up to a minute.';
 
   /**
    * Tells the page around it: `slot-working` while a photo is being made, `slot-change` (with the photo customers see)
-   * after anything changed. `data-just` on it is the look for this dish alone.
+   * after anything changed. `data-just` on it is the look for this dish alone, `data-container` what to show it in.
    */
   class PhotoSlot extends HTMLElement implements PhotoSlotElement {
     #ai: AiPhoto | null = null;
@@ -108,7 +108,7 @@ const { item, state } = Astro.props;
 
     enhance() {
       const just: PhotoLook | undefined = this.dataset.just ? JSON.parse(this.dataset.just) : undefined;
-      return this.#make(MAKING, () => makeAiPhoto(this.#item, just));
+      return this.#make(MAKING, () => makeAiPhoto(this.#item, just, this.dataset.container as ContainerId | undefined));
     }
 
     get #item() {

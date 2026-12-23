@@ -1,5 +1,5 @@
 import type { ImageType } from '~/server/media/images';
-import { framingFor, lookById, lookName, type DishView, type FramingId, type PhotoLook } from './looks';
+import { framingFor, lookById, lookName, type ContainerId, type DishView, type FramingId, type PhotoLook } from './looks';
 import type { PhotoFaults } from './prompts';
 
 /**
@@ -76,7 +76,7 @@ export type PhotoPlan =
     };
 
 /** What to do with a photo, given its size, the look asked for and the check (null when it failed: carry on as normal). */
-export function planFor(size: { width: number; height: number } | null, check: PhotoCheck | null, wanted: PhotoLook): PhotoPlan {
+export function planFor(size: { width: number; height: number } | null, check: PhotoCheck | null, wanted: PhotoLook, servedIn: ContainerId = 'same'): PhotoPlan {
   if (size && Math.min(size.width, size.height) < MIN_PHOTO_SIDE) {
     return { refused: 'This photo is quite small, so the result would look smudgy. A larger photo will give a much better result.' };
   }
@@ -90,11 +90,11 @@ export function planFor(size: { width: number; height: number } | null, check: P
       prompt: 'closeup',
       framing: wanted.framing,
       faults: none,
-      notes: [`The food runs off the edge of this photo, so it’s been tidied up as a close-up. For “${lookName(wanted)}”, take one with the whole dish in it.`],
+      notes: [`The food runs off the edge of this photo, so it’s been tidied up as a close-up. For “${lookName(wanted, servedIn)}”, take one with the whole dish in it.`],
     };
   }
   if (lookById(wanted.look).cutout) return { prompt: 'studio', framing: wanted.framing, faults: none, notes: [] };
-  const { framing, why } = framingFor(wanted.framing, check);
+  const { framing, why } = framingFor(wanted.framing, check, servedIn);
   const faults: PhotoFaults = { blankWhite: check?.blankWhite ?? false, soft: check?.soft === 'slightly', missing: check?.missing ?? null };
   return { prompt: 'scene', framing, faults, notes: why ? [why] : [] };
 }

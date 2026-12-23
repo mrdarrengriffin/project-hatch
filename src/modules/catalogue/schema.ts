@@ -1,3 +1,4 @@
+import type { ContainerId } from '../ai/photos/looks';
 import type { ExtraDiet } from './diet';
 import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { bool, id, sort, tenantId, timestamp } from '../../db/columns';
@@ -17,6 +18,8 @@ export const categories = sqliteTable(
     tenantId: tenantId().references(() => tenants.id),
     name: text('name').notNull(),
     sort: sort(),
+    /** What new AI photos of its dishes are shown in (D87); null is as photographed. */
+    photoContainer: text('photo_container').$type<ContainerId>(),
   },
   (t) => [index('categories_tenant_idx').on(t.tenantId)],
 );
