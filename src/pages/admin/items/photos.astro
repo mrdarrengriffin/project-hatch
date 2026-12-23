@@ -13,7 +13,7 @@ import { FEATURE as AI_PHOTOS, menuLook } from '~/modules/ai/photos/service';
 
 /**
  * Menu photos (issue #11, #15): the look for the whole menu, then every item whose photo hasn't been enhanced yet (or
- * all of them, to change the look), one after another; staff use or keep each result as it arrives. Only there when the Console has AI photos on for the business.
+ * all of them, to change the look), one at a time or all in turn; staff use or keep each result as it arrives. Only there when the Console has AI photos on for the business.
  */
 const { redirect, problem } = afterActions(Astro, [[actions.menu.saveLook, 'saved', () => '/admin/items/photos']]);
 if (redirect) return Astro.redirect(redirect);
@@ -38,7 +38,7 @@ const items = all ? withPhoto : withPhoto.filter((i) => !i.originalImageKey);
   </form>
   <h2>Enhance your photos</h2>
   <p class="muted">
-    Each photo is made in your saved look (<b>{lookName(look)}</b>), one at a time. For each one,
+    Choose <strong>Enhance</strong> on the photos you want. They’re made in your saved look (<b>{lookName(look)}</b>). For each one,
     choose <strong>Use this photo</strong> or <strong>Keep my photo</strong>. Nothing changes on the menu until you
     choose, and your own photos are always kept.
   </p>
@@ -48,21 +48,29 @@ const items = all ? withPhoto : withPhoto.filter((i) => !i.originalImageKey);
     ) : (
       <photo-batch>
         {done > 0 && <p class="muted">{all ? <>Including {done} already enhanced. <a href="/admin/items/photos">Only the new ones</a></> : <>{done} already enhanced, not included. <a href="?all">Include them</a></>}</p>}
-        <p class="row">
-          <button type="button" class="btn btn-primary" data-start>Enhance {items.length} {items.length === 1 ? 'photo' : 'photos'}</button>
-          <button type="button" class="btn" data-stop hidden>Stop after this one</button>
-          <span class="muted" data-status role="status"></span>
-        </p>
+        {items.length > 1 && (
+          <p class="row">
+            <button type="button" class="btn" data-start>Enhance all {items.length}</button>
+            <span class="row" data-sure hidden>
+              <span>Make <b data-count>{items.length}</b> new photos, one after another?</span>
+              <button type="button" class="btn btn-primary" data-yes>Yes, make them all</button>
+              <button type="button" class="btn" data-no>Cancel</button>
+            </span>
+            <button type="button" class="btn" data-stop hidden>Stop after this one</button>
+            <span class="muted" data-status role="status"></span>
+          </p>
+        )}
         <div class="cards">
           {items.map((i) => (
             <article class="panel card" data-item={i.id}>
               <h2>{i.name}</h2>
               <div class="pair">
                 <figure><img src={imageUrl(i.originalImageKey ?? i.imageKey)} alt={`${i.name}: your photo`} /><figcaption>Your photo</figcaption></figure>
-                <figure><img data-after alt={`${i.name}: enhanced`} hidden /><span class="muted" data-note>Waiting</span><figcaption>Enhanced</figcaption></figure>
+                <figure><img data-after alt={`${i.name}: enhanced`} hidden /><span class="muted" data-note>Not made yet</span><figcaption>Enhanced</figcaption></figure>
               </div>
               <p class="muted small mb-0" data-says hidden></p>
               <label class="repair" data-repair hidden><input type="checkbox" /> <span>Part of the food was missing, so it’s been filled in as a guess. I’ve compared the two and the food is right.</span></label>
+              <p class="row" data-make><button type="button" class="btn btn-primary small" data-one aria-label={`Enhance ${i.name}`}>Enhance</button></p>
               <p class="row" data-choose hidden>
                 <button type="button" class="btn btn-primary small" data-use>Use this photo</button>
                 <button type="button" class="btn small" data-keep>Keep my photo</button>
@@ -90,38 +98,59 @@ const items = all ? withPhoto : withPhoto.filter((i) => !i.originalImageKey);
   .pair img, .pair [data-note] { width: 100%; aspect-ratio: 1; object-fit: contain; background: #fff; border: 1px solid var(--line); border-radius: .5rem; }
   .pair img.clear { background: repeating-conic-gradient(#e2e2e2 0 25%, #fff 0 50%) 0 0 / 20px 20px; }
   .pair [data-note] { display: grid; place-items: center; padding: .5rem; text-align: center; font-size: .8rem; line-height: 1.3; }
-  .pair img[hidden], .pair [data-note][hidden], [data-choose][hidden], [data-stop][hidden] { display: none; }
+  .pair img[hidden], .pair [data-note][hidden], [data-choose][hidden], [data-make][hidden], [data-sure][hidden], [data-start][hidden], [data-stop][hidden] { display: none; }
   .pair figcaption { text-align: center; }
 </style>
 
 <script>
   import { discardEnhanced, enhanceItem, useEnhanced } from '~/client/enhance-photo';
 
-  /** Enhances the cards one after another; each card's buttons work while the next one is being made. */
+  /** Enhances one card, or all of them in turn; only one is made at a time, and cards can be decided on meanwhile. */
   class PhotoBatch extends HTMLElement {
     #stop = false;
 
     connectedCallback() {
-      const start = this.querySelector<HTMLButtonElement>('[data-start]')!;
+      const cards = [...this.querySelectorAll<HTMLElement>('[data-item]')];
+      for (const card of cards)
+        card.querySelector('[data-one]')!.addEventListener('click', async () => {
+          this.#working(true);
+          await this.#enhance(card);
+          this.#working(false);
+        });
+
+      const start = this.querySelector<HTMLButtonElement>('[data-start]');
+      if (!start) return;
+      const sure = this.querySelector<HTMLElement>('[data-sure]')!;
       const stop = this.querySelector<HTMLButtonElement>('[data-stop]')!;
       const status = this.querySelector('[data-status]')!;
-      start.addEventListener('click', async () => {
-        // Results wait here for a choice: the admin's live reload mustn't throw them away (AdminShell).
-        this.dataset.busy = '';
-        start.hidden = true;
+      const left = () => cards.filter((c) => !c.dataset.done);
+      // Every photo costs money to make, so all of them is asked about first.
+      const ask = (on: boolean) => ((sure.hidden = !on), (start.hidden = on));
+      start.addEventListener('click', () => {
+        if (!left().length) return void (status.textContent = 'Every photo here has been made.');
+        this.querySelector('[data-count]')!.textContent = String(left().length);
+        status.textContent = '';
+        ask(true);
+      });
+      this.querySelector('[data-no]')!.addEventListener('click', () => ask(false));
+      this.querySelector('[data-yes]')!.addEventListener('click', async () => {
+        sure.hidden = true;
         stop.hidden = false;
         this.#stop = false;
-        const cards = [...this.querySelectorAll<HTMLElement>('[data-item]')].filter((c) => !c.dataset.done);
-        for (const [n, card] of cards.entries()) {
+        this.#working(true);
+        const todo = left();
+        for (const [n, card] of todo.entries()) {
           if (this.#stop) break;
-          status.textContent = `Enhancing ${n + 1} of ${cards.length}…`;
+          status.textContent = `Enhancing ${n + 1} of ${todo.length}…`;
           await this.#enhance(card);
         }
-        status.textContent = this.#stop ? 'Stopped.' : 'All done. Choose a photo for each item.';
+        this.#working(false);
         stop.hidden = true;
+        const rest = left().length;
+        status.textContent = rest ? 'Stopped.' : 'All done. Choose a photo for each item.';
         // Stopped part way: the rest can be carried on with.
-        start.hidden = !this.#stop;
-        start.textContent = 'Carry on';
+        start.hidden = !rest;
+        start.textContent = `Enhance the other ${rest}`;
       });
       stop.addEventListener('click', () => {
         this.#stop = true;
@@ -130,48 +159,56 @@ const items = all ? withPhoto : withPhoto.filter((i) => !i.originalImageKey);
       });
     }
 
+    #working(on: boolean) {
+      // Results wait here for a choice: the admin's live reload mustn't throw them away (AdminShell).
+      this.dataset.busy = '';
+      for (const b of this.querySelectorAll<HTMLButtonElement>('[data-one], [data-start], [data-yes]')) b.disabled = on;
+    }
+
     async #enhance(card: HTMLElement) {
-      const note = card.querySelector<HTMLElement>('[data-note]')!;
-      const after = card.querySelector<HTMLImageElement>('[data-after]')!;
-      const choose = card.querySelector<HTMLElement>('[data-choose]')!;
+      const $ = <T extends HTMLElement = HTMLElement>(sel: string) => card.querySelector<T>(sel)!;
+      const [note, after, choose, make, says, repair] = [$('[data-note]'), $<HTMLImageElement>('[data-after]'), $('[data-choose]'), $('[data-make]'), $('[data-says]'), $('[data-repair]')];
+      const again = (label: string) => ((make.hidden = false), ($('[data-one]').textContent = label));
+      card.querySelector('.field-error')?.remove();
+      make.hidden = true;
       note.textContent = 'Enhancing…';
       const result = await enhanceItem(card.dataset.item!);
       card.dataset.done = '1';
       if (typeof result === 'string') {
         note.textContent = result;
-        return;
+        return again('Try again');
       }
       after.src = result.after;
       after.classList.toggle('clear', result.look.look === 'none');
-      after.hidden = false;
-      note.hidden = true;
-      choose.hidden = false;
-      const says = card.querySelector<HTMLElement>('[data-says]')!;
       says.textContent = result.notes.join(' ');
       says.hidden = !result.notes.length;
-      const [use, keep] = choose.querySelectorAll('button');
-      const repair = card.querySelector<HTMLElement>('[data-repair]')!;
+      after.hidden = choose.hidden = false;
+      note.hidden = true;
+      const [use, keep] = [$<HTMLButtonElement>('[data-use]'), $<HTMLButtonElement>('[data-keep]')];
       const compared = repair.querySelector('input')!;
       repair.hidden = !result.repaired;
-      use!.disabled = result.repaired;
-      compared.addEventListener('change', () => (use!.disabled = !compared.checked));
-      use!.addEventListener('click', async () => {
-        use!.disabled = keep!.disabled = true;
+      compared.checked = keep.disabled = false;
+      use.disabled = result.repaired;
+      // Set, not added: a card can be made more than once.
+      compared.onchange = () => (use.disabled = !compared.checked);
+      use.onclick = async () => {
+        use.disabled = keep.disabled = true;
         const error = await useEnhanced(result, compared.checked);
         if (error) {
-          use!.disabled = keep!.disabled = false;
+          use.disabled = keep.disabled = false;
           return alertIn(card, error);
         }
         choose.hidden = repair.hidden = true;
         after.parentElement!.querySelector('figcaption')!.textContent = 'Now on the menu';
-      });
-      keep!.addEventListener('click', async () => {
-        use!.disabled = keep!.disabled = true;
+      };
+      keep.onclick = async () => {
+        use.disabled = keep.disabled = true;
         await discardEnhanced(result);
         choose.hidden = after.hidden = repair.hidden = says.hidden = true;
         note.hidden = false;
         note.textContent = 'Kept your photo';
-      });
+        again('Enhance again');
+      };
     }
   }
 

@@ -1055,6 +1055,8 @@ Agreed 2026-12-23 (#15; lab option A, then a paid test: `docs/ai-photos.md`, "Lo
   Front on isn't for food inside a box. Those are centred, and staff are told why.
 - **A repaired cut-out is a guess**, so staff must tick that they've compared the two before using it; the server checks.
 - **Example photos are our own** (public domain), never a business's.
+- **Every photo made costs money**, so Menu photos has a button on each one; doing them all is a second choice that says how
+  many it will make and asks first (owner, 2026-12-23).
 
 ### D82. Kitchen display: recorded sounds, and a device bar
 Agreed 2026-12-23 (#45, from the labs).
