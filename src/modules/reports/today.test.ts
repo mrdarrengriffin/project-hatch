@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayFigures, percentChange, weekBefore } from './today';
+import { dayFigures, kitchenGotIt, percentChange, weekBefore } from './today';
 
 // 19 Dec 2026 is winter: London time is UTC.
 const at = (hhmm: string, day = '2026-12-19') => new Date(`${day}T${hhmm}:00Z`);
@@ -26,6 +26,17 @@ describe('dayFigures', () => {
     expect(dayFigures(orders, at('13:00')).count).toBe(2);
     expect(dayFigures(orders, at('23:00')).count).toBe(4);
     expect(dayFigures(orders, at('01:00', '2026-12-20')).count).toBe(5);
+  });
+});
+
+describe('kitchenGotIt', () => {
+  it('counts a booked order from when it joins the queue, and any other from when it was placed (#58)', () => {
+    const placedAt = at('10:00'), createdAt = at('09:58');
+    expect(kitchenGotIt({ queueAt: null, placedAt, createdAt })).toEqual(placedAt);
+    expect(kitchenGotIt({ queueAt: at('17:45'), placedAt, createdAt })).toEqual(at('17:45'));
+    // Booked for the soonest time, whose start had already come.
+    expect(kitchenGotIt({ queueAt: at('09:45'), placedAt, createdAt })).toEqual(placedAt);
+    expect(kitchenGotIt({ queueAt: null, placedAt: null, createdAt })).toEqual(createdAt);
   });
 });
 

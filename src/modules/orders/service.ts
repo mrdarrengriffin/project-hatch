@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNotNull, lt, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, lt, ne, or, sql, type SQL } from 'drizzle-orm';
 import { inChunks, insertParts } from '~/server/chunks';
 import type { BatchItem } from 'drizzle-orm/batch';
 import {
@@ -336,6 +336,10 @@ export interface OrderFilters {
   brandId?: string | null;
   date?: string | null;
   state?: PaymentState | null;
+  /** Only those booked for later: not in the kitchen's queue yet (#58). */
+  upcoming?: boolean;
+  /** Soonest collection first, then those without a time; else newest first. */
+  byCollection?: boolean;
 }
 
 export async function listOrders(ctx: Ctx, f: OrderFilters, limit = 200) {
@@ -344,12 +348,13 @@ export async function listOrders(ctx: Ctx, f: OrderFilters, limit = 200) {
   if (f.date) where.push(eq(orders.businessDate, f.date));
   if (f.state) where.push(eq(orders.paymentState, f.state));
   else where.push(or(inArray(orders.paymentState, [...KITCHEN_STATES, 'voided']))!);
+  if (f.upcoming) where.push(gt(orders.queueAt, new Date()), ne(orders.paymentState, 'voided'));
   return ctx.db
     .select({ order: orders, status: orderStatuses })
     .from(orders)
     .leftJoin(orderStatuses, eq(orders.statusId, orderStatuses.id))
     .where(and(...where))
-    .orderBy(desc(orders.createdAt))
+    .orderBy(...(f.byCollection ? [sql`${orders.collectAt} IS NULL`, asc(orders.collectAt)] : []), desc(orders.createdAt))
     .limit(limit);
 }
 

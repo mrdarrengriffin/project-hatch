@@ -15,8 +15,8 @@ import { touchDevice, type Device } from '~/modules/devices/service';
 import { notifyTruck } from '~/modules/live/notify';
 import { getTicket, PLACED_STATES } from '~/modules/orders/service';
 import { getOverrides, getSettings, saveOverrides } from '~/modules/settings/service';
-import { kdsSettings, printingSettings } from '~/modules/settings/groups';
-import { claimSlip, fullTestPage, orderReceipt, testSlip } from './receipt';
+import { kdsSettings, printingSettings, slotSettings } from '~/modules/settings/groups';
+import { claimSlip, fullTestPage, collectLines, orderReceipt, testSlip } from './receipt';
 import { reportProblem } from '~/modules/problems/service';
 
 export type PrintJob = typeof printJobs.$inferSelect;
@@ -263,7 +263,11 @@ async function receiptFor(ctx: Ctx, orderId: string, device?: Device): Promise<{
   const brand = await getBrand(ctx, order.brandId);
   const printing = await getSettings(ctx, printingSettings, { brandId: order.brandId, deviceId: device?.id });
   const kds = await getSettings(ctx, kdsSettings, { brandId: order.brandId });
-  const [codes, paid] = await Promise.all([printing.printSku ? skusOf(ctx, lines.map((l) => l.variationId)) : null, paidWith(ctx, order.id)]);
+  const [codes, paid, times] = await Promise.all([
+    printing.printSku ? skusOf(ctx, lines.map((l) => l.variationId)) : null,
+    paidWith(ctx, order.id),
+    order.collectAt ? getSettings(ctx, slotSettings) : null,
+  ]);
   const doc = orderReceipt(
     {
       number: order.number,
@@ -274,6 +278,7 @@ async function receiptFor(ctx: Ctx, orderId: string, device?: Device): Promise<{
       channel: channelName(order.channel),
       note: order.note,
       placedAt: order.placedAt,
+      collect: times && collectLines(order.collectAt, order.placedAt, times.showAs, Number(times.lengthMinutes)),
       paymentState: order.paymentState,
       paidWith: paid,
       totalPence: order.totalPence,

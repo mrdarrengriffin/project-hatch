@@ -1,5 +1,9 @@
 ---
 import { slotClock } from '~/modules/slots/label';
+import { isUpcoming } from '~/modules/slots/plan';
+import { collectLines } from '~/modules/printing/receipt';
+import { getSettings } from '~/modules/settings/service';
+import { slotSettings } from '~/modules/settings/groups';
 import { channelName } from '~/modules/orders/channels';
 import { actions } from 'astro:actions';
 import AdminShell from '~/components/AdminShell.astro';
@@ -50,6 +54,8 @@ const refundLabel = (r: (typeof refunds)[number]) => {
   return 'completed';
 };
 const [reasons, refundable, statuses] = await Promise.all([listReasons(ctx), refundableAmount(ctx, order.id), listStatuses(ctx)]);
+const times = order.collectAt ? await getSettings(ctx, slotSettings) : null;
+const collect = times && collectLines(order.collectAt, order.placedAt, times.showAs, Number(times.lengthMinutes));
 const open = PLACED_STATES.includes(order.paymentState);
 const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 const tender: Record<string, string> = { card_terminal: 'Card machine', card_online: 'Card (online)', card_elsewhere: 'Card (other device)', cash: 'Cash' };
@@ -68,6 +74,7 @@ const byKind = (k: string) => reasons.filter((r) => r.kind === k);
       {order.test && <span class="badge text-bg-warning">Test: not in reports</span>}
       <span class="muted"> · {channelName(order.channel)} · {order.businessDate}{order.customerName && ` · ${order.customerName}`}</span>
     </p>
+    {collect && <p class="collect"><strong>Collect {collect.day && `${collect.day}, `}{collect.time}</strong>{isUpcoming(order) && open && <span class="muted"> · joins the kitchen’s queue at {slotClock(order.queueAt!.getTime())}. <a href="/admin/upcoming">Start or move it</a></span>}</p>}
     <table>
       <thead><tr><th>Item</th><th>Qty</th><th>Total</th><th>VAT</th><th>Cost</th></tr></thead>
       <tbody>

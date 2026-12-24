@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { layOut } from '~/providers/printers/document';
-import { fullTestPage, orderReceipt, sampleOrder, testSlip, type ReceiptOptions } from './receipt';
+import { collectLines, fullTestPage, orderReceipt, sampleOrder, testSlip, type ReceiptOptions } from './receipt';
 
 const info = { printerName: 'Counter', brandName: 'Demo Street Food', model: 'Star mC-Print2', columns: 32 };
 const logo = { wide: { width: 576, height: 1, data: '' }, narrow: { width: 384, height: 1, data: '' } };
@@ -31,6 +31,21 @@ describe('the order receipt (#53)', () => {
   const sample = sampleOrder({ brandName: 'Demo Burgers', header: '', footer: '' }, 'paid');
   const lines = (o: Partial<typeof sample> = {}, p: Partial<ReceiptOptions> = {}, columns = 48) =>
     layOut(orderReceipt({ ...sample, ...o }, { ...opts, ...p }), columns).flatMap((b) => ('lines' in b && Array.isArray(b.lines) ? b.lines : []));
+
+  it('says when a booked order is collected, and the day only when it isn’t the day it was ordered (#58)', () => {
+    const at = (iso: string) => new Date(iso);
+    const placed = at('2026-07-10T09:05:00Z');
+    expect(collectLines(null, placed, 'window', 15)).toBeNull();
+    const today = collectLines(at('2026-07-10T17:15:00Z'), placed, 'window', 15);
+    expect(today).toEqual({ time: '18:15 - 18:30', day: null });
+    for (const columns of [48, 32]) {
+      const out = lines({ collect: today, placedAt: placed }, {}, columns);
+      expect(out.slice(1, 4)).toEqual(['Sam', 'COLLECT', '18:15 - 18:30']);
+      expect(out.join(' ')).toMatch(/ordered 10 Jul,? 10:05/);
+    }
+    expect(collectLines(at('2026-07-11T17:15:00Z'), placed, 'time', 15)).toEqual({ time: '18:15', day: 'Sat 11 Jul' });
+    expect(lines().join(' ')).not.toMatch(/COLLECT|ordered/);
+  });
 
   it('prints the header and footer from Business details', () => {
     const out = lines({ header: 'Demo Burgers\n1 Market Square', footer: 'Thanks for visiting!' });

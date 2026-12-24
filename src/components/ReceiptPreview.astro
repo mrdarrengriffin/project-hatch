@@ -6,6 +6,9 @@ import { jsonForScript } from '~/server/json-script';
 import { receiptColumns, receiptLogo } from '~/modules/printing/service';
 import { kdsSettings } from '~/modules/settings/groups';
 import { getSettings } from '~/modules/settings/service';
+import { slotsOn } from '~/modules/slots/offer';
+import { collectLines } from '~/modules/printing/receipt';
+import { fromLondonInput, toLondonInput } from '~/server/time';
 import { currentBrand } from '~/modules/tenancy/service';
 
 /**
@@ -14,8 +17,11 @@ import { currentBrand } from '~/modules/tenancy/service';
  */
 const ctx = ctxFrom(Astro.locals);
 const brand = await currentBrand(ctx);
-const [logo, columns, kds] = await Promise.all([receiptLogo(ctx, brand.id), receiptColumns(ctx, brand.id), getSettings(ctx, kdsSettings, { brandId: brand.id })]);
-const data = { business: { brandName: brand.name, header: brand.receiptHeader, footer: brand.receiptFooter }, logo, columns, showPrices: kds.showPrices };
+const [logo, columns, kds, times] = await Promise.all([receiptLogo(ctx, brand.id), receiptColumns(ctx, brand.id), getSettings(ctx, kdsSettings, { brandId: brand.id }), slotsOn(ctx)]);
+// With time slots on, a sample booked for 6:15pm.
+const sixFifteen = new Date(fromLondonInput(`${toLondonInput(Date.now()).slice(0, 10)}T18:15`)!);
+const collect = times && collectLines(sixFifteen, sixFifteen, times.showAs, Number(times.lengthMinutes));
+const data = { business: { brandName: brand.name, header: brand.receiptHeader, footer: brand.receiptFooter }, logo, columns, showPrices: kds.showPrices, collect };
 ---
 
 <Font cssVariable="--font-roboto-mono" />
@@ -36,10 +42,11 @@ const data = { business: { brandName: brand.name, header: brand.receiptHeader, f
     <div class="receipt-seg" role="group" aria-label="Sample order">
       <button type="button" data-sample="paid" aria-pressed="true">Paid by card</button>
       <button type="button" data-sample="awaiting_payment" aria-pressed="false">To pay</button>
+      {collect && <button type="button" data-sample="booked" aria-pressed="false">Booked</button>}
     </div>
     <div class="receipt-stage"><div class="receipt-paper" data-paper></div></div>
     <p class="receipt-says" data-says></p>
-    <p class="receipt-says">{!logo && <><a href="/admin/settings/business">Add a logo</a> · </>}<a href="/admin/settings/business">Change the header and footer</a>{!kds.showPrices && <> · Prices are off in <a href="/admin/settings/kds">Kitchen display</a></>}</p>
+    <p class="receipt-says">{!logo && <><a href="/admin/settings/business">Add a logo</a> · </>}<a href="/admin/settings/business">Change the header and footer</a>{!kds.showPrices && <> · Prices are off in <a href="/admin/settings/kitchen-display">Kitchen display</a></>}</p>
   </aside>
 </div>
 <script type="application/json" id="receipt-data" set:html={jsonForScript(data)} />
@@ -55,14 +62,15 @@ const data = { business: { brandName: brand.name, header: brand.receiptHeader, f
     logo: { wide: Bitmap; narrow: Bitmap } | null;
     columns: number;
     showPrices: boolean;
+    collect: { time: string } | null;
   };
   const field = (key: string) => root.querySelector<HTMLInputElement>(`[name="printing.${key}"]`);
   const on = (key: string) => !!field(key)?.checked;
   const number = (key: string) => Math.min(5, Math.max(0, Math.round(Number(field(key)?.value) || 0)));
-  let sample: 'paid' | 'awaiting_payment' = 'paid';
+  let sample: 'paid' | 'awaiting_payment' | 'booked' = 'paid';
 
   const draw = receiptPreview(root, data.columns, () =>
-    orderReceipt(sampleOrder(data.business, sample), {
+    orderReceipt(sampleOrder(data.business, sample === 'booked' ? 'awaiting_payment' : sample, sample === 'booked' ? data.collect : null), {
       // The server saves it trimmed, so preview it that way.
       headerTitle: field('headerTitle')?.value.trim() ?? '',
       showPrices: data.showPrices,

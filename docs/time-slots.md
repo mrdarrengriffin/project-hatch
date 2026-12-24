@@ -206,9 +206,19 @@ and the tab.
 - **Opened somewhere else** than booked: a warning with the number. Move brings an order to where the truck is, at its own
   time too. Its food only counts towards that location's times once it's moved.
 
-## Still to decide
-- **A phone number** for orders on a later day, so staff can say if the truck isn't coming? Proposed: yes, for later days
-   only, removed with the name after 30 days.
+### Receipts, orders and figures, as built
+- **Receipt:** COLLECT and the time in large type under the name, with the day when it isn't the day it was ordered. The receipt
+  preview has a Booked sample while time slots are on.
+- **Order list:** a Collect column to sort by, and an Upcoming filter (soonest first). The order's page says when it joins.
+- **Today counts a booked order once the kitchen has it**, not when it was booked, so the hours chart and "than last week" compare
+  like with like. How many are still to come is said underneath.
+- **Cash-up:** an unpaid order booked during an earlier shift that day moves to the shift that opens next, which takes the money.
+  A paid one stays with the shift that took it.
+- **Stock** for today comes off when booked and goes back if the customer cancels.
+
+## Decided for later days
+- **A phone number** on orders for a later day, so staff can say if the truck isn't coming: the owner chooses whether to ask, in
+  Settings (agreed 2026-12-24). Removed with the name after 30 days.
 
 ## Order of work
 1. Lab. **Done 2026-12-23.**
@@ -216,7 +226,7 @@ and the tab.
    days ahead and the two reminder settings appear when those parts are built).
 3. Phone: picker, booking, order page (**built 2026-12-23**, today only).
 4. Kitchen: upcoming, joining the queue, the strip, pause and close, all from the admin too (**built 2026-12-23**, today only).
-5. Receipt (the time on it), admin order list, reports, stock. Waiting time and when it prints are done.
+5. Receipt, admin order list, reports, stock (**built 2026-12-24**, today only).
 6. Reminders (#59): the calendar first, then notifications.
 7. Later days: ordering while shut, locations, the stop switch.
 8. Paying online (#39): the space is held for a few minutes while the customer pays.

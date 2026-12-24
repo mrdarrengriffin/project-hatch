@@ -7,7 +7,8 @@ import { dayStartsAt } from '~/modules/settings/service';
 import { inChunks } from '~/server/chunks';
 import { listOrders } from '~/modules/orders/service';
 import { expectedCash, splitTestOrders, summarise, type ReportRefund, type Summary } from './summarise';
-import { dayFigures, weekBefore, type DayFigures } from './today';
+import { isUpcoming } from '~/modules/slots/plan';
+import { dayFigures, kitchenGotIt, weekBefore, type DayFigures } from './today';
 
 export interface ReportScope {
   brandId?: string | null;
@@ -108,15 +109,18 @@ export interface TodayGlance {
   lastWeek: DayFigures;
   /** Test-mode orders today, left out of every figure (D44). */
   testOrders: number;
+  /** Booked for later today: in the figures once they join the kitchen's queue. */
+  upcoming: number;
 }
 
 export async function todayGlance(ctx: Ctx, brandId: string, date: string, now = new Date()): Promise<TodayGlance> {
   const [todayRows, lastRows] = await Promise.all([listOrders(ctx, { brandId, date }, 2000), listOrders(ctx, { brandId, date: weekBefore(date) }, 2000)]);
   const toDay = (rows: typeof todayRows) => {
     const { real, testOrders } = splitTestOrders(rows.map((r) => ({ ...r, test: r.order.test })));
-    return { orders: real.map((r) => ({ paymentState: r.order.paymentState, totalPence: r.order.totalPence, at: r.order.placedAt ?? r.order.createdAt })), testOrders };
+    return { orders: real.map((r) => ({ paymentState: r.order.paymentState, totalPence: r.order.totalPence, at: kitchenGotIt(r.order) })), testOrders };
   };
-  const t = toDay(todayRows);
+  const later = todayRows.filter((r) => isUpcoming(r.order, now.getTime()));
+  const t = toDay(todayRows.filter((r) => !later.includes(r)));
   const l = toDay(lastRows);
-  return { today: dayFigures(t.orders), lastWeekSoFar: dayFigures(l.orders, now), lastWeek: dayFigures(l.orders), testOrders: t.testOrders };
+  return { today: dayFigures(t.orders), lastWeekSoFar: dayFigures(l.orders, now), lastWeek: dayFigures(l.orders), testOrders: t.testOrders, upcoming: later.filter((r) => !r.order.test && r.order.paymentState !== 'voided').length };
 }

@@ -1,3 +1,4 @@
+import { slotLabel } from '~/modules/slots/label';
 import { toBitmap, type Bitmap, type Block, type PrintDocument } from '~/providers/printers/document';
 
 /**
@@ -15,6 +16,8 @@ export interface ReceiptOrder {
   channel: string;
   note: string;
   placedAt: Date | null;
+  /** When it's collected, for an order booked for a time (#58): "18:15 - 18:30", and the day when it isn't the day it was ordered. */
+  collect?: { time: string; day?: string | null } | null;
   paymentState: string;
   /** How a paid order was paid. */
   paidWith?: 'card' | 'cash' | null;
@@ -56,6 +59,15 @@ function paidBy(o: ReceiptOrder): Block {
   return { type: 'text', text: o.paidWith === 'cash' ? 'Paid in cash' : o.paidWith === 'card' ? 'Paid by card' : 'Paid', align: 'center' };
 }
 
+const day = (d: Date) => d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/London' });
+
+/** The collection time as the owner shows times, for the receipt; null for an order made there and then. */
+export function collectLines(collectAt: Date | null, placedAt: Date | null, showAs: 'window' | 'time', lengthMinutes: number): ReceiptOrder['collect'] {
+  if (!collectAt) return null;
+  // A plain hyphen: printers don't all have the longer dash.
+  return { time: slotLabel(collectAt.getTime(), showAs, lengthMinutes).replace('–', '-'), day: placedAt && day(placedAt) !== day(collectAt) ? day(collectAt) : null };
+}
+
 export function orderReceipt(o: ReceiptOrder, opt: ReceiptOptions): PrintDocument {
   const logo: Block | null = opt.logo ? { type: 'image', image: opt.logo.wide, narrow: opt.logo.narrow } : null;
   const header = o.header?.trim() ?? '';
@@ -67,7 +79,13 @@ export function orderReceipt(o: ReceiptOrder, opt: ReceiptOptions): PrintDocumen
     ...(header ? [{ type: 'text', text: header, align: 'center' } as Block, { type: 'feed' } as Block] : []),
     { type: 'text', text: `${opt.headerTitle} ${o.number ?? ''}`.trim(), align: 'center', bold: true, size: 3 },
     ...(o.customerName ? [{ type: 'text', text: o.customerName, align: 'center', bold: true, size: 2 } as Block] : []),
-    { type: 'text', text: [...from, o.channel, ...(o.placedAt ? [when(o.placedAt)] : [])].join(' · '), align: 'center' },
+    ...(o.collect
+      ? ([
+          { type: 'text', text: o.collect.day ? `COLLECT ${o.collect.day}` : 'COLLECT', align: 'center', bold: true },
+          { type: 'text', text: o.collect.time, align: 'center', bold: true, size: 2 },
+        ] as Block[])
+      : []),
+    { type: 'text', text: [...from, o.channel, ...(o.placedAt ? [`${o.collect ? 'ordered ' : ''}${when(o.placedAt)}`] : [])].join(' · '), align: 'center' },
     { type: 'rule' },
   ];
   for (const l of o.lines) {
@@ -92,13 +110,14 @@ export function orderReceipt(o: ReceiptOrder, opt: ReceiptOptions): PrintDocumen
 }
 
 /** A made-up order for the preview in the receipt settings (#53): a bit of everything a receipt can show. */
-export function sampleOrder(business: { brandName: string; header: string; footer: string }, paymentState: 'paid' | 'awaiting_payment'): ReceiptOrder {
+export function sampleOrder(business: { brandName: string; header: string; footer: string }, paymentState: 'paid' | 'awaiting_payment', collect: ReceiptOrder['collect'] = null): ReceiptOrder {
   return {
     ...business,
     number: 42,
     customerName: 'Sam',
-    channel: 'Kiosk',
+    channel: collect ? 'Phone' : 'Kiosk',
     placedAt: new Date(),
+    collect,
     note: 'Please cut the chicken burger in half, sauce on the side.',
     paymentState,
     paidWith: 'card',

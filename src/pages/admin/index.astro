@@ -104,6 +104,7 @@ const add = (pick: (g: (typeof trucks)[number]['glance']) => DayFigures) =>
 const day = add((g) => g.today);
 const before = add((g) => g.lastWeekSoFar);
 const lastWeekDay = add((g) => g.lastWeek);
+const bookedLater = trucks.reduce((s, t) => s + t.glance.upcoming, 0);
 const testOrders = trucks.reduce((s, t) => s + t.glance.testOrders, 0);
 const weekday = now.toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'Europe/London' });
 const lastLabel = `last ${weekday}`;
@@ -234,6 +235,7 @@ const minutesLeft = (until: Date) => Math.max(1, Math.ceil((until.getTime() - Da
       ))
     }
   </div>
+  {bookedLater > 0 && <p class="muted small">{bookedLater} more booked for later today, counted when the kitchen starts {bookedLater === 1 ? 'it' : 'them'}.{allows(user, 'orders') && <> <a href="/admin/orders?show=upcoming">See {bookedLater === 1 ? 'it' : 'them'}</a></>}</p>}
   {testOrders > 0 && <p class="muted small">{testOrders} test {testOrders === 1 ? 'order' : 'orders'} today, not counted.</p>}
 
   <div class="two">

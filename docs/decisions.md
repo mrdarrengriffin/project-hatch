@@ -1108,7 +1108,7 @@ Agreed with the owner 2026-12-23 (#58; the spec is `docs/time-slots.md`). Phone 
 - **Customers can book from the opening hours** without anyone tapping Open ordering (owner, same day). Pause, Close and
   closed days still stop orders, and staff are warned when there are bookings but nobody has opened. Trucks without time
   slots stay as they are: phones wait for someone to open.
-- Not yet decided: asking for a phone number on orders for a later day.
+- For a later day, the owner chooses whether to ask for a phone number (agreed 2026-12-24); it's removed with the name after 30 days.
 
 ### D86. The kitchen display is never the only way to do something
 Agreed with the owner 2026-12-23. Anything staff can do on the kitchen display, someone with the right access can also do in

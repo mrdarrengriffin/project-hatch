@@ -9,7 +9,7 @@ import { londonHour } from '~/server/time';
 export interface DayOrder {
   paymentState: string;
   totalPence: number;
-  /** When it was placed (or created, for an order never placed). */
+  /** When the kitchen got it: placed, or for one booked for a time, when it joined the queue (`kitchenGotIt`). */
   at: Date;
 }
 
@@ -21,9 +21,16 @@ export interface DayFigures {
   cashDuePence: number;
   cardDuePence: number;
   windowDuePence: number;
-  /** Orders placed in each hour of the day, London clock (0–23). */
+  /** Orders the kitchen got in each hour of the day, London clock (0–23). */
   byHour: number[];
 }
+
+/**
+ * A booked order (#58) counts from when it joins the queue, not when it was booked: food ordered at 10am for 6pm is
+ * the evening's work, and is paid for then.
+ */
+export const kitchenGotIt = (o: { queueAt: Date | null; placedAt: Date | null; createdAt: Date }): Date =>
+  new Date(Math.max(o.queueAt?.getTime() ?? 0, (o.placedAt ?? o.createdAt).getTime()));
 
 const PAID = new Set(['paid', 'part_refunded']);
 
@@ -38,7 +45,7 @@ function dayMinutes(at: Date): number {
   return (h! * 60 + m! - 240 + 1440) % 1440;
 }
 
-/** A day's figures; with `upTo`, only orders placed by that time of day (London clock). */
+/** A day's figures; with `upTo`, only orders the kitchen had by that time of day (London clock). */
 export function dayFigures(orders: readonly DayOrder[], upTo?: Date): DayFigures {
   const limit = upTo ? dayMinutes(upTo) : Infinity;
   const kept = orders.filter((o) => o.paymentState !== 'voided' && dayMinutes(o.at) <= limit);

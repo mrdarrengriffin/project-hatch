@@ -5,6 +5,9 @@ import AdminShell from '~/components/AdminShell.astro';
 import { ctxFrom } from '~/server/context';
 import type { PaymentState } from '~/db/schema';
 import { formatPence } from '~/modules/catalogue/pricing/price-basket';
+import { slotsOn } from '~/modules/slots/offer';
+import { slotClock } from '~/modules/slots/label';
+import { isUpcoming } from '~/modules/slots/plan';
 import { listOrders, ordersWithPendingRefunds } from '~/modules/orders/service';
 import { currentBrand } from '~/modules/tenancy/service';
 
@@ -24,7 +27,17 @@ const STATES: Record<string, string> = {
 };
 const stateParam = Astro.url.searchParams.get('state');
 const state = stateParam && stateParam in STATES ? (stateParam as PaymentState) : null;
-const rows = await listOrders(ctx, { brandId: brand.id, date, state });
+// Collection times (#58): the column, the sort and the filter show once there's something to use them for.
+const upcoming = Astro.url.searchParams.get('show') === 'upcoming';
+const sorted = Astro.url.searchParams.get('sort');
+const byCollection = sorted ? sorted === 'collect' : upcoming;
+const [rows, slotted] = await Promise.all([listOrders(ctx, { brandId: brand.id, date, state, upcoming, byCollection }), slotsOn(ctx)]);
+const collections = slotted || upcoming || rows.some((r) => r.order.collectAt);
+const sortLink = (sort: string) => {
+  const to = new URLSearchParams(Astro.url.searchParams);
+  to.set('sort', sort);
+  return `?${to}`;
+};
 const pendingRefund = await ordersWithPendingRefunds(ctx, rows.map((r) => r.order.id));
 const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit' });
 // Test-mode orders (D44) are listed with a Test badge but aren't money taken.
@@ -43,29 +56,55 @@ const testCount = rows.filter((r) => r.order.test).length;
         {Object.entries(STATES).map(([k, label]) => <option value={k} selected={k === state}>{label}</option>)}
       </select>
     </label>
+    {collections && (
+      <label>
+        Collection
+        <select name="show">
+          <option value="">All</option>
+          <option value="upcoming" selected={upcoming}>Upcoming</option>
+        </select>
+      </label>
+    )}
+    {sorted && <input type="hidden" name="sort" value={sorted} />}
     <button class="btn">Show</button>
   </form>
 
   <section class="panel">
-    <p class="muted">{rows.length} orders · {formatPence(total)} paid (before refunds){testCount > 0 && ` · ${testCount} test not counted`}</p>
+    <p class="muted">{rows.length} {upcoming && 'upcoming '}{rows.length === 1 ? 'order' : 'orders'} · {formatPence(total)} paid (before refunds){testCount > 0 && ` · ${testCount} test not counted`}</p>
     {
       rows.length > 0 && (
-        <table>
-          <thead><tr><th>No.</th><th>Time</th><th>Channel</th><th>Order status</th><th>Payment</th><th>Total</th></tr></thead>
+        <div class="wide"><table>
+          <thead><tr><th>No.</th>{collections ? (
+            <>
+              <th class="more" aria-sort={byCollection ? undefined : 'descending'}><a href={sortLink('time')}>Ordered{!byCollection && ' ↓'}</a></th>
+              <th aria-sort={byCollection ? 'ascending' : undefined}><a href={sortLink('collect')}>Collect{byCollection && ' ↑'}</a></th>
+            </>
+          ) : <th>Time</th>}<th class="more">Channel</th><th>Order status</th><th>Payment</th><th>Total</th></tr></thead>
           <tbody>
             {rows.map(({ order, status }) => (
               <tr>
                 <td><a href={`/admin/orders/${order.id}`}><strong>{order.number ?? '–'}</strong></a>{order.test && <span class="badge text-bg-warning ms-1">Test</span>}</td>
-                <td>{time.format(order.placedAt ?? order.createdAt)}</td>
-                <td>{channelName(order.channel)}</td>
+                <td class:list={{ more: collections }}>{time.format(order.placedAt ?? order.createdAt)}</td>
+                {collections && <td>{order.collectAt && <><strong>{slotClock(order.collectAt.getTime())}</strong>{!upcoming && isUpcoming(order) && order.paymentState !== 'voided' && <span class="pill ms-1">Upcoming</span>}</>}</td>}
+                <td class="more">{channelName(order.channel)}</td>
                 <td>{status && <span class="pill" style={`background:${status.colour};color:#fff`}>{status.name}</span>}</td>
                 <td>{STATES[order.paymentState] ?? order.paymentState}{pendingRefund.has(order.id) && ' (refund pending)'}</td>
                 <td class="price">{formatPence(order.totalPence)}</td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )
     }
   </section>
 </AdminShell>
+
+<style>
+  .wide { overflow-x: auto; }
+  /* On a phone, what tells orders apart; the rest is on the order. */
+  @media (max-width: 640px) {
+    .more { display: none; }
+    .wide th, .wide td { padding-left: 5px; padding-right: 5px; }
+    .wide .pill { white-space: normal; }
+  }
+</style>

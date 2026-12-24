@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNotNull, isNull, lt, ne } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, ne } from 'drizzle-orm';
 import { insertParts } from '~/server/chunks';
 import { orders, sessionEvents, tradingSessions, type SessionEventKind } from '~/db/schema';
 import type { Ctx } from '~/server/context';
@@ -107,6 +107,19 @@ export async function openSession(ctx: Ctx, brandId: string, locationId: string 
     .update(orders)
     .set({ sessionId: session!.id })
     .where(and(eq(orders.tenantId, ctx.tenantId), eq(orders.brandId, brandId), isNull(orders.sessionId), isNotNull(orders.collectAt), eq(orders.businessDate, session!.businessDate)));
+  // One booked in an earlier shift today and still to be paid for: the money comes in now, so it's in this cash-up.
+  await ctx.db
+    .update(orders)
+    .set({ sessionId: session!.id })
+    .where(
+      and(
+        eq(orders.tenantId, ctx.tenantId),
+        eq(orders.brandId, brandId),
+        eq(orders.businessDate, session!.businessDate),
+        eq(orders.paymentState, 'awaiting_payment'),
+        gt(orders.collectAt, new Date(Date.now() - 3_600_000)),
+      ),
+    );
   await logEvent(ctx, session!.id, auto ? 'auto_opened' : 'opened');
   await announce(ctx, brandId);
   return session!;
