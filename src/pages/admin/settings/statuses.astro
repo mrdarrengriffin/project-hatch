@@ -24,7 +24,8 @@ const statuses = await listStatuses(ctxFrom(Astro.locals));
   <section class="panel">
     <p class="muted">
       Orders start in the first open status and move down the list with each tap on the kitchen display. <strong>Alerting</strong>{' '}
-      statuses flash and come first; <strong>closed</strong> ones drop off the kitchen display.
+      statuses flash and come first; <strong>closed</strong> ones drop off the kitchen display.{' '}
+      <strong>Ready to collect</strong> tells customers who asked for a notification that their food is ready.
     </p>
     {
       statuses.map((s, i) => (
@@ -36,6 +37,7 @@ const statuses = await listStatuses(ctxFrom(Astro.locals));
             <label class="check"><input type="checkbox" name="alerting" checked={s.alerting} /> Alerting</label>
             <label class="check"><input type="checkbox" name="closed" checked={s.closed} /> Closed</label>
             <label class="check"><input type="checkbox" name="customerVisible" checked={s.customerVisible} /> Shown to customers</label>
+            <label class="check"><input type="checkbox" name="ready" checked={s.ready} /> Ready to collect</label>
             <button class="btn small">Save</button>
           </form>
           <form method="post" action={actions.settings.moveStatus} class="inline">
@@ -58,6 +60,7 @@ const statuses = await listStatuses(ctxFrom(Astro.locals));
     <label class="check"><input type="checkbox" name="alerting" /> Alerting</label>
     <label class="check"><input type="checkbox" name="closed" /> Closed</label>
     <label class="check"><input type="checkbox" name="customerVisible" checked /> Shown to customers</label>
+    <label class="check"><input type="checkbox" name="ready" /> Ready to collect</label>
     <button class="btn btn-primary">Add status</button>
   </form>
   <p class="muted">New statuses go to the end of the list; move them into place with the arrows.</p>

@@ -65,8 +65,8 @@ describe('list forms', () => {
     const f = form([['status-0-name', 'New'], ['status-0-colour', '#f59e0b'], ['status-0-alerting', 'on'], ['status-1-name', 'Done'], ['status-1-colour', '#000000'], ['status-1-closed', 'on']]);
     const parsed = statusDefaults.parse(statusesFromForm(f));
     expect(parsed).toEqual([
-      { name: 'New', colour: '#f59e0b', alerting: true, closed: false, customerVisible: false },
-      { name: 'Done', colour: '#000000', alerting: false, closed: true, customerVisible: false },
+      { name: 'New', colour: '#f59e0b', alerting: true, closed: false, customerVisible: false, ready: false },
+      { name: 'Done', colour: '#000000', alerting: false, closed: true, customerVisible: false, ready: false },
     ]);
   });
 

@@ -2,6 +2,8 @@ import { and, eq, gt } from 'drizzle-orm';
 import { orderEvents, orders, slotBookings, slotChanges } from '~/db/schema';
 import type { Ctx } from '~/server/context';
 import { AppError, notFound } from '~/server/errors';
+import { waitUntil } from 'cloudflare:workers';
+import { tellMoved } from '~/modules/alerts/service';
 import { notifyTruck } from '~/modules/live/notify';
 import { eventValues, getTicket, listKitchenOrders, listStatuses, PLACED_STATES, type Ticket } from '~/modules/orders/service';
 import { orderingState, type OrderingState } from '~/modules/sessions/service';
@@ -121,6 +123,7 @@ export async function moveOrder(ctx: Ctx, orderId: string, start: number, over =
     ctx.db.insert(orderEvents).values(eventValues(ctx, orderId, 'moved', { from: order.collectAt!.getTime(), to: start })),
     ...(rows.length ? [ctx.db.insert(slotBookings).values(rows)] : []),
   ]);
+  if (start !== order.collectAt!.getTime()) waitUntil(tellMoved(ctx, orderId));
   await notifyTruck(ctx.tenantId, { type: 'order.changed', brandId: order.brandId, orderId });
   return { full: false };
 }

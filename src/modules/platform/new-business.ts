@@ -96,7 +96,7 @@ export function cleanStarting(saved: unknown): StartingSettings {
 }
 
 export const HATCH_DEFAULTS: NewBusinessDefaults = {
-  statuses: DEFAULT_STATUSES.map((s) => ({ ...s, customerVisible: true })),
+  statuses: DEFAULT_STATUSES.map((s) => ({ ...s, customerVisible: true, ready: false })),
   reasons: [...DEFAULT_REASONS],
   taxRates: [...DEFAULT_TAX_RATES],
   settings: {},

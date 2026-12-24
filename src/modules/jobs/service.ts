@@ -1,4 +1,5 @@
 import { env } from 'cloudflare:workers';
+import { remindAndForget } from '~/modules/alerts/service';
 import { learnWaitTimes } from '~/modules/orders/waiting';
 import { issueInvoices } from '~/modules/billing/service';
 import type { Db } from '~/server/db';
@@ -35,6 +36,13 @@ export interface Job {
 }
 
 export const JOBS: readonly Job[] = [
+  {
+    id: 'collection-reminders',
+    name: 'Send collection reminders',
+    description: 'Customers who asked for a notification are told it’s time to collect (#59). While a business trades it’s checked every 30 seconds; this covers the rest, and forgets phones a day after their order.',
+    run: (db) => remindAndForget(db),
+    summary: counted('reminder', 'reminders', 'sent'),
+  },
   {
     id: 'expire-orders',
     name: 'Expire unpaid orders',

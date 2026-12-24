@@ -4,6 +4,7 @@ import { Font } from 'astro:assets';
 import Base from '~/layouts/Base.astro';
 import { ctxFrom } from '~/server/context';
 import { imageUrl } from '~/server/media/images';
+import HomeScreen from '~/components/HomeScreen.astro';
 import LanguagePicker from '~/components/LanguagePicker.astro';
 import { DIETS } from '~/modules/catalogue/diet';
 import { ALLERGEN_ICONS, DIETARY_ICONS, iconSvg } from '~/modules/catalogue/icons';
@@ -91,6 +92,7 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
 
 <Base title={`${brand.name} · Order`}>
   <Font cssVariable="--font-inter" preload slot="head" />
+  <HomeScreen slot="head" name={brand.name} hasLogo={!!brand.logoKey} />
   <LanguagePicker languages={languages} />
   <div class="app" data-live>
     {cover ? <div class="cover"><img src={cover} alt="" /></div> : <div class="cover none" />}

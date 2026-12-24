@@ -12,7 +12,7 @@ type Props =
   | { list: `reason-${ReasonDefault['kind']}`; n: number | '__n__'; row?: ReasonDefault };
 const props = Astro.props;
 const name = (field: string) => `${props.list}-${props.n}-${field}`;
-const status = props.list === 'status' ? (props.row ?? { name: '', colour: '#2563eb', alerting: false, closed: false, customerVisible: true }) : null;
+const status = props.list === 'status' ? (props.row ?? { name: '', colour: '#2563eb', alerting: false, closed: false, customerVisible: true, ready: false }) : null;
 const vat = props.list === 'vat' ? (props.row ?? { name: '', rateBp: null }) : null;
 const reason = props.list.startsWith('reason-') ? ((props.row as ReasonDefault | undefined) ?? { label: '' }) : null;
 ---
@@ -26,6 +26,7 @@ const reason = props.list.startsWith('reason-') ? ((props.row as ReasonDefault |
         <label class="check"><input type="checkbox" name={name('alerting')} checked={status.alerting} /> Alerting</label>
         <label class="check"><input type="checkbox" name={name('closed')} checked={status.closed} /> Closed</label>
         <label class="check"><input type="checkbox" name={name('customerVisible')} checked={status.customerVisible} /> Shown to customers</label>
+        <label class="check"><input type="checkbox" name={name('ready')} checked={status.ready} /> Ready to collect</label>
       </>
     )
   }

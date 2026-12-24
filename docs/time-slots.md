@@ -227,6 +227,6 @@ and the tab.
 3. Phone: picker, booking, order page (**built 2026-12-23**, today only).
 4. Kitchen: upcoming, joining the queue, the strip, pause and close, all from the admin too (**built 2026-12-23**, today only).
 5. Receipt, admin order list, reports, stock (**built 2026-12-24**, today only).
-6. Reminders (#59): the calendar (**built 2026-12-24**, D89, to try on real phones), then notifications.
+6. Reminders (#59): the calendar (**built 2026-12-24**, D89, to try on real phones) and notifications (**built 2026-12-24**, D90, to try on real phones).
 7. Later days: ordering while shut, locations, the stop switch.
 8. Paying online (#39): the space is held for a few minutes while the customer pays.

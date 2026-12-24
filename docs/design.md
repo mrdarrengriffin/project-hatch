@@ -290,6 +290,7 @@ src/modules/
   inventory/    ingredients, recipes, stock levels + movements (pure maths from src/server/stock)
   orders/       orders, lines, statuses, numbering, events, adjustments, reasons, checkout
   payments/     payments, refunds, cash collection
+  alerts/       customers' notifications about their order (web push)
   sessions/     trading sessions, end-of-day figures
   reports/      read-only queries + CSV/printable renderers
   devices/      devices, pairing, device tokens

@@ -17,7 +17,7 @@ async function announce(ctx: Ctx) {
 
 export async function saveStatus(ctx: Ctx, input: StatusInput): Promise<string> {
   const all = await listStatuses(ctx);
-  const fields = { name: input.name, colour: input.colour, alerting: input.alerting, closed: input.closed, customerVisible: input.customerVisible };
+  const fields = { name: input.name, colour: input.colour, alerting: input.alerting, closed: input.closed, customerVisible: input.customerVisible, ready: input.ready && !input.closed };
   const next = input.id ? all.map((s) => (s.id === input.id ? { ...s, ...fields } : s)) : [...all, { ...fields } as OrderStatus];
   if (input.id && !all.some((s) => s.id === input.id)) throw notFound('Order status');
   const problem = statusProblem(next);

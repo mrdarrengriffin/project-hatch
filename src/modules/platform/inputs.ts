@@ -88,6 +88,7 @@ export function statusesFromForm(form: FormData): unknown {
     alerting: r.alerting === 'on',
     closed: r.closed === 'on',
     customerVisible: r.customerVisible === 'on',
+    ready: r.ready === 'on',
   }));
 }
 

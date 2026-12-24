@@ -2,8 +2,10 @@
 import { Font } from 'astro:assets';
 import { imageUrl } from '~/server/media/images';
 import Base from '~/layouts/Base.astro';
+import HomeScreen from '~/components/HomeScreen.astro';
 import LanguagePicker from '~/components/LanguagePicker.astro';
 import { ctxFrom } from '~/server/context';
+import { offersReady } from '~/modules/alerts/service';
 import { REMIND_BEFORE } from '~/modules/orders/calendar';
 import { reminderFacts } from '~/modules/orders/reminder';
 import { formatPence } from '~/modules/catalogue/pricing/price-basket';
@@ -76,12 +78,16 @@ const sub = cancelled
         ? [`Ready ${waitPhrase(wait.minutes)}`, 'We’ll call your name.']
         : ['We’ll call your name.'];
 const live = !cancelled && !refunded && !finished;
-// A reminder in their own calendar (#59, D89), while the shortest one would still go off.
+// A reminder in their own calendar or as a notification (#59, D89, D90), while the shortest one would still go off.
 const remind = booked && !!slotCfg?.offerReminder && collectAt! - now > REMIND_BEFORE[0] * 60_000;
+// Told when it's ready: only where a status says so, and until it does.
+const offerReady = live && (await offersReady(ctx));
+const notifyReady = offerReady && !current?.ready;
 ---
 
 <Base title={`Order ${order.number ?? ''} · ${brand.name}`}>
   <Font cssVariable="--font-inter" preload slot="head" />
+  <HomeScreen slot="head" name={brand.name} hasLogo={!!brand.logoKey} orderId={live ? order.id : undefined} />
   <LanguagePicker languages={languages} />
   <main class="page" data-live data-done={live ? undefined : ''}>
     {logo && <img class="logo" src={logo} alt="" />}
@@ -116,13 +122,13 @@ const remind = booked && !!slotCfg?.offerReminder && collectAt! - now > REMIND_B
       )
     }
     {
-      remind && (
-        <div class="remind" data-remind-at={collectAt} data-facts={JSON.stringify(reminderFacts(order, Number(slotCfg!.lengthMinutes), brand.name, place))}>
+      (remind || notifyReady) && (
+        <div class="remind" data-reminder hidden={!remind} data-at={collectAt} data-time={remind ? '1' : '0'} data-ready={notifyReady ? '1' : '0'} data-facts={remind ? JSON.stringify(reminderFacts(order, Number(slotCfg!.lengthMinutes), brand.name, place)) : undefined}>
           <span>
-            <b data-tr data-remind-title>Want a reminder?</b>
-            <small data-tr data-remind-text>Add this to your calendar, with an alert.</small>
+            <b data-tr data-title>Want a reminder?</b>
+            <small data-tr data-text>Add this to your calendar, with an alert.</small>
           </span>
-          <button type="button" data-remind data-tr>Remind me</button>
+          <button type="button" data-open data-tr>Remind me</button>
         </div>
       )
     }
@@ -163,7 +169,41 @@ const remind = booked && !!slotCfg?.offerReminder && collectAt! - now > REMIND_B
     <button type="button" class="red" data-yes data-tr>Yes, cancel it</button>
     <button type="button" data-no data-tr>Keep my order</button>
   </dialog>
-  <dialog class="ask" data-calendar aria-labelledby="cal-title" data-order={order.id}>
+  <dialog class="ask" data-sheet="choose" aria-labelledby="choose-title">
+    <h2 id="choose-title" data-tr>Want a reminder?</h2>
+    <button type="button" class="choice" data-choose-calendar>
+      <b data-tr>Add this to your calendar</b>
+      <small data-tr>With an alert before you collect.</small>
+    </button>
+    <button type="button" class="choice" data-choose-push>
+      <b data-tr>Get notifications</b>
+      <small data-tr>{offerReady ? 'A reminder, if your time changes, and when it’s ready.' : 'A reminder, and if your time changes.'}</small>
+    </button>
+    <button type="button" class="plain" data-shut data-tr>No thanks</button>
+  </dialog>
+  <dialog class="ask" data-sheet="push" aria-labelledby="push-title" data-order={order.id}>
+    <h2 id="push-title" data-tr>Get notifications</h2>
+    <p data-tr>Only about this order, never adverts.</p>
+    <p class="err" role="alert" data-problem hidden data-tr></p>
+    <div data-install hidden>
+      <p data-tr>On an iPhone, first add us to your Home Screen. Ordering next time is then one tap.</p>
+      <ol>
+        <li data-tr>Tap Share in your browser.</li>
+        <li data-tr>Tap “Add to Home Screen”.</li>
+        <li data-tr>Open us from your Home Screen, and choose your reminder.</li>
+      </ol>
+    </div>
+    <div data-when hidden>
+      <p data-tr>When should it remind you?</p>
+      <div class="opts">
+        {REMIND_BEFORE.map((m) => <button type="button" data-push-before={m} data-tr>{m} minutes before</button>)}
+      </div>
+    </div>
+    <button type="button" class="go" data-allow hidden data-tr>Allow notifications</button>
+    <button type="button" data-off hidden data-tr>Turn off</button>
+    <button type="button" data-shut data-tr>Close</button>
+  </dialog>
+  <dialog class="ask" data-sheet="calendar" aria-labelledby="cal-title">
     <h2 id="cal-title" data-tr>Add this to your calendar</h2>
     <div data-google>
       <p data-tr>Google Calendar sets the alert itself. You can change it there.</p>
@@ -186,8 +226,8 @@ const remind = booked && !!slotCfg?.offerReminder && collectAt! - now > REMIND_B
   import { actions } from 'astro:actions';
   import { watchMenu } from '~/client/menu-live';
   import { phoneWords } from '~/client/phone-language';
-  import { googleCalendarLink, reminderText, type ReminderFacts } from '~/modules/orders/calendar';
   import type { Lang } from '~/modules/kiosk/words';
+  import { orderReminder } from '~/client/order-reminder';
 
   // In the language they ordered in (#40).
   const said = JSON.parse(document.getElementById('order-words')!.textContent!) as { languages: Lang[]; menuWords: Partial<Record<Lang, Record<string, string>>> };
@@ -206,62 +246,15 @@ const remind = booked && !!slotCfg?.offerReminder && collectAt! - now > REMIND_B
       const was = now.querySelector<HTMLElement>('[data-status]')?.dataset.status;
       now.replaceWith(fresh);
       words.localise(); // the server's HTML is in English
-      showReminder();
+      reminder.show();
       // The order moved on: a buzz on phones that can.
       if (was !== fresh.querySelector<HTMLElement>('[data-status]')?.dataset.status) navigator.vibrate?.([200, 100, 200]);
     } catch {
       // Offline for a moment: the next event or tick tries again.
     }
   }
-  // The calendar reminder (#59). This phone remembers what was added, and says so if the time has changed since: a
-  // calendar event can't change by itself.
-  const calendar = document.querySelector<HTMLDialogElement>('[data-calendar]')!;
-  // Only an iPhone or iPad opens a calendar file itself; anywhere else it's a download, so Google Calendar comes first.
-  const opensFiles = /iphone|ipad|ipod/i.test(navigator.userAgent) || (/macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-  const showFile = (file: boolean) => {
-    calendar.querySelector<HTMLElement>('[data-google]')!.hidden = file;
-    calendar.querySelector<HTMLElement>('[data-minutes]')!.hidden = !file;
-    calendar.querySelector<HTMLElement>('[data-download]')!.hidden = opensFiles;
-  };
-  const reminderKey = `reminder:${calendar.dataset.order}`;
-  const card = () => document.querySelector<HTMLElement>('[data-remind-at]');
-  function showReminder() {
-    const at = Number(card()?.dataset.remindAt);
-    if (!at) return;
-    const added = JSON.parse(localStorage.getItem(reminderKey) ?? 'null') as { at: number; before: number } | null; // before 0: Google Calendar
-    if (!added) return;
-    const put = (what: string, text: string) => words.say(card()!.querySelector(`[data-remind-${what}]`)!, text);
-    const moved = added.at !== at;
-    put('title', moved ? 'Your time has changed' : 'Reminder');
-    put('text', moved ? (added.before ? 'Add it to your calendar again.' : 'Add it again, and delete the old one.') : added.before ? `For your calendar, ${added.before} minutes before.` : 'Opened in Google Calendar.');
-    words.say(card()!.querySelector('[data-remind]')!, moved ? 'Add again' : 'Change');
-  }
-  showReminder();
-  document.addEventListener('click', (e) => {
-    const t = e.target as HTMLElement;
-    const at = Number(card()?.dataset.remindAt);
-    if (t.closest('[data-remind]')) {
-      for (const a of calendar.querySelectorAll<HTMLAnchorElement>('[data-before]')) {
-        const to = new URL(a.href);
-        to.searchParams.set('lang', words.lang);
-        a.href = to.href;
-        // Only alerts still to come.
-        a.hidden = at - Number(a.dataset.before) * 60_000 <= Date.now();
-      }
-      // Straight to Google's own address, or Android opens the website instead of the app.
-      const google = calendar.querySelector<HTMLAnchorElement>('[data-google-link]')!;
-      google.href = googleCalendarLink({ ...reminderText(JSON.parse(card()!.dataset.facts!) as ReminderFacts, words.tr), url: location.origin + location.pathname });
-      showFile(opensFiles);
-      calendar.showModal();
-    }
-    if (t.closest('[data-shut]') || t === calendar) calendar.close();
-    if (t.closest('[data-file]')) showFile(true);
-    const before = t.closest('[data-google-link]') ? 0 : Number(t.closest<HTMLElement>('[data-before]')?.dataset.before ?? NaN);
-    if (Number.isNaN(before)) return;
-    localStorage.setItem(reminderKey, JSON.stringify({ at, before }));
-    showReminder();
-    calendar.close();
-  });
+  // "Want a reminder?" (#59).
+  const reminder = orderReminder(words);
 
   // Cancelling (#58): asked once, in a sheet that stays put when the page refreshes behind it.
   const ask = document.querySelector<HTMLDialogElement>('[data-ask]')!;
@@ -309,13 +302,15 @@ const remind = booked && !!slotCfg?.offerReminder && collectAt! - now > REMIND_B
   .collect { margin: 6px 0 0; font-size: 18px; }
   .collect span { display: block; font-size: 15px; color: var(--mute); }
   .remind { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; text-align: left; }
+  .remind[hidden] { display: none; }
   .remind > span { flex: 1; }
   .remind b, .remind small { display: block; }
   .remind small { font-size: 13px; color: var(--mute); }
   .remind button { font: inherit; font-weight: 700; min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: #16181d; color: #fff; cursor: pointer; white-space: nowrap; }
   .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
-  .opts a { display: grid; place-items: center; min-height: 56px; padding: 6px 10px; border: 1.5px solid #dcdcdc; border-radius: 14px; font-weight: 700; color: inherit; text-decoration: none; text-align: center; }
-  .opts a[hidden] { display: none; }
+  .ask .opts button { margin: 0; background: #fff; font-size: 15px; }
+  .opts a, .ask .opts button { display: grid; place-items: center; min-height: 56px; padding: 6px 10px; border: 1.5px solid #dcdcdc; border-radius: 14px; font-weight: 700; color: inherit; text-decoration: none; text-align: center; }
+  .opts a[hidden], .ask .opts button[hidden] { display: none; }
   .ask .go { display: grid; place-items: center; min-height: 52px; margin-top: 14px; border-radius: 14px; background: #16181d; color: #fff; font-weight: 700; text-decoration: none; }
   .ask [data-download] { font-size: 14px; }
   .cancel { margin-top: 14px; font-size: 13px; color: var(--mute); }
@@ -327,6 +322,12 @@ const remind = booked && !!slotCfg?.offerReminder && collectAt! - now > REMIND_B
   .ask p { margin: 6px 0 0; color: #6b7079; }
   .ask .err { padding: 12px 14px; border-radius: 12px; background: #fdecea; color: #8a1c12; }
   .ask button { font: inherit; font-weight: 700; width: 100%; min-height: 52px; margin-top: 10px; border: 0; border-radius: 16px; background: #f5f5f4; color: inherit; cursor: pointer; }
+  .ask .choice { padding: 12px 16px; border: 1.5px solid #dcdcdc; background: #fff; text-align: left; }
+  .ask .choice b, .ask .choice small { display: block; }
+  .ask .choice small { margin-top: 2px; font-size: 13px; font-weight: 400; color: #6b7079; }
+  .ask button.go { background: #16181d; color: #fff; }
+  .ask .plain { background: none; }
+  .ask ol { display: grid; gap: 8px; margin: 12px 0 4px; padding-left: 22px; }
   .ask button.red { background: #fdecea; color: #a61b10; }
   .steps { list-style: none; display: flex; padding: 0; margin: 26px 0 0; }
   .steps li { flex: 1; display: grid; justify-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--mute); position: relative; }

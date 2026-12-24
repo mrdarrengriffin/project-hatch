@@ -1152,3 +1152,18 @@ Built 2026-12-24 (#59; the owner chose to offer both the calendar and notificati
   has the same id, so calendars that support it update the event instead of adding a second.
 - **The menu shows the way back** to this phone's orders still on their way.
 - "Offer a collection reminder" is on by default, with the time slot settings.
+
+### D90. Notifications to customers by web push, made with Web Crypto
+Built 2026-12-24 (#59; the owner chose to offer them beside the calendar).
+- **What:** time to collect, the time changed (when staff move the order), and ready. Only about that order, never adverts. A
+  phone asks for each order and is forgotten a day after it.
+- **How:** the web's own push, through the phone makers' services (Google, Apple, Mozilla, Microsoft). No account, cost or
+  dependency: encryption (RFC 8291) and signing (RFC 8292) use Web Crypto. Hatch only ever sends to those four services.
+- **Keys** are made once per server and kept in `platform_settings` (`push.keys`). They can only send to phones that agreed, and
+  the database holds those too, so a separate secret would protect nothing. Losing them means customers allow it again.
+- **Android asks only for permission; an iPhone must have the page on its Home Screen first** (Apple's rule), so there we show
+  how. The Home Screen version has the business's own name and logo, and opens on an order still on its way, or the menu.
+- **Ready** needs a status the owner marks "Ready to collect". Existing open statuses with that name, or "Ready", were marked.
+- **Timing:** checked every 30 seconds while a business trades, otherwise every 5 minutes.
+- **Sending never holds up or fails an order;** a failure is only logged.
+- The service worker (`/order/sw.js`) only shows notifications. It keeps no pages, so the menu is always the live one.

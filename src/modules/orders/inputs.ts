@@ -9,6 +9,7 @@ export const statusInput = z.object({
   alerting: z.boolean(),
   closed: z.boolean(),
   customerVisible: z.boolean(),
+  ready: z.boolean().default(false),
 });
 export type StatusInput = z.output<typeof statusInput>;
 

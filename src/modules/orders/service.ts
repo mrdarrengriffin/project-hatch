@@ -25,6 +25,8 @@ import { businessDate } from '~/server/time';
 import { countWalkUp } from '~/modules/slots/walk-up';
 import type { PricedBasket } from '~/modules/catalogue/pricing/types';
 import { takeOrderStock } from '~/modules/inventory/service';
+import { waitUntil } from 'cloudflare:workers';
+import { tellReady } from '~/modules/alerts/service';
 import { notifyTruck } from '~/modules/live/notify';
 import { printNewOrder } from '~/modules/printing/service';
 import { isUpcoming } from '~/modules/slots/plan';
@@ -268,6 +270,7 @@ async function changeStatus(ctx: Ctx, order: Order, statusId: string) {
     ctx.db.update(orders).set({ statusId, statusChangedAt: new Date(), ...(isUpcoming(order) && { queueAt: new Date() }) }).where(eq(orders.id, order.id)),
     ctx.db.insert(orderEvents).values(eventValues(ctx, order.id, 'status_changed', { from: order.statusId, to: statusId })),
   ]);
+  if (order.channel === 'qr') waitUntil(tellReady(ctx, order.id, statusId));
   await notifyTruck(ctx.tenantId, { type: 'order.changed', brandId: order.brandId, orderId: order.id });
 }
 

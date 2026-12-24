@@ -53,8 +53,8 @@ One feature at a time, in this order (agreed 2026-12-18). New ideas join the end
 9. **Demos for prospects** (#57): the `prospect-demo` skill turns a business's website into a demo with its own menu, and two
     reports. Built 2026-12-23, for the owner to try. Left: readers for more ordering systems, demos on the test site.
 10. **Order time slots** (#58, D85): phone customers choose when to collect, limited by how much food each slot can take.
-    Spec in `docs/time-slots.md`; designs chosen in the lab, building started 2026-12-23 (everything for today's orders is done; next reminders, #59, then later days).
-11. **Order tracker** (#59): follow an order, cancel in time, a collection reminder. The page, cancelling and the calendar reminder are built (D89), to try on real phones; next notifications.
+    Spec in `docs/time-slots.md`; designs chosen in the lab, building started 2026-12-23 (everything for today's orders is done; next later days).
+11. **Order tracker** (#59): follow an order, cancel in time, a collection reminder. The page, cancelling and the reminders are built, by calendar (D89) and notification (D90), to try on real phones.
 12. **Suggest extras before paying** (#60): "Add a drink?" when the order has none, on the kiosk and phone. Lab first.
 13. **Analytics** (#61): what's popular and how it's changing, for owners and the Console, perhaps with an AI summary. Lab first.
 14. **Device frames** (#62): the screens shown on a kiosk, phone and tablet, for promotion and demos.

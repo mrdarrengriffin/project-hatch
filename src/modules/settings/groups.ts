@@ -193,6 +193,8 @@ export const phoneSettings = defineGroup({
     /** Limits on one phone order (#47): a bigger order is asked to come to the hatch. */
     maxItems: z.number().int().min(1).max(200).default(20),
     maxOrderPence: z.number().int().min(100).max(100_000).default(15_000),
+    /** A notification when their order reaches a status marked "Ready to collect" (#59). */
+    offerReady: z.boolean().default(true),
   }),
 });
 

@@ -19,6 +19,8 @@ export const orderStatuses = sqliteTable(
     /** Orders in a closed status drop off the KDS (after the KDS's hide delay). */
     closed: bool('closed', false),
     customerVisible: bool('customer_visible', true),
+    /** Food's ready: customers who asked are told (#59). */
+    ready: bool('ready', false),
   },
   (t) => [index('order_statuses_tenant_idx').on(t.tenantId)],
 );

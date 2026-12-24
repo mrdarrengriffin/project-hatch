@@ -1,0 +1,14 @@
+---
+/** For adding the ordering page to a phone's Home Screen (#59, D90): the business's own name and logo. In the page's head. */
+interface Props {
+  name: string;
+  hasLogo: boolean;
+  /** Opens on this order rather than the menu. */
+  orderId?: string;
+}
+const { name, hasLogo, orderId } = Astro.props;
+---
+
+<link rel="manifest" href={orderId ? `/order/app.webmanifest?order=${orderId}` : '/order/app.webmanifest'} />
+<meta name="apple-mobile-web-app-title" content={name} />
+{hasLogo && <link rel="apple-touch-icon" href="/order/icon.png" />}

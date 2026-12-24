@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
+import { sendDueReminders } from '~/modules/alerts/service';
 import { checkDevices, screensAlive } from '~/modules/notifications/service';
 import { errorText, reportOnce } from '~/modules/problems/service';
 import { ctxForTenant } from '~/server/context';
@@ -61,6 +62,8 @@ export class TruckHub extends DurableObject {
       const tenant = await db.query.tenants.findFirst({ where: (t, { eq }) => eq(t.id, tenantId) });
       if (!tenant) return;
       const ctx = ctxForTenant(db, tenant);
+      // Customers' reminders keep to the minute while trading (#59). Their failing mustn't stop the device check.
+      await sendDueReminders(db, ctx).catch((error) => reportOnce(db, tenantId, 'live', `Sending collection reminders failed: ${errorText(error)}`));
       await screensAlive(ctx, this.screensPinging());
       const { trading, changed, brandId } = await checkDevices(ctx);
       again = trading;

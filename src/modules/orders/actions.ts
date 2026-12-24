@@ -17,6 +17,7 @@ import type { Ctx } from '~/server/context';
 import { clearSoldOut } from '~/modules/catalogue/service';
 import { getBrand } from '~/modules/tenancy/service';
 import { deviceFor, midOrder } from '~/modules/devices/service';
+import { pushKeys, removeAlert, saveAlert } from '~/modules/alerts/service';
 import { cancelPhoneOrder, compOrder, refundOrder, voidOrder } from './adjustments';
 import { advanceStatus, createOrder, dropUnplaced, getOrder, isRepeatCheckout, orderByCheckoutKey, ordersByIds, overPhoneLimit, removeFromKitchen, setStatus, toggleLineDone, unpaidForSlot, unpaidPhoneOrders, type NewOrder, type Order } from './service';
 import { BUSINESS_UNPAID_LIMIT, PHONE_ORDERS_COOKIE, PHONE_UNPAID_LIMIT, phoneOrdering, readOrderIds, rememberOrder, tooBigForPhone } from './phone';
@@ -234,6 +235,30 @@ export const orderActions = {
         if (!readOrderIds(context.cookies.get(PHONE_ORDERS_COOKIE)?.value).includes(orderId)) throw new AppError('Please cancel on the phone that placed the order, or ask at the hatch.', 'forbidden');
         await cancelPhoneOrder(ctx, orderId);
       })(input, context),
+  }),
+
+  /**
+   * Notifications about one order on this phone (#59, D90). The order's id is the only key, as on its page: on an iPhone
+   * the Home Screen page may not have the cookie of the browser that ordered.
+   */
+  phoneAlertKey: defineAction({
+    input: z.object({}),
+    handler: guarded('public', async (_, ctx) => (await pushKeys(ctx.db)).publicKey),
+  }),
+  phoneAlerts: defineAction({
+    input: z.object({
+      orderId: id,
+      endpoint: z.string().max(1000),
+      p256dh: z.string().regex(/^[\w-]{87}=?$/),
+      auth: z.string().regex(/^[\w-]{22}(==)?$/),
+      lang: z.string().max(5),
+      before: z.number().int().nullable(),
+    }),
+    handler: (input, context) => guarded('public', (i: typeof input, ctx) => saveAlert(ctx, i, `https://${context.url.host}`))(input, context),
+  }),
+  phoneAlertsOff: defineAction({
+    input: z.object({ orderId: id, endpoint: z.string().max(1000) }),
+    handler: guarded('public', ({ orderId, endpoint }, ctx) => removeAlert(ctx, orderId, endpoint)),
   }),
 };
 
