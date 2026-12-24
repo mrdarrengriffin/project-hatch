@@ -33,6 +33,9 @@ Status and next steps: `docs/roadmap.md`. Read this file, then only the doc the 
   the issue alone. Keep it short enough to read in a couple of minutes.
 - **Work on `main`**, small commits, pushed as you go. **Migrations:** `npm run db:generate -- --name <what>`; never
   edit one that's been pushed.
+- **Status: prototype, still testing** (owner, 2026-12-24). Deploy to the test site (hatch-app.dev, `docs/deploy.md`) whenever
+  work is checked and pushed, its database migrations included, without asking. Once the owner says Hatch is in production,
+  change this line: every deploy and live migration then needs their yes first.
 - **Git:** commits carry only the owner as author (no AI co-author trailers or "Generated with" footers). Stage files by
   path, never `git add -A`.
 - **Checking work:** unit tests beside the code (`npm test`; service tests against a local D1 are `*.db.test.ts`, D69), `npx tsc --noEmit`, and a look at new UI in the browser.
