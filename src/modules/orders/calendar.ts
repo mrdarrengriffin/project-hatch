@@ -50,7 +50,7 @@ export function calendarFile(e: CalendarEvent): string {
       `DTEND:${stamp(e.end)}`,
       `SUMMARY:${escape(e.title)}`,
       ...(e.place ? [`LOCATION:${escape(e.place)}`] : []),
-      `DESCRIPTION:${escape(`${e.notes}\n${e.url}`)}`,
+      `DESCRIPTION:${escape([e.notes, e.url].filter(Boolean).join('\n'))}`,
       `URL:${e.url}`,
       'BEGIN:VALARM',
       'ACTION:DISPLAY',
@@ -65,8 +65,26 @@ export function calendarFile(e: CalendarEvent): string {
   );
 }
 
-/** The same event as a Google Calendar link, for a phone that won't open the file. Google decides when its alert goes off. */
+/** What the event says, in English for `tr` to translate. The page makes the Google link and the server the file, so both start here. */
+export interface ReminderFacts {
+  start: number;
+  end: number;
+  number: string;
+  brand: string;
+  place: string;
+  /** "Pay £8.50 at the window", or empty when paid. */
+  pay: string;
+}
+export const reminderText = (f: ReminderFacts, tr: (english: string) => string) => ({
+  start: f.start,
+  end: f.end,
+  title: `${tr(`Collect order ${f.number}`.trim())} · ${f.brand}`,
+  place: f.place,
+  notes: f.pay && tr(f.pay),
+});
+
+/** The same event as a Google Calendar link: Android downloads a calendar file instead of opening it. Google decides when its alert goes off. */
 export function googleCalendarLink(e: Pick<CalendarEvent, 'start' | 'end' | 'title' | 'place' | 'notes' | 'url'>): string {
-  const q = new URLSearchParams({ action: 'TEMPLATE', text: e.title, dates: `${stamp(e.start)}/${stamp(e.end)}`, details: `${e.notes}\n${e.url}`, location: e.place });
+  const q = new URLSearchParams({ action: 'TEMPLATE', text: e.title, dates: `${stamp(e.start)}/${stamp(e.end)}`, details: [e.notes, e.url].filter(Boolean).join('\n'), location: e.place });
   return `https://calendar.google.com/calendar/render?${q}`;
 }

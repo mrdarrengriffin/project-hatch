@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { calendarFile, googleCalendarLink, type CalendarEvent } from './calendar';
+import { translate } from '~/modules/kiosk/words';
+import { calendarFile, googleCalendarLink, reminderText, type CalendarEvent } from './calendar';
 
 const event: CalendarEvent = {
   uid: 'o1@demo', version: 2, start: Date.parse('2026-07-10T17:15:00Z'), end: Date.parse('2026-07-10T17:30:00Z'), title: 'Collect order 48, Demo; Burgers', place: 'Market Square, 1 High St',
@@ -26,5 +27,11 @@ describe('the calendar reminder (#59)', () => {
     const q = new URL(googleCalendarLink(event)).searchParams;
     expect(q.get('dates')).toBe('20260710T171500Z/20260710T173000Z');
     expect(q.get('text')).toBe(event.title);
+  });
+  it('says the same in the customer’s language, and nothing about paying once it’s paid', () => {
+    const facts = { start: 1, end: 2, number: '48', brand: 'Demo Burgers', place: 'Market Square', pay: 'Pay £8.50 at the window' };
+    const fr = reminderText(facts, (s) => translate('fr', s));
+    expect(fr).toMatchObject({ title: 'Récupérer la commande 48 · Demo Burgers', notes: 'Payez £8.50 au comptoir' });
+    expect(new URL(googleCalendarLink({ ...reminderText({ ...facts, pay: '' }, (s) => s), url: 'https://demo.example/order/1' })).searchParams.get('details')).toBe('https://demo.example/order/1');
   });
 });

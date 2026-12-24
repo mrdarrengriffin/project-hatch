@@ -1145,7 +1145,9 @@ Asked for by the owner 2026-12-23 (#66). The only logo was the receipt's, hidden
 Built 2026-12-24 (#59; the owner chose to offer both the calendar and notifications).
 - **A calendar event** with the time, place, what's to pay, a link back and an alert 10, 20, 30 or 45 minutes before. No
   permission, account or message costs, and it works with the page closed. Hatch makes the file itself, no service.
-- **On Android,** if no calendar opens the file, a link to Google Calendar. Google then sets its own alert time.
+- **Only iPhones open the file themselves;** Android and computers download it (found when the owner tried it). There, Google
+  Calendar's own link comes first and the file is the second choice. Google sets the alert time, and a moved order is added again
+  as a new event.
 - **An event can't change by itself.** When staff move the order, the page says the time has changed and to add it again; it
   has the same id, so calendars that support it update the event instead of adding a second.
 - **The menu shows the way back** to this phone's orders still on their way.

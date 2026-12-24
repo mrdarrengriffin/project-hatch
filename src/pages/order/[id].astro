@@ -5,6 +5,7 @@ import Base from '~/layouts/Base.astro';
 import LanguagePicker from '~/components/LanguagePicker.astro';
 import { ctxFrom } from '~/server/context';
 import { REMIND_BEFORE } from '~/modules/orders/calendar';
+import { reminderFacts } from '~/modules/orders/reminder';
 import { formatPence } from '~/modules/catalogue/pricing/price-basket';
 import { getTicket, listStatuses } from '~/modules/orders/service';
 import { waitNow } from '~/modules/orders/waiting';
@@ -116,7 +117,7 @@ const remind = booked && !!slotCfg?.offerReminder && collectAt! - now > REMIND_B
     }
     {
       remind && (
-        <div class="remind" data-remind-at={collectAt}>
+        <div class="remind" data-remind-at={collectAt} data-facts={JSON.stringify(reminderFacts(order, Number(slotCfg!.lengthMinutes), brand.name, place))}>
           <span>
             <b data-tr data-remind-title>Want a reminder?</b>
             <small data-tr data-remind-text>Add this to your calendar, with an alert.</small>
@@ -164,11 +165,18 @@ const remind = booked && !!slotCfg?.offerReminder && collectAt! - now > REMIND_B
   </dialog>
   <dialog class="ask" data-calendar aria-labelledby="cal-title" data-order={order.id}>
     <h2 id="cal-title" data-tr>Add this to your calendar</h2>
-    <p data-tr>When should it remind you?</p>
-    <div class="opts">
-      {REMIND_BEFORE.map((m) => <a href={`/order/${order.id}/calendar?before=${m}`} data-before={m} data-tr>{m} minutes before</a>)}
+    <div data-google>
+      <p data-tr>Google Calendar sets the alert itself. You can change it there.</p>
+      <a class="go" data-google-link target="_blank" rel="noopener" data-tr>Open Google Calendar</a>
+      <button type="button" class="other" data-file data-tr>Use a different calendar</button>
     </div>
-    <p class="other" data-other hidden><a href={`/order/${order.id}/calendar?to=google`} target="_blank" rel="noopener" data-tr>Didn’t open? Use Google Calendar</a></p>
+    <div data-minutes hidden>
+      <p data-tr>When should it remind you?</p>
+      <div class="opts">
+        {REMIND_BEFORE.map((m) => <a href={`/order/${order.id}/calendar?before=${m}`} data-before={m} data-tr>{m} minutes before</a>)}
+      </div>
+      <p data-download data-tr>This downloads a file. Open it to add it to your calendar.</p>
+    </div>
     <button type="button" data-shut data-tr>Close</button>
   </dialog>
   <script type="application/json" id="order-words" set:html={jsonForScript(words)} />
@@ -178,6 +186,7 @@ const remind = booked && !!slotCfg?.offerReminder && collectAt! - now > REMIND_B
   import { actions } from 'astro:actions';
   import { watchMenu } from '~/client/menu-live';
   import { phoneWords } from '~/client/phone-language';
+  import { googleCalendarLink, reminderText, type ReminderFacts } from '~/modules/orders/calendar';
   import type { Lang } from '~/modules/kiosk/words';
 
   // In the language they ordered in (#40).
@@ -207,17 +216,24 @@ const remind = booked && !!slotCfg?.offerReminder && collectAt! - now > REMIND_B
   // The calendar reminder (#59). This phone remembers what was added, and says so if the time has changed since: a
   // calendar event can't change by itself.
   const calendar = document.querySelector<HTMLDialogElement>('[data-calendar]')!;
+  // Only an iPhone or iPad opens a calendar file itself; anywhere else it's a download, so Google Calendar comes first.
+  const opensFiles = /iphone|ipad|ipod/i.test(navigator.userAgent) || (/macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const showFile = (file: boolean) => {
+    calendar.querySelector<HTMLElement>('[data-google]')!.hidden = file;
+    calendar.querySelector<HTMLElement>('[data-minutes]')!.hidden = !file;
+    calendar.querySelector<HTMLElement>('[data-download]')!.hidden = opensFiles;
+  };
   const reminderKey = `reminder:${calendar.dataset.order}`;
   const card = () => document.querySelector<HTMLElement>('[data-remind-at]');
   function showReminder() {
     const at = Number(card()?.dataset.remindAt);
     if (!at) return;
-    const added = JSON.parse(localStorage.getItem(reminderKey) ?? 'null') as { at: number; before: number } | null;
+    const added = JSON.parse(localStorage.getItem(reminderKey) ?? 'null') as { at: number; before: number } | null; // before 0: Google Calendar
     if (!added) return;
     const put = (what: string, text: string) => words.say(card()!.querySelector(`[data-remind-${what}]`)!, text);
     const moved = added.at !== at;
     put('title', moved ? 'Your time has changed' : 'Reminder');
-    put('text', moved ? 'Add it to your calendar again.' : `For your calendar, ${added.before} minutes before.`);
+    put('text', moved ? (added.before ? 'Add it to your calendar again.' : 'Add it again, and delete the old one.') : added.before ? `For your calendar, ${added.before} minutes before.` : 'Opened in Google Calendar.');
     words.say(card()!.querySelector('[data-remind]')!, moved ? 'Add again' : 'Change');
   }
   showReminder();
@@ -225,23 +241,26 @@ const remind = booked && !!slotCfg?.offerReminder && collectAt! - now > REMIND_B
     const t = e.target as HTMLElement;
     const at = Number(card()?.dataset.remindAt);
     if (t.closest('[data-remind]')) {
-      for (const a of calendar.querySelectorAll<HTMLAnchorElement>('a')) {
+      for (const a of calendar.querySelectorAll<HTMLAnchorElement>('[data-before]')) {
         const to = new URL(a.href);
         to.searchParams.set('lang', words.lang);
         a.href = to.href;
         // Only alerts still to come.
-        if (a.dataset.before) a.hidden = at - Number(a.dataset.before) * 60_000 <= Date.now();
+        a.hidden = at - Number(a.dataset.before) * 60_000 <= Date.now();
       }
+      // Straight to Google's own address, or Android opens the website instead of the app.
+      const google = calendar.querySelector<HTMLAnchorElement>('[data-google-link]')!;
+      google.href = googleCalendarLink({ ...reminderText(JSON.parse(card()!.dataset.facts!) as ReminderFacts, words.tr), url: location.origin + location.pathname });
+      showFile(opensFiles);
       calendar.showModal();
     }
     if (t.closest('[data-shut]') || t === calendar) calendar.close();
-    const before = Number(t.closest<HTMLElement>('[data-before]')?.dataset.before);
-    if (!before) return;
+    if (t.closest('[data-file]')) showFile(true);
+    const before = t.closest('[data-google-link]') ? 0 : Number(t.closest<HTMLElement>('[data-before]')?.dataset.before ?? NaN);
+    if (Number.isNaN(before)) return;
     localStorage.setItem(reminderKey, JSON.stringify({ at, before }));
     showReminder();
-    // Android hands the file to whichever calendar it has; if none opens, Google's own page.
-    if (/android/i.test(navigator.userAgent)) calendar.querySelector<HTMLElement>('[data-other]')!.hidden = false;
-    else calendar.close();
+    calendar.close();
   });
 
   // Cancelling (#58): asked once, in a sheet that stays put when the page refreshes behind it.
@@ -297,7 +316,8 @@ const remind = booked && !!slotCfg?.offerReminder && collectAt! - now > REMIND_B
   .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
   .opts a { display: grid; place-items: center; min-height: 56px; padding: 6px 10px; border: 1.5px solid #dcdcdc; border-radius: 14px; font-weight: 700; color: inherit; text-decoration: none; text-align: center; }
   .opts a[hidden] { display: none; }
-  .ask .other a { display: block; padding: 10px 0; text-align: center; color: #16181d; }
+  .ask .go { display: grid; place-items: center; min-height: 52px; margin-top: 14px; border-radius: 14px; background: #16181d; color: #fff; font-weight: 700; text-decoration: none; }
+  .ask [data-download] { font-size: 14px; }
   .cancel { margin-top: 14px; font-size: 13px; color: var(--mute); }
   .cancel p { margin: 0; }
   .cancel button { font: inherit; font-size: 15px; font-weight: 600; color: #a61b10; background: none; border: 0; min-height: 44px; padding: 0 16px; cursor: pointer; }
