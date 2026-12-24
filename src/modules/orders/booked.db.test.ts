@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { orders, tradingSessions } from '~/db/schema';
+import { orders, tenants, tradingSessions } from '~/db/schema';
 import { loadBrandMenu } from '~/modules/catalogue/menu';
 import { priceBasket } from '~/modules/catalogue/pricing/price-basket';
 import { todayGlance } from '~/modules/reports/service';
@@ -8,7 +8,7 @@ import { openSession } from '~/modules/sessions/service';
 import { businessToday } from '~/modules/settings/service';
 import type { Ctx } from '~/server/context';
 import { startTestDb } from '~/test/d1';
-import { createOrder, listOrders, placeOrder } from './service';
+import { bookedForCustomer, createOrder, listOrders, phonesOwnOrders, placeOrder } from './service';
 
 /** Booked orders (#58) in the order list, Today's figures and the cash-up. */
 let t: Awaited<ReturnType<typeof startTestDb>>;
@@ -58,5 +58,18 @@ describe('booked orders, on a real local D1', () => {
     expect(await session(unpaid)).toBe(evening.id);
     expect(await session(paid)).toBe(lunch!.id);
     expect(await session(missed)).toBe(lunch!.id);
+  });
+
+  it('gives a customer their reminder and the way back to their order, only while it’s to come and only from its own business (#59)', async () => {
+    const [soon, walkUp, gone] = [await order(60), await order(null), await order(60)];
+    await t.db.update(orders).set({ paymentState: 'voided' }).where(eq(orders.id, gone));
+    expect(await bookedForCustomer(demo, soon)).toMatchObject({ order: { id: soon }, moves: 0 });
+    for (const id of [walkUp, gone]) expect(await bookedForCustomer(demo, id)).toBeNull();
+    expect(await bookedForCustomer(demo, soon, Date.now() + 2 * 3_600_000)).toBeNull();
+    expect((await phonesOwnOrders(demo, [gone, soon, walkUp])).map((o) => o.order.id)).toEqual([soon]);
+    await t.db.insert(tenants).values({ id: 't_booked', slug: 'booked-other', name: 'Other' });
+    const other = { ...demo, tenantId: 't_booked' };
+    expect(await bookedForCustomer(other, soon)).toBeNull();
+    expect(await phonesOwnOrders(other, [soon])).toEqual([]);
   });
 });

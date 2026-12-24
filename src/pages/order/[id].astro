@@ -4,6 +4,7 @@ import { imageUrl } from '~/server/media/images';
 import Base from '~/layouts/Base.astro';
 import LanguagePicker from '~/components/LanguagePicker.astro';
 import { ctxFrom } from '~/server/context';
+import { REMIND_BEFORE } from '~/modules/orders/calendar';
 import { formatPence } from '~/modules/catalogue/pricing/price-basket';
 import { getTicket, listStatuses } from '~/modules/orders/service';
 import { waitNow } from '~/modules/orders/waiting';
@@ -74,6 +75,8 @@ const sub = cancelled
         ? [`Ready ${waitPhrase(wait.minutes)}`, 'We’ll call your name.']
         : ['We’ll call your name.'];
 const live = !cancelled && !refunded && !finished;
+// A reminder in their own calendar (#59, D89), while the shortest one would still go off.
+const remind = booked && !!slotCfg?.offerReminder && collectAt! - now > REMIND_BEFORE[0] * 60_000;
 ---
 
 <Base title={`Order ${order.number ?? ''} · ${brand.name}`}>
@@ -109,6 +112,17 @@ const live = !cancelled && !refunded && !finished;
           <b data-tr>Pay {formatPence(order.totalPence)} at the window</b>
           <span data-tr>Card or cash, when you collect.</span>
         </p>
+      )
+    }
+    {
+      remind && (
+        <div class="remind" data-remind-at={collectAt}>
+          <span>
+            <b data-tr data-remind-title>Want a reminder?</b>
+            <small data-tr data-remind-text>Add this to your calendar, with an alert.</small>
+          </span>
+          <button type="button" data-remind data-tr>Remind me</button>
+        </div>
       )
     }
     {live && <p class="keep" data-tr>Keep this page open: it updates by itself.</p>}
@@ -148,6 +162,15 @@ const live = !cancelled && !refunded && !finished;
     <button type="button" class="red" data-yes data-tr>Yes, cancel it</button>
     <button type="button" data-no data-tr>Keep my order</button>
   </dialog>
+  <dialog class="ask" data-calendar aria-labelledby="cal-title" data-order={order.id}>
+    <h2 id="cal-title" data-tr>Add this to your calendar</h2>
+    <p data-tr>When should it remind you?</p>
+    <div class="opts">
+      {REMIND_BEFORE.map((m) => <a href={`/order/${order.id}/calendar?before=${m}`} data-before={m} data-tr>{m} minutes before</a>)}
+    </div>
+    <p class="other" data-other hidden><a href={`/order/${order.id}/calendar?to=google`} target="_blank" rel="noopener" data-tr>Didn’t open? Use Google Calendar</a></p>
+    <button type="button" data-shut data-tr>Close</button>
+  </dialog>
   <script type="application/json" id="order-words" set:html={jsonForScript(words)} />
 </Base>
 
@@ -174,12 +197,53 @@ const live = !cancelled && !refunded && !finished;
       const was = now.querySelector<HTMLElement>('[data-status]')?.dataset.status;
       now.replaceWith(fresh);
       words.localise(); // the server's HTML is in English
+      showReminder();
       // The order moved on: a buzz on phones that can.
       if (was !== fresh.querySelector<HTMLElement>('[data-status]')?.dataset.status) navigator.vibrate?.([200, 100, 200]);
     } catch {
       // Offline for a moment: the next event or tick tries again.
     }
   }
+  // The calendar reminder (#59). This phone remembers what was added, and says so if the time has changed since: a
+  // calendar event can't change by itself.
+  const calendar = document.querySelector<HTMLDialogElement>('[data-calendar]')!;
+  const reminderKey = `reminder:${calendar.dataset.order}`;
+  const card = () => document.querySelector<HTMLElement>('[data-remind-at]');
+  function showReminder() {
+    const at = Number(card()?.dataset.remindAt);
+    if (!at) return;
+    const added = JSON.parse(localStorage.getItem(reminderKey) ?? 'null') as { at: number; before: number } | null;
+    if (!added) return;
+    const put = (what: string, text: string) => words.say(card()!.querySelector(`[data-remind-${what}]`)!, text);
+    const moved = added.at !== at;
+    put('title', moved ? 'Your time has changed' : 'Reminder');
+    put('text', moved ? 'Add it to your calendar again.' : `For your calendar, ${added.before} minutes before.`);
+    words.say(card()!.querySelector('[data-remind]')!, moved ? 'Add again' : 'Change');
+  }
+  showReminder();
+  document.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    const at = Number(card()?.dataset.remindAt);
+    if (t.closest('[data-remind]')) {
+      for (const a of calendar.querySelectorAll<HTMLAnchorElement>('a')) {
+        const to = new URL(a.href);
+        to.searchParams.set('lang', words.lang);
+        a.href = to.href;
+        // Only alerts still to come.
+        if (a.dataset.before) a.hidden = at - Number(a.dataset.before) * 60_000 <= Date.now();
+      }
+      calendar.showModal();
+    }
+    if (t.closest('[data-shut]') || t === calendar) calendar.close();
+    const before = Number(t.closest<HTMLElement>('[data-before]')?.dataset.before);
+    if (!before) return;
+    localStorage.setItem(reminderKey, JSON.stringify({ at, before }));
+    showReminder();
+    // Android hands the file to whichever calendar it has; if none opens, Google's own page.
+    if (/android/i.test(navigator.userAgent)) calendar.querySelector<HTMLElement>('[data-other]')!.hidden = false;
+    else calendar.close();
+  });
+
   // Cancelling (#58): asked once, in a sheet that stays put when the page refreshes behind it.
   const ask = document.querySelector<HTMLDialogElement>('[data-ask]')!;
   const problem = ask.querySelector<HTMLElement>('[data-error]')!;
@@ -225,6 +289,15 @@ const live = !cancelled && !refunded && !finished;
   .sub { color: var(--mute); margin: 6px 0 0; }
   .collect { margin: 6px 0 0; font-size: 18px; }
   .collect span { display: block; font-size: 15px; color: var(--mute); }
+  .remind { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; text-align: left; }
+  .remind > span { flex: 1; }
+  .remind b, .remind small { display: block; }
+  .remind small { font-size: 13px; color: var(--mute); }
+  .remind button { font: inherit; font-weight: 700; min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: #16181d; color: #fff; cursor: pointer; white-space: nowrap; }
+  .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+  .opts a { display: grid; place-items: center; min-height: 56px; padding: 6px 10px; border: 1.5px solid #dcdcdc; border-radius: 14px; font-weight: 700; color: inherit; text-decoration: none; text-align: center; }
+  .opts a[hidden] { display: none; }
+  .ask .other a { display: block; padding: 10px 0; text-align: center; color: #16181d; }
   .cancel { margin-top: 14px; font-size: 13px; color: var(--mute); }
   .cancel p { margin: 0; }
   .cancel button { font: inherit; font-size: 15px; font-weight: 600; color: #a61b10; background: none; border: 0; min-height: 44px; padding: 0 16px; cursor: pointer; }

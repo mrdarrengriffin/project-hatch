@@ -1140,3 +1140,13 @@ Asked for by the owner 2026-12-23 (#66). The only logo was the receipt's, hidden
 - It's the owner's, like the rest of Business details. Whether it prints stays with Receipts and printing (managers too).
 - The kiosk's "a different image" choice is gone: it never had an upload.
 - A logo uploaded before this only prints; its colour picture was never kept, so it needs choosing once more.
+
+### D89. Collection reminders use the customer's own calendar first
+Built 2026-12-24 (#59; the owner chose to offer both the calendar and notifications).
+- **A calendar event** with the time, place, what's to pay, a link back and an alert 10, 20, 30 or 45 minutes before. No
+  permission, account or message costs, and it works with the page closed. Hatch makes the file itself, no service.
+- **On Android,** if no calendar opens the file, a link to Google Calendar. Google then sets its own alert time.
+- **An event can't change by itself.** When staff move the order, the page says the time has changed and to add it again; it
+  has the same id, so calendars that support it update the event instead of adding a second.
+- **The menu shows the way back** to this phone's orders still on their way.
+- "Offer a collection reminder" is on by default, with the time slot settings.

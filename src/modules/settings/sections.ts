@@ -81,7 +81,7 @@ export const SECTIONS: Section[] = [
     feature: 'phone',
     parts: [
       { group: phoneSettings, heading: 'Phone ordering', keys: ['enabled', 'posterHeading', 'posterNote'], feature: 'phone' },
-      { group: slotSettings, heading: 'Time slots', keys: ['enabled', 'lengthMinutes', 'notice', 'showAs', 'showLow', 'cancelUntil'], feature: 'slots' },
+      { group: slotSettings, heading: 'Time slots', keys: ['enabled', 'lengthMinutes', 'notice', 'showAs', 'showLow', 'cancelUntil', 'offerReminder'], feature: 'slots' },
       { group: slotSettings, heading: 'Kitchen capacity', keys: ['fill', 'limit', 'maxSlots', 'countKiosk'], feature: 'slots' },
       { group: phoneSettings, heading: 'Biggest phone order', keys: ['maxItems', 'maxOrderPence'], feature: 'phone' },
     ],
@@ -193,6 +193,7 @@ export const FIELD_TEXT: Record<string, { label: string; help?: string }> = {
   'slots.showAs': { label: 'Show times as', help: 'What customers see everywhere.' },
   'slots.showLow': { label: 'Show when times are running low', help: 'On the menu: “Only 5 collection times left this evening”.' },
   'slots.cancelUntil': { label: 'Customers can cancel until', help: 'Never once the kitchen has started.' },
+  'slots.offerReminder': { label: 'Offer a collection reminder', help: 'On their order page: an event for their own calendar, with an alert before they collect.' },
   'slots.fill': { label: 'How slots fill' },
   'slots.limit': { label: 'Portions per slot', help: 'How many dishes you can finish in one slot.' },
   'slots.maxSlots': { label: 'Maximum slots per order', help: 'A big order that doesn’t fit its slot also uses the ones before.' },

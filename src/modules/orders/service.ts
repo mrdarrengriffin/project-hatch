@@ -494,6 +494,24 @@ export async function ordersByIds(ctx: Ctx, ids: string[]): Promise<Order[]> {
   return ctx.db.query.orders.findMany({ where: and(eq(orders.tenantId, ctx.tenantId), inArray(orders.id, ids)) });
 }
 
+/** A phone order with a time still to come (#59), and how often staff moved it; null once it's cancelled, finished or past. */
+export async function bookedForCustomer(ctx: Ctx, orderId: string, now = Date.now()): Promise<{ order: Order; moves: number } | null> {
+  const ticket = await getTicket(ctx, orderId);
+  const o = ticket?.order;
+  if (!o?.collectAt || o.channel !== 'qr' || o.collectAt.getTime() <= now || ticket!.status?.closed || !PLACED_STATES.includes(o.paymentState)) return null;
+  return { order: o, moves: await ctx.db.$count(orderEvents, and(eq(orderEvents.tenantId, ctx.tenantId), eq(orderEvents.orderId, orderId), eq(orderEvents.kind, 'moved'))) };
+}
+
+/** This phone's orders still on their way (its cookie remembers which), newest first, for the top of the menu (#59). */
+export async function phonesOwnOrders(ctx: Ctx, ids: string[], now = Date.now()): Promise<{ order: Order; status: OrderStatus | null }[]> {
+  if (!ids.length) return [];
+  const [found, statuses] = await Promise.all([ordersByIds(ctx, ids), listStatuses(ctx)]);
+  return found
+    .map((order) => ({ order, status: statuses.find((s) => s.id === order.statusId) ?? null }))
+    .filter(({ order: o, status }) => o.channel === 'qr' && PLACED_STATES.includes(o.paymentState) && !status?.closed && Math.max(o.placedAt?.getTime() ?? 0, o.collectAt?.getTime() ?? 0) > now - 6 * 3_600_000)
+    .sort((a, b) => b.order.createdAt.getTime() - a.order.createdAt.getTime());
+}
+
 /** Phone orders for one collection time still to be paid: a stop on orders that use no space, such as drinks (#58). */
 export async function unpaidForSlot(ctx: Ctx, brandId: string, collectAt: Date): Promise<number> {
   return ctx.db.$count(orders, and(eq(orders.tenantId, ctx.tenantId), eq(orders.brandId, brandId), eq(orders.collectAt, collectAt), eq(orders.channel, 'qr'), eq(orders.paymentState, 'awaiting_payment')));

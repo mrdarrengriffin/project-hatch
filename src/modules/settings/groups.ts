@@ -212,6 +212,8 @@ export const slotSettings = defineGroup({
     showAs: z.enum(['window', 'time']).default('window'),
     showLow: z.boolean().default(true),
     cancelUntil: z.enum(['start', '30', '60', '120', 'never']).default('start'),
+    /** "Add this to your calendar" on the customer's order page (#59). */
+    offerReminder: z.boolean().default(true),
     fill: z.enum(FILL_WAYS).default('share'),
     /** Portions a slot takes, or orders when `fill` is `orders`. */
     limit: z.number().int().min(1).max(500).default(8),

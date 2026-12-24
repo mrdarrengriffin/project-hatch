@@ -33,6 +33,7 @@ describe('translate', () => {
     expect(translate('pl', 'Still to choose (at least 2): Sauces', menu)).toBe('Do wyboru (co najmniej 2): Sosy');
     expect(translate('es', 'Choose 1–2')).toBe('Elige 1–2');
     expect(translate('es', 'Avoiding milk, nuts')).toBe('Evitando leche, frutos de cáscara');
+    expect(translate('fr', 'Collect order 48')).toBe('Récupérer la commande 48');
     expect(translate('fr', 'Pay £12.50 at the window')).toBe('Payez £12.50 au comptoir');
   });
   it('has every language for every phrase', () => {
