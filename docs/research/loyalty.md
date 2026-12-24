@@ -286,3 +286,223 @@ The evidence is mixed. One study found expiry can raise spending, mainly among p
 57. https://www.gov.uk/guidance/electronic-invoicing-notice-70063
 58. https://ideas.repec.org/a/kap/mktlet/v28y2017i4d10.1007_s11002-017-9438-1.html
 59. https://digitalcommons.georgiasouthern.edu/marketing-facpubs/159
+
+## 10. Kinds of scheme
+
+Checked 24 December 2026, public sources only. An idea, not a plan. † means I read only a search extract. Examples use made-up prices.
+
+### In short
+
+**Offer these, in this order. A business runs one at a time.**
+1. **Money back.** Spend, get about 5% back, taken off a later order in £1 steps.
+2. **Stamps for orders.** One stamp for each order over a minimum. Suggested start: a free drink at 5. The owner can add a free main at 10.
+3. **Stamps for one kind of item,** such as "buy 9 coffees, get the 10th free". It suits coffee and ice cream trucks. Add it after the first two.
+
+**Later, if trucks ask:** double stamps at quiet times, and a birthday treat.
+
+**Leave out:** tiers, paid membership, prepaid credit, games and challenges, referral, and charity.
+
+**The three rules that matter most**
+- **A minimum spend for each stamp.** Without it, ten £3 coffees earn a £9 main.
+- **One stamp-earning order a day for each customer.** This stops people splitting orders.
+- **A reward within about five orders.** Several UK chains give something at 3 or 5.
+
+### Every kind I found
+
+"Work" means effort for the owner, then for the customer.
+
+| Kind | How it works | Who does it | Work | How it's gamed | For a small truck? |
+|---|---|---|---|---|---|
+| **Money back** | A share of spending comes back as money off | Tesco (section 1); Square offers it [60] | Low, low | Hard to game. Refund after spending the points | **Yes, first** |
+| **Stamps for orders** | One stamp an order, then a reward | itsu, £5 minimum [61]; Boston Tea Party, £2.25 minimum [62]; GAIL's [63] | Low, very low | Splitting orders; tiny orders | **Yes, first** |
+| **Stamps for an item or category** | Buy so many of one thing, get one free | Greggs: 9 in a category, 10th free [64]; Costa [5] | Medium, low | Little: each stamp is a sale. Asking for the dearest one free | **Yes, third.** Best for drinks and ice cream |
+| **Small reward, then bigger** | Rewards at several points on one card | itsu at 3, 5 and 7 [61]; wagamama at 3 and 6 [65]; Chaiiwala at 5, 10 and 15 [66] | Low, low | As stamps | **Yes, as an option on stamps** |
+| **Choose now or save up** | Spend a small reward, or keep going for a bigger one | McDonald's (section 1); Square allows it [60] | Medium, medium | As points | Not yet. It adds a decision |
+| **Reward next visit** | Every order earns something for next time | Five Guys, £7 minimum [7] | Low, low | One big order split into several | It's stamps with a target of 1. Costly if generous |
+| **Challenges** | "Buy three of these by Friday" | Greggs Quests [67] | High, medium | Little | No. Someone must keep inventing them |
+| **Tiers or VIP** | Better rewards for the biggest spenders | Starbucks: Gold at 2,500 Stars in 12 months [68]; Chaiiwala "legends" [66] | High, high | Little | No. Too few visits to notice |
+| **Quiet-time bonus** | Extra stamps at slow times | itsu: double after 5pm [61]; Greggs: double on lunchtime sandwiches, for a period [69] | Low, low | Regulars just move their order | **Later.** A truck's quiet day is often a different pitch |
+| **Birthday treat** | Something free near your birthday | GAIL's, with a purchase [63]; Costa, only for people who agree to marketing [5] | Low, low | False birthdays | Later. It needs birthdays stored, and emails |
+| **Surprise reward** | A treat nobody expected | GAIL's [63]; Boston Tea Party, for marketing subscribers [62] | Low, none | Little | Staff can already give food free. No scheme needed |
+| **Win a prize** | Play a game after ordering | KFC, from £3 [70]; Chaiiwala [66] | High, low | Many small orders | No. Prize rules and odds need care |
+| **Refer a friend** | Both get something when a friend buys | PizzaExpress: friend spends £15 [71]; GAIL's: up to five friends a month [63] | Medium, medium | Inviting yourself with another email | No. The welcome offer does most of this |
+| **Paid membership** | A monthly fee for discounts | Pret, £5 a month [72]† | High, medium | Sharing; heavy users | **No.** See below |
+| **Prepaid credit** | Pay £20, get £22 to spend | Chaiiwala: 10% bonus on top-ups [66] | High, medium | Lost logins, refunds, fraud | **No.** See below |
+| **Charity** | Give your points away | McDonald's (section 1) | Medium, low | Little | No. A collection tin is simpler |
+
+**Why not paid membership**
+- Leon charged £25 a month for up to five drinks a day. It closed the scheme at the end of 2025, after staff struggled to keep up with the drinks [73].
+- New UK rules on subscriptions are due in January 2027: clearer information, reminders, cooling-off and easy cancelling [74]. That date comes from a law firm in August 2026. I didn't find the government's own confirmation.
+- Customers of a truck that moves around may not be able to use what they've paid for.
+
+**Why not prepaid credit**
+- It's customers' real money. If a truck closes, they lose it.
+- Credit spent only at the business that sold it may fall outside the payment rules [75]†. I couldn't open the regulator's text to confirm. Credit spent across several trucks is a harder question (section 6). Get advice first.
+
+**What the evidence says**
+- I found **no independent study comparing these kinds** in a café or takeaway, and no named UK food truck's scheme rules. This list shows what bigger businesses chose, not what works for a truck.
+- **Surprise rewards:** in a running club, people did more laps for an uncertain reward than a fixed one [76]. The researchers suggest it could work in shops but didn't test that.
+- **Quick rewards** have the best support: people speed up near a reward, and drop schemes that take too long (section 2).
+
+### What other tools let owners set
+
+All of these are the sellers' own pages.
+
+| Setting | Square Loyalty | Toast (US help pages) | Stamp Me |
+|---|---|---|---|
+| Earn by | Spend, visit, item or category [60] | Spend or visit [77] | Stamps |
+| Minimum spend | Yes, for visits [78] | Not found | Not found |
+| Leave items out | Yes, but only when earning by spend [60] | Yes† | Not found |
+| Rewards | Off the whole order, off an item or category, or a free item. Up to 15 [60] | Free item, money off or % off. Up to 5 [77] | Set for each card |
+| Limit a reward's value | Yes, for % off [78] | Yes, so extras and big sizes don't add cost [79] | Not found |
+| Expiry | After some months, or never [60] | Not found | Yes, for rewards† [80] |
+| Extra points at set times | Yes, by day and time [81] | Yes, by day and time [77] | Not found |
+| Limit how often | Help pages in other countries say one promotion a day for each customer† | Not found | A gap between stamps, such as one a day† [80] |
+| Refunds | Takes points off [82] | Not checked | Not checked |
+
+**What this shows:** owners mainly choose how people earn, the target and the reward. The rest are protections. Hatch can fix most of those, so owners never see them.
+
+### What each one costs
+
+Made-up truck: a main sells for £9 and costs £3 to make. A coffee sells for £3 and costs 60p. A normal order is one of each: **£12, costing £3.60**. VAT, wages and card fees are left out.
+
+| Scheme | Customer spends first | You give | At menu price | In ingredients |
+|---|---|---|---|---|
+| 5% back | £120 | £6 off | **5%** | Not a food cost: it's £6 less in the till |
+| 5 orders, free coffee | £60 | A £3 coffee | **5%** | 60p, 1% |
+| 10 orders, free main | £120 | A £9 main | **7.5%** | £3, 2.5% |
+| Both: coffee at 5, main at 10 | £120 | £12 of food | **10%** | £3.60, 3% |
+| 5 coffees, 6th free | £15 | A £3 coffee | **20%** | 60p, 4% |
+| 9 coffees, 10th free | £27 | A £3 coffee | **11%** | 60p, 2.2% |
+
+**Which figure is the true cost?** Somewhere between the two.
+- If they'd have bought it anyway, you lose the menu price.
+- If they wouldn't have, you lose only the ingredients.
+- So **a free extra is cheaper than money off.** A coffee feels like £3 to the customer and may cost you 60p.
+- That's also the nearest answer to giving customers something without the business earning much less: reward them with something cheap to make that they don't usually buy.
+
+**What changes it**
+
+| 10 stamps for a free main | Spent first | At menu price |
+|---|---|---|
+| Only £3 coffees, no minimum | £30 | **30%** |
+| £8 minimum, and they spend just that | £80 | 11% |
+| Normal £12 orders | £120 | 7.5% |
+| £40 family orders, one stamp each | £400 | 2.3% |
+| £40 family orders, two stamps each | £200 | 4.5% |
+
+- **The minimum spend does the most work.**
+- **Two stamps for a large order is fair.** Even then, big orders get back less than small ones.
+- Some people never finish a card, so the real cost is lower. I have no truck figures for how many.
+
+**What an owner should see while setting it up,** using their own menu, like "What this means" for time slots:
+
+> **What this means**
+> A customer who orders 5 times spends about £60. You then give them a coffee that sells for £3 and costs you about 60p.
+> That's **5p for every £1** they spend, at menu price. In ingredients, about 1p.
+> **The most it could cost:** someone who spends just £8 each time gets back about 8p for every £1.
+
+- Use the truck's real average order once there are enough. Until then, ask for a typical one.
+- If a dish has no cost filled in, leave out the ingredients line. Don't guess.
+- Warn above 10% at menu price. That line is my judgement.
+
+### The rules every scheme needs
+
+| Question | Suggested rule | Why, and who does it |
+|---|---|---|
+| **Minimum for a stamp** | The owner sets it. Suggest just under the cheapest main | Most stop tiny orders: Boston Tea Party £2.25 [62], itsu £5 [61], wagamama £12 [65] |
+| **What's a large order?** | **By money, not portions.** Off to start with. If on, suggest three times the minimum | GAIL's adds a stamp over £20 [63]; Boston Tea Party gives 2 from £30 [62] |
+| **Splitting an order** | One stamp-earning order a day, by the day it was ordered. Money back needs no limit | Wagamama and Boston Tea Party: one a day [62][65]. GAIL's: 15 minutes between stamps [63] |
+| **Which free items** | The owner ticks the items. Standard size only | A list is clearer than "up to £9", and keeps up with price changes |
+| **Extras on a free item** | The customer pays for them. Offer free swaps needed for a diet, such as oat milk | GAIL's includes dairy-free milk but not extra shots [63]. Five Guys charges for extras [7] |
+| **How many at once** | One reward an order | itsu and Boston Tea Party do this [61][62] |
+| **With sale prices** | Allowed. Earn on what was paid. Can't be used with the welcome offer | Many chains ban mixing offers; that's harder to explain |
+| **Does a free item earn?** | Only the paid part counts towards the minimum | Otherwise rewards earn rewards |
+| **Refund** | Take back what the order earned, but never below zero | Square takes points off, in proportion for part refunds [82] |
+| **Cancelled order** | Give back the reward it used | The customer didn't get it |
+| **Expiry** | Everything after 12 months without an order | Already agreed. Wagamama does the same for stamps [65] |
+| **Allergens and choice** | Choose the free item on the normal menu, with allergens shown. Always tick more than one item | A reward someone can't eat isn't a reward |
+| **Sold out** | Keep the reward for next time | Simple and fair |
+
+**Does splitting go away by itself?**
+- **Money back:** yes. Two £10 orders earn the same as one of £20.
+- **A stamp for every £10:** mostly. Unless Hatch keeps the leftover pounds, £19 earns one stamp and £20 earns two.
+- **By portions:** mostly, but it's the wrong measure. Portions show how much cooking a dish takes, not what it's worth. Drinks count as 0. Trucks that count orders don't set portions at all. "Large" for time slots also isn't a fixed size: it means "doesn't fit in its slot".
+- **So use money for "large".** Every truck has it, and customers can see it.
+
+**Changing or ending it fairly**
+- **A card keeps the deal it started with.** If the target goes from 8 to 10, people part-way still finish at 8.
+- **Money already earned keeps its value.**
+- **Ending it:** no new stamps, then 60 days to use rewards. Say so on the customer's page. Costa promises two months' notice [5], wagamama 40 days [65] and GAIL's 30 [63].
+- Unfinished cards are the awkward part. Letting people finish within the 60 days is kinder than stopping them at once.
+
+**VAT: ask an accountant**
+- **Money off** is the simpler one. HMRC says VAT is due on what the customer actually pays when a loyalty card gives a lower price (section 11.7) [52].
+- **A free item is less clear.** For goods given wholly for points, HMRC points to its rules on business gifts (section 11.9). Those have a £50 limit for each person in 12 months (section 2.3) [52].
+- HMRC's notice doesn't deal with "buy nine, get the tenth free" over several visits. Hot takeaway food may also be treated differently from goods.
+- **Ask:** "Is my tenth-free meal a discount, a gift, or part of the earlier sales?"
+
+### One model for both
+
+Yes, one simple model covers all three kinds: **earn something, reach a target, get a reward.**
+
+| | Money back | Stamps for orders | Stamps for an item |
+|---|---|---|---|
+| Earn | 5p for each £1 paid | 1 stamp for an order over £8 | 1 stamp for each coffee |
+| Target | £1 | 5 (and 10) | 9 |
+| Reward | £1 off | A free item from a list | A free item from a list |
+| Left over | Carries on | Starts again after the last reward | Carries on |
+
+- Keep a list of everything earned, used, taken back and expired. The balance is the sum, as Hatch does for stock.
+- "Reward next visit" is a target of 1. Quiet-time bonuses add a multiplier. Neither needs a new model.
+- **A free item can make an order cost £0.** Hatch would need a way to finish an order with nothing to pay.
+
+**The smallest useful set of settings**
+
+| Setting | Suggested start |
+|---|---|
+| Kind | Stamps for orders |
+| *Money back:* how much back | 5% (3% to 10%) |
+| *Stamps:* minimum order | Just under the cheapest main |
+| *Stamps:* how many | 5 |
+| *Stamps:* the reward | A free drink: tick the items |
+| *Stamps:* a bigger reward after that | Off. If on: 10 orders, a free main |
+| *Stamps:* second stamp for a large order | Off. If on: three times the minimum |
+
+That's one choice, then one setting for money back or five for stamps, two of them off. Everything else in the rules table is fixed by Hatch and shown in plain words, not as switches.
+
+**Which should be suggested first?** Stamps, for most trucks. "Two more and you get a free drink" is easy to picture, and the reward can cost little to make. Money back suits trucks whose orders vary a lot, or with nothing cheap to give away. That's my judgement, not research.
+
+### What's weakest in this section
+- No independent evidence on which kind works best for small food businesses, and none about trucks.
+- The 5, 10, 60 days and 10% warning are my suggestions, checked only against what chains do.
+- The costs are made-up sums. Real trucks' average orders and food costs will change them.
+- VAT on a free item, and prepaid credit, need a professional.
+- Settings marked "not found" may exist. I read help pages, not the products.
+
+### Sources for this section
+Numbers up to 59 are in the main list.
+
+60. https://squareup.com/help/gb/en/article/3952 (vendor)
+61. https://www.itsu.com/loyalty-faq/
+62. https://bostonteaparty.co.uk/terms-and-conditions
+63. https://gails.com/pages/loyalty-terms-and-conditions
+64. https://greggs.com/app
+65. https://www.wagamama.com/soul-club-terms-and-conditions
+66. https://www.chaiiwala.co.uk/rewards-terms
+67. https://www.greggs.com/say-hello-to-quests
+68. https://www.starbucks.co.uk/termsandconditions
+69. https://www.greggs.com/news/happier-hours-are-back-at-greggs (a past offer)
+70. https://www.which.co.uk/news/article/burger-king-kfc-and-mcdonalds-loyalty-schemes-how-easy-is-it-to-earn-rewards-a4sox6Q1qNFX (July 2022; may have changed)
+71. https://www.pizzaexpress.com/terms-and-conditions/refer-a-friend
+72. https://www.pret.com/en-GB/pret-faqs †
+73. https://www.timeout.com/uk/news/the-major-british-cafe-chain-that-is-axing-its-coffee-subscription-and-rewards-scheme-112425
+74. https://connectontech.bakermckenzie.com/?p=6257 (law firm, August 2026)
+75. https://www.Handbook.fca.org.uk/instrument/2021/FCA_2021_44.pdf †
+76. https://news.uchicago.edu/story/how-uncertain-rewards-spur-repeat-purchases
+77. https://support.toasttab.com/en/article/Toast-Loyalty-Reward-Builder-and-Promotions-Overview (vendor)
+78. https://developer.squareup.com/docs/loyalty/overview (vendor; not UK-specific)
+79. https://support.toasttab.com/en/article/Configure-and-Redeem-Tiered-Rewards-in-Toast-Loyalty (vendor)
+80. https://help.stampme.com/en/articles/6208190-how-to-edit-or-add-a-reward-expiry-date and https://stampme.com/support/edit-an-offer/ † (vendor)
+81. https://squareup.com/help/gb/en/article/7794 (vendor)
+82. https://squareup.com/help/gb/en/article/6130 (vendor)
