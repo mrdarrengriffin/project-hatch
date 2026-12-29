@@ -3,7 +3,7 @@ import type { DeviceState } from '~/modules/devices/health';
 /** `bad` stops the device working; `warn` needs someone soon. */
 export type AlertLevel = 'bad' | 'warn';
 /**
- * Why it's over: `fixed`; `changed` into another problem (paper low, then out); `off` (staff took it offline or paused
+ * Why it's over: `fixed`; `changed` into another problem (paper low, then out); `off` (staff disabled
  * it); `removed`; or `closed`, still wrong when ordering closed.
  */
 export type EndReason = 'fixed' | 'changed' | 'off' | 'removed' | 'closed';
@@ -38,7 +38,7 @@ const ADVICE: Record<string, string> = {
   'paper low': 'Have a new roll ready.',
   'cover open': 'Close the cover.',
   'not responding': 'Check it’s on and has Wi-Fi.',
-  'kiosk closed': 'Open the kiosk on the tablet again.',
+  'not on screen': 'Open the kiosk on the tablet again.',
 };
 
 /** "Kitchen printer: out of paper". */

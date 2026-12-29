@@ -126,8 +126,6 @@ export const WORDS: Record<string, Entry> = {
   'We’re quiet!': { pl: 'Mamy spokój!', es: '¡Hay poca gente!', fr: 'C’est calme !' },
   'Steady at the moment.': { pl: 'Teraz umiarkowany ruch.', es: 'Ahora mismo hay algo de gente.', fr: 'Affluence modérée en ce moment.' },
   'We’re busy!': { pl: 'Mamy duży ruch!', es: '¡Estamos muy ocupados!', fr: 'Il y a du monde !' },
-  'We’re busier than usual.': { pl: 'Mamy większy ruch niż zwykle.', es: 'Hay más gente de lo habitual.', fr: 'Il y a plus de monde que d’habitude.' },
-  'Thanks for your patience.': { pl: 'Dziękujemy za cierpliwość.', es: 'Gracias por tu paciencia.', fr: 'Merci de votre patience.' },
   'You should have your order in under 5 minutes.': { pl: 'Zamówienie powinno być gotowe w mniej niż 5 minut.', es: 'Tendrás tu pedido en menos de 5 minutos.', fr: 'Votre commande devrait être prête en moins de 5 minutes.' },
   'You should have your order in about {a}–{b} minutes.': { pl: 'Zamówienie powinno być gotowe za około {a}–{b} minut.', es: 'Tendrás tu pedido en unos {a}–{b} minutos.', fr: 'Votre commande devrait être prête dans environ {a} à {b} minutes.' },
   'You should have your order in over an hour.': { pl: 'Zamówienie będzie gotowe za ponad godzinę.', es: 'Tendrás tu pedido en más de una hora.', fr: 'Votre commande sera prête dans plus d’une heure.' },

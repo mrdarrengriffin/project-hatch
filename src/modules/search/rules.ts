@@ -79,8 +79,9 @@ export interface DoEntry {
 }
 
 export const DOS: DoEntry[] = [
-  { title: 'Pause ordering', sub: 'On Today: stop taking orders for a while', href: '/admin', words: 'pause stop busy break close orders', need: 'settings' },
-  { title: 'Set how busy you are', sub: 'On Today: the busy badge and waiting time', href: '/admin', words: 'busy wait waiting time queue', need: 'settings' },
+  { title: 'Pause ordering', sub: 'On Today: stop taking orders for a while', href: '/admin', words: 'pause stop break close orders', need: 'settings' },
+  { title: 'Change the pause message', sub: 'Settings: what customers see while you’re paused or closed', href: '/admin/settings/pausing', words: 'pause paused closed message customers', need: 'settings' },
+  { title: 'Show how busy you are', sub: 'Settings: the busy badge and waiting time', href: '/admin/settings/kiosk#s-ordering-showBusy', words: 'busy wait waiting time badge', need: 'settings' },
   { title: 'Add an item', sub: 'Items', href: '/admin/items/new', words: 'add new item dish create', need: 'menu' },
   { title: 'Add a list of extras', sub: 'Extras', href: '/admin/modifiers', words: 'add new extras options modifiers list', need: 'menu' },
   { title: 'Mark things sold out', sub: 'Sold out', href: '/admin/sold-out', words: 'sold out off unavailable', need: 'stock' },

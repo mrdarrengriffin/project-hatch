@@ -149,7 +149,7 @@ export const GET: APIRoute = async ({ locals }) => {
           .filter((k) => k.status === 'active' && !canTakeCard(byKiosk.get(k.id)) && !droppedOut(byKiosk.get(k.id)) && (usesCard || !pay.cashAccepted))
           .map((k) => {
             const t = byKiosk.get(k.id);
-            const why = !t ? 'No card machine assigned' : t.status !== 'active' ? `${t.name} is still pairing` : `Card paused on ${t.name}`;
+            const why = !t ? 'No card machine assigned' : t.status !== 'active' ? `${t.name} is still pairing` : `${t.name} is disabled`;
             return pay.cashAccepted
               ? { id: `kiosk-card-${k.id}-${why}`, kind: 'warn' as const, title: `Kiosk · ${k.name}`, text: `${why}: cash only.` }
               : { id: `kiosk-card-${k.id}-${why}`, kind: 'bad' as const, title: `Kiosk · ${k.name}`, text: `${why}: it can't take payments.` };
@@ -186,8 +186,6 @@ export const GET: APIRoute = async ({ locals }) => {
         locationId: ordering.session?.locationId ?? null,
         // Paused or closed, but a customer is still ordering here: it takes effect when they finish (D42).
         finishing: ordering.state === 'open' ? [] : kiosks.filter((k) => k.status === 'active' && isOnline(k) && midOrder(k.info?.report)).map((k) => k.name),
-        // The busy switch (#8): the busy message shows on the kiosk.
-        busy: orderingCfg.busyStatus === 'busy',
       },
       locations: locations.map((l) => ({ id: l.id, name: l.name })),
       statuses: statuses.map((s) => ({ id: s.id, name: s.name, colour: s.colour, closed: s.closed, alerting: s.alerting })),

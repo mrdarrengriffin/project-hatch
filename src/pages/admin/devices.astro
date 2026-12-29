@@ -116,7 +116,7 @@ const healthFrom = [...new Set(terminals.filter((t) => providerOfMachine(t)?.cap
         const t = terminalOf(k.id);
         const card = !t
           ? `none · ${pay.cashAccepted ? 'cash only' : 'no payments'}`
-          : `${t.name}${t.info?.paused ? ' · card paused' : t.status !== 'active' ? ' · pairing' : t.info?.health?.status === 'offline' ? ' · disconnected' : ''}`;
+          : `${t.name}${t.info?.paused ? ' · disabled' : t.status !== 'active' ? ' · pairing' : t.info?.health?.status === 'offline' ? ' · disconnected' : ''}`;
         const state = kioskState(k, trading);
         return (
           <div class="device" data-id={k.id} data-name={k.name}>
@@ -127,7 +127,7 @@ const healthFrom = [...new Set(terminals.filter((t) => providerOfMachine(t)?.cap
               {k.info?.report?.lastError && <div class="small text-danger-emphasis">Last error: {k.info.report.lastError}</div>}
             </div>
             <div class="actions">
-              <button class="btn btn-sm btn-outline-secondary" data-do="online" data-value={String(k.status === 'offline')}>{k.status === 'offline' ? 'Bring online' : 'Take offline'}</button>
+              <button class="btn btn-sm btn-outline-secondary" data-do="online" data-value={String(k.status === 'offline')}>{k.status === 'offline' ? 'Enable' : 'Disable'}</button>
               <button class="btn btn-sm btn-outline-secondary" data-do="rename">Rename</button>
               <button class="btn btn-sm btn-outline-danger" data-do="remove">Remove</button>
             </div>
@@ -208,7 +208,7 @@ const healthFrom = [...new Set(terminals.filter((t) => providerOfMachine(t)?.cap
               </label>
             </div>
             <div class="actions">
-              <button class="btn btn-sm btn-outline-secondary" data-do="pause-card" data-value={String(!t.info?.paused)}>{t.info?.paused ? 'Resume card' : 'Pause card'}</button>
+              <button class="btn btn-sm btn-outline-secondary" data-do="pause-card" data-value={String(!t.info?.paused)}>{t.info?.paused ? 'Enable' : 'Disable'}</button>
               <button class="btn btn-sm btn-outline-secondary" data-do="rename">Rename</button>
               <button class="btn btn-sm btn-outline-danger" data-do="remove">Remove</button>
             </div>
@@ -250,7 +250,7 @@ const healthFrom = [...new Set(terminals.filter((t) => providerOfMachine(t)?.cap
             <div class="actions">
               <button class="btn btn-sm btn-outline-secondary" data-do="test-print">Test print</button>
               <button class="btn btn-sm btn-outline-secondary" data-do="test-print" data-full="true">Full test page (long)</button>
-              <button class="btn btn-sm btn-outline-secondary" data-do="online" data-value={String(p.status === 'offline')}>{p.status === 'offline' ? 'Bring online' : 'Take offline'}</button>
+              <button class="btn btn-sm btn-outline-secondary" data-do="online" data-value={String(p.status === 'offline')}>{p.status === 'offline' ? 'Enable' : 'Disable'}</button>
               <button class="btn btn-sm btn-outline-secondary" data-do="rename">Rename</button>
               <button class="btn btn-sm btn-outline-danger" data-do="remove">Remove</button>
             </div>

@@ -12,7 +12,7 @@ import { todayGlance } from '~/modules/reports/service';
 import { percentChange, type DayFigures } from '~/modules/reports/today';
 import { phoneOrdering } from '~/modules/orders/phone';
 import { laterWarnings, slotWarnings, upcomingNow } from '~/modules/slots/kitchen';
-import { isBusy, lastLocationId, orderingState } from '~/modules/sessions/service';
+import { lastLocationId, orderingState } from '~/modules/sessions/service';
 import { kiosksMidOrder } from '~/modules/devices/service';
 import { waitNow } from '~/modules/orders/waiting';
 import { waitPhrase } from '~/modules/orders/wait';
@@ -26,7 +26,7 @@ import { allows } from '~/modules/staff/permissions';
 
 /**
  * Today (#28): are we open and how busy, today's figures against the same day last week, orders by hour, and what
- * needs someone now (devices, money still to collect, stock running low). Open, pause, close and busy as on the KDS (#8, D86).
+ * needs someone now (devices, money still to collect, stock running low). Open, pause and close as on the KDS (#8, D86).
  */
 const ctx = ctxFrom(Astro.locals);
 const { redirect, problem } = afterActions(Astro, [
@@ -34,7 +34,6 @@ const { redirect, problem } = afterActions(Astro, [
   [actions.orders.pauseOrdering, 'done'],
   [actions.orders.resumeOrdering, 'done'],
   [actions.orders.closeOrdering, 'done'],
-  [actions.orders.setBusy, 'done'],
 ]);
 if (redirect) return Astro.redirect(redirect);
 const user = Astro.locals.user;
@@ -50,9 +49,8 @@ const trucks = await Promise.all(
   brands.map(async (b) => {
     const state = await orderingState(ctx, b.id);
     const locationId = state.session?.locationId;
-    const [glance, busy, finishing, wait, devices, stock, cfg, phone, lastLocation, booked] = await Promise.all([
+    const [glance, finishing, wait, devices, stock, cfg, phone, lastLocation, booked] = await Promise.all([
       todayGlance(ctx, b.id, today, now),
-      isBusy(ctx, b.id),
       kiosksMidOrder(ctx, b.id),
       waitNow(ctx, b.id, locationId),
       devicesAtAGlance(ctx, b.id, state.state !== 'closed'),
@@ -73,11 +71,11 @@ const trucks = await Promise.all(
       booked,
       phonesQuiet: phone.closed === 'kitchenQuiet',
       lastLocation,
-      busy,
       glance,
       wait,
       devices,
       pauseMinutes: cfg.pauseMinutes,
+      pauseMessage: cfg.pauseMessage,
       // Paused or closed, but a customer is still ordering: it takes effect when they finish (D42).
       finishing: state.state === 'open' ? [] : finishing,
       location: locations.find((l) => l.id === locationId)?.name ?? null,
@@ -159,7 +157,7 @@ const minutesLeft = (until: Date) => Math.max(1, Math.ceil((until.getTime() - Da
         : s === 'open'
           ? [
               t.state.session ? `Since ${londonTime(t.state.session.openedAt.getTime())}` : t.slotted ? `Phones can book from your opening hours${t.booked.orders.length ? `: ${t.booked.orders.length} booked` : ''}` : t.unopened ? 'Kiosks can order now; phones can once you open' : 'Opens with the first order',
-              t.unopened ? null : t.busy ? 'Busy: kiosks say you’re busier than usual' : `${t.wait.waiting} waiting · new orders ready ${waitPhrase(t.wait.minutes)}`,
+              t.unopened ? null : `${t.wait.waiting} waiting · new orders ready ${waitPhrase(t.wait.minutes)}`,
             ].filter(Boolean).join(' · ')
           : s === 'paused'
             ? t.state.pausedUntil ? `Back in ${minutesLeft(t.state.pausedUntil)} min` : 'Until you unpause'
@@ -170,6 +168,7 @@ const minutesLeft = (until: Date) => Math.max(1, Math.ceil((until.getTime() - Da
           <div class="status-text">
             <h2>{title}</h2>
             <p class="muted">{detail}</p>
+            {s === 'paused' && runsTheTruck && <p class="muted">Customers see “{t.pauseMessage}” · <a href="/admin/settings/pausing">Change</a></p>}
           </div>
           {
             runsTheTruck && (
@@ -185,13 +184,6 @@ const minutesLeft = (until: Date) => Math.max(1, Math.ceil((until.getTime() - Da
                     )}
                     <input class="float" name="float" type="number" min="0" max="10000" step="0.01" inputmode="decimal" placeholder="Float £" aria-label="Cash float in the till, in pounds (optional)" />
                     <button class="btn btn-primary">Open ordering</button>
-                  </form>
-                )}
-                {s !== 'closed' && !t.unopened && (
-                  <form method="post" action={actions.orders.setBusy}>
-                    <input type="hidden" name="brandId" value={t.brand.id} />
-                    <input type="hidden" name="busy" value={t.busy ? 'off' : 'on'} />
-                    <button class="btn" aria-pressed={t.busy ? 'true' : 'false'} title="Kiosks say you’re busier than usual, without a waiting time">Busy</button>
                   </form>
                 )}
                 {s === 'open' && !t.unopened && (

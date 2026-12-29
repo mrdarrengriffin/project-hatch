@@ -8,10 +8,9 @@ import { businessDate } from '~/server/time';
 import { takeBookedStock } from '~/modules/inventory/service';
 import { notifyTruck } from '~/modules/live/notify';
 import { getLocation } from '~/modules/tenancy/service';
-import { businessToday, dayStartsAt, getOverrides, getSettings, saveOverrides } from '~/modules/settings/service';
+import { businessToday, dayStartsAt } from '~/modules/settings/service';
 import { tenants } from '~/db/schema';
 import { ctxForTenant } from '~/server/context';
-import { orderingSettings } from '~/modules/settings/groups';
 
 export type TradingSession = typeof tradingSessions.$inferSelect;
 
@@ -239,29 +238,3 @@ export async function recentSession(ctx: Ctx, brandId: string): Promise<TradingS
     .limit(1);
   return last ?? null;
 }
-
-/** Busy now (the busy message shows on the kiosk), where the brand is trading. */
-export async function isBusy(ctx: Ctx, brandId: string): Promise<boolean> {
-  const locationId = (await currentSession(ctx, brandId))?.locationId;
-  return (await getSettings(ctx, orderingSettings, { brandId, locationId })).busyStatus === 'busy';
-}
-
-/**
- * The busy switch (KDS and the admin's Today, #8): on shows the busy message on the kiosk; off goes back to normal.
- * Saved business-wide, and a busy level set for the current location is cleared so the switch always wins there.
- */
-export async function setBusy(ctx: Ctx, brandId: string, busy: boolean) {
-  const busyStatus = busy ? 'busy' : 'normal';
-  const account = await getOverrides(ctx, orderingSettings, 'account', ctx.tenantId);
-  await saveOverrides(ctx, orderingSettings, 'account', ctx.tenantId, { ...account, busyStatus });
-  const locationId = (await currentSession(ctx, brandId))?.locationId;
-  if (locationId) {
-    const here = await getOverrides(ctx, orderingSettings, 'location', locationId);
-    if ('busyStatus' in here) {
-      const { busyStatus: _, ...rest } = here;
-      await saveOverrides(ctx, orderingSettings, 'location', locationId, rest);
-    }
-  }
-  await announce(ctx, brandId);
-}
-

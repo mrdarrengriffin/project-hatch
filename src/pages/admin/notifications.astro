@@ -34,7 +34,7 @@ function lasted(n: Notification): string {
   const min = Math.round((n.endedAt!.getTime() - n.startedAt.getTime()) / 60_000);
   return min < 1 ? 'Under a minute' : min < 60 ? `${min} min` : `${Math.floor(min / 60)} hr${min % 60 ? ` ${min % 60} min` : ''}`;
 }
-const ENDED = { fixed: 'Fixed.', changed: 'Then something else went wrong.', off: 'Taken offline or paused.', removed: 'The device was removed.', closed: 'Still like this when ordering closed.' };
+const ENDED = { fixed: 'Fixed.', changed: 'Then something else went wrong.', off: 'The device was disabled.', removed: 'The device was removed.', closed: 'Still like this when ordering closed.' };
 const text = (n: Notification) => `${n.times > 1 ? `Happened ${n.times} times. ` : ''}${n.endedAt ? ENDED[n.endReason ?? 'fixed'] : n.detail}`;
 ---
 

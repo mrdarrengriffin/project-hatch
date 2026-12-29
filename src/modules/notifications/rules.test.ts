@@ -4,12 +4,12 @@ import { alertTitle, troubleFrom } from './rules';
 describe('troubleFrom', () => {
   it('has nothing to say about a device that is working or switched off on purpose', () => {
     expect(troubleFrom({ level: 'ok', text: 'Online' })).toBeNull();
-    expect(troubleFrom({ level: 'off', text: 'Taken offline' })).toBeNull();
+    expect(troubleFrom({ level: 'off', text: 'Disabled' })).toBeNull();
   });
 
   it('leaves out the time, and says what to do', () => {
     expect(troubleFrom({ level: 'bad', text: 'Not responding since 12:41' })).toEqual({ kind: 'not responding', level: 'bad', what: 'Not responding', advice: 'Check it’s on and has Wi-Fi.' });
-    expect(troubleFrom({ level: 'bad', text: 'Kiosk closed at 12:41' })?.what).toBe('Kiosk closed');
+    expect(troubleFrom({ level: 'bad', text: 'Not on screen since 12:41' })?.what).toBe('Not on screen');
     expect(troubleFrom({ level: 'bad', text: 'Out of paper' })?.advice).toBe('Put a new roll in.');
   });
 

@@ -28,10 +28,6 @@ export const orderingSettings = defineGroup({
   label: 'Ordering',
   scopes: ['account', 'location'],
   schema: z.object({
-    /** The Busy switch on the KDS and Today (D54): `busy` overrides the badge. Other values mean off. */
-    busyStatus: z.enum(['quiet', 'normal', 'busy']).default('normal'),
-    /** The Busy switch's headline; blank for "We’re busier than usual." */
-    busyMessage: text(120, ''),
     pauseMinutes: z.number().int().min(1).max(120).default(10),
     pauseMessage: text(160, 'Please wait whilst we catch up with orders'),
     closedMessage: text(160, 'Sorry, we are not taking orders right now'),

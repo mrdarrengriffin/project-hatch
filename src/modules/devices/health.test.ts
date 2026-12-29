@@ -34,7 +34,7 @@ describe('device status (D41)', () => {
   });
 
   it('card machines: paused is expected, disconnected is not', () => {
-    expect(terminalState(device({ info: { paused: true } }))).toEqual({ level: 'off', text: 'Card paused' });
+    expect(terminalState(device({ info: { paused: true } }))).toEqual({ level: 'off', text: 'Disabled' });
     const offline = { status: 'offline' as const, battery: null, charging: null, connection: null, network: null, signal: null, ip: null, model: null, serial: null, osVersion: null, appVersion: null, reportedAt: null, checkedAt: '' };
     expect(terminalState(device({ info: { health: offline } })).level).toBe('bad');
     expect(terminalState(device({ status: 'pending' })).level).toBe('warn');
@@ -48,7 +48,7 @@ describe('device status (D41)', () => {
   it('a kiosk whose tab was closed says so straight away', () => {
     const report = { battery: null, charging: null, connection: null, screen: '', browser: null, os: null, view: 'menu' as const, errors: 0, lastError: null, reportedAt: '', closedAt: '2026-12-16T16:58:00Z' };
     const closedTab = device({ lastSeenAt: new Date(now - 100_000), info: { report } });
-    expect(kioskState(closedTab, open)).toEqual({ level: 'bad', text: 'Kiosk closed at 16:58' });
+    expect(kioskState(closedTab, open)).toEqual({ level: 'bad', text: 'Not on screen since 16:58' });
     expect(kioskState(closedTab, closed).level).toBe('off');
   });
 

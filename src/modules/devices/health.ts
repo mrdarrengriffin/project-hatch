@@ -12,7 +12,7 @@ export function isOnline(d: Pick<Device, 'lastSeenAt'>, now = Date.now()): boole
 /**
  * One status per device (D41): what the KDS, Devices and Today all show, so they agree. `ok` is working; `warn`
  * needs attention soon (paper low, battery low); `bad` stops it working (out of paper, disconnected); `off` is
- * expected (taken offline, card paused, or switched off while the business isn't trading). Silence while closed: a
+ * expected (disabled by staff, or switched off while the business isn't trading). Silence while closed: a
  * kiosk switched off at the end of the day isn't a problem.
  */
 export type Level = 'ok' | 'warn' | 'bad' | 'off';
@@ -36,9 +36,9 @@ function notSeen(d: Device, o: StateOptions): DeviceState {
 }
 
 export function kioskState(k: Device, o: StateOptions): DeviceState {
-  if (k.status === 'offline') return { level: 'off', text: 'Taken offline' };
+  if (k.status === 'offline') return { level: 'off', text: 'Disabled' };
   const closed = !k.info?.fromAdmin && k.info?.report?.closedAt;
-  if (closed && !isOnline(k, o.now)) return { level: o.trading ? 'bad' : 'off', text: `Kiosk closed at ${clock(new Date(closed))}` };
+  if (closed && !isOnline(k, o.now)) return { level: o.trading ? 'bad' : 'off', text: `Not on screen since ${clock(new Date(closed))}` };
   if (!isOnline(k, o.now)) return notSeen(k, o);
   const r = k.info?.report;
   if (r && r.battery !== null && r.battery <= LOW_BATTERY && r.charging === false) return { level: 'warn', text: `Battery ${r.battery}%: plug it in` };
@@ -46,7 +46,7 @@ export function kioskState(k: Device, o: StateOptions): DeviceState {
 }
 
 export function printerState(p: Device, o: StateOptions): DeviceState {
-  if (p.status === 'offline') return { level: 'off', text: 'Taken offline' };
+  if (p.status === 'offline') return { level: 'off', text: 'Disabled' };
   if (!isOnline(p, o.now)) return notSeen(p, o);
   const problem = providerOf(p.info).describe(p.info).problem;
   return problem ? { level: problem.kind, text: problem.text } : { level: 'ok', text: 'Online' };
@@ -54,7 +54,7 @@ export function printerState(p: Device, o: StateOptions): DeviceState {
 
 export function terminalState(t: Device): DeviceState {
   if (t.status !== 'active') return { level: 'warn', text: 'Waiting for its code' };
-  if (t.info?.paused) return { level: 'off', text: 'Card paused' };
+  if (t.info?.paused) return { level: 'off', text: 'Disabled' };
   const problem = healthProblem(t.info?.health);
   if (problem) return { level: problem.kind, text: problem.text };
   // A standalone card machine has no link to Hatch (no provider id): it's simply ready.

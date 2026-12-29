@@ -30,8 +30,8 @@ export interface Section {
   parts: SectionPart[];
   /** Rendered by its own page in `src/pages/admin/settings/` rather than the generic form. */
   custom?: boolean;
-  /** Shown only when the business has this optional feature (D58). */
-  feature?: FeatureId;
+  /** Shown only when the business has all of these optional features (D58). */
+  features?: FeatureId[];
 }
 
 export const SECTIONS: Section[] = [
@@ -63,28 +63,13 @@ export const SECTIONS: Section[] = [
     access: 'manager',
     parts: [
       { group: kioskSettings, heading: 'Welcome screen', keys: ['splash', 'splashLogo', 'splashPreheading', 'splashHeading', 'splashInstruction'] },
-      { group: orderingSettings, heading: 'How busy you are', keys: ['showBusy', 'showWait', 'quietBelowMinutes', 'busyFromMinutes', 'quietHeadline', 'normalHeadline', 'busyHeadline', 'busyMessage'] },
+      { group: orderingSettings, heading: 'How busy you are', keys: ['showBusy', 'showWait', 'quietBelowMinutes', 'busyFromMinutes', 'quietHeadline', 'normalHeadline', 'busyHeadline'] },
       { group: orderingSettings, heading: 'Waiting time', keys: ['waitFrom', 'waitBaseMinutes', 'waitPerOrderMinutes'] },
-      { group: orderingSettings, heading: 'When you are paused or closed', keys: ['pauseMinutes', 'pauseMessage', 'closedMessage'] },
       { group: kioskSettings, heading: 'Day or night', keys: ['theme', 'nightFrom', 'dayFrom'] },
       { group: kioskSettings, heading: 'Ordering', keys: ['askCustomerName', 'showLocation', 'quickAdd'] },
       { group: kioskSettings, heading: 'Languages', keys: ['offerPolish', 'offerSpanish', 'offerFrench'], feature: 'languages' },
       { group: kioskSettings, heading: 'After ordering', keys: ['thankYouHeading', 'thankYouMessage', 'returnAfterOrderSeconds'] },
       { group: kioskSettings, heading: 'If nobody touches the screen', keys: ['inactivityMinutes', 'inactivityWarningSeconds'] },
-    ],
-  },
-  {
-    id: 'phone',
-    label: 'Phone ordering',
-    description: 'Customers scan a QR code to order on their own phone, then pay at the window.',
-    access: 'manager',
-    feature: 'phone',
-    parts: [
-      { group: phoneSettings, heading: 'Phone ordering', keys: ['enabled', 'posterHeading', 'posterNote'], feature: 'phone' },
-      { group: slotSettings, heading: 'Time slots', keys: ['enabled', 'lengthMinutes', 'notice', 'showAs', 'showLow', 'daysAhead', 'askPhone', 'cancelUntil', 'offerReminder'], feature: 'slots' },
-      { group: slotSettings, heading: 'Kitchen capacity', keys: ['fill', 'limit', 'maxSlots', 'countKiosk'], feature: 'slots' },
-      { group: phoneSettings, heading: 'Notifications', keys: ['offerReady'], feature: 'notifications' },
-      { group: phoneSettings, heading: 'Biggest phone order', keys: ['maxItems', 'maxOrderPence'], feature: 'phone' },
     ],
   },
   {
@@ -99,6 +84,39 @@ export const SECTIONS: Section[] = [
     ],
   },
   {
+    id: 'pausing',
+    label: 'Pausing and closing',
+    description: 'What customers see on the kiosk and their phones when you stop taking orders for a while.',
+    access: 'manager',
+    parts: [
+      { group: orderingSettings, heading: 'When you pause', keys: ['pauseMinutes', 'pauseMessage'] },
+      { group: orderingSettings, heading: 'When you’re closed', keys: ['closedMessage'] },
+    ],
+  },
+  {
+    id: 'phone',
+    label: 'Phone ordering',
+    description: 'Customers scan a QR code to order on their own phone, then pay at the window.',
+    access: 'manager',
+    features: ['phone'],
+    parts: [
+      { group: phoneSettings, heading: 'Phone ordering', keys: ['enabled', 'posterHeading', 'posterNote'] },
+      { group: phoneSettings, heading: 'Biggest phone order', keys: ['maxItems', 'maxOrderPence'] },
+      { group: phoneSettings, heading: 'Notifications', keys: ['offerReady'], feature: 'notifications' },
+    ],
+  },
+  {
+    id: 'time-slots',
+    label: 'Time slots',
+    description: 'An extra for phone ordering: customers choose when to collect, and each time takes only as much as your kitchen can make.',
+    access: 'manager',
+    features: ['phone', 'slots'],
+    parts: [
+      { group: slotSettings, heading: 'Time slots', keys: ['enabled', 'lengthMinutes', 'notice', 'showAs', 'showLow', 'daysAhead', 'askPhone', 'cancelUntil', 'offerReminder'] },
+      { group: slotSettings, heading: 'Kitchen capacity', keys: ['fill', 'limit', 'maxSlots', 'countKiosk'] },
+    ],
+  },
+  {
     id: 'printing',
     label: 'Receipts and printing',
     description: 'What prints, when, and how receipts look.',
@@ -110,7 +128,7 @@ export const SECTIONS: Section[] = [
     ],
   },
   { id: 'statuses', label: 'Order statuses', description: 'The steps an order goes through in the kitchen.', access: 'manager', custom: true, parts: [] },
-  { id: 'reasons', label: 'Reasons', description: 'The reasons staff choose when they cancel, refund or give an order free.', access: 'manager', custom: true, parts: [] },
+  { id: 'reasons', label: 'Cancel and refund reasons', description: 'What staff choose from when they cancel or refund an order, give it free or throw stock away.', access: 'manager', custom: true, parts: [] },
   { id: 'vat', label: 'VAT rates', description: 'The VAT rates your items use.', access: 'owner', custom: true, parts: [] },
   { id: 'staff', label: 'Staff and access', description: 'Who can sign in, and what each person can do.', access: 'owner', custom: true, parts: [] },
 ];
@@ -146,7 +164,7 @@ export function sectionsFor(user: Person): Section[] {
 }
 
 /** The sections a business has: those of optional features it hasn't got are left out (D58). */
-export const sectionsWith = (sections: Section[], has: Set<FeatureId>) => sections.filter((s) => !s.feature || has.has(s.feature));
+export const sectionsWith = (sections: Section[], has: Set<FeatureId>) => sections.filter((s) => (s.features ?? []).every((f) => has.has(f)));
 
 /** Label and one line of help for every setting, in plain words (docs/structure.md). Keyed `group.key`. */
 export const FIELD_TEXT: Record<string, { label: string; help?: string }> = {
@@ -154,7 +172,7 @@ export const FIELD_TEXT: Record<string, { label: string; help?: string }> = {
 
   'payments.mode': { label: 'Live or test mode', help: 'Test mode uses your card provider’s test account: nobody is charged. Use it for training and demos.' },
   'payments.cashAccepted': { label: 'Take cash', help: 'Kiosks offer "Pay at the window". The order goes to the kitchen straight away, marked due, and staff tap Cash once paid.' },
-  'payments.windowCard': { label: 'Take cards at the window when a card machine is down', help: 'When a kiosk’s card machine can’t take card (none assigned, paused or offline), the kiosk offers "Pay at the window" and staff take the card on a phone or another machine, then tap Card on the order.' },
+  'payments.windowCard': { label: 'Take cards at the window when a card machine is down', help: 'When a kiosk’s card machine can’t take card (none assigned, disabled or offline), the kiosk offers "Pay at the window" and staff take the card on a phone or another machine, then tap Card on the order.' },
   'payments.terminalTipping': { label: 'Ask for a tip on the card machine', help: 'The card machine offers tip amounts before the customer pays.' },
   'payments.terminalReceiptPrompt': { label: 'Offer a receipt on the card machine', help: 'The card machine asks if the customer wants an email or text receipt from your card provider.' },
 
@@ -163,18 +181,16 @@ export const FIELD_TEXT: Record<string, { label: string; help?: string }> = {
   'kiosk.splashPreheading': { label: 'Small heading', help: 'Above the big heading, e.g. "Welcome to".' },
   'kiosk.splashHeading': { label: 'Big heading', help: 'Leave blank to use your business name.' },
   'kiosk.splashInstruction': { label: 'Instruction', help: 'e.g. "Tap to start your order".' },
-  'ordering.busyStatus': { label: 'Busy switch' },
-  'ordering.showBusy': { label: 'Show how busy you are', help: 'A badge on the welcome screen and above the menu: green when quiet, amber when steady, red when busy, worked out from the orders waiting.' },
+  'ordering.showBusy': { label: 'Show how busy you are', help: 'A badge on the kiosk, and on the phone page if you take phone orders: green when quiet, amber when steady, red when busy, worked out from the orders waiting.' },
   'ordering.showWait': { label: 'Include the waiting time', help: 'e.g. "You should have your order in about 10–15 minutes", and "Ready in…" with the order number.' },
   'ordering.quietBelowMinutes': { label: 'Quiet when the wait is under (minutes)' },
   'ordering.busyFromMinutes': { label: 'Busy when the wait is (minutes) or more' },
   'ordering.quietHeadline': { label: 'Headline when quiet' },
   'ordering.normalHeadline': { label: 'Headline when steady' },
   'ordering.busyHeadline': { label: 'Headline when busy' },
-  'ordering.busyMessage': { label: 'Headline when the Busy switch is on', help: 'Tapping Busy on the kitchen display or Today shows this in red, without a time, whatever the setting above. Leave blank for "We’re busier than usual."' },
-  'ordering.pauseMinutes': { label: 'Pause for (minutes)', help: 'How long the kitchen display\'s Pause button stops new orders.' },
-  'ordering.pauseMessage': { label: 'Message while paused', help: 'Shown on the kiosk while ordering is paused.' },
-  'ordering.closedMessage': { label: 'Message while closed', help: 'Shown on the kiosk when ordering is closed.' },
+  'ordering.pauseMinutes': { label: 'Pause for (minutes)', help: 'How long Pause stops new orders. On Today you can also choose another length each time.' },
+  'ordering.pauseMessage': { label: 'Message while paused', help: 'e.g. “Please wait whilst we catch up with orders”.' },
+  'ordering.closedMessage': { label: 'Message while closed', help: 'e.g. “Sorry, we are not taking orders right now”.' },
   'ordering.waitFrom': { label: 'Work out the wait from', help: 'Either way it counts the orders waiting right now. Working it out from recent orders needs a few weeks of orders; until then the times below are used.' },
   'ordering.waitBaseMinutes': { label: 'Minutes for an order when nothing is waiting' },
   'ordering.waitPerOrderMinutes': { label: 'Extra minutes for each order waiting', help: 'Halves are fine, e.g. 1.5.' },
@@ -183,7 +199,7 @@ export const FIELD_TEXT: Record<string, { label: string; help?: string }> = {
   'kiosk.dayFrom': { label: 'Day starts at', help: 'Automatic only. 24-hour time, e.g. 06:00.' },
   'kds.theme': { label: 'Colours', help: 'Night is dark, day is light. Automatic switches at the kiosk night times (Settings → Kiosk).' },
   'kds.lateAfterMinutes': { label: 'An order is late after (minutes)', help: 'Late tickets turn red.' },
-  'phone.enabled': { label: 'Take orders on phones', help: 'Customers who scan your QR code can order. Off: the page says you’re not taking phone orders. Pausing or closing on the kitchen display stops phone orders too.' },
+  'phone.enabled': { label: 'Take orders on phones', help: 'Customers who scan your QR code can order. Off: the page says you’re not taking phone orders. Pausing or closing stops phone orders too.' },
   'phone.offerReady': { label: 'Offer an order ready notification', help: 'Sent when their order reaches a status marked “Ready to collect” on Order statuses. Customers aren’t offered it until you’ve marked one.' },
   'phone.posterHeading': { label: 'Poster heading', help: 'The big words above the QR code.' },
   'phone.posterNote': { label: 'Poster note', help: 'One line under the QR code.' },

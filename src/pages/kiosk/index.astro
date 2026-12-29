@@ -59,7 +59,7 @@ const testMode = await inTestMode(ctx);
 const payNote = offer.note;
 // Paused or closed (D42): a full screen once nobody is ordering; a customer mid-order finishes first, untroubled.
 const stoppedMessage = ordering.state === 'paused' ? orderingCfg.pauseMessage : ordering.state === 'closed' ? orderingCfg.closedMessage : '';
-// How busy we are, with the waiting time (#16, D59): from the orders waiting now, or the Busy switch; follows live.
+// How busy we are, with the waiting time (#16, D59): from the orders waiting now; follows live.
 const badge = await kioskBadge(ctx, brand.id, ordering.session?.locationId);
 
 const items = menu.sections.flatMap((s) => s.items);

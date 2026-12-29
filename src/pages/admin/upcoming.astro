@@ -35,7 +35,7 @@ const extras = (mods: { listName: string; name: string; isDefault: boolean }[]) 
 <AdminShell title="Upcoming" note={noteFrom(Astro.url)} problem={problem}>
   <p class="muted intro">Orders booked for later. Each joins the kitchen’s queue by itself when it’s time to start.</p>
   {warnings.map((w) => <p class="panel warn"><strong>{w.title}</strong> {w.text}</p>)}
-  {!slots && <p class="panel">Time slot ordering is off. Switch it on in <a href="/admin/settings/phone">Settings → Phone ordering</a>.</p>}
+  {!slots && <p class="panel">Time slot ordering is off. Switch it on in <a href="/admin/settings/time-slots">Settings → Time slots</a>.</p>}
   {slots && times.length === 0 && <p class="panel">There are no more collection times today.</p>}
   {later.offered && (
     <form method="post" action={actions.orders.stopLater} class="panel later">

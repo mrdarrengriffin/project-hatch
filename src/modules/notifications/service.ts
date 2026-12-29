@@ -89,7 +89,7 @@ async function troubles(ctx: Ctx, brandId: string, session: TradingSession, now:
   // A kitchen display counts only once it's been used this session: a spare one in a drawer isn't a problem,
   // nor is closing one opened from the admin (D84).
   for (const s of screens)
-    if (usedToday(s) && !(s.info?.fromAdmin && !isOnline(s, o.now))) add(s, s.status === 'offline' ? { level: 'off', text: 'Taken offline' } : isOnline(s, o.now) ? { level: 'ok', text: 'Online' } : { level: 'warn', text: 'Not responding' });
+    if (usedToday(s) && !(s.info?.fromAdmin && !isOnline(s, o.now))) add(s, s.status === 'offline' ? { level: 'off', text: 'Disabled' } : isOnline(s, o.now) ? { level: 'ok', text: 'Online' } : { level: 'warn', text: 'Not responding' });
   return found;
 }
 
@@ -125,7 +125,7 @@ async function start(ctx: Ctx, brandId: string, d: Device, t: Trouble, session: 
     return;
   }
   // A silent device went quiet when it was last seen, not when that was noticed.
-  const silent = /^(not responding|kiosk closed)$/.test(t.kind) && d.lastSeenAt && d.lastSeenAt > session.openedAt;
+  const silent = /^(not responding|not on screen)$/.test(t.kind) && d.lastSeenAt && d.lastSeenAt > session.openedAt;
   await ctx.db
     .insert(notifications)
     .values({ tenantId: ctx.tenantId, brandId, deviceId: d.id, deviceKind: d.kind, deviceName: d.name, kind: t.kind, level: t.level, what: t.what, detail: t.advice, startedAt: silent ? d.lastSeenAt! : now })

@@ -46,16 +46,13 @@ export async function ordersWaiting(ctx: Ctx, brandId: string): Promise<number> 
 }
 
 /**
- * The kiosk's busy badge for a brand (#16, D59), or null when there's nothing to show. The Busy switch overrides it;
- * otherwise the estimate counts the orders waiting now, with the learned numbers when chosen and there are some, else
+ * The busy badge on the kiosk and the phone page (#16, D59), or null when there's nothing to show. The estimate counts the orders waiting now, with the learned numbers when chosen and there are some, else
  * the staff's.
  */
 export async function kioskBadge(ctx: Ctx, brandId: string, locationId?: string | null): Promise<Badge | null> {
   const cfg = await getSettings(ctx, orderingSettings, { brandId, locationId: locationId ?? undefined });
-  const switchedOn = cfg.busyStatus === 'busy';
-  if (!switchedOn && cfg.showBusy === 'never') return null;
-  const minutes = switchedOn ? 0 : (await waitNow(ctx, brandId, locationId)).minutes;
-  return busyBadge(minutes, switchedOn, cfg);
+  if (cfg.showBusy === 'never') return null;
+  return busyBadge((await waitNow(ctx, brandId, locationId)).minutes, cfg);
 }
 
 /** Orders waiting now and the wait for a new order, as the kiosk works it out (D59); the Today page shows it too. */

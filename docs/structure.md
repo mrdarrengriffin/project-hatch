@@ -15,7 +15,7 @@ structure and wording; the visual design system builds on it.
 ## Admin navigation
 
 ```
-Today            open/paused/closed with Pause, Unpause and Close; the Busy switch; takings, money due, problems
+Today            open/paused/closed with Pause, Unpause and Close; takings, money due, problems
 Orders
 Menu             Items · Extras · Menus · Translations (kiosk languages) · Sold out
 Stock
@@ -23,7 +23,7 @@ Reports
 Notifications    What went wrong with devices, and when
 Devices          Kiosks · Kitchen displays · Printers · Card machines
 Settings         its own page with a sections menu (below)
-Billing          owners only, once Hatch bills the business: fee so far, invoices, extras (#26)
+Billing          owners only, once Hatch bills the business: fee so far, invoices (#26)
 [Open kitchen display] [Open kiosk]   buttons in the top bar, not a sidebar group
 ```
 
@@ -40,20 +40,23 @@ lists each make (what it can do, then its own setup steps and address); the prin
 | Business details | Logo (used on every screen and on receipts, D88), name, VAT number, receipt header and footer, when the business day starts | Owner |
 | Locations | Where the business trades | Owner |
 | Payments | Live or test mode, take cash, tipping and receipt prompt on the card machine; card providers (connect Square, or use a standalone card machine) and which one takes card payments | Owner |
-| Kiosk | Welcome screen, messages (busy, paused, closed, thank you), what customers are asked, timers | Owner, manager |
+| Kiosk | Welcome screen, how busy you are, waiting time, thank you message, what customers are asked, timers | Owner, manager |
 | Kitchen display | Sound, prices, tabs, compact tickets, how long finished orders stay | Owner, manager |
+| Pausing and closing | How long Pause lasts; what customers see while you're paused or closed | Owner, manager |
+| Phone ordering | Switch it on, the QR code and poster, the biggest order (shown when given, D58) | Owner, manager |
+| Time slots | An extra on top of phone ordering: collection times and kitchen capacity (needs both features) | Owner, manager |
 | Receipts and printing | Layout, whether the logo prints, copies, beeps, cash drawer, print new orders automatically | Owner, manager |
 | Order statuses | The steps an order goes through | Owner, manager |
-| Reasons | Cancel, refund and free reasons | Owner, manager |
+| Cancel and refund reasons | What staff choose from when they cancel, refund, give free or throw stock away | Owner, manager |
 | VAT rates | | Owner |
 | Staff and access | Staff accounts and roles | Owner |
 
 Every setting has a plain label and one line of help. Settings live in exactly one place:
 - **Take cash** is one switch, under Payments (it replaces the kiosk's "Accept cash" and Payments' "Cash accepted").
-- **Card** has no switch: a kiosk takes card when it has a card machine paired. Staff can **Pause card** on a kiosk
-  from the kitchen display (card machine being repaired) without unpairing.
+- **Card** has no switch: a kiosk takes card when it has a card machine paired. Staff can **Disable** a card
+  machine (being repaired, say) without unpairing. Kiosks and printers have the same Disable and Enable.
 - **Print new orders automatically** is under Receipts and printing (was Kitchen display).
-- **Menu on sale** belongs to Menu (was Ordering); kiosk messages to Kiosk (were Ordering).
+- **Menu on sale** belongs to Menu (was Ordering); messages while paused or closed to Pausing and closing (D93).
 
 ## Words
 

@@ -2,20 +2,22 @@
 import { actions } from 'astro:actions';
 import { allows } from '~/modules/staff/permissions';
 import { listCategories, listItems } from '~/modules/catalogue/service';
+import { phoneSettings } from '~/modules/settings/groups';
+import { getSettings } from '~/modules/settings/service';
 import { ctxFrom } from '~/server/context';
 
 /**
- * Around the phone ordering settings of a business with time slots (#58): the portions of every dish under the form, and
+ * Around the Time slots settings (#58): the portions of every dish under the form, and
  * "What this means" beside it, rewritten as they type and before they save.
  */
 const ctx = ctxFrom(Astro.locals);
 // Portions belong to the menu, so changing them needs that permission.
 const mayEdit = !!ctx.user && allows(ctx.user, 'menu');
-const [cats, items] = await Promise.all([listCategories(ctx), listItems(ctx)]);
+const [cats, items, phone] = await Promise.all([listCategories(ctx), listItems(ctx), getSettings(ctx, phoneSettings)]);
 const byCat = cats.map((c) => ({ ...c, items: items.filter((i) => i.categoryId === c.id) })).filter((c) => c.items.length);
 ---
 
-<div class="slot-cols" data-slots>
+<div class="slot-cols" data-slots data-max-items={phone.maxItems}>
   <div class="slot-main">
     <slot />
     {mayEdit && byCat.length > 0 && (
@@ -93,7 +95,7 @@ const byCat = cats.map((c) => ({ ...c, items: items.filter((i) => i.categoryId =
     const portions = root.querySelector<HTMLElement>('[data-portions]');
     if (portions) portions.hidden = !s.enabled || orders;
     const dishes = [...root.querySelectorAll<HTMLInputElement>('[data-dish]')].map((el) => ({ name: el.dataset.dish!.replaceAll('*', ''), portions: whole(el, 1) }));
-    const { lines, warnings } = explainSlots(s, whole(root.querySelector('[name="phone.maxItems"]'), 20), dishes);
+    const { lines, warnings } = explainSlots(s, Number(root.dataset.maxItems), dishes);
     const list = document.createElement('ul');
     for (const l of lines) list.appendChild(line('li', l));
     out.replaceChildren(list);

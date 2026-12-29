@@ -94,8 +94,6 @@ export interface BadgeSettings {
   quietHeadline: string;
   normalHeadline: string;
   busyHeadline: string;
-  /** The Busy switch's headline. */
-  busyMessage: string;
 }
 
 export interface Badge {
@@ -114,12 +112,10 @@ export function levelFor(minutes: number, s: Pick<BadgeSettings, 'quietBelowMinu
 }
 
 /**
- * The kiosk's busy badge (#16, D59), or null when there's nothing to show. The Busy switch overrides everything: red,
- * its own message, no time (staff say it's hectic, so a number could be wrong). Otherwise the level comes from the
- * estimate, shown always, when steady or busy, only when busy, or never.
+ * The busy badge (#16, D59), or null when there's nothing to show. The level comes from the estimate, never from a
+ * switch (D93): shown always, when steady or busy, only when busy, or never.
  */
-export function busyBadge(minutes: number, switchedOn: boolean, s: BadgeSettings): Badge | null {
-  if (switchedOn) return { level: 'busy', headline: s.busyMessage || 'We’re busier than usual.', sentence: 'Thanks for your patience.', readyIn: null };
+export function busyBadge(minutes: number, s: BadgeSettings): Badge | null {
   if (s.showBusy === 'never') return null;
   const level = levelFor(minutes, s);
   if (s.showBusy === 'busyOnly' && level !== 'busy') return null;

@@ -43,8 +43,8 @@ Its label on GitHub says which pile it's in: `in progress`, `needs testing` (bui
 2. **Opening hours and locations** (#70): hours that are easy to find and set, and where you're trading now. Lab first.
 3. **Today** (#71): a bar showing the day and how far through it you are, and clearer pausing. Lab first.
 4. **Devices** (#72): one guided way to add a card machine or printer, whichever the make; Preview, with test orders. Lab first.
-5. **Stock, items and extras** (#73): count whole items or shared things, and simpler editing. Lab first.
-6. **Billing** (#75): a price for each feature, and only what was used on the invoice.
+5. **Staff take an order** (#74): from the kitchen display and the admin, for customers who don't use the kiosk or a phone. Lab first.
+6. **Stock, items and extras** (#73): count whole items or shared things, and simpler editing. Lab first.
 7. **Phone ordering: pay online** (#39): Apple Pay, Google Pay and card on the phone. The research (#24, `docs/research/payments.md`) suggests starting with Square's hosted payment page. **On hold** (owner, 2026-12-22); the plan is on the issue.
 8. **Phone ordering: languages and "Dietary needs?"** (#40, D78): built 2026-12-23, for the owner to try. Left: a
     native speaker's check of the translations before real customers rely on them.
@@ -67,7 +67,6 @@ Its label on GitHub says which pile it's in: `in progress`, `needs testing` (bui
 20. **A website** (#63): features, pricing, getting in touch. Needs a name (#35) and pricing (#23) first.
 21. **Credits** (#64): let a business off Hatch's fees for a while, set in the Console.
 22. **Staff feedback** (#65): ask how service went after closing, and a feedback button at any time. Lab first.
-23. **Staff take an order** (#74): from the kitchen display and the admin, for customers who don't use the kiosk or a phone. Lab first.
 
 (Items 1 to 6 come from the owner's walk through the admin and go before paying online: agreed 2026-12-29.)
 (#40, then #53, #45, #15: order agreed with the owner 2026-12-23.)
@@ -76,7 +75,7 @@ Open question: how Hatch charges businesses (#23), helped by the research on UK 
 
 Accepted by the owner 2026-12-22, to be covered by end-to-end tests later: #33, #34, #36, #37, #41, #46–#51. Left over from #41: a request id on error pages, and reading Workers Logs from the Console after the first deploy.
 
-Later: prices per location (#44, one item with a different price where the truck is; parked by the owner 2026-12-23), public demo (#21) and self-service sign-up (#22), both moved out of Next 2026-12-19; legacy importer (#9, until the first trucks move across), several printers (#6, once there's a second printer to test with), Square sandbox e2e (#7), email (owner invites, problem alerts, receipts; open question 4 in architecture.md).
+Later: a price for each feature on invoices (#75, parked by the owner 2026-12-29), prices per location (#44, one item with a different price where the truck is; parked by the owner 2026-12-23), public demo (#21) and self-service sign-up (#22), both moved out of Next 2026-12-19; legacy importer (#9, until the first trucks move across), several printers (#6, once there's a second printer to test with), Square sandbox e2e (#7), email (owner invites, problem alerts, receipts; open question 4 in architecture.md).
 
 ## Phase 2: Migrate clients
 - Import each client's catalogue and settings; run Hatch alongside the legacy system for a service or two, then

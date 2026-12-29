@@ -9,11 +9,11 @@ describe('resolveSettings', () => {
   });
 
   it('lets the more specific scope win, field by field', () => {
-    const account = { busyStatus: 'quiet', pauseMinutes: 5 };
+    const account = { showBusy: 'always', pauseMinutes: 5 };
     const brand = { pauseMinutes: 15 };
-    const location = { busyStatus: 'busy' };
+    const location = { showBusy: 'steady' };
     const s = resolveSettings(orderingSettings, [account, brand, location]);
-    expect(s.busyStatus).toBe('busy');
+    expect(s.showBusy).toBe('steady');
     expect(s.pauseMinutes).toBe(15);
     expect(s.pauseMessage).toMatch(/catch up/);
   });

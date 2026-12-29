@@ -27,7 +27,7 @@ An optional feature: the Console gives it to a business (as D58), the owner swit
 - **Reminders** by calendar or by notification, the customer's choice (#59).
 
 ## How slots fill
-The owner picks one in Settings → Phone ordering, from four cards with a small picture each. It can be changed any time;
+The owner picks one in Settings → Time slots, from four cards with a small picture each. It can be changed any time;
 orders already booked stay where they are.
 
 | Choice | A big order | Suits |
@@ -148,7 +148,7 @@ nothing here may depend on a "Preparing" or "Ready" one:
 | Count kiosk orders | On |
 | Portions per dish (one list, by category) | 1 |
 
-All in Settings → Phone ordering. **"What this means"** sits beside them (agreed, owner 2026-12-23): it updates as they type,
+All in Settings → Time slots. **"What this means"** sits beside them (agreed, owner 2026-12-23): it updates as they type,
 before saving, and puts the numbers in plain words using the business's own dishes: food an hour, what counts as big, the
 biggest order, the first time offered, when cancelling stops. On a phone it goes under the settings. It uses the same rules
 as real orders (`plan.ts`), so it can't disagree with them, and warns when settings clash (20
@@ -219,7 +219,7 @@ and the tab.
 - **Stock** for today comes off when booked and goes back if the customer cancels.
 
 ## Later days, as built (2026-12-29, D92)
-- **Off to start with:** Settings → Phone ordering → "How far ahead customers can order": today only, today and tomorrow, a week or
+- **Off to start with:** Settings → Time slots → "How far ahead customers can order": today only, today and tomorrow, a week or
   two weeks.
 - **The customer** picks a day, then a time. Each day says where the truck will be, and a day at two places shows both. While
   the truck is closed or paused, or today is full, the menu can still be ordered from for another day, and says the earliest time.

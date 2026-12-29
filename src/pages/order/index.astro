@@ -65,8 +65,8 @@ const groups = [
 const cover = [...popular, ...items].map((i) => imageUrl(i.imageKey)).find(Boolean) ?? null;
 const logo = imageUrl(brand.logoKey);
 const initials = brand.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
-// The wait, as the kiosk works it out (D59); the Busy switch says busy instead of a time.
-const waitWords = orderingCfg.busyStatus === 'busy' ? (badge?.headline ?? 'Busier than usual') : `Ready ${waitPhrase(wait.minutes)}`;
+// The wait, as the kiosk works it out (D59).
+const waitWords = `Ready ${waitPhrase(wait.minutes)}`;
 const status = closed === 'paused' ? 'Paused' : closed === 'closed' || closed === 'notTrading' || closed === 'kitchenQuiet' ? 'Closed' : closed === 'off' ? 'Not taking phone orders' : 'Open';
 
 // Orders this phone has on the way: the way back to their page (#59).
@@ -111,6 +111,7 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
         {notice?.earliest && <span class="soonest" data-tr>Earliest collection {notice.earliest}</span>}
         {!closed && !notice && <><span aria-hidden="true">·</span><span data-tr>{waitWords}</span></>}
       </p>
+      {!closed && !notice && badge && <p class:list={['banner', { quiet: 'green', normal: 'amber', busy: 'red' }[badge.level]]} data-tr>{badge.headline}</p>}
       {notice?.banner && (
         <p class:list={['banner', notice.banner.kind === 'low' ? 'amber' : 'grey']} role="status">
           <b data-tr>{notice.banner.title}</b>
@@ -714,6 +715,7 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
   .banner { padding: 14px; border-radius: 14px; margin: 16px 0 0; font-size: 14px; }
   .banner b, .banner b + span { display: block; }
   .banner.amber { background: #fff4df; color: #6b3f00; }
+  .banner.green { background: #e3f4e8; color: #17532f; }
   .banner.grey { background: var(--soft); color: #3c3f45; }
   .banner.red { background: #fdecea; color: #8a1c12; }
   .allergy { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; margin-top: 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; }

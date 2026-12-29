@@ -672,6 +672,8 @@ staff are told to refund where the card was taken. Orders from before keep `awai
 machine keeps `awaiting_card` (D49), since the customer chose card at the kiosk.
 
 ### D54. Pause, unpause and close from the admin too; one busy switch
+*The Busy switch was removed on 2026-12-29 (D93).*
+
 Agreed 2026-12-19 (issue #8). Today in the admin has, for each brand, **Pause** (for the pause length from Settings,
 another length, or until resumed), **Unpause** (or **Cancel pausing** while a customer is finishing, D42) and **Close**,
 for owners and anyone who may change settings. They are the KDS's own actions with the same rules, so a customer
@@ -1184,3 +1186,14 @@ Built 2026-12-29 (#58), from the choices agreed in D85. How it behaves is in `do
 - **Closing or pausing is about today.** Later days have their own stop switch, on the kitchen display and in the admin (D86).
 - **Overlapping hours offer nothing,** rather than a guess at where the truck will be.
 - **A later order isn't in today's kitchen, counts or stock** until its day.
+
+### D93. No Busy switch; plainer words and settings pages
+Owner, 2026-12-29 (#38), from walking through the admin.
+- **The Busy switch is gone** from Today and the kitchen display: it competed with Pause. How busy you are is worked out from the
+  orders waiting (D59), if the owner shows it, on the kiosk and now the phone page. A stored `busyStatus` is ignored.
+- **Pausing and closing** has its own settings page for the messages, and Today shows the message while paused.
+- **Phone ordering and Time slots are separate pages.** Slots are an extra: a truck can take phone orders until it pauses or sells
+  out, pause as it goes, or only serve slots.
+- **"Disable" and "Enable"** replace Take offline, Bring online, Pause card and Resume card. A kiosk whose page was shut is "Not on
+  screen", because "Kiosk closed" read like closing for the day.
+- **Billing** shows the fee and invoices, not a list of features. Charging for features is parked (#75).

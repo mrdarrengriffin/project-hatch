@@ -34,6 +34,7 @@ export const STARTING_PARTS: SectionPart[] = [
   ...fromSection('business'),
   ...fromSection('kiosk'),
   ...fromSection('kitchen-display'),
+  ...fromSection('pausing'),
   ...fromSection('printing'),
   { ...STOCK_PART, heading: 'Stock' },
 ];

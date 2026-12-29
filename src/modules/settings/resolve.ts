@@ -8,7 +8,7 @@ type Shape = Record<string, z.ZodType>;
 
 /**
  * A settings group: one Zod object whose fields all have defaults, and the scopes allowed to override it
- * (e.g. KDS sounds are per device; the busy status is per brand or location).
+ * (e.g. KDS sounds are per device; the busy badge is per brand or location).
  */
 export interface SettingsGroup<S extends Shape = Shape> {
   id: string;

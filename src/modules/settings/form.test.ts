@@ -12,7 +12,7 @@ const form = (entries: Record<string, string>) => {
 describe('settings forms', () => {
   it('reads each field kind from the schema', () => {
     const kinds = Object.fromEntries(fieldsOf(orderingSettings).map((f) => [f.key, f.input]));
-    expect(kinds.busyStatus).toEqual({ kind: 'enum', options: ['quiet', 'normal', 'busy'] });
+    expect(kinds.showBusy).toEqual({ kind: 'enum', options: ['always', 'steady', 'busyOnly', 'never'] });
     expect(kinds.pauseMinutes).toEqual({ kind: 'number' });
     expect(kinds.menuId).toEqual({ kind: 'string', nullable: true });
     expect(humanize('returnAfterOrderSeconds')).toBe('Return after order seconds');

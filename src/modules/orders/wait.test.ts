@@ -63,7 +63,6 @@ describe('busy badge', () => {
     quietHeadline: 'We’re quiet!',
     normalHeadline: 'Steady at the moment.',
     busyHeadline: 'We’re busy!',
-    busyMessage: '',
   };
 
   it('picks the level from the estimate', () => {
@@ -71,24 +70,19 @@ describe('busy badge', () => {
   });
 
   it('says how busy and how long', () => {
-    expect(busyBadge(7, false, s)).toEqual({
+    expect(busyBadge(7, s)).toEqual({
       level: 'quiet',
       headline: 'We’re quiet!',
       sentence: 'You should have your order in about 5–10 minutes.',
       readyIn: 'Ready in about 5–10 minutes',
     });
-    expect(busyBadge(22, false, { ...s, showWait: false })).toEqual({ level: 'busy', headline: 'We’re busy!', sentence: null, readyIn: null });
+    expect(busyBadge(22, { ...s, showWait: false })).toEqual({ level: 'busy', headline: 'We’re busy!', sentence: null, readyIn: null });
   });
 
   it('shows only the levels chosen', () => {
-    expect(busyBadge(7, false, { ...s, showBusy: 'steady' })).toBeNull();
-    expect(busyBadge(12, false, { ...s, showBusy: 'steady' })?.level).toBe('normal');
-    expect(busyBadge(12, false, { ...s, showBusy: 'busyOnly' })).toBeNull();
-    expect(busyBadge(25, false, { ...s, showBusy: 'never' })).toBeNull();
-  });
-
-  it('lets the Busy switch override everything, without a time', () => {
-    expect(busyBadge(3, true, { ...s, showBusy: 'never' })).toEqual({ level: 'busy', headline: 'We’re busier than usual.', sentence: 'Thanks for your patience.', readyIn: null });
-    expect(busyBadge(3, true, { ...s, busyMessage: 'Big queue, sorry!' })?.headline).toBe('Big queue, sorry!');
+    expect(busyBadge(7, { ...s, showBusy: 'steady' })).toBeNull();
+    expect(busyBadge(12, { ...s, showBusy: 'steady' })?.level).toBe('normal');
+    expect(busyBadge(12, { ...s, showBusy: 'busyOnly' })).toBeNull();
+    expect(busyBadge(25, { ...s, showBusy: 'never' })).toBeNull();
   });
 });

@@ -9,7 +9,7 @@ import { SALE_GRACE_MS } from '~/modules/catalogue/sale';
 import { MAX_LINE_QUANTITY, priceBasket, PricingError } from '~/modules/catalogue/pricing/price-basket';
 import { cancelTerminalPayment, collectPayment, listPayments, payAtWindow, refundableAmount, startTerminalPayment, type TerminalCheckout } from '~/modules/payments/service';
 import { kioskPayment } from '~/modules/payments/terminals';
-import { closeSession, openSession, pauseOrdering, resumeOrdering, sessionForOrder, setBusy } from '~/modules/sessions/service';
+import { closeSession, openSession, pauseOrdering, resumeOrdering, sessionForOrder } from '~/modules/sessions/service';
 import { dayStartsAt, getSettings } from '~/modules/settings/service';
 import { businessDate } from '~/server/time';
 import { accessSettings, orderingSettings, paymentSettings, stockSettings } from '~/modules/settings/groups';
@@ -393,14 +393,6 @@ export const kdsActions = {
     input: z.object({ brandId: id, countedCashPence: z.number().int().min(0).nullable().default(null) }),
     handler: guarded(kitchen('orders'), async ({ brandId, countedCashPence }, ctx) => closeOrdering(ctx, brandId, countedCashPence)),
   }),
-  /** The busy switch (#8): the busy message on the kiosk, on or off. */
-  setBusy: defineAction({
-    input: z.object({ brandId: id, busy: z.boolean() }),
-    handler: guarded(kitchen('orders'), async ({ brandId, busy }, ctx) => {
-      await getBrand(ctx, brandId);
-      await setBusy(ctx, brandId, busy);
-    }),
-  }),
 };
 
 /** Close ordering (KDS or admin): kiosks show closed, and sold-out marks clear if the business wants that. */
@@ -412,7 +404,7 @@ async function closeOrdering(ctx: Ctx, brandId: string, countedCashPence: number
   return { sessionId: session.id };
 }
 
-/** Today's open, pause, resume, close and busy (#8, D86): owners and anyone who may change settings; the same rules as the KDS. */
+/** Today's open, pause, resume and close (#8, D86): owners and anyone who may change settings; the same rules as the KDS. */
 const brandForm = z.object({ brandId: id });
 const runsTheTruck = can('settings');
 
@@ -473,14 +465,6 @@ export const adminOrderActions = {
     input: brandForm,
     // Cash counted is entered at the truck (the KDS or the end-of-day report), not from afar.
     handler: guarded(runsTheTruck, async ({ brandId }, ctx) => closeOrdering(ctx, brandId, null)),
-  }),
-  setBusy: defineAction({
-    accept: 'form',
-    input: brandForm.extend({ busy: z.enum(['on', 'off']) }),
-    handler: guarded(runsTheTruck, async ({ brandId, busy }, ctx) => {
-      await getBrand(ctx, brandId);
-      await setBusy(ctx, brandId, busy === 'on');
-    }),
   }),
   setStatus: defineAction({
     accept: 'form',
