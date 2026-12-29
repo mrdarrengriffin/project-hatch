@@ -1206,7 +1206,7 @@ Owner, 2026-12-29 (#70, #71), choosing from the lab.
 - **Today's bar** shows the planned hours, when it was really open, pauses and now. Orders above it are each person's choice,
   remembered on their device (cookie `today-orders`).
 - **Changing place while open** moves new orders only. Orders already taken stay with the old place, it stays one shift with one
-  cash-up, and the shift's report shows takings by place. Not confirmed by the owner yet.
-- **Orders already booked at the old place** aren't changed and those customers aren't told; staff are warned before moving. Not
-  confirmed by the owner yet.
+  cash-up, and the shift's report shows takings by place. Agreed by the owner; may change later.
+- **Orders already booked at the old place** aren't changed and those customers aren't told; staff are warned before moving.
+  Agreed by the owner; may change later.
 - **Pausing asks how long and what customers see,** and keeps the message for next time.
