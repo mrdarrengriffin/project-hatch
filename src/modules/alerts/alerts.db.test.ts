@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { orderAlerts, orders, orderStatuses, platformSettings, tenants } from '~/db/schema';
+import { businessFeatures, orderAlerts, orders, orderStatuses, platformSettings, tenants } from '~/db/schema';
 import { startTestDb } from '~/test/d1';
 import type { Ctx } from '~/server/context';
 import { b64url } from '~/server/crypto';
@@ -18,6 +18,7 @@ let n = 0;
 
 beforeAll(async () => {
   t = await startTestDb();
+  await t.db.insert(businessFeatures).values({ tenantId: 't_demo', feature: 'notifications' });
   demo = await t.ctxFor('t_demo');
   const pair = (await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits'])) as CryptoKeyPair;
   phone = { p256dh: b64url(new Uint8Array((await crypto.subtle.exportKey('raw', pair.publicKey)) as ArrayBuffer)), auth: b64url(crypto.getRandomValues(new Uint8Array(16))) };
@@ -119,6 +120,19 @@ describe('order notifications (#59)', () => {
     for (let i = 0; i < 5; i++) await ask(id, 20, `p${i}`);
     await ask(id, 10, 'p0'); // the same phone changing its mind
     await expect(ask(id, 20, 'p6')).rejects.toThrow('Too many');
+  });
+
+  it('does nothing for a business without them, or once they’re taken away', async () => {
+    const id = await order(60);
+    await ask(id);
+    await t.db.delete(businessFeatures).where(eq(businessFeatures.feature, 'notifications'));
+    const without = await t.ctxFor('t_demo');
+    await tellMoved(without, id, now);
+    await sendDueReminders(t.db, undefined, now + 45 * MIN);
+    expect(sent).toHaveLength(0);
+    expect(await offersReady(without)).toBe(false);
+    await expect(ask(await order(60), 20, 'y', without)).rejects.toThrow();
+    await t.db.insert(businessFeatures).values({ tenantId: 't_demo', feature: 'notifications' });
   });
 
   it('keeps one set of keys', async () => {

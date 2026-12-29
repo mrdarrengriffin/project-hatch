@@ -5,7 +5,7 @@ import Base from '~/layouts/Base.astro';
 import HomeScreen from '~/components/HomeScreen.astro';
 import LanguagePicker from '~/components/LanguagePicker.astro';
 import { ctxFrom } from '~/server/context';
-import { offersReady } from '~/modules/alerts/service';
+import { hasAlerts, offersReady } from '~/modules/alerts/service';
 import { REMIND_BEFORE } from '~/modules/orders/calendar';
 import { reminderFacts } from '~/modules/orders/reminder';
 import { formatPence } from '~/modules/catalogue/pricing/price-basket';
@@ -80,6 +80,7 @@ const sub = cancelled
 const live = !cancelled && !refunded && !finished;
 // A reminder in their own calendar or as a notification (#59, D89, D90), while the shortest one would still go off.
 const remind = booked && !!slotCfg?.offerReminder && collectAt! - now > REMIND_BEFORE[0] * 60_000;
+const alertsOn = live && (await hasAlerts(ctx));
 // Told when it's ready: only where a status says so, and until it does.
 const offerReady = live && (await offersReady(ctx));
 const notifyReady = offerReady && !current?.ready;
@@ -123,7 +124,7 @@ const notifyReady = offerReady && !current?.ready;
     }
     {
       (remind || notifyReady) && (
-        <div class="remind" data-reminder hidden={!remind} data-at={collectAt} data-time={remind ? '1' : '0'} data-ready={notifyReady ? '1' : '0'} data-facts={remind ? JSON.stringify(reminderFacts(order, Number(slotCfg!.lengthMinutes), brand.name, place)) : undefined}>
+        <div class="remind" data-reminder hidden={!remind} data-at={collectAt} data-time={remind ? '1' : '0'} data-ready={notifyReady ? '1' : '0'} data-alerts={alertsOn ? '1' : '0'} data-facts={remind ? JSON.stringify(reminderFacts(order, Number(slotCfg!.lengthMinutes), brand.name, place)) : undefined}>
           <span>
             <b data-tr data-title>Want a reminder?</b>
             <small data-tr data-text>Add this to your calendar, with an alert.</small>

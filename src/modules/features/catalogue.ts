@@ -19,6 +19,10 @@ export const FEATURES = {
     name: 'Order time slots',
     description: 'Phone customers choose when to collect, limited by how much food each slot can take. Needs phone ordering.',
   },
+  notifications: {
+    name: 'Customer notifications',
+    description: 'Phone customers can choose to be told when it’s nearly time to collect, if their time changes, and when their order is ready. Not yet tried on real phones. Needs phone ordering.',
+  },
   languages: {
     name: 'Languages',
     description: 'Customers can switch the kiosk and the phone page to Polish, Spanish or French; the owner picks which, and types translations of the menu.',

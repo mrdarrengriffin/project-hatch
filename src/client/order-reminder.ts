@@ -35,7 +35,9 @@ export function orderReminder(words: Words) {
     if (!c) return null;
     const at = Number(c.dataset.at) || 0;
     const time = c.dataset.time === '1', ready = c.dataset.ready === '1';
-    return { c, at, time, ready, notify: (time || ready) && (canNotify || mustInstall), on: canNotify && Notification.permission === 'granted' && localStorage.getItem(alertsKey) === '1' };
+    // Only a business given notifications offers them (D91); the calendar is always there.
+    const alerts = c.dataset.alerts === '1';
+    return { c, at, time, ready, notify: alerts && (time || ready) && (canNotify || mustInstall), on: alerts && canNotify && Notification.permission === 'granted' && localStorage.getItem(alertsKey) === '1' };
   }
 
   function show() {

@@ -4,6 +4,7 @@ import { formatPence } from '~/modules/catalogue/pricing/price-basket';
 import { isLang, translate } from '~/modules/kiosk/words';
 import { REMIND_BEFORE } from '~/modules/orders/calendar';
 import { getOrder, listStatuses, PLACED_STATES, type Order } from '~/modules/orders/service';
+import { hasFeature } from '~/modules/features/service';
 import { reportProblem } from '~/modules/problems/service';
 import { phoneSettings, slotSettings } from '~/modules/settings/groups';
 import { getSettings } from '~/modules/settings/service';
@@ -35,8 +36,12 @@ export async function pushKeys(db: Db): Promise<PushKeys> {
   return (await read())!;
 }
 
+/** Whether the business has notifications at all: the Console gives them (D91). */
+export const hasAlerts = (ctx: Ctx) => hasFeature(ctx, 'notifications');
+
 /** Whether a phone could be told this order is ready: the owner offers it and has marked a status that says so. */
 export async function offersReady(ctx: Ctx): Promise<boolean> {
+  if (!(await hasAlerts(ctx))) return false;
   const [settings, statuses] = await Promise.all([getSettings(ctx, phoneSettings), listStatuses(ctx)]);
   return settings.offerReady && statuses.some((s) => s.ready && !s.closed);
 }
@@ -51,7 +56,7 @@ export interface AlertInput {
 }
 
 export async function saveAlert(ctx: Ctx, input: AlertInput, origin: string, now = Date.now()): Promise<void> {
-  const order = await getOrder(ctx, input.orderId);
+  const order = (await hasAlerts(ctx)) && (await getOrder(ctx, input.orderId));
   if (!order || order.channel !== 'qr') throw notFound('Order');
   const [slots, ready, statuses] = await Promise.all([getSettings(ctx, slotSettings), offersReady(ctx), listStatuses(ctx)]);
   if (!PLACED_STATES.includes(order.paymentState) || statuses.find((s) => s.id === order.statusId)?.closed) throw new AppError('This order is finished.', 'conflict');
@@ -75,7 +80,8 @@ export async function removeAlert(ctx: Ctx, orderId: string, endpoint: string): 
 const alertsFor = (ctx: Ctx, orderId: string) => ctx.db.select().from(orderAlerts).where(and(eq(orderAlerts.tenantId, ctx.tenantId), eq(orderAlerts.orderId, orderId)));
 
 async function send(ctx: Ctx, kind: AlertKind, order: Order, alerts: Alert[], seconds: number): Promise<void> {
-  if (!alerts.length) return;
+  // Taken away in the Console since the phone asked: nothing more is sent.
+  if (!alerts.length || !(await hasAlerts(ctx))) return;
   const [keys, slots, place] = await Promise.all([pushKeys(ctx.db), getSettings(ctx, slotSettings), order.locationId ? getLocation(ctx, order.locationId) : null]);
   const facts = {
     orderId: order.id,

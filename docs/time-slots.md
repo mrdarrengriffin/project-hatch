@@ -142,7 +142,7 @@ nothing here may depend on a "Preparing" or "Ready" one:
 | Show times as | A window, 18:15 – 18:30 (or one time) |
 | Customers can cancel until | The kitchen starts it (or 30 minutes, 1 or 2 hours before, or never) |
 | Offer a collection reminder (#59) | On |
-| Offer an order ready notification (#59) | On |
+| Offer an order ready notification (#59; only with Customer notifications, D91) | On |
 | Biggest phone order (built, #47) | 20 items, £150 |
 | Count kiosk orders | On |
 | Portions per dish (one list, by category) | 1 |
@@ -227,6 +227,6 @@ and the tab.
 3. Phone: picker, booking, order page (**built 2026-12-23**, today only).
 4. Kitchen: upcoming, joining the queue, the strip, pause and close, all from the admin too (**built 2026-12-23**, today only).
 5. Receipt, admin order list, reports, stock (**built 2026-12-24**, today only).
-6. Reminders (#59): the calendar (**built 2026-12-24**, D89, to try on real phones) and notifications (**built 2026-12-24**, D90, to try on real phones).
+6. Reminders (#59): the calendar (**built 2026-12-24**, D89, to try on real phones) and notifications (**built 2026-12-24**, D90; given in the Console, D91; need testing on real phones).
 7. Later days: ordering while shut, locations, the stop switch.
 8. Paying online (#39): the space is held for a few minutes while the customer pays.

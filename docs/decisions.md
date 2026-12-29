@@ -1167,3 +1167,10 @@ Built 2026-12-24 (#59; the owner chose to offer them beside the calendar).
 - **Timing:** checked every 30 seconds while a business trades, otherwise every 5 minutes.
 - **Sending never holds up or fails an order;** a failure is only logged.
 - The service worker (`/order/sw.js`) only shows notifications. It keeps no pages, so the menu is always the live one.
+
+### D91. Notifications are given in the Console, and off until then
+Owner, 2026-12-29 (#59): not every feature has to be ready on day one, and not every business gets every feature.
+- **Customer notifications** (D90) joined the Console's list of features (D58). No business has it until it's given, on the test
+  site included. Without it, customers aren't offered notifications, nothing is sent, and its settings are hidden.
+- **The calendar reminder** (D89) stays with time slots.
+- **Built but not tried on real phones.** That's a job for later, before any business relies on it; it holds nothing else up.
