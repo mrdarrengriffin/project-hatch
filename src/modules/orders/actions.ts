@@ -9,8 +9,8 @@ import { SALE_GRACE_MS } from '~/modules/catalogue/sale';
 import { MAX_LINE_QUANTITY, priceBasket, PricingError } from '~/modules/catalogue/pricing/price-basket';
 import { cancelTerminalPayment, collectPayment, listPayments, payAtWindow, refundableAmount, startTerminalPayment, type TerminalCheckout } from '~/modules/payments/service';
 import { kioskPayment } from '~/modules/payments/terminals';
-import { closeSession, openSession, pauseOrdering, resumeOrdering, sessionForOrder } from '~/modules/sessions/service';
-import { dayStartsAt, getSettings } from '~/modules/settings/service';
+import { closeSession, moveSession, openSession, pauseOrdering, resumeOrdering, sessionForOrder } from '~/modules/sessions/service';
+import { dayStartsAt, getOverrides, getSettings, saveOverrides } from '~/modules/settings/service';
 import { businessDate } from '~/server/time';
 import { accessSettings, orderingSettings, paymentSettings, stockSettings } from '~/modules/settings/groups';
 import { approverByPin } from '~/modules/staff/service';
@@ -445,10 +445,11 @@ export const adminOrderActions = {
   }),
   pauseOrdering: defineAction({
     accept: 'form',
-    // Minutes, or 0 for until resumed.
-    input: brandForm.extend({ minutes: z.coerce.number().int().min(0).max(240) }),
-    handler: guarded(runsTheTruck, async ({ brandId, minutes }, ctx) => {
+    // Minutes, or 0 for until resumed; and what customers see, kept for next time.
+    input: brandForm.extend({ minutes: z.coerce.number().int().min(0).max(240), message: z.string().trim().max(160).nullish() }),
+    handler: guarded(runsTheTruck, async ({ brandId, minutes, message }, ctx) => {
       await getBrand(ctx, brandId);
+      if (message) await saveOverrides(ctx, orderingSettings, 'account', ctx.tenantId, { ...(await getOverrides(ctx, orderingSettings, 'account', ctx.tenantId)), pauseMessage: message });
       await pauseOrdering(ctx, brandId, minutes || null);
     }),
   }),
@@ -458,6 +459,15 @@ export const adminOrderActions = {
     handler: guarded(runsTheTruck, async ({ brandId }, ctx) => {
       await getBrand(ctx, brandId);
       await resumeOrdering(ctx, brandId);
+    }),
+  }),
+  /** Trading somewhere else from now on (#70). */
+  moveOrdering: defineAction({
+    accept: 'form',
+    input: brandForm.extend({ locationId: id }),
+    handler: guarded(runsTheTruck, async ({ brandId, locationId }, ctx) => {
+      await getBrand(ctx, brandId);
+      await moveSession(ctx, brandId, locationId);
     }),
   }),
   closeOrdering: defineAction({

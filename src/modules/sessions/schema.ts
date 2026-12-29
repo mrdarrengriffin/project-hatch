@@ -35,7 +35,7 @@ export const tradingSessions = sqliteTable(
   ],
 );
 
-export type SessionEventKind = 'opened' | 'paused' | 'resumed' | 'closed' | 'auto_opened' | 'auto_closed';
+export type SessionEventKind = 'opened' | 'paused' | 'resumed' | 'moved' | 'closed' | 'auto_opened' | 'auto_closed';
 
 /** Opens, pauses, resumes and closes, with who did it: paused time and the audit trail come from here. */
 export const sessionEvents = sqliteTable(

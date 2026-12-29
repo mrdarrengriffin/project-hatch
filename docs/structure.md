@@ -15,7 +15,8 @@ structure and wording; the visual design system builds on it.
 ## Admin navigation
 
 ```
-Today            open/paused/closed with Pause, Unpause and Close; takings, money due, problems
+Today            open/paused/closed with Pause, Unpause and Close; the day as a bar (hours, open, paused, now; orders if
+                 switched on); where you're trading, with Change; takings, money due, problems
 Orders
 Menu             Items · Extras · Menus · Translations (kiosk languages) · Sold out
 Stock
@@ -38,7 +39,8 @@ lists each make (what it can do, then its own setup steps and address); the prin
 | Section | Contains | Who |
 |---|---|---|
 | Business details | Logo (used on every screen and on receipts, D88), name, VAT number, receipt header and footer, when the business day starts | Owner |
-| Locations | Where the business trades | Owner |
+| Opening hours | The week, with a place on each opening when there are several; closed days (D94) | Owner |
+| Locations | The places the business trades: name, address, order; Archive and Bring back | Owner |
 | Payments | Live or test mode, take cash, tipping and receipt prompt on the card machine; card providers (connect Square, or use a standalone card machine) and which one takes card payments | Owner |
 | Kiosk | Welcome screen, how busy you are, waiting time, thank you message, what customers are asked, timers | Owner, manager |
 | Kitchen display | Sound, prices, tabs, compact tickets, how long finished orders stay | Owner, manager |

@@ -1,0 +1,246 @@
+---
+import { actions } from 'astro:actions';
+import SettingsShell from '~/components/SettingsShell.astro';
+import OpeningRow from '~/components/OpeningRow.astro';
+import { sectionById } from '~/modules/settings/sections';
+import { afterActions, noteFrom } from '~/server/admin/forms';
+import { ctxFrom } from '~/server/context';
+import { businessDate } from '~/server/time';
+import { listLocations } from '~/modules/tenancy/service';
+import { listClosures, listHours } from '~/modules/tenancy/locations';
+import { slotsOn } from '~/modules/slots/offer';
+import { WEEKDAYS } from '~/modules/tenancy/hours';
+
+/**
+ * Opening hours (#70, D94), the owner's: one week, each opening saying where the truck will be, and the days it's
+ * closed. A business with one place never sees the choice of place. The script adds, removes and copies openings; Save
+ * sends the whole week.
+ */
+const { redirect, problem } = afterActions(Astro, [
+  [actions.settings.saveWeek, 'saved'],
+  [actions.settings.addClosure, 'saved'],
+  [actions.settings.removeClosure, 'deleted'],
+]);
+if (redirect) return Astro.redirect(redirect);
+const ctx = ctxFrom(Astro.locals);
+const today = businessDate();
+const [places, hours, closures] = await Promise.all([listLocations(ctx, { activeOnly: true }), listHours(ctx), listClosures(ctx, today)]);
+const several = places.length > 1;
+// Where customers can order for later days (#58): neither place is offered while two overlap.
+const ahead = ((await slotsOn(ctx))?.daysAhead ?? '0') === '0' ? '' : places.filter((p) => p.bookAhead).map((p) => p.id).join(' ');
+const week = WEEKDAYS.map((name, i) => ({
+  name,
+  weekday: i + 1,
+  openings: places.flatMap((p) => (hours.get(p.id)?.get(i + 1) ?? []).map((r) => ({ ...r, place: p.id }))).sort((a, b) => a.opens.localeCompare(b.opens)),
+}));
+// The same day off everywhere is one line.
+const inUse = closures.filter((c) => places.some((p) => p.id === c.locationId));
+const closed = [...Map.groupBy(inUse, (c) => `${c.date} ${c.reason}`).values()].flatMap((rows) => {
+  const { date, reason } = rows[0]!;
+  const all = places.every((p) => rows.some((r) => r.locationId === p.id));
+  return all ? [{ date, reason, place: '', name: several ? 'everywhere' : '' }] : rows.map((r) => ({ date, reason, place: r.locationId, name: places.find((p) => p.id === r.locationId)!.name }));
+});
+const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+---
+
+<SettingsShell section={sectionById('hours')!} note={noteFrom(Astro.url)} problem={problem}>
+  {
+    places.length === 0 ? (
+      <p class="panel">Add where you trade in <a href="/admin/settings/locations">Locations</a> first, then set your hours here.</p>
+    ) : (
+      <opening-hours data-ahead={ahead}>
+        <form method="post" action={actions.settings.saveWeek} class="panel">
+          <h3>Your week</h3>
+          {week.map((d) => (
+            <div class="day" data-day={d.weekday} id={d.name.toLowerCase()}>
+              <input class="switch" type="checkbox" role="switch" checked={d.openings.length > 0} data-open aria-label={`Open on ${d.name}`} />
+              <b>{d.name}</b>
+              <div class="times">
+                <p class="shut muted" hidden={d.openings.length > 0}>Closed</p>
+                <div data-rows>{d.openings.map((o, n) => <OpeningRow day={d.weekday} dayName={d.name} n={n} opens={o.opens} closes={o.closes} place={o.place} places={places} />)}</div>
+                <p class="clash" data-clash hidden role="status"></p>
+              </div>
+              <div class="tools" hidden={d.openings.length === 0}>
+                <button type="button" class="link" data-add aria-label={`Add another opening on ${d.name}`}>+ Add</button>
+                <button type="button" class="link" data-copy aria-label={`Copy ${d.name}’s hours to other days`}>Copy</button>
+              </div>
+            </div>
+          ))}
+          <div class="save"><span class="muted small">Closing after midnight is fine.</span><button class="btn btn-primary">Save opening hours</button></div>
+        </form>
+        <template data-row><OpeningRow day={0} dayName="" n={0} opens="11:00" closes="14:00" place={places[0]!.id} places={places} /></template>
+        <dialog class="ask" aria-labelledby="copy-title">
+          <h3 id="copy-title"></h3>
+          <p class="muted small">Replaces the hours on the days you tick. Nothing is kept until you save.</p>
+          <div class="days">{week.map((d) => <label data-for={d.weekday}><input type="checkbox" value={d.weekday} /> {d.name}</label>)}</div>
+          <div class="ask-foot"><button type="button" class="btn" data-cancel>Cancel</button><button type="button" class="btn btn-primary" data-paste>Copy</button></div>
+        </dialog>
+      </opening-hours>
+      <section class="panel closed">
+        <h3>Closed days</h3>
+        <p class="muted small">Holidays, or a pitch that’s cancelled. Customers can’t order ahead for them.</p>
+        {closed.length > 0 && (
+          <ul>
+            {closed.map((c) => (
+              <li>
+                <span>{day(c.date)}<span class="muted">{c.name && ` · ${c.name}`}{c.reason && ` · ${c.reason}`}</span></span>
+                <form method="post" action={actions.settings.removeClosure}>
+                  <input type="hidden" name="date" value={c.date} />
+                  <input type="hidden" name="locationId" value={c.place} />
+                  <button class="btn btn-sm" aria-label={`Remove ${day(c.date)}`}>Remove</button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        )}
+        <form method="post" action={actions.settings.addClosure} class="add">
+          <label>Date <input type="date" name="date" min={today} required /></label>
+          {several && (
+            <label>Where <select name="locationId"><option value="">Everywhere</option>{places.map((p) => <option value={p.id}>{p.name}</option>)}</select></label>
+          )}
+          <label>Reason (optional) <input name="reason" maxlength="120" placeholder="e.g. Bank holiday" /></label>
+          <button class="btn">Add closed day</button>
+        </form>
+      </section>
+    )
+  }
+</SettingsShell>
+
+<script>
+  import { hoursOverlap } from '~/modules/tenancy/hours';
+
+  class OpeningHours extends HTMLElement {
+    #n = 1000;
+    /** What a day had before it was switched off, so switching it back on isn't starting again. */
+    #before = new Map<string, Element[]>();
+    #from: HTMLElement | null = null;
+
+    connectedCallback() {
+      this.addEventListener('click', (e) => this.#click(e.target as HTMLElement));
+      this.addEventListener('change', (e) => this.#change(e.target as HTMLInputElement));
+      for (const day of this.#days) this.#check(day);
+    }
+    get #days() {
+      return [...this.querySelectorAll<HTMLElement>('[data-day]')];
+    }
+    #rows = (day: Element) => day.querySelector<HTMLElement>('[data-rows]')!;
+    #values = (row: Element) => {
+      const at = (key: string) => row.querySelector<HTMLInputElement>(`[data-k=${key}]`);
+      return { opens: at('opens')!.value, closes: at('closes')!.value, place: at('place')?.value };
+    };
+
+    #put(day: HTMLElement, v: { opens: string; closes: string; place?: string }) {
+      const row = this.querySelector<HTMLTemplateElement>('[data-row]')!.content.firstElementChild!.cloneNode(true) as HTMLElement;
+      const n = this.#n++, name = day.querySelector('b')!.textContent!;
+      for (const el of row.querySelectorAll<HTMLInputElement>('[data-k]')) {
+        const key = el.dataset.k as 'opens' | 'closes' | 'place';
+        el.name = `o.${day.dataset.day}.${n}.${key}`;
+        el.setAttribute('aria-label', `${name} ${key === 'place' ? 'place' : key}`);
+        if (v[key] !== undefined) el.value = v[key];
+      }
+      // appendChild, not append: Cloudflare's own Element type clashes with the DOM's.
+      this.#rows(day).appendChild(row);
+      return row;
+    }
+    /** Match the switch, "Closed" and the warnings to the openings. */
+    #check(day: HTMLElement) {
+      const rows = [...this.#rows(day).children], all = rows.map(this.#values), open = rows.length > 0;
+      day.querySelector<HTMLInputElement>('[data-open]')!.checked = open;
+      day.querySelector<HTMLElement>('.shut')!.hidden = open;
+      day.querySelector<HTMLElement>('.tools')!.hidden = !open;
+      rows.forEach((r, i) => (r.querySelector<HTMLElement>('[data-next]')!.hidden = !all[i]!.opens || !all[i]!.closes || all[i]!.closes > all[i]!.opens));
+      const clash = day.querySelector<HTMLElement>('[data-clash]')!;
+      const pair = all.flatMap((a, i) => all.slice(i + 1).map((b) => [a, b] as const)).find(([a, b]) => a.opens && a.closes && b.opens && b.closes && hoursOverlap(a, b));
+      clash.hidden = !pair;
+      if (pair) {
+        const name = (id?: string) => this.querySelector<HTMLOptionElement>(`option[value="${id}"]`)?.textContent ?? '';
+        clash.textContent = pair[0].place === pair[1].place ? 'These times overlap.' : `${name(pair[0].place)} and ${name(pair[1].place)} overlap. You’d be in two places at once.${[pair[0], pair[1]].every((x) => this.dataset.ahead!.split(' ').includes(x.place ?? '')) ? ' Customers can’t order ahead for the hours that overlap.' : ''}`;
+      }
+    }
+    #click(t: HTMLElement) {
+      const day = t.closest<HTMLElement>('[data-day]');
+      if (t.closest('[data-remove]')) {
+        t.closest('[data-opening]')!.remove();
+        this.#check(day!);
+        day!.querySelector<HTMLElement>('[data-open]')!.focus();
+      } else if (t.closest('[data-add]')) {
+        const last = this.#values(this.#rows(day!).lastElementChild!);
+        const row = this.#put(day!, { opens: last.closes < '17:00' && last.closes > last.opens ? '17:00' : '', closes: last.closes < '17:00' && last.closes > last.opens ? '21:00' : '', place: last.place });
+        this.#check(day!);
+        row.querySelector('input')!.focus();
+      } else if (t.closest('[data-copy]')) {
+        this.#from = day;
+        const dlg = this.querySelector('dialog')!;
+        dlg.querySelector('h3')!.textContent = `Copy ${day!.querySelector('b')!.textContent}’s hours to`;
+        for (const l of dlg.querySelectorAll<HTMLElement>('[data-for]')) {
+          l.hidden = l.dataset.for === day!.dataset.day;
+          l.querySelector('input')!.checked = false;
+        }
+        dlg.showModal();
+      } else if (t.closest('[data-cancel]')) this.querySelector('dialog')!.close();
+      else if (t.closest('[data-paste]')) {
+        const hours = [...this.#rows(this.#from!).children].map(this.#values);
+        for (const box of this.querySelectorAll<HTMLInputElement>('dialog input:checked')) {
+          const to = this.querySelector<HTMLElement>(`[data-day="${box.value}"]`)!;
+          this.#rows(to).replaceChildren();
+          for (const h of hours) this.#put(to, h);
+          this.#check(to);
+        }
+        this.querySelector('dialog')!.close();
+      }
+    }
+    #change(t: HTMLInputElement) {
+      const day = t.closest<HTMLElement>('[data-day]');
+      if (!day) return;
+      if ('open' in t.dataset) {
+        const rows = this.#rows(day), key = day.dataset.day!;
+        if (!t.checked) {
+          this.#before.set(key, [...rows.children]);
+          rows.replaceChildren();
+        } else if (this.#before.get(key)?.length) for (const r of this.#before.get(key)!) rows.appendChild(r);
+        else {
+          // Most days are like the last one set.
+          const like = this.#days.filter((d) => d !== day && this.#rows(d).children.length).findLast((d) => +d.dataset.day! < +key) ?? this.#days.find((d) => this.#rows(d).children.length);
+          for (const h of like ? [...this.#rows(like).children].map(this.#values) : [{ opens: '11:00', closes: '14:00' }]) this.#put(day, h);
+        }
+      }
+      this.#check(day);
+    }
+  }
+  customElements.define('opening-hours', OpeningHours);
+</script>
+
+<style>
+  opening-hours { display: block; }
+  h3 { font-size: 15px; margin: 0; }
+  .day { display: grid; grid-template-columns: 34px 84px minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 12px 0; border-top: 1px solid var(--line); scroll-margin-top: 16px; }
+  h3 + .day { border-top: 0; }
+  .day > .switch { margin-top: 8px; }
+  .day > b { padding-top: 7px; font-size: 14px; }
+  .day:target > b { color: var(--accent-text); }
+  .times { display: grid; gap: 8px; }
+  [data-rows] { display: grid; gap: 8px; }
+  [data-rows]:empty { display: none; }
+  .shut { margin: 0; padding-top: 7px; font-size: 14px; }
+  .clash { margin: 0; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--warn-soft); font-size: 13px; }
+  .tools { display: flex; gap: 4px; padding-top: 3px; }
+  .tools[hidden], .shut[hidden], .clash[hidden] { display: none; }
+  .link { border: 0; background: none; padding: 5px 6px; font: inherit; font-size: 13.5px; font-weight: 600; color: var(--accent-text); cursor: pointer; border-radius: var(--radius-sm); }
+  .link:hover { background: var(--soft); }
+  .save { display: flex; flex-wrap: wrap; gap: 8px 12px; justify-content: space-between; align-items: center; padding-top: 14px; border-top: 1px solid var(--line); }
+  .days { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0 0; }
+  .days label { display: flex; gap: 8px; align-items: center; font-weight: 400; }
+  .days label[hidden] { display: none; }
+  .closed ul { list-style: none; margin: 0; padding: 0; }
+  .closed li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  .closed .add { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; padding-top: 10px; }
+  .closed .add label { display: grid; gap: 4px; font-size: 13px; }
+  .closed .add input, .closed .add select { width: auto; }
+  @media (max-width: 640px) {
+    .day { grid-template-columns: 34px 1fr auto; }
+    .times { grid-column: 1 / -1; grid-row: 2; }
+    .shut { padding-top: 0; }
+    .closed .add label { flex: 1 1 100%; }
+    .closed .add input, .closed .add select { width: 100%; }
+  }
+</style>

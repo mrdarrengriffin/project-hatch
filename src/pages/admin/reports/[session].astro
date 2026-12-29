@@ -3,7 +3,7 @@ import AdminShell from '~/components/AdminShell.astro';
 import ReportSummary from '~/components/ReportSummary.astro';
 import { ctxFrom } from '~/server/context';
 import { formatPence } from '~/modules/catalogue/pricing/price-basket';
-import { sessionReport } from '~/modules/reports/service';
+import { placesIn, sessionReport } from '~/modules/reports/service';
 import { getBrand, listLocations } from '~/modules/tenancy/service';
 
 /** End-of-day report for one trading session: takings, tenders, voids/refunds/comps, items and the cash-up. */
@@ -11,8 +11,11 @@ const ctx = ctxFrom(Astro.locals);
 const report = await sessionReport(ctx, Astro.params.session!).catch(() => null);
 if (!report) return new Response('Shift not found', { status: 404 });
 const { session, summary, cash } = report;
-const [brand, locations] = await Promise.all([getBrand(ctx, session.brandId), listLocations(ctx)]);
-const location = locations.find((l) => l.id === session.locationId)?.name;
+const [brand, locations, taken] = await Promise.all([getBrand(ctx, session.brandId), listLocations(ctx), placesIn(ctx, [session.id])]);
+const named = (id: string | null) => locations.find((l) => l.id === id)?.name ?? 'No location';
+// More than one when the truck moved while open (#70).
+const places = taken.get(session.id) ?? [];
+const location = places.length > 1 ? places.map((p) => named(p.locationId)).join(' and ') : session.locationId ? named(session.locationId) : undefined;
 const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 ---
 
@@ -26,6 +29,17 @@ const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', day: 
   </section>
 
   <ReportSummary summary={summary} vatRegistered={!!brand.vatNumber} />
+
+  {places.length > 1 && (
+    <section class="panel report">
+      <h2>By location</h2>
+      <table>
+        <thead><tr><th>Location</th><th class="price">Orders</th><th class="price">Taken</th></tr></thead>
+        <tbody>{places.map((p) => <tr><td>{named(p.locationId)}</td><td class="price">{p.orders}</td><td class="price">{formatPence(p.takingsPence)}</td></tr>)}</tbody>
+      </table>
+      <p class="muted small">Before refunds.</p>
+    </section>
+  )}
 
   <section class="panel report">
     <h2>Cash-up</h2>

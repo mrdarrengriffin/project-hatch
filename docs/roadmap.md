@@ -40,8 +40,8 @@ month, and before each release: an AI security review; before the first real cus
 One feature at a time, in this order (agreed 2026-12-18). New ideas join the end of the list. Each issue holds the plan and where it stands.
 Its label on GitHub says which pile it's in: `in progress`, `needs testing` (built, not accepted yet), `next` (the list below), `later`, `before launch`, or `idea` (only to talk about).
 1. **Admin tidy-up** (#38): quick fixes from the owner's walk through first (2026-12-29), then the rest as it comes up.
-2. **Opening hours and locations** (#70): hours that are easy to find and set, and where you're trading now. Lab first.
-3. **Today** (#71): a bar showing the day and how far through it you are, and clearer pausing. Lab first.
+2. **Opening hours and locations** (#70, D94): one page for the week and closed days, and where you're trading now. Built 2026-12-29, for the owner to try.
+3. **Today** (#71, D94): a bar showing the day and how far through it you are, and clearer pausing. Built 2026-12-29, for the owner to try.
 4. **Devices** (#72): one guided way to add a card machine or printer, whichever the make; Preview, with test orders. Lab first.
 5. **Staff take an order** (#74): from the kitchen display and the admin, for customers who don't use the kiosk or a phone. Lab first.
 6. **Stock, items and extras** (#73): count whole items or shared things, and simpler editing. Lab first.

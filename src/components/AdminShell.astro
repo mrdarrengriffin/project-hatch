@@ -196,7 +196,7 @@ const theme = themeCookie === 'day' || themeCookie === 'night' ? themeCookie : u
   watchMenu(
     () => {
       if (document.querySelector('[data-busy]')) return;
-      if (!dirty) refresh();
+      if (!dirty && !document.querySelector('dialog.ask[open]')) refresh();
       else document.querySelector<HTMLElement>('[data-changed]')!.hidden = false;
     },
     undefined,

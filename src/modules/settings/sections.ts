@@ -43,7 +43,8 @@ export const SECTIONS: Section[] = [
     custom: true,
     parts: [{ group: businessSettings, heading: 'Business day', keys: ['dayStartsAt'] }],
   },
-  { id: 'locations', label: 'Locations', description: 'Where you trade. Reports show takings per location.', access: 'owner', custom: true, parts: [] },
+  { id: 'hours', label: 'Opening hours', description: 'Your usual week, and days you’re closed.', access: 'owner', custom: true, parts: [] },
+  { id: 'locations', label: 'Locations', description: 'The places you trade. When you’re at each one is in Opening hours.', access: 'owner', custom: true, parts: [] },
   {
     id: 'payments',
     label: 'Payments',

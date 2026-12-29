@@ -1,0 +1,48 @@
+---
+/** One opening on the Opening hours page (#70): from, to and, with several places, where. */
+interface Props {
+  day: number;
+  dayName: string;
+  n: number;
+  opens: string;
+  closes: string;
+  place: string;
+  places: { id: string; name: string }[];
+}
+const { day, dayName, n, opens, closes, place, places } = Astro.props;
+const name = (key: string) => (day ? `o.${day}.${n}.${key}` : undefined);
+---
+
+<div class="opening" data-opening>
+  <input type="time" name={name('opens')} value={opens} data-k="opens" aria-label={`${dayName} opens`} required />
+  <span>to</span>
+  <input type="time" name={name('closes')} value={closes} data-k="closes" aria-label={`${dayName} closes`} required />
+  <span class="muted small" data-next hidden={closes > opens}>next day</span>
+  <!-- The place and the cross wrap together, so the cross is never left on a line by itself. -->
+  <span class="at">
+    {places.length > 1 && (
+      <>
+        at
+        <select name={name('place')} data-k="place" aria-label={`${dayName} place`}>
+          {places.map((p) => <option value={p.id} selected={p.id === place}>{p.name}</option>)}
+        </select>
+      </>
+    )}
+    <button type="button" class="remove" data-remove aria-label="Remove this opening">×</button>
+  </span>
+</div>
+
+<style>
+  .opening { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; font-size: 14px; }
+  /* A maximum, because the admin's own full-width rule for fields outranks a width here. */
+  .opening input { max-width: 119px; }
+  .opening select { width: auto; }
+  /* Its own width is a guide: the place shrinks to stay on the line, and has the next one to itself on a phone. */
+  .at { display: inline-flex; flex: 1 1 170px; gap: 7px; align-items: center; min-width: 0; }
+  .at select { flex: 0 1 auto; min-width: 0; max-width: 220px; }
+  [data-next][hidden] { display: none; }
+  .remove { border: 0; background: none; color: var(--muted); font-size: 18px; line-height: 1; padding: 7px 10px; border-radius: var(--radius-sm); cursor: pointer; }
+  /* Fields have bigger text on phones. */
+  @media (max-width: 640px) { .opening input { max-width: 138px; } }
+  .remove:hover { background: var(--soft); color: var(--ink); }
+</style>

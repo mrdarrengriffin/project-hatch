@@ -1197,3 +1197,16 @@ Owner, 2026-12-29 (#38), from walking through the admin.
 - **"Disable" and "Enable"** replace Take offline, Bring online, Pause card and Resume card. A kiosk whose page was shut is "Not on
   screen", because "Kiosk closed" read like closing for the day.
 - **Billing** shows the fee and invoices, not a list of features. Charging for features is parked (#75).
+
+### D94. Opening hours are one week for the business, and Today shows the day as a bar
+Owner, 2026-12-29 (#70, #71), choosing from the lab.
+- **Opening hours** is its own settings page: one week, each opening with a place (hidden with only one), copied between days,
+  with closed days beneath. Hours are still stored per location. They used to be typed as a line of text inside each location.
+- **"Archive"** replaces "Stop using" for a location: it isn't offered any more, and past orders, reports and its hours keep it.
+- **Today's bar** shows the planned hours, when it was really open, pauses and now. Orders above it are each person's choice,
+  remembered on their device (cookie `today-orders`).
+- **Changing place while open** moves new orders only. Orders already taken stay with the old place, it stays one shift with one
+  cash-up, and the shift's report shows takings by place. Not confirmed by the owner yet.
+- **Orders already booked at the old place** aren't changed and those customers aren't told; staff are warned before moving. Not
+  confirmed by the owner yet.
+- **Pausing asks how long and what customers see,** and keeps the message for next time.

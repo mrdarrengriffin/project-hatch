@@ -1,11 +1,12 @@
-import { and, asc, eq, gte } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { locationClosures, locationHours, locations } from '~/db/schema';
 import type { Ctx } from '~/server/context';
 import { notFound } from '~/server/errors';
 import { moveItem } from '~/modules/catalogue/inputs';
 import { notifyTruck } from '~/modules/live/notify';
-import type { HoursRange } from './hours';
+import { insertParts } from '~/server/chunks';
+import type { HoursRange, WeekOpening } from './hours';
 import { getLocation, listLocations } from './service';
 
 type Batch = [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]];
@@ -56,14 +57,17 @@ export async function listHours(ctx: Ctx): Promise<Map<string, Map<number, Hours
   return out;
 }
 
-/** Replace a location's week: `week[0]` is Monday. */
-export async function saveHours(ctx: Ctx, locationId: string, week: HoursRange[][]) {
-  await getLocation(ctx, locationId);
-  const rows = week.flatMap((ranges, i) => ranges.map((r) => ({ tenantId: ctx.tenantId, locationId, weekday: i + 1, opens: r.opens, closes: r.closes })));
+/** Replace the week at the places in use. An archived place keeps its hours, for if it comes back. */
+export async function saveWeek(ctx: Ctx, week: readonly WeekOpening[]) {
+  const places = (await listLocations(ctx, { activeOnly: true })).map((l) => l.id);
+  if (week.some((o) => !places.includes(o.locationId))) throw notFound('Location');
+  if (!places.length) return;
   await ctx.db.batch([
-    ctx.db.delete(locationHours).where(and(eq(locationHours.tenantId, ctx.tenantId), eq(locationHours.locationId, locationId))),
-    ...(rows.length ? [ctx.db.insert(locationHours).values(rows)] : []),
+    ctx.db.delete(locationHours).where(and(eq(locationHours.tenantId, ctx.tenantId), inArray(locationHours.locationId, places))),
+    // In parts: a full week passes D1's limit of values in one statement.
+    ...insertParts(week.map((o) => ({ tenantId: ctx.tenantId, locationId: o.locationId, weekday: o.weekday, opens: o.opens, closes: o.closes }))).map((part) => ctx.db.insert(locationHours).values(part)),
   ] as unknown as Batch);
+  await announce(ctx);
 }
 
 /** Closures from `fromDate` (YYYY-MM-DD) on, soonest first. */
@@ -75,15 +79,21 @@ export async function listClosures(ctx: Ctx, fromDate: string): Promise<Closure[
     .orderBy(asc(locationClosures.date));
 }
 
-export async function addClosure(ctx: Ctx, locationId: string, date: string, reason: string) {
-  await getLocation(ctx, locationId);
-  await ctx.db.insert(locationClosures).values({ tenantId: ctx.tenantId, locationId, date, reason });
+/** Closed on a date, at one place or (null) everywhere in use. Adding the same day again changes its reason. */
+export async function addClosure(ctx: Ctx, locationId: string | null, date: string, reason: string) {
+  const places = locationId ? [(await getLocation(ctx, locationId)).id] : (await listLocations(ctx, { activeOnly: true })).map((l) => l.id);
+  if (!places.length) return;
+  await ctx.db.batch([
+    ctx.db.delete(locationClosures).where(and(eq(locationClosures.tenantId, ctx.tenantId), eq(locationClosures.date, date), inArray(locationClosures.locationId, places))),
+    ...insertParts(places.map((id) => ({ tenantId: ctx.tenantId, locationId: id, date, reason }))).map((part) => ctx.db.insert(locationClosures).values(part)),
+  ] as unknown as Batch);
+  await announce(ctx);
 }
 
-export async function removeClosure(ctx: Ctx, id: string) {
-  const [gone] = await ctx.db
+/** Open again on a date: at one place, or (null) everywhere. */
+export async function removeClosure(ctx: Ctx, locationId: string | null, date: string) {
+  await ctx.db
     .delete(locationClosures)
-    .where(and(eq(locationClosures.tenantId, ctx.tenantId), eq(locationClosures.id, id)))
-    .returning({ id: locationClosures.id });
-  if (!gone) throw notFound('Closure');
+    .where(and(eq(locationClosures.tenantId, ctx.tenantId), eq(locationClosures.date, date), ...(locationId ? [eq(locationClosures.locationId, locationId)] : [])));
+  await announce(ctx);
 }

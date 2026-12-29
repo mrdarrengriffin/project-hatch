@@ -106,20 +106,6 @@ export async function laterDays(ctx: Ctx, settings: SlotSettings, brandId: strin
   }));
 }
 
-/** Two locations open at once in the coming week, so neither's times are offered ahead: for Settings to say. */
-export async function hoursClash(ctx: Ctx, now = Date.now()): Promise<{ day: string; places: [string, string] } | null> {
-  const today = businessDate(new Date(now));
-  const [locations, hours] = await Promise.all([listLocations(ctx, { activeOnly: true }), listHours(ctx)]);
-  const open = locations.filter((l) => l.bookAhead);
-  for (let i = 1; i <= 7; i++) {
-    const date = addDays(today, i), week = open.map((l) => ({ name: l.name, openings: openingsOn(date, hours.get(l.id) ?? new Map()) }));
-    for (const [n, a] of week.entries())
-      for (const b of week.slice(n + 1))
-        if (a.openings.some((x) => b.openings.some((y) => overlaps(x, y)))) return { day: new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'UTC' }).format(Date.parse(`${date}T12:00:00Z`)), places: [a.name, b.name] };
-  }
-  return null;
-}
-
 const startsIn = (openings: readonly Opening[], rules: SlotRules) => [...new Set(openings.flatMap((o) => slotStarts(o, rules.lengthMinutes)))].sort((a, b) => a - b);
 
 /**

@@ -1,10 +1,10 @@
-import { and, desc, eq, gte, inArray, isNotNull, lt, lte, type SQL } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNotNull, lt, lte, notInArray, sql, type SQL } from 'drizzle-orm';
 import { adjustments, orderLines, orders, payments, refunds, tradingSessions } from '~/db/schema';
 import type { Ctx } from '~/server/context';
 import { notFound } from '~/server/errors';
 import { businessDate } from '~/server/time';
 import { dayStartsAt } from '~/modules/settings/service';
-import { inChunks } from '~/server/chunks';
+import { chunk, inChunks } from '~/server/chunks';
 import { listOrders } from '~/modules/orders/service';
 import { expectedCash, splitTestOrders, summarise, type ReportRefund, type Summary } from './summarise';
 import { isUpcoming } from '~/modules/slots/plan';
@@ -82,6 +82,31 @@ export async function listSessions(ctx: Ctx, brandId: string, limit = 60): Promi
     .limit(limit);
 }
 
+export interface PlaceTakings {
+  locationId: string | null;
+  orders: number;
+  takingsPence: number;
+}
+/** Where each shift's orders were taken: more than one place when the truck moved while open (#70). */
+export async function placesIn(ctx: Ctx, sessionIds: readonly string[]): Promise<Map<string, PlaceTakings[]>> {
+  const out = new Map<string, PlaceTakings[]>();
+  for (const part of chunk([...sessionIds])) {
+    const rows = await ctx.db
+      .select({
+        sessionId: orders.sessionId,
+        locationId: orders.locationId,
+        orders: sql<number>`count(*)`,
+        takingsPence: sql<number>`coalesce(sum(case when ${orders.paymentState} in ('paid', 'part_refunded') then ${orders.totalPence} else 0 end), 0)`,
+      })
+      .from(orders)
+      .where(and(eq(orders.tenantId, ctx.tenantId), inArray(orders.sessionId, part), eq(orders.test, false), notInArray(orders.paymentState, ['open', 'expired', 'voided'])))
+      .groupBy(orders.sessionId, orders.locationId)
+      .orderBy(sql`min(${orders.createdAt})`);
+    for (const { sessionId, ...r } of rows) out.set(sessionId!, [...(out.get(sessionId!) ?? []), r]);
+  }
+  return out;
+}
+
 /** The end-of-day report: one trading session's figures, with the cash-up. */
 export async function sessionReport(ctx: Ctx, sessionId: string) {
   const session = await ctx.db.query.tradingSessions.findFirst({ where: and(eq(tradingSessions.tenantId, ctx.tenantId), eq(tradingSessions.id, sessionId)) });
@@ -111,6 +136,8 @@ export interface TodayGlance {
   testOrders: number;
   /** Booked for later today: in the figures once they join the kitchen's queue. */
   upcoming: number;
+  /** When the kitchen got each of today's orders, and when it will get the booked ones: for the day bar (#71). */
+  times: { taken: number[]; booked: number[] };
 }
 
 export async function todayGlance(ctx: Ctx, brandId: string, date: string, now = new Date()): Promise<TodayGlance> {
@@ -122,5 +149,7 @@ export async function todayGlance(ctx: Ctx, brandId: string, date: string, now =
   const later = todayRows.filter((r) => isUpcoming(r.order, now.getTime()));
   const t = toDay(todayRows.filter((r) => !later.includes(r)));
   const l = toDay(lastRows);
-  return { today: dayFigures(t.orders), lastWeekSoFar: dayFigures(l.orders, now), lastWeek: dayFigures(l.orders), testOrders: t.testOrders, upcoming: later.filter((r) => !r.order.test && r.order.paymentState !== 'voided').length };
+  const counted = (rows: typeof todayRows) => rows.filter((r) => !r.order.test && r.order.paymentState !== 'voided');
+  const got = (rows: typeof todayRows) => counted(rows).map((r) => kitchenGotIt(r.order).getTime());
+  return { today: dayFigures(t.orders), lastWeekSoFar: dayFigures(l.orders, now), lastWeek: dayFigures(l.orders), testOrders: t.testOrders, upcoming: counted(later).length, times: { taken: got(todayRows.filter((r) => !later.includes(r))), booked: got(later) } };
 }

@@ -226,7 +226,7 @@ and the tab.
 - **A phone number** is asked for on later days only, if the owner wants it (on to start with). Staff see it on Upcoming and on
   the order in the admin, not on the kitchen display. It goes with the name, 30 days after collection.
 - **Times** come from the opening hours. A closed day has none, and a location can be left out (its Details in Settings). Where two
-  locations' hours overlap, neither is offered for those hours, and Settings → Locations says so.
+  locations' hours overlap, neither is offered for those hours, and Settings → Opening hours says so.
 - **The menu** is the one for the place they'll collect from; the order is refused with a reason if a dish isn't on it.
 - **Staff** see later days under Upcoming, on the kitchen display and in the admin: an order can be moved to another time that day,
   or cancelled, but not started. "Stop orders for later days" stays until switched back; booked orders stay.

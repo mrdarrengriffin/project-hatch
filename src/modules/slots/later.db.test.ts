@@ -9,7 +9,7 @@ import { openSession } from '~/modules/sessions/service';
 import { slotSettings } from '~/modules/settings/groups';
 import { businessToday, saveOverrides } from '~/modules/settings/service';
 import { kitchenSlots, laterOrders, laterWarnings, moveOrder, startEarly, stopLater } from './kitchen';
-import { hoursClash, laterDays, slotsOn } from './offer';
+import { laterDays, slotsOn } from './offer';
 import { bookSlots } from './service';
 
 let t: Awaited<ReturnType<typeof startTestDb>>;
@@ -52,12 +52,10 @@ describe('later days, on a real local D1', () => {
     await t.db.insert(locationClosures).values({ tenantId: 't_demo', locationId: 'l_a', date: day(2) });
     expect(await names()).toEqual(['Harbour']);
     await t.db.delete(locationClosures).where(eq(locationClosures.locationId, 'l_a'));
-    expect(await hoursClash(ctx)).toBeNull();
     await t.db.update(locationHours).set({ opens: '13:00' }).where(eq(locationHours.locationId, 'l_b'));
     expect(await names()).toEqual([]);
-    expect((await hoursClash(ctx))?.places.sort()).toEqual(['Harbour', 'Market']);
     await t.db.update(locations).set({ bookAhead: false }).where(eq(locations.id, 'l_b'));
-    expect([await names(), await hoursClash(ctx)]).toEqual([['Market'], null]);
+    expect(await names()).toEqual(['Market']);
   });
 
   it('stop with staff’s switch, keeping the owner’s settings and what’s booked', async () => {

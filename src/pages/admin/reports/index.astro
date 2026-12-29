@@ -4,7 +4,7 @@ import AdminShell from '~/components/AdminShell.astro';
 import ReportSummary from '~/components/ReportSummary.astro';
 import { ctxFrom } from '~/server/context';
 import { formatPence } from '~/modules/catalogue/pricing/price-basket';
-import { buildReport, listSessions } from '~/modules/reports/service';
+import { buildReport, listSessions, placesIn } from '~/modules/reports/service';
 import { listLocations, currentBrand } from '~/modules/tenancy/service';
 
 /** Sales for any date range, and the list of trading sessions (each with its end-of-day report). */
@@ -18,7 +18,10 @@ const date = (k: string) => {
 const from = date('from');
 const to = date('to') < from ? from : date('to');
 const [summary, sessions, locations] = await Promise.all([buildReport(ctx, { brandId: brand.id, from, to }), listSessions(ctx, brand.id), listLocations(ctx)]);
-const where = (id: string | null) => locations.find((l) => l.id === id)?.name ?? '–';
+const places = await placesIn(ctx, sessions.map((s) => s.id));
+const name = (id: string | null) => locations.find((l) => l.id === id)?.name ?? '–';
+// More than one when the truck moved while open (#70).
+const where = (s: (typeof sessions)[number]) => ((places.get(s.id)?.length ?? 0) > 1 ? places.get(s.id)!.map((p) => name(p.locationId)).join(', ') : name(s.locationId));
 const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit' });
 const csv = `/api/reports/items.csv?from=${from}&to=${to}`;
 ---
@@ -45,7 +48,7 @@ const csv = `/api/reports/items.csv?from=${from}&to=${to}`;
           {sessions.map((s) => (
             <tr>
               <td><a href={`/admin/reports/${s.id}`}>{s.businessDate}</a></td>
-              <td>{where(s.locationId)}</td>
+              <td>{where(s)}</td>
               <td>{time.format(s.openedAt)}</td>
               <td>{s.closedAt ? time.format(s.closedAt) : <span class="pill">{s.state}</span>}</td>
               <td class="price">{s.countedCashPence === null ? '–' : formatPence(s.countedCashPence)}</td>

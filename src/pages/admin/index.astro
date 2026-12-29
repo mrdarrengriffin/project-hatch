@@ -3,6 +3,7 @@ import { businessToday } from '~/modules/settings/service';
 import { actions } from 'astro:actions';
 import AdminShell from '~/components/AdminShell.astro';
 import AdminIcon from '~/components/AdminIcon.astro';
+import DayBar from '~/components/DayBar.astro';
 import HourChart from '~/components/HourChart.astro';
 import { afterActions, noteFrom } from '~/server/admin/forms';
 import { ctxFrom } from '~/server/context';
@@ -13,6 +14,10 @@ import { percentChange, type DayFigures } from '~/modules/reports/today';
 import { phoneOrdering } from '~/modules/orders/phone';
 import { laterWarnings, slotWarnings, upcomingNow } from '~/modules/slots/kitchen';
 import { lastLocationId, orderingState } from '~/modules/sessions/service';
+import { todayBar } from '~/modules/sessions/today';
+import { dayWords, openingFor } from '~/modules/sessions/day-bar';
+import { WEEKDAYS } from '~/modules/tenancy/hours';
+import { weekdayOf } from '~/modules/slots/openings';
 import { kiosksMidOrder } from '~/modules/devices/service';
 import { waitNow } from '~/modules/orders/waiting';
 import { waitPhrase } from '~/modules/orders/wait';
@@ -32,6 +37,7 @@ const ctx = ctxFrom(Astro.locals);
 const { redirect, problem } = afterActions(Astro, [
   [actions.orders.openOrdering, 'done'],
   [actions.orders.pauseOrdering, 'done'],
+  [actions.orders.moveOrdering, 'done'],
   [actions.orders.resumeOrdering, 'done'],
   [actions.orders.closeOrdering, 'done'],
 ]);
@@ -49,7 +55,7 @@ const trucks = await Promise.all(
   brands.map(async (b) => {
     const state = await orderingState(ctx, b.id);
     const locationId = state.session?.locationId;
-    const [glance, finishing, wait, devices, stock, cfg, phone, lastLocation, booked] = await Promise.all([
+    const [glance, finishing, wait, devices, stock, cfg, phone, lastLocation, booked, plan] = await Promise.all([
       todayGlance(ctx, b.id, today, now),
       kiosksMidOrder(ctx, b.id),
       waitNow(ctx, b.id, locationId),
@@ -59,6 +65,7 @@ const trucks = await Promise.all(
       phoneOrdering(ctx),
       lastLocationId(ctx, b.id),
       upcomingNow(ctx, b.id),
+      todayBar(ctx, b.id, today, now.getTime()),
     ]);
     // With time slots, phones book from the opening hours; the truck itself still has to open.
     const slotted = !!phone.slots && state.state === 'open' && !state.session;
@@ -70,7 +77,11 @@ const trucks = await Promise.all(
       slotted,
       booked,
       phonesQuiet: phone.closed === 'kitchenQuiet',
-      lastLocation,
+      ...plan,
+      // Where they should be by their hours, else where they last were.
+      suggested: openingFor(plan.planned, now.getTime())?.locationId ?? lastLocation,
+      locationId: locationId ?? null,
+      bookedHere: booked.orders.filter((o) => locationId && o.order.locationId === locationId).length,
       glance,
       wait,
       devices,
@@ -138,7 +149,11 @@ const deviceCount = trucks.reduce((s, t) => s + t.devices.devices.length, 0);
 
 const openAt = locations.filter((l) => l.active);
 const firstName = user?.name.split(/\s+/)[0] ?? '';
-const dateLine = [now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/London' }), trucks[0]?.location].filter(Boolean).join(' · ');
+const dateLine = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/London' });
+// Orders on the day bar (#71): each person's own choice, kept on their device like day and night.
+const showOrders = Astro.cookies.get('today-orders')?.value === 'on';
+const editHours = allows(user, 'owner') ? `/admin/settings/hours#${WEEKDAYS[weekdayOf(today) - 1]!.toLowerCase()}` : null;
+const hoursAt = (t: (typeof trucks)[number], id: string) => t.planned.filter((o) => o.locationId === id).map((o) => `${londonTime(o.from)} to ${londonTime(o.to)}`).join(' and ');
 const minutesLeft = (until: Date) => Math.max(1, Math.ceil((until.getTime() - Date.now()) / 60_000));
 ---
 
@@ -156,19 +171,25 @@ const minutesLeft = (until: Date) => Math.max(1, Math.ceil((until.getTime() - Da
         ? `Once the customer at ${t.finishing.join(', ')} finishes`
         : s === 'open'
           ? [
-              t.state.session ? `Since ${londonTime(t.state.session.openedAt.getTime())}` : t.slotted ? `Phones can book from your opening hours${t.booked.orders.length ? `: ${t.booked.orders.length} booked` : ''}` : t.unopened ? 'Kiosks can order now; phones can once you open' : 'Opens with the first order',
+              t.state.session ? dayWords(t.planned, true, now.getTime()) : t.slotted ? `Phones can book from your opening hours${t.booked.orders.length ? `: ${t.booked.orders.length} booked` : ''}` : t.unopened ? 'Kiosks can order now; phones can once you open' : 'Opens with the first order',
               t.unopened ? null : `${t.wait.waiting} waiting · new orders ready ${waitPhrase(t.wait.minutes)}`,
             ].filter(Boolean).join(' · ')
           : s === 'paused'
             ? t.state.pausedUntil ? `Back in ${minutesLeft(t.state.pausedUntil)} min` : 'Until you unpause'
-            : runsTheTruck ? 'Open again here or on the kitchen display' : 'Open again on the kitchen display';
+            : [dayWords(t.planned, false, now.getTime()), runsTheTruck ? 'open again here or on the kitchen display' : 'open again on the kitchen display'].join(' · ');
+      // Not open yet: when they should be.
+      const planned = s === 'open' && !t.state.session && !t.finishing.length ? dayWords(t.planned, false, now.getTime()) : null;
       return (
-        <section class:list={['panel status', tone]}>
+        <section class:list={['panel status', tone]} data-status data-orders={showOrders ? 'on' : 'off'}>
           <span class="status-icon" aria-hidden="true"><AdminIcon name={tone === 'open' ? 'check' : tone === 'paused' ? 'pause' : 'closed'} /></span>
           <div class="status-text">
             <h2>{title}</h2>
             <p class="muted">{detail}</p>
-            {s === 'paused' && runsTheTruck && <p class="muted">Customers see “{t.pauseMessage}” · <a href="/admin/settings/pausing">Change</a></p>}
+            {planned && <p class="muted">{planned}</p>}
+            {t.state.session && openAt.length > 0 && (
+              <p class="where"><b>{t.location ?? 'No location'}</b>{runsTheTruck && (openAt.length > 1 || t.locationId !== openAt[0]!.id) && <button type="button" class="link" data-ask="move">Change</button>}</p>
+            )}
+            {s === 'paused' && runsTheTruck && <p class="muted">Customers see “{t.pauseMessage}” · <a href="/admin/settings/pausing">Change message</a></p>}
           </div>
           {
             runsTheTruck && (
@@ -179,7 +200,7 @@ const minutesLeft = (until: Date) => Math.max(1, Math.ceil((until.getTime() - Da
                     {openAt.length > 0 && (
                       <select name="locationId" aria-label="Location">
                         <option value="">No location</option>
-                        {openAt.map((l) => <option value={l.id} selected={l.id === (openAt.some((x) => x.id === t.lastLocation) ? t.lastLocation : openAt[0]!.id)}>{l.name}</option>)}
+                        {openAt.map((l) => <option value={l.id} selected={l.id === (openAt.some((x) => x.id === t.suggested) ? t.suggested : openAt[0]!.id)}>{l.name}</option>)}
                       </select>
                     )}
                     <input class="float" name="float" type="number" min="0" max="10000" step="0.01" inputmode="decimal" placeholder="Float £" aria-label="Cash float in the till, in pounds (optional)" />
@@ -187,15 +208,7 @@ const minutesLeft = (until: Date) => Math.max(1, Math.ceil((until.getTime() - Da
                   </form>
                 )}
                 {s === 'open' && !t.unopened && (
-                  <form method="post" action={actions.orders.pauseOrdering} class="pause">
-                    <input type="hidden" name="brandId" value={t.brand.id} />
-                    <select name="minutes" aria-label="Pause for">
-                      <option value={t.pauseMinutes}>{t.pauseMinutes} min</option>
-                      {[5, 10, 15, 30].filter((m) => m !== t.pauseMinutes).map((m) => <option value={m}>{m} min</option>)}
-                      <option value="0">Until I unpause</option>
-                    </select>
-                    <button class="btn">Pause</button>
-                  </form>
+                  <button type="button" class="btn" data-ask="pause">Pause…</button>
                 )}
                 {s === 'paused' && (
                   <form method="post" action={actions.orders.resumeOrdering}>
@@ -212,9 +225,57 @@ const minutesLeft = (until: Date) => Math.max(1, Math.ceil((until.getTime() - Da
               </div>
             )
           }
+          {t.bar && <div class="day"><DayBar bar={t.bar} taken={t.glance.times.taken} booked={t.glance.times.booked} /></div>}
+          <div class="day-foot">
+            {t.bar && (
+              <div class="key" aria-hidden="true">
+                <span><i class="k-open"></i>Open</span>
+                <span><i class="k-hours"></i>Your hours</span>
+                {t.bar.paused.length > 0 && <span><i class="k-paused"></i>Paused</span>}
+                {t.glance.times.booked.length > 0 && <span class="k-orders"><i class="k-booked"></i>Booked for later</span>}
+              </div>
+            )}
+            {t.bar && <label class="show"><input class="switch" type="checkbox" role="switch" checked={showOrders} data-show-orders data-no-dirty /> Show orders</label>}
+            {editHours && <a class="btn btn-sm" href={editHours}>Edit hours</a>}
+          </div>
         </section>
       );
     })
+  }
+
+  {
+    runsTheTruck && trucks.map((t) => (
+      <>
+        <dialog class="ask" data-dialog="pause" aria-labelledby="pause-title">
+          <form method="post" action={actions.orders.pauseOrdering}>
+            <input type="hidden" name="brandId" value={t.brand.id} />
+            <h3 id="pause-title">Pause orders</h3>
+            <p class="muted small">Kiosks and phones stop taking orders. Ones already in still get made.</p>
+            <fieldset class="lengths">
+              <legend>For how long?</legend>
+              {[...new Set([t.pauseMinutes, 5, 10, 15, 30])].sort((a, b) => a - b).map((m) => <label><input type="radio" name="minutes" value={m} checked={m === t.pauseMinutes} /> {m} min</label>)}
+              <label><input type="radio" name="minutes" value="0" /> Until I unpause</label>
+            </fieldset>
+            <label class="message">What customers see <textarea name="message" rows="2" maxlength="160" required>{t.pauseMessage}</textarea></label>
+            <div class="ask-foot"><button type="button" class="btn" data-cancel>Cancel</button><button class="btn btn-primary">Pause</button></div>
+          </form>
+        </dialog>
+        <dialog class="ask" data-dialog="move" aria-labelledby="move-title">
+          <form method="post" action={actions.orders.moveOrdering}>
+            <input type="hidden" name="brandId" value={t.brand.id} />
+            <h3 id="move-title">Where are you trading?</h3>
+            <div class="places">
+              {openAt.map((l) => (
+                <label><input type="radio" name="locationId" value={l.id} checked={l.id === t.locationId} required /> <span>{l.name}<small class="muted">{l.id === t.locationId ? 'You’re here now' : hoursAt(t, l.id) || 'No hours today'}</small></span></label>
+              ))}
+            </div>
+            <p class="muted small">New orders count towards the new place. Ones already taken stay with {t.location ?? 'no location'}, and it’s all one cash-up.</p>
+            {t.bookedHere > 0 && <p class="booked-note">{t.bookedHere} {t.bookedHere === 1 ? 'order is' : 'orders are'} booked to collect at {t.location} today. Moving doesn’t change {t.bookedHere === 1 ? 'it' : 'them'} or tell the {t.bookedHere === 1 ? 'customer' : 'customers'}. <a href="/admin/upcoming">See Upcoming</a></p>}
+            <div class="ask-foot"><button type="button" class="btn" data-cancel>Cancel</button><button class="btn btn-primary">Trade here</button></div>
+          </form>
+        </dialog>
+      </>
+    ))
   }
 
   <div class="figures">
@@ -262,6 +323,32 @@ const minutesLeft = (until: Date) => Math.max(1, Math.ceil((until.getTime() - Da
   </div>
 </AdminShell>
 
+<script>
+  // Buttons are found when clicked: the status is swapped for a fresh one each minute.
+  document.addEventListener('click', (e) => {
+    const t = e.target as Element;
+    const ask = t.closest<HTMLElement>('[data-ask]');
+    if (ask) document.querySelector<HTMLDialogElement>(`[data-dialog="${ask.dataset.ask}"]`)?.showModal();
+    if (t.closest('[data-cancel]')) t.closest('dialog')?.close();
+  });
+  document.addEventListener('change', (e) => {
+    const box = e.target as HTMLInputElement;
+    if (!box.matches('[data-show-orders]')) return;
+    box.closest<HTMLElement>('[data-status]')!.dataset.orders = box.checked ? 'on' : 'off';
+    document.cookie = `today-orders=${box.checked ? 'on' : 'off'}; path=/admin; max-age=31536000; samesite=lax`;
+  });
+  // Keep the clock on the bar moving, unless someone is using it (choosing a place to open at, say).
+  setInterval(async () => {
+    const old = document.querySelector('[data-status]');
+    if (document.hidden || !old || document.querySelector('dialog[open]')) return;
+    const res = await fetch('/admin').catch(() => null);
+    if (!res?.ok || res.redirected) return;
+    const fresh = new DOMParser().parseFromString(await res.text(), 'text/html').querySelector('[data-status]');
+    const typed = [...old.querySelectorAll<HTMLInputElement>('input.float')].some((i) => i.value) || [...old.querySelectorAll('select')].some((s) => ![...s.options].find((o) => o.selected)?.defaultSelected);
+    if (fresh && !typed && !old.contains(document.activeElement) && !document.querySelector('dialog[open]')) old.replaceWith(document.importNode(fresh, true));
+  }, 60_000);
+</script>
+
 <style>
   .date-line { margin-top: -12px; }
   .status { display: grid; grid-template-columns: auto 1fr auto; gap: 14px 16px; align-items: center; }
@@ -277,8 +364,30 @@ const minutesLeft = (until: Date) => Math.max(1, Math.ceil((until.getTime() - Da
   .opening input.float { width: 96px; flex: none; }
   .opening .btn { white-space: nowrap; }
   .status-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
-  .pause { display: flex; gap: 6px; }
-  .pause select { width: auto; padding-top: 6px; padding-bottom: 6px; font-size: 13px; }
+  .where { display: flex; gap: 8px; align-items: baseline; }
+  .where b { font-weight: 600; }
+  .link { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--accent-text); cursor: pointer; }
+  .link:hover { text-decoration: underline; }
+  .day, .day-foot { grid-column: 1 / -1; min-width: 0; }
+  .day-foot { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: flex-end; }
+  .key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-right: auto; font-size: 12px; color: var(--muted); }
+  .key i { display: inline-block; width: 11px; height: 11px; margin-right: 5px; border-radius: 3px; vertical-align: -1px; }
+  .k-open { background: var(--ok); }
+  .k-hours { background: color-mix(in srgb, var(--ok) 38%, var(--surface)); }
+  .k-paused { background: repeating-linear-gradient(135deg, var(--warn) 0 3px, color-mix(in srgb, var(--warn) 40%, var(--surface)) 3px 6px); }
+  .k-booked { background: var(--info); }
+  [data-orders='off'] .k-orders { display: none; }
+  .show { display: flex; gap: 8px; align-items: center; margin: 0; font-size: 13px; font-weight: 500; }
+  .lengths { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; padding: 0; border: 0; }
+  .lengths legend { margin-bottom: 6px; padding: 0; font-size: 14px; font-weight: 600; }
+  .lengths label { display: flex; gap: 6px; align-items: center; margin: 0; padding: 7px 12px; border: 1px solid var(--line-strong); border-radius: 99px; font-size: 14px; font-weight: 500; cursor: pointer; }
+  .lengths label:has(:checked), .places label:has(:checked) { border-color: var(--accent); background: var(--accent-soft); }
+  .message { display: grid; gap: 6px; margin: 0; font-size: 14px; font-weight: 600; }
+  .message textarea { width: 100%; font-weight: 400; }
+  .places { display: grid; gap: 8px; margin: 12px 0; }
+  .places label { display: flex; gap: 10px; align-items: center; margin: 0; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: var(--radius); font-weight: 600; cursor: pointer; }
+  .places small { display: block; font-weight: 400; }
+  dialog.ask .booked-note { margin-top: 10px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--warn-soft); font-size: 13px; }
   .figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
   .figure { gap: 2px; }
   .figure > span:first-child { font-size: 12.5px; font-weight: 500; }

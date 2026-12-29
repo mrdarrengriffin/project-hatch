@@ -24,6 +24,7 @@ const RULES: readonly Rule[] = [
   // Settings (docs/structure.md): owners only for these sections; the rest need "Change settings".
   { prefix: '/admin/billing', need: 'owner' },
   { prefix: '/admin/settings/business', need: 'owner' },
+  { prefix: '/admin/settings/hours', need: 'owner' },
   { prefix: '/admin/settings/locations', need: 'owner' },
   { prefix: '/admin/settings/payments', need: 'owner' },
   { prefix: '/admin/settings/square', need: 'owner' },

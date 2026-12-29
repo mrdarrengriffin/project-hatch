@@ -1,0 +1,63 @@
+---
+import { londonTime } from '~/server/time';
+import { perHalfHour, type DayBar } from '~/modules/sessions/day-bar';
+
+/**
+ * Today's bar (#71, D94): planned hours, when it was open, pauses and now. Orders above it show when the owner has them
+ * switched on; the page's `data-orders` decides, so switching needs no reload.
+ */
+interface Props {
+  bar: DayBar;
+  taken: number[];
+  booked: number[];
+}
+const { bar, taken, booked } = Astro.props;
+const x = (t: number) => `${(((t - bar.from) / (bar.to - bar.from)) * 100).toFixed(2)}%`;
+const w = (s: { from: number; to: number }) => `left:${x(s.from)};width:${(((s.to - s.from) / (bar.to - bar.from)) * 100).toFixed(2)}%`;
+const done = perHalfHour(bar, taken), later = perHalfHour(bar, booked);
+const top = Math.max(4, ...done.map((n, i) => n + later[i]!));
+const at = (i: number) => bar.from + i * 30 * 60_000;
+const range = (list: { from: number; to: number }[]) => list.map((s) => `${londonTime(s.from)} to ${londonTime(s.to)}`).join(' and ');
+const words = [`It’s ${londonTime(bar.now)}`, bar.hours.length && `your hours are ${range(bar.hours)}`, bar.open.length && `open ${range(bar.open)}`, bar.paused.length && `paused ${range(bar.paused)}`].filter(Boolean).join('; ');
+---
+
+<div class="day-bar">
+  <div class="cols" role="img" aria-label={`${taken.length} orders so far today${booked.length ? `, ${booked.length} booked for later` : ''}`}>
+    {done.map((n, i) => n + later[i]! > 0 && (
+      <span style={`left:${x(at(i))};width:${(100 / done.length).toFixed(2)}%;height:${(((n + later[i]!) / top) * 100).toFixed(1)}%`} title={`${londonTime(at(i))}: ${n} ${n === 1 ? 'order' : 'orders'}${later[i] ? `, ${later[i]} booked` : ''}`}>
+        {later[i]! > 0 && <i class="booked" style={`flex-grow:${later[i]}`} />}
+        {n > 0 && <i class="taken" style={`flex-grow:${n}`} />}
+      </span>
+    ))}
+  </div>
+  <div class="line" role="img" aria-label={`${words}.`}>
+    <div class="track">
+      {bar.hours.map((s) => <i class="hours" style={w(s)} />)}
+      {bar.open.map((s) => <i class="open" style={w(s)} />)}
+      {bar.paused.map((s) => <i class="paused" style={w(s)} />)}
+    </div>
+    <div class="now" style={`left:${x(bar.now)}`}><b>{londonTime(bar.now)}</b></div>
+    <div class="marks">{bar.marks.map((m) => <span style={`left:${x(m)}`}>{londonTime(m)}</span>)}</div>
+  </div>
+</div>
+
+<style>
+  .cols { display: none; position: relative; height: 56px; }
+  :global([data-orders='on']) .cols { display: block; }
+  .cols span { position: absolute; bottom: 0; display: flex; flex-direction: column; padding-right: 2px; }
+  .cols i { flex: 1 1 0; min-height: 2px; }
+  .cols span i:first-child { border-radius: 3px 3px 0 0; }
+  .cols i + i { margin-top: 1px; }
+  .taken { background: var(--ok); }
+  .booked { background: var(--info); }
+  .line { position: relative; padding-top: 24px; }
+  .track { position: relative; height: 14px; border-radius: 99px; overflow: hidden; background: var(--line-strong); }
+  .track i { position: absolute; top: 0; bottom: 0; }
+  .hours { background: color-mix(in srgb, var(--ok) 38%, var(--surface)); }
+  .open { background: var(--ok); min-width: 2px; }
+  .paused { background: repeating-linear-gradient(135deg, var(--warn) 0 5px, color-mix(in srgb, var(--warn) 40%, var(--surface)) 5px 10px); }
+  .now { position: absolute; top: 20px; width: 2px; height: 22px; margin-left: -1px; background: var(--ink); }
+  .now b { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); padding: 0 6px; border-radius: 4px; background: var(--ink); color: var(--surface); font-size: 12px; line-height: 18px; white-space: nowrap; }
+  .marks { position: relative; height: 18px; margin-top: 7px; font-size: 12px; color: var(--muted); }
+  .marks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+</style>

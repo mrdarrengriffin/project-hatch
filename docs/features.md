@@ -23,7 +23,7 @@ current code.
 | Sales (sale price per size, optional end) and a Deals section on the kiosk | MVP | Core | Built (D61, #19): Sale and New flags, the old price struck through, "Save £1.50 · ends 3pm"; dietary labels as words under the description |
 | Cost of goods and margin | MVP | Core | Built: cost per size or from the recipe, copied onto order lines; margin shown in the item editor and in reports |
 | Several brands / Square accounts per business | MVP | Core | Not for now (D35, confirmed 2026-12-22): one business is one brand with one list of items; the data keeps the brand so it can come back later |
-| Locations (pitches), opening hours, closures | MVP | Core | Weekly hours (split sessions), closing days, current location, products per location; prices per location to do (#44) |
+| Locations (pitches), opening hours, closures | MVP | Core | Weekly hours (several openings a day) and closed days on one page, changing place while open (D94), current location, products per location; prices per location to do (#44) |
 | Square Terminal payments | MVP | Core | Device pairing, checkout, webhook result; optional tipping |
 | Square test mode | MVP | Core | Built (D44): a TEST MODE strip on kiosk, KDS and admin; orders taken in test mode are marked and left out of reports and takings |
 | Cash payments | MVP | Core | Built: to the kitchen at once, pinned on the KDS until collected |

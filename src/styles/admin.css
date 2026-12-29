@@ -246,6 +246,13 @@ body:has(> .admin), body:has(.admin) { background: #f7f7f5; }
 .admin .btn-sm, .admin .btn.small { padding: 4px 10px; font-size: 12.5px; }
 .admin .btn[aria-pressed='true'] { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); }
 
+/* ---------- Dialogs ---------- */
+.admin dialog.ask { width: min(440px, calc(100vw - 32px)); padding: 22px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); color: var(--ink); box-shadow: 0 20px 60px rgb(0 0 0 / .3); }
+.admin dialog.ask::backdrop { background: rgb(0 0 0 / .45); }
+.admin dialog.ask h3 { margin: 0 0 6px; font-size: 17px; }
+.admin dialog.ask p { margin: 0; }
+.admin .ask-foot { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 18px; }
+
 /* ---------- Tables ---------- */
 .admin table { width: 100%; margin: 0; border-collapse: collapse; }
 .admin th, .admin td { padding: 10px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }

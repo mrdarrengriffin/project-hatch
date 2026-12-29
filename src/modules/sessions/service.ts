@@ -180,6 +180,21 @@ export async function resumeOrdering(ctx: Ctx, brandId: string) {
   await announce(ctx, brandId);
 }
 
+/**
+ * Moved while open (#70, D94): new orders count towards the new place. Orders already taken keep the place they were taken
+ * at, and it stays one shift with one cash-up.
+ */
+export async function moveSession(ctx: Ctx, brandId: string, locationId: string) {
+  const session = await currentSession(ctx, brandId);
+  if (!session) throw new AppError('Open ordering first, then choose where you are.', 'conflict');
+  const place = await getLocation(ctx, locationId);
+  if (!place.active) throw new AppError(`${place.name} is archived. Bring it back in Settings first.`, 'conflict');
+  if (session.locationId === locationId) return;
+  await ctx.db.update(tradingSessions).set({ locationId }).where(and(eq(tradingSessions.tenantId, ctx.tenantId), eq(tradingSessions.id, session.id)));
+  await logEvent(ctx, session.id, 'moved');
+  await announce(ctx, brandId);
+}
+
 /** KDS "Close ordering": kiosks show closed; open orders can still be finished. */
 export async function closeSession(ctx: Ctx, brandId: string, countedCashPence: number | null = null): Promise<TradingSession> {
   const session = await requireLive(ctx, brandId);
