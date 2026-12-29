@@ -38,6 +38,7 @@ month, and before each release: an AI security review; before the first real cus
 
 ## Next
 One feature at a time, in this order (agreed 2026-12-18). New ideas join the end of the list. Each issue holds the plan and where it stands.
+Its label on GitHub says which pile it's in: `in progress`, `needs testing` (built, not accepted yet), `next` (the list below), `later`, `before launch`, or `idea` (only to talk about).
 1. **Admin tidy-up** (#38): the parts of the admin that don't make sense yet, collected as they come up.
 2. **Phone ordering: pay online** (#39): Apple Pay, Google Pay and card on the phone. The research (#24, `docs/research/payments.md`) suggests starting with Square's hosted payment page. **On hold** (owner, 2026-12-22); the plan is on the issue.
 3. **Phone ordering: languages and "Dietary needs?"** (#40, D78): built 2026-12-23, for the owner to try. Left: a
