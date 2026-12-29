@@ -125,7 +125,7 @@ nothing here may depend on a "Preparing" or "Ready" one:
 - **Phone limits (D64):** still 2 unpaid per phone and the item and money limits. The cap of 25 unpaid orders counts only
   orders in the queue; the slots cap the rest.
 - **Kitchen display gone quiet (#47):** only stops orders for the next hour. Later ones can still be booked.
-- **Names** come off 30 days after collection (D76).
+- **Names and phone numbers** come off 30 days after collection (D76).
 - **If slots fail,** the kiosk and existing orders carry on (D55). The phone says to order at the hatch.
 
 ## Settings
@@ -139,6 +139,7 @@ nothing here may depend on a "Preparing" or "Ready" one:
 | Maximum slots per order | 2 slots |
 | Minimum notice | One slot |
 | How far ahead customers can order | Today only (or tomorrow, a week, two weeks) |
+| Ask for a phone number (later days only) | On |
 | Show times as | A window, 18:15 – 18:30 (or one time) |
 | Customers can cancel until | The kitchen starts it (or 30 minutes, 1 or 2 hours before, or never) |
 | Offer a collection reminder (#59) | On |
@@ -155,6 +156,7 @@ items allowed but only 16 portions fit). A location can be left out. Limits per 
 
 ## Data
 - `orders`: `collect_at` and `queue_at` (when it joins the queue), both empty for an order without a time.
+- `orders.customer_phone`, only on an order for a later day; `locations.book_ahead`, whether a location takes those.
 - `slot_bookings`: tenant, brand, location, order, slot start (UTC), portions. One row per slot an order uses, kiosk included.
 - `slot_changes`: a slot staff closed or gave a different limit.
 - `items.portions`, a whole number, 1 by default. Copied to the booking, so later menu edits don't change it.
@@ -216,17 +218,29 @@ and the tab.
   A paid one stays with the shift that took it.
 - **Stock** for today comes off when booked and goes back if the customer cancels.
 
-## Decided for later days
-- **A phone number** on orders for a later day, so staff can say if the truck isn't coming: the owner chooses whether to ask, in
-  Settings (agreed 2026-12-24). Removed with the name after 30 days.
+## Later days, as built (2026-12-29, D92)
+- **Off to start with:** Settings → Phone ordering → "How far ahead customers can order": today only, today and tomorrow, a week or
+  two weeks.
+- **The customer** picks a day, then a time. Each day says where the truck will be, and a day at two places shows both. While
+  the truck is closed or paused, or today is full, the menu can still be ordered from for another day, and says the earliest time.
+- **A phone number** is asked for on later days only, if the owner wants it (on to start with). Staff see it on Upcoming and on
+  the order in the admin, not on the kitchen display. It goes with the name, 30 days after collection.
+- **Times** come from the opening hours. A closed day has none, and a location can be left out (its Details in Settings). Where two
+  locations' hours overlap, neither is offered for those hours, and Settings → Locations says so.
+- **The menu** is the one for the place they'll collect from; the order is refused with a reason if a dish isn't on it.
+- **Staff** see later days under Upcoming, on the kitchen display and in the admin: an order can be moved to another time that day,
+  or cancelled, but not started. "Stop orders for later days" stays until switched back; booked orders stay.
+- **Closed after all:** a closed day added with orders already booked is a warning on the kitchen display, Upcoming and Today.
+- **The order** has the number and day it's collected on, joins that day's shift when it opens, and takes its stock then.
+- **Not done:** something sold out today can't be ordered for a later day, and staff can't move an order to a different day
+  (cancel it and call instead).
 
 ## Order of work
 1. Lab. **Done 2026-12-23.**
-2. The rules and their tests, tables and booking (**built 2026-12-23**); settings with "What this means", portions per dish (**built 2026-12-23**;
-   days ahead and the two reminder settings appear when those parts are built).
+2. The rules and their tests, tables and booking (**built 2026-12-23**); settings with "What this means", portions per dish (**built 2026-12-23**).
 3. Phone: picker, booking, order page (**built 2026-12-23**, today only).
 4. Kitchen: upcoming, joining the queue, the strip, pause and close, all from the admin too (**built 2026-12-23**, today only).
 5. Receipt, admin order list, reports, stock (**built 2026-12-24**, today only).
 6. Reminders (#59): the calendar (**built 2026-12-24**, D89, to try on real phones) and notifications (**built 2026-12-24**, D90; given in the Console, D91; need testing on real phones).
-7. Later days: ordering while shut, locations, the stop switch.
+7. Later days: ordering while shut, locations, the stop switch, a phone number (**built 2026-12-29**, D92).
 8. Paying online (#39): the space is held for a few minutes while the customer pays.

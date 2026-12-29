@@ -2,14 +2,14 @@ import { and, eq, inArray, ne } from 'drizzle-orm';
 import { items } from '~/db/schema';
 import type { Ctx } from '~/server/context';
 import { businessDate } from '~/server/time';
+import { dayStartsAt, getSettings } from '~/modules/settings/service';
 import { hasFeature } from '~/modules/features/service';
 import { lastLocationId, type TradingSession } from '~/modules/sessions/service';
-import { getSettings } from '~/modules/settings/service';
 import { slotSettings } from '~/modules/settings/groups';
 import { listClosures, listHours } from '~/modules/tenancy/locations';
 import { listLocations } from '~/modules/tenancy/service';
-import { openWithoutHours, placeNow } from './day';
-import { openingsOn } from './openings';
+import { bookable, openWithoutHours, overlaps, placeNow } from './day';
+import { openingsOn, type Opening } from './openings';
 import { slotStarts, timesFor, type SlotRules, type SlotState } from './plan';
 import { slotUse, type SlotPlace } from './service';
 import { noticeMinutes, rulesFrom, type SlotSettings } from './settings';
@@ -34,7 +34,8 @@ export interface SlotOffer {
   opensAt: number | null;
 }
 
-const dayBefore = (date: string) => new Date(Date.parse(`${date}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+const dayBefore = (date: string) => addDays(date, -1);
 
 /** The times at one place today: from its hours, or the next few hours when staff opened without any. */
 async function timesToday(ctx: Ctx, settings: SlotSettings, brandId: string, session: TradingSession | null, now: number) {
@@ -50,7 +51,7 @@ async function timesToday(ctx: Ctx, settings: SlotSettings, brandId: string, ses
   if (!place) return null;
   const rules = rulesFrom(settings);
   const openings = session && !place.openings.length ? [openWithoutHours(now, rules.lengthMinutes)] : place.openings;
-  const starts = [...new Set(openings.flatMap((o) => slotStarts(o, rules.lengthMinutes)))].sort((a, b) => a - b);
+  const starts = startsIn(openings, rules);
   return { place: { brandId, locationId: place.locationId }, name: locations.find((l) => l.id === place.locationId)?.name ?? null, openings, starts };
 }
 
@@ -71,8 +72,71 @@ export async function slotOffer(ctx: Ctx, settings: SlotSettings, brandId: strin
   };
 }
 
+/** A later day customers can order for (#58): one for each place the truck will be, so a day can have two. */
+export interface LaterDay {
+  date: string;
+  place: SlotPlace;
+  locationName: string;
+  state: SlotState;
+}
+
+/** The later days on offer, soonest first: none unless the owner allows them and staff haven't stopped them. */
+export async function laterDays(ctx: Ctx, settings: SlotSettings, brandId: string, now = Date.now()): Promise<LaterDay[]> {
+  const ahead = Number(settings.daysAhead);
+  if (!ahead || settings.laterStopped) return [];
+  const today = businessDate(new Date(now)), dates = Array.from({ length: ahead }, (_, i) => addDays(today, i + 1));
+  const [locations, hours, closures] = await Promise.all([listLocations(ctx, { activeOnly: true }), listHours(ctx), listClosures(ctx, today)]);
+  const open = locations.filter((l) => l.bookAhead);
+  const rules = rulesFrom(settings);
+  const days = dates.flatMap((date) =>
+    bookable(open.map((l) => ({ locationId: l.id, openings: closures.some((c) => c.locationId === l.id && c.date === date) ? [] : openingsOn(date, hours.get(l.id) ?? new Map()) })))
+      .map((p) => ({ date, locationId: p.locationId, starts: startsIn(p.openings, rules) }))
+      .filter((d) => d.starts.length)
+      .sort((a, b) => a.starts[0]! - b.starts[0]!),
+  );
+  // One read for each place, however many days.
+  const use = new Map(await Promise.all([...new Set(days.map((d) => d.locationId))].map(async (locationId) => [locationId, await slotUse(ctx, { brandId, locationId }, days.filter((d) => d.locationId === locationId).flatMap((d) => d.starts))] as const)));
+  const only = (all: ReadonlyMap<number, number> | undefined, starts: readonly number[]) => new Map([...(all ?? [])].filter(([s]) => starts.includes(s)));
+  const earliest = now + noticeMinutes(settings) * 60_000;
+  return days.map((d) => ({
+    date: d.date,
+    place: { brandId, locationId: d.locationId },
+    locationName: open.find((l) => l.id === d.locationId)!.name,
+    state: { starts: d.starts, used: only(use.get(d.locationId)?.used, d.starts), limits: only(use.get(d.locationId)?.limits, d.starts), earliest },
+  }));
+}
+
+/** Two locations open at once in the coming week, so neither's times are offered ahead: for Settings to say. */
+export async function hoursClash(ctx: Ctx, now = Date.now()): Promise<{ day: string; places: [string, string] } | null> {
+  const today = businessDate(new Date(now));
+  const [locations, hours] = await Promise.all([listLocations(ctx, { activeOnly: true }), listHours(ctx)]);
+  const open = locations.filter((l) => l.bookAhead);
+  for (let i = 1; i <= 7; i++) {
+    const date = addDays(today, i), week = open.map((l) => ({ name: l.name, openings: openingsOn(date, hours.get(l.id) ?? new Map()) }));
+    for (const [n, a] of week.entries())
+      for (const b of week.slice(n + 1))
+        if (a.openings.some((x) => b.openings.some((y) => overlaps(x, y)))) return { day: new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'UTC' }).format(Date.parse(`${date}T12:00:00Z`)), places: [a.name, b.name] };
+  }
+  return null;
+}
+
+const startsIn = (openings: readonly Opening[], rules: SlotRules) => [...new Set(openings.flatMap((o) => slotStarts(o, rules.lengthMinutes)))].sort((a, b) => a - b);
+
+/**
+ * One location's times on one trading day, for staff: whatever customers are offered now. `openings` is empty when it's
+ * closed that day.
+ */
+export async function dayAt(ctx: Ctx, settings: SlotSettings, place: SlotPlace, date: string, now = Date.now()): Promise<{ openings: Opening[]; state: SlotState }> {
+  const before = dayBefore(date);
+  const [locations, hours, closures, startsAt] = await Promise.all([listLocations(ctx, { activeOnly: true }), listHours(ctx), listClosures(ctx, before), dayStartsAt(ctx)]);
+  const there = locations.some((l) => l.id === place.locationId);
+  const openings = !there ? [] : [before, date].filter((d) => !closures.some((c) => c.locationId === place.locationId && c.date === d)).flatMap((d) => openingsOn(d, hours.get(place.locationId) ?? new Map()));
+  const starts = startsIn(openings, rulesFrom(settings)).filter((s) => businessDate(new Date(s), startsAt) === date);
+  return { openings, state: { starts, ...(await slotUse(ctx, place, starts)), earliest: now } };
+}
+
 /** Times that still have room for one dish. */
-export const timesLeft = (o: SlotOffer) => timesFor(o.rules, o.state, 1);
+export const timesLeft = (o: Pick<SlotOffer, 'rules' | 'state'>) => timesFor(o.rules, o.state, 1);
 
 /** The slots at a place now, for a kiosk order. */
 export async function placeState(ctx: Ctx, settings: SlotSettings, brandId: string, session: TradingSession, now = Date.now()): Promise<{ place: SlotPlace; state: SlotState } | null> {

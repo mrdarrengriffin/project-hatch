@@ -5,6 +5,7 @@ import type { Ctx } from '~/server/context';
 import type { Db } from '~/server/db';
 import { AppError } from '~/server/errors';
 import { businessDate } from '~/server/time';
+import { takeBookedStock } from '~/modules/inventory/service';
 import { notifyTruck } from '~/modules/live/notify';
 import { getLocation } from '~/modules/tenancy/service';
 import { businessToday, dayStartsAt, getOverrides, getSettings, saveOverrides } from '~/modules/settings/service';
@@ -103,10 +104,12 @@ export async function openSession(ctx: Ctx, brandId: string, locationId: string 
       throw e;
     });
   // Orders booked for today before anyone opened (#58) join this session, so the cash-up counts them.
-  await ctx.db
+  const booked = await ctx.db
     .update(orders)
     .set({ sessionId: session!.id })
-    .where(and(eq(orders.tenantId, ctx.tenantId), eq(orders.brandId, brandId), isNull(orders.sessionId), isNotNull(orders.collectAt), eq(orders.businessDate, session!.businessDate)));
+    .where(and(eq(orders.tenantId, ctx.tenantId), eq(orders.brandId, brandId), isNull(orders.sessionId), isNotNull(orders.collectAt), eq(orders.businessDate, session!.businessDate)))
+    .returning({ id: orders.id, stockUsed: orders.stockUsed, paymentState: orders.paymentState });
+  await takeBookedStock(ctx, brandId, booked.filter((o) => o.paymentState !== 'voided' && o.paymentState !== 'expired' && o.paymentState !== 'open'));
   // One booked in an earlier shift today and still to be paid for: the money comes in now, so it's in this cash-up.
   await ctx.db
     .update(orders)

@@ -39,9 +39,9 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
 <script>
   import { actions } from 'astro:actions';
   import { ticketHtml, timer, type TicketData } from '~/client/kds/ticket';
-  import { moveHtml, stripHtml, UPCOMING, upcomingHtml, type UpcomingList } from '~/client/kds/upcoming';
+  import { moveHtml, stripHtml, UPCOMING, upcomingHtml, type LaterData, type UpcomingList } from '~/client/kds/upcoming';
   import type { KitchenSlots } from '~/modules/slots/kitchen';
-  import { slotClock } from '~/modules/slots/label';
+  import { slotClock, slotWhen } from '~/modules/slots/label';
   import { isNight, londonTime, type ThemeSetting } from '~/client/theme';
   import { CARD, newToasts, toastGap, type KitchenAlert, type Toast } from '~/client/kds/alerts';
   import { kitchenSounds, soundsFor } from '~/client/kds/sounds';
@@ -97,6 +97,8 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     /** Booked for later (#58), not in the queue yet; and today's times still to come. */
     upcoming: TicketData[];
     slots: KitchenSlots | null;
+    /** Booked for later days. */
+    later: LaterData;
     nextJoinMs: number | null;
   }
 
@@ -147,6 +149,8 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     /** Upcoming: each time's orders or its food, and the time tapped in the strip. */
     listAs: 'orders' as UpcomingList,
     picked: null as number | null,
+    /** The later day open in Upcoming; null is today. */
+    day: null as string | null,
     menu: false,
     notes: false,
     devices: false,
@@ -212,7 +216,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     if (res?.status === 423) return void showLock();
     if (!res?.ok) return;
     const first = ui.data === null;
-    const before = new Set(ui.data?.upcoming.map((o) => o.id));
+    const before = new Set(ui.data && [...ui.data.upcoming, ...laterDayOrders(ui.data)].map((o) => o.id));
     ui.data = (await res.json()) as Data;
     if (first) {
       ui.sounds = pref('sounds', ui.data.settings.sounds);
@@ -223,7 +227,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     // Not on the first load; after that, any order not seen before, even one arriving on an empty board (#48, A3).
     const fresh = first ? [] : ui.data.orders.filter((o) => !ui.known.has(o.id));
     ui.known = new Set(ui.data.orders.map((o) => o.id));
-    if (!first) sayBooked(ui.data, fresh.filter((o) => before.has(o.id)), quietly ? [] : ui.data.upcoming.filter((o) => !before.has(o.id)));
+    if (!first) sayBooked(ui.data, fresh.filter((o) => before.has(o.id)), quietly ? [] : [...ui.data.upcoming, ...laterDayOrders(ui.data)].filter((o) => !before.has(o.id)));
     const toasts = first || quietly ? [] : newToasts(ui.alerts, ui.data.alerts);
     if (toasts.length) popUp(toasts);
     if (ui.sounds) for (const { sound, after } of soundsFor(fresh.length, toasts)) void sounds.play(sound, after);
@@ -248,7 +252,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     const who = (o: TicketData) => `${o.number ?? ''} ${o.customerName}`.trim();
     if (j?.collectAt) toast(joined.length > 1 ? `${joined.length} booked orders joined the queue` : `${who(j)} joined the queue: collecting at ${slotClock(j.collectAt)}`);
     // Not one staff have just moved out of the queue.
-    else if (b?.collectAt && b.placedAt && Date.now() - b.placedAt < 5 * 60_000) toast(booked.length > 1 ? `${booked.length} new orders for later` : `New order for ${slotClock(b.collectAt)}: ${who(b)}`);
+    else if (b?.collectAt && b.placedAt && Date.now() - b.placedAt < 5 * 60_000) toast(booked.length > 1 ? `${booked.length} new orders for later` : `New order for ${slotWhen(b.collectAt, 'time', 0)}: ${who(b)}`);
   }
 
   // ---------- Bar ----------
@@ -287,9 +291,10 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     return `<span class="kb-state open" data-ordering-state><i></i>Open${where ? `<span class="kb-where"> · ${esc(where)}</span>` : ''}</span>`;
   }
 
+  const laterDayOrders = (d: Data) => d.later.days.flatMap((x) => x.orders);
   const live = (d: Data) => d.orders.filter((o) => !o.closed);
   function tabItems(d: Data) {
-    const later = d.slots ? [{ key: UPCOMING, label: UPCOMING, n: d.upcoming.length, dot: '' }] : [];
+    const later = d.slots || d.later.days.length ? [{ key: UPCOMING, label: UPCOMING, n: d.upcoming.length, dot: '' }] : [];
     return [...queueTabs(d), ...later];
   }
   function queueTabs(d: Data) {
@@ -736,11 +741,11 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
   function drawBoard(d: Data) {
     const f = ui.filter;
     const now = Date.now();
-    const later = f === UPCOMING && d.slots;
-    strip.hidden = !d.slots?.editable || !!later || !d.slots.times.length;
+    const later = f === UPCOMING && (!!d.slots || d.later.days.length > 0);
+    strip.hidden = !d.slots?.editable || later || !d.slots.times.length;
     strip.innerHTML = strip.hidden ? '' : stripHtml(d.slots!, d.upcoming, now);
-    board.classList.toggle('upcoming', !!later);
-    if (later) return drawUpcoming(d, later, now);
+    board.classList.toggle('upcoming', later);
+    if (later) return drawUpcoming(d, now);
     const inFilter = d.orders.filter((o) => f === 'All' || (d.settings.tabs === 'status' ? o.statusName === f : o.channel === f));
     const shown = inFilter;
     board.innerHTML = shown.length
@@ -755,11 +760,11 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
   }
 
   /** The Upcoming tab, keeping where each column was scrolled to. */
-  function drawUpcoming(d: Data, slots: KitchenSlots, now: number) {
+  function drawUpcoming(d: Data, now: number) {
     const cols = () => board.querySelector<HTMLElement>('[data-cols]');
     const left = cols()?.scrollLeft ?? 0;
     const tops = new Map([...board.querySelectorAll<HTMLElement>('[data-col]')].map((c) => [c.dataset.col, c.scrollTop]));
-    board.innerHTML = upcomingHtml(slots, d.upcoming, { list: ui.listAs, picked: ui.picked, now });
+    board.innerHTML = upcomingHtml(d.slots, d.upcoming, { list: ui.listAs, picked: ui.picked, now, later: d.later, day: ui.day });
     if (cols()) cols()!.scrollLeft = left;
     board.querySelectorAll<HTMLElement>('[data-col]').forEach((c) => (c.scrollTop = tops.get(c.dataset.col) ?? 0));
     const sel = ui.selected && board.querySelector<HTMLElement>(`[data-order="${ui.selected}"]`);
@@ -902,7 +907,9 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     await showLock();
   }
 
-  const anyOrder = (id: string) => ui.data?.orders.find((o) => o.id === id) ?? ui.data?.upcoming.find((o) => o.id === id);
+  const anyOrder = (id: string) => ui.data?.orders.find((o) => o.id === id) ?? ui.data?.upcoming.find((o) => o.id === id) ?? laterDay(id)?.orders.find((o) => o.id === id);
+  /** The later day an order is booked for, if it is. */
+  const laterDay = (id: string) => ui.data?.later.days.find((x) => x.orders.some((o) => o.id === id));
 
   /** As on the legacy KDS: beside the ticket (right if it fits, else left), level with its top, the rest dimmed. */
   function openPop(id: string) {
@@ -919,10 +926,10 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     const reprint = d.devices.printers.some((p) => p.status === 'active') ? '<button class="kp-item" data-reprint>Reprint receipt</button>' : '';
     // Refunded in full, or its money was due and cancelled: nothing left to give back.
     const settled = o.paymentState === 'refunded' || o.paymentState === 'payment_cancelled';
-    const later = d.upcoming.includes(o);
+    const ahead = laterDay(id), later = !!ahead || d.upcoming.includes(o);
     // One for later has no status to set until it's started.
-    const move = o.collectAt && d.slots?.editable && !o.closed && !settled ? `<button class="kp-item" data-move="${o.id}">Move to another time</button>` : '';
-    pop.innerHTML = `${reprint}${later ? `<button class="kp-item" data-start-early="${o.id}">Start now</button>` : ''}${move}<p class="km-title">Order ${o.number ?? ''}${later ? '' : ' · set order status'}</p>${later ? '' : d.statuses
+    const move = o.collectAt && (ahead || d.slots?.editable) && !o.closed && !settled ? `<button class="kp-item" data-move="${o.id}">Move to another time</button>` : '';
+    pop.innerHTML = `${reprint}${later && !ahead ? `<button class="kp-item" data-start-early="${o.id}">Start now</button>` : ''}${move}<p class="km-title">Order ${o.number ?? ''}${later ? '' : ' · set order status'}</p>${later ? '' : d.statuses
       .filter((s) => s.name !== o.statusName)
       .map((s) => `<button class="kp-item" data-set="${s.id}"><i style="--s:${s.colour}"></i>${esc(s.name)}</button>`)
       .join('')}
@@ -937,11 +944,12 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
   function openMove(id: string, full: number | null = null) {
     const o = anyOrder(id);
     const ticket = board.querySelector<HTMLElement>(`[data-order="${id}"]`);
-    if (!o || !ticket || !ui.data?.slots) return closePop();
+    const day = laterDay(id) ?? ui.data?.slots;
+    if (!o || !ticket || !day) return closePop();
     ui.selected = id;
     ticket.classList.add('kt--selected');
     shade.hidden = false;
-    pop.innerHTML = moveHtml(ui.data.slots, o, full, Date.now());
+    pop.innerHTML = moveHtml(day, o, full, Date.now());
     placePop(ticket);
   }
   async function moveTo(id: string, start: number, over: boolean) {
@@ -1061,7 +1069,7 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     }
     if (d.filter) {
       ui.filter = d.filter;
-      ui.picked = null;
+      ui.picked = ui.day = null;
       draw();
       // Upcoming opens at the first time with an order.
       if (d.filter === UPCOMING) board.querySelector('.ku-card')?.closest('[data-col]')?.scrollIntoView({ inline: 'start', block: 'nearest' });
@@ -1070,10 +1078,16 @@ const brand = await currentBrand(ctxFrom(Astro.locals));
     if (d.slot) {
       ui.filter = UPCOMING;
       ui.picked = Number(d.slot);
+      ui.day = null;
       draw();
       return board.querySelector(`[data-col="${d.slot}"]`)?.scrollIntoView({ inline: 'center', block: 'nearest' });
     }
     if (d.listAs) return (ui.listAs = d.listAs as UpcomingList), draw();
+    if (d.day !== undefined) return (ui.day = d.day || null), (ui.picked = null), draw();
+    if (d.stopLater) {
+      const stopped = d.stopLater === 'true';
+      return run(() => actions.kds.stopLater({ stopped }), stopped ? 'No more orders for later days' : 'Taking orders for later days');
+    }
     if (d.startEarly) return closePop(), run(() => actions.kds.startEarly({ orderId: d.startEarly! }));
     if (d.move) return openMove(d.move);
     if (d.moveTo) return moveTo(orderId, Number(d.moveTo), d.over !== undefined);

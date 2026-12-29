@@ -21,11 +21,12 @@ import { kioskBadge, waitNow } from '~/modules/orders/waiting';
 import { waitPhrase } from '~/modules/orders/wait';
 import { phonesOwnOrders } from '~/modules/orders/service';
 import { PHONE_ORDERS_COOKIE, readOrderIds } from '~/modules/orders/phone-rules';
-import { slotLabel } from '~/modules/slots/label';
+import { slotDay, slotWhen } from '~/modules/slots/label';
 import { phoneOrdering } from '~/modules/orders/phone';
 import { hasFeature } from '~/modules/features/service';
 import { unusualPortions } from '~/modules/slots/offer';
-import type { PhoneSlots } from '~/client/slot-picker';
+import type { PhoneDay, PhoneSlots } from '~/client/slot-picker';
+import type { SlotState } from '~/modules/slots/plan';
 
 /**
  * Phone ordering (#29, D64): the page the QR poster opens. The same menu, prices, sold out and allergens as the kiosk,
@@ -37,8 +38,8 @@ import type { PhoneSlots } from '~/client/slot-picker';
 const ctx = ctxFrom(Astro.locals);
 if (!(await hasFeature(ctx, 'phone'))) return new Response('Not found', { status: 404 });
 const phone = await phoneOrdering(ctx);
-const { brand, state, closed, slots, notice } = phone;
-const locationId = state.session?.locationId ?? slots?.place?.locationId;
+const { brand, state, closed, slots, later, notice } = phone;
+const locationId = state.session?.locationId ?? slots?.place?.locationId ?? later[0]?.place.locationId;
 const chain = { brandId: brand.id, locationId };
 const [kiosk, orderingCfg] = await Promise.all([getSettings(ctx, kioskSettings, chain), getSettings(ctx, orderingSettings, chain)]);
 const [menu, location, badge, wait] = await Promise.all([
@@ -72,18 +73,18 @@ const status = closed === 'paused' ? 'Paused' : closed === 'closed' || closed ==
 const mine = await phonesOwnOrders(ctx, readOrderIds(Astro.cookies.get(PHONE_ORDERS_COOKIE)?.value));
 
 const menuData = toMenuData(items, { quickAdd: kiosk.quickAdd });
-// Time slots (#58): today's times, for the picker in the basket.
+// Time slots (#58): today's times and any later days', for the picker in the basket.
+const now = Date.now(), tomorrow = slotDay(now + 86_400_000);
+const dayTimes = (name: string, isLater: boolean, place: string | null, s: SlotState): PhoneDay => ({ name, later: isLater, place, starts: s.starts.filter((t) => t >= now), used: [...s.used], limits: [...(s.limits ?? [])], earliest: s.earliest });
 const phoneSlots: PhoneSlots | null = slots && {
   rules: slots.rules,
   showAs: slots.settings.showAs,
   showLow: slots.settings.showLow,
-  starts: slots.state.starts.filter((s) => s >= Date.now()),
-  used: [...slots.state.used],
-  limits: [...(slots.state.limits ?? [])],
-  earliest: slots.state.earliest,
+  askPhone: slots.settings.askPhone,
+  // A day with nothing left to choose isn't offered beside others.
+  days: [dayTimes('Today', false, slots.locationName, slots.state), ...later.map((d) => dayTimes(slotDay(d.state.starts[0]!) === tomorrow ? 'Tomorrow' : slotDay(d.state.starts[0]!), true, d.locationName, d.state))].filter((d, i, all) => all.length === 1 || d.starts.length),
   noticeMs: slots.noticeMs,
-  now: Date.now(),
-  place: slots.locationName,
+  now,
   portions: await unusualPortions(ctx),
 };
 const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGENS, allergenShort: ALLERGEN_SHORT, closed: !!closed, closedMessage: phone.message, slots: phoneSlots, languages, menuWords: words };
@@ -120,7 +121,7 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
         <a class="mine" href={`/order/${o.id}`}>
           <span>
             <b data-tr>Your order {o.number}</b>
-            {o.collectAt && slots ? <small data-tr>Collect {slotLabel(o.collectAt.getTime(), slots.settings.showAs, slots.rules.lengthMinutes)}</small> : s?.customerVisible && <small data-tr="status:">{s.name}</small>}
+            {o.collectAt && slots ? <small data-tr>Collect {slotWhen(o.collectAt.getTime(), slots.settings.showAs, slots.rules.lengthMinutes)}</small> : s?.customerVisible && <small data-tr="status:">{s.name}</small>}
           </span>
           <span aria-hidden="true">›</span>
         </a>
@@ -253,6 +254,7 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
   const AVOID_KEY = 'phone-avoid';
   const EATS_KEY = 'phone-eats';
   const NAME_KEY = 'phone-name';
+  const NUMBER_KEY = 'phone-number';
   // Kept on this phone only, for their next visit; never sent to us.
   const avoid = new Set<Allergen>((JSON.parse(localStorage.getItem(AVOID_KEY) ?? '[]') as Allergen[]).filter((a) => a in ALLERGENS));
   const savedDiet = localStorage.getItem(EATS_KEY);
@@ -466,27 +468,33 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
   const noTime = () =>
     !when || when.start !== null || when.lost?.near.length ? null
     : when.tooBig ? ['That’s a big order!', 'We can’t fit it into one collection time on here. Please order at the hatch.']
-    : ['No times left today for an order this size.', 'Please order at the hatch.'];
+    : [when.days.some((d) => d.later) ? 'No times left for an order this size.' : 'No times left today for an order this size.', 'Please order at the hatch.'];
   function timeRow() {
     if (!when) return '';
     const none = noTime();
     if (none) return `<div class="banner red" role="alert"><b>${trh(none[0]!)}</b> ${trh(none[1]!)}</div>`;
     const lost = when.lost, start = when.start;
-    return `${lost ? `<div class="banner red" role="alert"><b>${trh(lost.taken ? `Someone just took ${when.clock(lost.start)}.` : `${when.clock(lost.start)} doesn’t have room for this order.`)}</b> ${trh(lost.near.length === 1 ? 'Your order is safe. The nearest time is:' : 'Your order is safe. The nearest times are:')}
-        <div class="near">${lost.near.map((t) => `<button type="button" data-time="${t}">${when!.clock(t)}</button>`).join('')}</div></div>` : ''}
-      <button type="button" class="when" data-times>${clockIcon}<span><small>${trh(start !== null && when.isSoonest ? 'Collect, the soonest we can' : 'Collect')}</small><b>${start === null ? trh('Pick a new time') : when.label(start)}</b></span><u>${trh('Change')}</u></button>`;
+    return `${lost ? `<div class="banner red" role="alert"><b>${trh(lost.taken ? `Someone just took ${when.short(lost.start)}.` : `${when.short(lost.start)} doesn’t have room for this order.`)}</b> ${trh(lost.near.length === 1 ? 'Your order is safe. The nearest time is:' : 'Your order is safe. The nearest times are:')}
+        <div class="near">${lost.near.map((t) => `<button type="button" data-time="${t}">${trh(when!.short(t))}</button>`).join('')}</div></div>` : ''}
+      <button type="button" class="when" data-times>${clockIcon}<span><small>${trh(start !== null && when.isSoonest ? 'Collect, the soonest we can' : 'Collect')}</small><b>${start === null ? trh('Pick a new time') : trh(when.when(start)).replace(' – ', '\u00a0–\u2060\u00a0')}</b></span><u>${trh('Change')}</u></button>`;
   }
+  /** The day whose times are open, by its first time; null follows the time chosen. */
+  let shownDay: number | null = null;
   function renderTimes() {
     if (!when) return;
-    const w = when, sheet = $('[data-view="when"]'), y = sheet.scrollTop;
+    const w = when, days = w.days, day = days.find((d) => d.starts.includes(shownDay ?? -1)) ?? w.dayOf(w.start) ?? days[0]!;
+    const places = new Set(days.map((d) => d.place)).size > 1, strip = document.querySelector('.days')?.scrollLeft ?? 0, sheet = $('[data-view="when"]'), y = sheet.scrollTop;
     sheet.innerHTML = `<div class="grab" aria-hidden="true"></div>
       <div class="hd"><h3>${trh('When?')}</h3><button type="button" class="round" data-times-close aria-label="${trh('Close')}">×</button></div>
-      ${w.place ? `<p class="mute">${trh(`Collect from ${w.place}`)}</p>` : ''}
-      ${w.hours.map((h) => `<h4>${words.lang === 'en' ? h.hour : `${w.clock(h.times[0]!.start).slice(0, 2)}:00`}</h4><div class="times${config.slots!.showAs === 'window' ? ' wide' : ''}">${h.times
+      ${days.length > 1 ? `<div class="days" role="group" aria-label="${trh('Day')}">${days.map((d) => `<button type="button" data-day="${d.starts[0]}" aria-pressed="${d === day}"><b>${trh(d.name)}</b>${places && d.place ? `<small>${esc(d.place)}</small>` : ''}</button>`).join('')}</div>` : ''}
+      ${day.place ? `<p class="mute">${trh(`Collect from ${day.place}`)}</p>` : ''}
+      ${w.hours(day).map((h) => `<h4>${words.lang === 'en' ? h.hour : `${w.clock(h.times[0]!.start).slice(0, 2)}:00`}</h4><div class="times${config.slots!.showAs === 'window' ? ' wide' : ''}">${h.times
         .map((t) => `<button type="button" class="tm" data-time="${t.start}" aria-pressed="${t.start === w.start}" ${t.ok ? '' : 'disabled'}><span>${w.label(t.start)}</span>${t.note ? `<small>${trh(t.note)}</small>` : ''}</button>`)
         .join('')}</div>`).join('')}
-      <div class="sheet-f"><button type="button" class="cta" data-times-close>${w.start === null ? trh('Close') : trh(`Collect ${w.label(w.start)}`)}</button></div>`;
+      <div class="sheet-f"><button type="button" class="cta" data-times-close>${w.start === null ? trh('Close') : trh(`Collect ${w.when(w.start)}`)}</button></div>`;
     sheet.scrollTop = y;
+    const row = sheet.querySelector('.days');
+    if (row) row.scrollLeft = strip;
   }
   function closeTimes() {
     renderBasket();
@@ -496,24 +504,31 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
   $('[data-view="when"]').addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     if (t.closest('[data-times-close]')) return closeTimes();
+    const dayButton = t.closest<HTMLElement>('[data-day]');
+    if (dayButton) {
+      shownDay = Number(dayButton.dataset.day);
+      renderTimes();
+      return document.querySelector<HTMLElement>(`[data-day="${shownDay}"]`)?.focus();
+    }
     const time = t.closest<HTMLButtonElement>('[data-time]');
     if (!time || time.disabled || !when) return;
     when.choose(Number(time.dataset.time));
+    shownDay = null;
     renderTimes();
     document.querySelector<HTMLElement>(`[data-view="when"] [data-time="${time.dataset.time}"]`)?.focus();
   });
 
   // ---------- The order ----------
   /** What they've typed so far: the order is redrawn while they type, when the menu or the times change. */
-  let typed: string | null = null;
+  let typed: string | null = null, typedNumber: string | null = null;
   let placing = false;
   function renderBasket(message = '') {
     const lines = basket.lines;
     const name = typed ?? localStorage.getItem(NAME_KEY) ?? '';
     const had = document.activeElement as HTMLInputElement | null;
-    const caret = had?.name === 'customerName' ? had.selectionStart : null;
+    const field = had?.name === 'customerName' || had?.name === 'customerPhone' ? had.name : null, caret = field ? had!.selectionStart : null;
     const blocked = !!when && when.start === null;
-    const placeWords = when && when.start !== null ? `Place order for ${when.label(when.start)}` : 'Place order';
+    const placeWords = when && when.start !== null ? `Place order for ${when.dayOf(when.start)?.later ? when.short(when.start) : when.when(when.start)}` : 'Place order';
     const cta = config.closed ? trh(config.closedMessage) : noTime() ? trh('Please order at the hatch') : blocked ? trh('Pick a new time') : `${trh(placeWords)} · ${money(basket.total)}`;
     $('[data-view="basket"]').innerHTML = `
       <div class="top pad"><button type="button" class="round flat" data-close aria-label="${trh('Back to the menu')}">‹</button><h1>${trh('Your order')}</h1></div>
@@ -533,21 +548,28 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
         ${lines.length ? `<p class="total"><span>${trh('Total')}</span><b>${money(basket.total)}</b></p>
         <label class="name">${trh('Your name')} <small>${trh('so we can call you when it’s ready')}</small>
           <input name="customerName" maxlength="40" autocomplete="given-name" value="${esc(name)}" required></label>
+        ${when?.asksPhone ? `<label class="name">${trh('Your phone number')} <small>${trh('only in case we can’t make it that day; deleted after 30 days')}</small>
+          <input name="customerPhone" type="tel" inputmode="tel" maxlength="40" autocomplete="tel" value="${esc(typedNumber ?? localStorage.getItem(NUMBER_KEY) ?? '')}" required></label>` : ''}
         <p class="pay-note">${trh('You pay at the window when you collect: card or cash.')}</p>` : ''}
         ${message ? `<p class="banner red" role="alert">${trh(message)}</p>` : ''}
       </div>
       ${lines.length ? `<div class="foot-bar"><button type="button" class="cta${config.closed || blocked ? ' off' : ''}" data-place ${config.closed || blocked ? 'disabled' : ''}>${cta}</button></div>` : ''}`;
     if (caret === null) return;
-    const input = document.querySelector<HTMLInputElement>('[data-view="basket"] input[name=customerName]');
+    const input = document.querySelector<HTMLInputElement>(`[data-view="basket"] input[name=${field}]`);
     input?.focus();
     input?.setSelectionRange(caret, caret);
   }
-  $('[data-view="basket"]').addEventListener('input', (e) => (typed = (e.target as HTMLInputElement).value));
+  $('[data-view="basket"]').addEventListener('input', (e) => {
+    const input = e.target as HTMLInputElement;
+    if (input.name === 'customerPhone') typedNumber = input.value;
+    else typed = input.value;
+  });
 
   $('[data-view="basket"]').addEventListener('click', async (e) => {
     const t = e.target as HTMLElement;
     if (t.closest('[data-close]')) return show(null);
     if (t.closest('[data-times]')) {
+      shownDay = null;
       renderTimes();
       return show('when');
     }
@@ -568,6 +590,10 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
     const customerName = nameInput.value.trim();
     if (!customerName) return nameInput.focus();
     localStorage.setItem(NAME_KEY, customerName);
+    const numberInput = document.querySelector<HTMLInputElement>('[data-view="basket"] input[name=customerPhone]');
+    const phone = numberInput?.value.trim();
+    if (numberInput && !phone) return numberInput.focus();
+    if (phone) localStorage.setItem(NUMBER_KEY, phone);
     if (place.disabled) return;
     const collectAt = when?.start ?? undefined;
     if (when && collectAt === undefined) return renderBasket();
@@ -578,7 +604,7 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
     try {
       // A repeat after no answer reuses the key, so it can't place a second order (#47, A8).
       // The time isn't part of what makes it the same order: "the soonest" moves on while they wait for a signal.
-      answer = await actions.phoneCheckout({ ...order, collectAt, checkoutKey: checkoutKey.for(order) });
+      answer = await actions.phoneCheckout({ ...order, collectAt, phone, checkoutKey: checkoutKey.for(order) });
     } catch {
       placing = false;
       renderBasket('No signal right now. Please try again: it won’t place your order twice.');
@@ -814,6 +840,11 @@ const config = { basketKey: `phone-basket:${brand.slug}`, allergenNames: ALLERGE
   .sheet :global(.round) { width: 44px; height: 44px; border-radius: 50%; background: var(--soft); font-size: 24px; line-height: 1; }
   .sheet :global(.hd h3) { margin: 0; font-size: 24px; letter-spacing: -.02em; }
   .sheet :global(.hd + p) { margin: 2px 0 0; font-size: 13.5px; color: var(--mute); }
+  .sheet :global(.days) { display: flex; gap: 8px; margin: 12px -20px 0; padding: 2px 20px; overflow-x: auto; scrollbar-width: none; }
+  .sheet :global(.days button) { flex: none; min-height: 48px; padding: 6px 15px; border-radius: 13px; border: 1.5px solid #dcdcdc; background: #fff; font-size: 15px; line-height: 1.2; }
+  .sheet :global(.days small) { display: block; font-size: 12px; color: var(--mute); }
+  .sheet :global(.days button[aria-pressed='true']) { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 9%, #fff); box-shadow: inset 0 0 0 1px var(--brand); }
+  .sheet :global(.days + p) { margin: 12px 0 0; font-size: 13.5px; color: var(--mute); }
   .sheet :global(.times) { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .sheet :global(.times.wide) { grid-template-columns: repeat(2, 1fr); }
   .sheet[data-view='when'] :global(h4) { margin: 18px 0 8px; font-size: 16px; }

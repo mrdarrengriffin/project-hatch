@@ -18,8 +18,13 @@ export const locationActions = {
       name: z.string().trim().min(1, 'Give the location a name.').max(60),
       address: z.string().trim().max(200).nullish(),
       notes: z.string().trim().max(500).nullish(),
+      // Only shown while customers can order ahead; a tick-box alone can't say "not shown" from "not ticked".
+      bookAheadShown: z.string().nullish(),
+      bookAhead: z.string().nullish(),
     }),
-    handler: guarded(OWNER, async ({ id, name, address, notes }, ctx) => ({ id: await saveLocation(ctx, { id, name, address: address ?? '', notes: notes ?? '' }) })),
+    handler: guarded(OWNER, async ({ id, name, address, notes, bookAheadShown, bookAhead }, ctx) => ({
+      id: await saveLocation(ctx, { id, name, address: address ?? '', notes: notes ?? '', bookAhead: bookAheadShown ? !!bookAhead : undefined }),
+    })),
   }),
   setLocationActive: defineAction({
     accept: 'form',

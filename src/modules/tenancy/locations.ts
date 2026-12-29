@@ -14,8 +14,9 @@ export type Closure = typeof locationClosures.$inferSelect;
 /** The KDS offers active locations when opening, so it's told to reload. */
 const announce = (ctx: Ctx) => notifyTruck(ctx.tenantId, { type: 'menu.changed' });
 
-export async function saveLocation(ctx: Ctx, input: { id?: string | null; name: string; address: string; notes: string }): Promise<string> {
-  const fields = { name: input.name, address: input.address, notes: input.notes };
+export async function saveLocation(ctx: Ctx, input: { id?: string | null; name: string; address: string; notes: string; bookAhead?: boolean }): Promise<string> {
+  // Left alone when the form didn't show it.
+  const fields = { name: input.name, address: input.address, notes: input.notes, ...(input.bookAhead === undefined ? {} : { bookAhead: input.bookAhead }) };
   let id = input.id;
   if (id) {
     await getLocation(ctx, id);

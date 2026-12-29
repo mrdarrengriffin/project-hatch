@@ -9,7 +9,7 @@ export interface PlaceToday {
 }
 
 const HOUR = 3_600_000;
-const overlaps = (a: Opening, b: Opening) => a.opens < b.closes && b.opens < a.closes;
+export const overlaps = (a: Opening, b: Opening) => a.opens < b.closes && b.opens < a.closes;
 
 /**
  * Where the truck is, or will next be. While it's trading, where staff opened; otherwise the location that opens next.
@@ -23,6 +23,15 @@ export function placeNow(places: readonly PlaceToday[], now: number, trading: st
   const clash = coming.filter((c) => c.p.locationId === next.p.locationId || overlaps(c.o, next.o)).map((c) => c.p);
   if (clash.every((p) => p.locationId === next.p.locationId)) return next.p;
   return clash.find((p) => p.locationId === last) ?? null;
+}
+
+/**
+ * The openings that can be booked on a later day (#58). The truck can't be in two places, so where two locations' hours
+ * overlap neither is offered, until the owner puts it right (Settings says so).
+ */
+export function bookable(places: readonly PlaceToday[]): PlaceToday[] {
+  const clear = (p: PlaceToday, o: Opening) => !places.some((q) => q.locationId !== p.locationId && q.openings.some((x) => overlaps(o, x)));
+  return places.map((p) => ({ ...p, openings: p.openings.filter((o) => clear(p, o)) })).filter((p) => p.openings.length);
 }
 
 /**

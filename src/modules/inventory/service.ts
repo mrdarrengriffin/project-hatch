@@ -241,6 +241,23 @@ export async function takeOrderStock(ctx: Ctx, brandId: string, orderId: string,
   }
 }
 
+/**
+ * Orders booked for a later day (#58) take their stock when that day opens, once. One booked for the same day took it
+ * then, so an order that already has a sale on the ledger is passed over. Never throws.
+ */
+export async function takeBookedStock(ctx: Ctx, brandId: string, booked: readonly { id: string; stockUsed: readonly StockUse[] }[]) {
+  const using = booked.filter((o) => o.stockUsed.length);
+  if (!using.length) return;
+  try {
+    const taken = new Set(
+      (await inChunks(using.map((o) => o.id), (ids) => ctx.db.select({ orderId: stockMovements.orderId }).from(stockMovements).where(and(eq(stockMovements.tenantId, ctx.tenantId), inArray(stockMovements.orderId, ids))))).map((m) => m.orderId),
+    );
+    for (const o of using) if (!taken.has(o.id)) await takeOrderStock(ctx, brandId, o.id, o.stockUsed);
+  } catch (error) {
+    await reportProblem(ctx.db, ctx.tenantId, 'stock', 'Taking stock for booked orders failed', error);
+  }
+}
+
 /** Put back what an order took (void, or a refund with restock). Only once per order. */
 export async function restockOrder(ctx: Ctx, brandId: string, orderId: string, kind: 'void_restock' | 'refund_restock') {
   const moves = await ctx.db

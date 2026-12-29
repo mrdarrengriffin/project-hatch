@@ -1174,3 +1174,13 @@ Owner, 2026-12-29 (#59): not every feature has to be ready on day one, and not e
   site included. Without it, customers aren't offered notifications, nothing is sent, and its settings are hidden.
 - **The calendar reminder** (D89) stays with time slots.
 - **Built but not tried on real phones.** That's a job for later, before any business relies on it; it holds nothing else up.
+
+### D92. Orders for later days: from the opening hours, with a phone number if the owner wants one
+Built 2026-12-29 (#58), from the choices agreed in D85. How it behaves is in `docs/time-slots.md`.
+- **Off until the owner chooses how far ahead,** up to two weeks. Paid at the window, as now, until #39.
+- **A phone number is asked for only on a later day's order,** so staff can say if the truck isn't coming. The owner can turn that
+  off. It's kept no longer than the name (D76), counted from collection, and isn't shown on the kitchen display, which customers
+  may see.
+- **Closing or pausing is about today.** Later days have their own stop switch, on the kitchen display and in the admin (D86).
+- **Overlapping hours offer nothing,** rather than a guess at where the truck will be.
+- **A later order isn't in today's kitchen, counts or stock** until its day.

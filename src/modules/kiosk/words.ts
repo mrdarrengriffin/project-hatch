@@ -247,6 +247,18 @@ export const WORDS: Record<string, Entry> = {
   'Please pay for your last order at the window before ordering again.': { pl: 'Zanim zamówisz ponownie, zapłać w okienku za poprzednie zamówienie.', es: 'Paga tu último pedido en la ventanilla antes de volver a pedir.', fr: 'Payez votre dernière commande au comptoir avant de commander à nouveau.' },
   'A lot of orders are coming from this Wi-Fi or network. Please wait a minute, or order at the hatch.': { pl: 'Z tej sieci przychodzi dużo zamówień. Poczekaj minutę lub zamów w okienku.', es: 'Llegan muchos pedidos desde esta red. Espera un minuto o pide en la ventanilla.', fr: 'Beaucoup de commandes arrivent de ce réseau. Patientez une minute ou commandez au comptoir.' },
   '{name} is sold out.': { pl: '{name}: wyprzedane.', es: '{name}: agotado.', fr: '{name} : épuisé.' },
+  // Later days (#58)
+  Today: { pl: 'Dzisiaj', es: 'Hoy', fr: 'Aujourd’hui' },
+  Tomorrow: { pl: 'Jutro', es: 'Mañana', fr: 'Demain' },
+  Day: { pl: 'Dzień', es: 'Día', fr: 'Jour' },
+  'You can order now for another day.': { pl: 'Możesz teraz zamówić na inny dzień.', es: 'Puedes pedir ahora para otro día.', fr: 'Vous pouvez commander maintenant pour un autre jour.' },
+  'Order for another day, or at the hatch.': { pl: 'Zamów na inny dzień lub w okienku.', es: 'Pide para otro día o en la ventanilla.', fr: 'Commandez pour un autre jour, ou au comptoir.' },
+  'No times left for an order this size.': { pl: 'Brak terminów na tak duże zamówienie.', es: 'No quedan horas para un pedido de este tamaño.', fr: 'Plus d’horaire pour une commande de cette taille.' },
+  'Your phone number': { pl: 'Twój numer telefonu', es: 'Tu número de teléfono', fr: 'Votre numéro de téléphone' },
+  'only in case we can’t make it that day; deleted after 30 days': { pl: 'tylko na wypadek, gdyby nas tego dnia nie było; usuwany po 30 dniach', es: 'solo por si ese día no podemos ir; se borra a los 30 días', fr: 'seulement si nous ne pouvons pas venir ce jour-là ; supprimé après 30 jours' },
+  'Add your phone number, so we can tell you if anything changes.': { pl: 'Podaj numer telefonu, abyśmy mogli dać znać, jeśli coś się zmieni.', es: 'Añade tu número de teléfono para avisarte si algo cambia.', fr: 'Ajoutez votre numéro de téléphone pour que nous puissions vous prévenir en cas de changement.' },
+  'Some of your order isn’t on the menu that day. Choose another day, or order at the hatch.': { pl: 'Części zamówienia nie ma tego dnia w menu. Wybierz inny dzień lub zamów w okienku.', es: 'Parte de tu pedido no está en el menú ese día. Elige otro día o pide en la ventanilla.', fr: 'Une partie de votre commande n’est pas au menu ce jour-là. Choisissez un autre jour, ou commandez au comptoir.' },
+  'This page updates by itself. Our menu brings you back to it.': { pl: 'Ta strona sama się aktualizuje. Wrócisz do niej z naszego menu.', es: 'Esta página se actualiza sola. Puedes volver a ella desde nuestro menú.', fr: 'Cette page se met à jour toute seule. Notre menu vous y ramène.' },
   // Collection times (#58)
   'Fully booked': { pl: 'Brak wolnych terminów', es: 'Completo', fr: 'Complet' },
   'Opens at {time}': { pl: 'Otwarcie o {time}', es: 'Abre a las {time}', fr: 'Ouvre à {time}' },
@@ -413,6 +425,19 @@ function pick(forms: Forms, lang: string, n: number | undefined): string {
   return forms[rules.select(n)] ?? forms.other ?? Object.values(forms)[0]!;
 }
 
+const DAY = /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) (\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)$/;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "Fri 2 Jan" (as `slotDay` writes it) in another language; anything else as it is. It's always within weeks of now. */
+function localDay(lang: Lang, text: string): string {
+  const m = DAY.exec(text);
+  if (!m) return text;
+  const now = new Date(), month = MONTHS.indexOf(m[2]!);
+  // The year isn't written: the one that puts it nearest to today.
+  const at = [-1, 0, 1].map((y) => Date.UTC(now.getUTCFullYear() + y, month, Number(m[1]), 12)).sort((a, b) => Math.abs(a - now.getTime()) - Math.abs(b - now.getTime()))[0]!;
+  return new Intl.DateTimeFormat(lang, { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }).format(at).replace(',', '');
+}
+
 /**
  * The English text in `lang`, or the text itself when there's no translation. Works on finished English ("Up to 3",
  * "Contains milk") by matching the templates; values filled in are translated too where they're words we know.
@@ -437,12 +462,14 @@ export function translate(lang: Lang, english: string, menu?: Record<string, str
         .split(', ')
         .map((part) => {
           const known = WORDS[part] ?? WORDS[part.charAt(0).toUpperCase() + part.slice(1)];
-          if (!known) return menu?.[part] ?? part;
+          if (!known) return menu?.[part] ?? localDay(lang, part);
           const word = pick(known[lang], lang, undefined);
           return part === part.toLowerCase() ? word.toLowerCase() : word;
         })
         .join(', ');
     });
   }
-  return english;
+  // A day, alone or before a time.
+  const [day, ...rest] = english.split(', ');
+  return [localDay(lang, day!), ...rest].join(', ');
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readOrderIds, rememberOrder, tooBigForPhone } from './phone-rules';
+import { phoneNumber, phoneOrdersMaxAge, readOrderIds, rememberOrder, tooBigForPhone } from './phone-rules';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
@@ -15,6 +15,16 @@ describe('the phone’s remembered orders', () => {
     expect(readOrderIds('not json')).toEqual([]);
     expect(readOrderIds('{"a":1}')).toEqual([]);
     expect(readOrderIds(JSON.stringify(['x', id(1), 3]))).toEqual([id(1)]);
+  });
+});
+
+describe('an order for a later day (#58)', () => {
+  it('takes a phone number however it’s typed, and nothing else', () => {
+    expect(['07700 900 123', '+44 (7700) 900-123', '0770', 'call me', ''].map(phoneNumber)).toEqual(['07700900123', '+447700900123', null, null, null]);
+  });
+  it('is remembered until the day after it’s collected', () => {
+    expect(phoneOrdersMaxAge(null)).toBe(16 * 3600);
+    expect(phoneOrdersMaxAge(3 * 86_400_000, 0)).toBe(4 * 86_400);
   });
 });
 

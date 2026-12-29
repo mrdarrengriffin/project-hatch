@@ -1,5 +1,5 @@
 ---
-import { slotClock } from '~/modules/slots/label';
+import { slotClock, slotWhen } from '~/modules/slots/label';
 import { isUpcoming } from '~/modules/slots/plan';
 import { collectLines } from '~/modules/printing/receipt';
 import { getSettings } from '~/modules/settings/service';
@@ -74,7 +74,8 @@ const byKind = (k: string) => reasons.filter((r) => r.kind === k);
       {order.test && <span class="badge text-bg-warning">Test: not in reports</span>}
       <span class="muted"> · {channelName(order.channel)} · {order.businessDate}{order.customerName && ` · ${order.customerName}`}</span>
     </p>
-    {collect && <p class="collect"><strong>Collect {collect.day && `${collect.day}, `}{collect.time}</strong>{isUpcoming(order) && open && <span class="muted"> · joins the kitchen’s queue at {slotClock(order.queueAt!.getTime())}. <a href="/admin/upcoming">Start or move it</a></span>}</p>}
+    {collect && <p class="collect"><strong>Collect {collect.day && `${collect.day}, `}{collect.time}</strong>{isUpcoming(order) && open && <span class="muted"> · joins the kitchen’s queue at {slotWhen(order.queueAt!.getTime(), 'time', 0)}. <a href="/admin/upcoming">See Upcoming</a></span>}</p>}
+    {order.customerPhone && <p>Phone <a href={`tel:${order.customerPhone}`}>{order.customerPhone}</a></p>}
     <table>
       <thead><tr><th>Item</th><th>Qty</th><th>Total</th><th>VAT</th><th>Cost</th></tr></thead>
       <tbody>

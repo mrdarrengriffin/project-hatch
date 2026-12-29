@@ -64,6 +64,8 @@ export const orders = sqliteTable(
     statusId: text('status_id').references(() => orderStatuses.id),
     paymentState: text('payment_state').$type<PaymentState>().notNull().default('open'),
     customerName: text('customer_name').notNull().default(''),
+    /** Only for an order on a later day, when the owner asks for it (#58). Removed with the name (D76). */
+    customerPhone: text('customer_phone').notNull().default(''),
     note: text('note').notNull().default(''),
     subtotalPence: integer('subtotal_pence').notNull(),
     /** VAT included in the total (0 when the brand isn't VAT registered). */

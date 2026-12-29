@@ -23,7 +23,7 @@ import { businessDate, londonTime } from '~/server/time';
 import { getLocation } from '~/modules/tenancy/service';
 import { cancelBy, PHONE_ORDERS_COOKIE, readOrderIds } from '~/modules/orders/phone-rules';
 import { slotSettings } from '~/modules/settings/groups';
-import { slotClock, slotLabel } from '~/modules/slots/label';
+import { slotClock, slotWhen } from '~/modules/slots/label';
 
 /**
  * A phone order's page (#29): the number to listen for, how it's getting on (the business's own order statuses, as the
@@ -61,7 +61,7 @@ const [slotCfg, place] = collectAt ? await Promise.all([getSettings(ctx, slotSet
 const notStarted = !!current && !current.closed && current.id === statuses.find((s) => !s.closed)?.id;
 const until = slotCfg && due && notStarted ? cancelBy(order, slotCfg.cancelUntil) : null;
 const canCancel = until !== null && now < until && readOrderIds(Astro.cookies.get(PHONE_ORDERS_COOKIE)?.value).includes(order.id);
-const time = collectAt && slotCfg ? slotLabel(collectAt, slotCfg.showAs, Number(slotCfg.lengthMinutes)) : '';
+const time = collectAt && slotCfg ? slotWhen(collectAt, slotCfg.showAs, Number(slotCfg.lengthMinutes), now) : '';
 const collectLine = collectAt && businessDate(new Date(collectAt)) === businessDate(new Date(now)) ? `Collect today, ${time}` : `Collect ${time}`;
 // A kitchen that only marks orders new, then completed, never says "ready": the clock says when to come.
 const simple = steps.length < 3;
@@ -133,7 +133,7 @@ const notifyReady = offerReady && !current?.ready;
         </div>
       )
     }
-    {live && <p class="keep" data-tr>Keep this page open: it updates by itself.</p>}
+    {live && <p class="keep" data-tr>{collectAt && !collectLine.startsWith('Collect today') ? 'This page updates by itself. Our menu brings you back to it.' : 'Keep this page open: it updates by itself.'}</p>}
 
     <section class="summary">
       <h2><span data-tr>Your order</span> <small>{order.customerName} · {collectAt ? slotClock(order.createdAt.getTime()) : londonTime(order.createdAt.getTime())}</small></h2>
@@ -157,7 +157,7 @@ const notifyReady = offerReady && !current?.ready;
       canCancel && (
         <div class="cancel">
           <button type="button" data-cancel data-tr>Cancel order</button>
-          <p data-tr>You can cancel until {slotClock(until!)}.</p>
+          <p data-tr>You can cancel until {slotWhen(until!, 'time', 0, now)}.</p>
         </div>
       )
     }

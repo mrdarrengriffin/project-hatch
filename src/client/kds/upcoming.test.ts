@@ -41,6 +41,17 @@ describe('orders booked for later on the kitchen display', () => {
     expect(over).not.toMatch(/data-move|data-close-time/);
   });
 
+  it('shows a later day on its own: only what’s booked, no starting now or closing times', () => {
+    const later = { offered: true, stopped: false, days: [{ id: '2026-12-27 l', day: 'Sun 27 Dec', place: 'Market', times: [time(18, 15, { used: 2 }), time(18, 30)], orders: [order({})] }] };
+    const opts = { list: 'orders' as const, picked: null, now, later };
+    const html = upcomingHtml(slots, [], { ...opts, day: '2026-12-27 l' });
+    expect(html.match(/data-col=/g)).toHaveLength(1);
+    expect(html).toContain('data-move="o1"');
+    expect(html).not.toMatch(/data-start-early|data-close-time/);
+    expect(upcomingHtml(slots, [], opts)).toContain('data-stop-later="true"');
+    expect(upcomingHtml(slots, [], opts).match(/data-col=/g)).toHaveLength(3);
+  });
+
   it('adds up the food, extras under their dish, most first', () => {
     const fries = { id: 'f', name: 'Fries', quantity: 1, done: false, modifiers: [] };
     expect(foodFor([order({ lines: [fries, ...order({}).lines] }), order({ lines: [{ ...order({}).lines[0]!, quantity: 1, modifiers: [] }] })])).toEqual([

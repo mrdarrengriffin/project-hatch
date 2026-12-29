@@ -2,6 +2,20 @@ import { slotClock } from '~/modules/slots/label';
 import type { KitchenSlots, KitchenTime } from '~/modules/slots/kitchen';
 import { kitchenExtras, type TicketData } from './ticket';
 
+/** A later day with orders booked, and staff's switch for taking more. */
+export interface LaterDayData {
+  id: string;
+  day: string;
+  place: string;
+  times: KitchenTime[];
+  orders: TicketData[];
+}
+export interface LaterData {
+  offered: boolean;
+  stopped: boolean;
+  days: LaterDayData[];
+}
+
 /**
  * Orders booked for later on the kitchen display (#58): the strip of coming times over the tickets, and the Upcoming
  * tab's column for each time. HTML strings, like the tickets. Styles: `src/styles/kds-upcoming.css`.
@@ -35,7 +49,7 @@ export function stripHtml(slots: KitchenSlots, upcoming: readonly TicketData[], 
     .join('');
 }
 
-function card(o: TicketData, canMove: boolean): string {
+function card(o: TicketData, canMove: boolean, canStart: boolean): string {
   const items = o.lines.reduce((n, l) => n + l.quantity, 0);
   const lines = o.lines
     .map((l) => {
@@ -46,7 +60,7 @@ function card(o: TicketData, canMove: boolean): string {
   return `<article class="ku-card" data-order="${o.id}">
     <button class="ku-head" data-more="${o.id}" aria-haspopup="menu" aria-label="Order ${o.number ?? ''}: more actions"><b>${o.number ?? '—'}</b><span>${esc(o.customerName)}</span><em>${plural(items, 'item')}</em></button>
     <ul>${lines}</ul><p>Start at ${o.queueAt ? slotClock(o.queueAt) : '–'}</p>
-    <div class="ku-acts"><button data-start-early="${o.id}">Start now</button>${canMove ? `<button data-move="${o.id}">Move</button>` : ''}</div></article>`;
+    <div class="ku-acts">${canStart ? `<button data-start-early="${o.id}">Start now</button>` : ''}${canMove ? `<button data-move="${o.id}">Move</button>` : ''}</div></article>`;
 }
 
 /** What to make for a time, added up over its orders, extras counted under their dish. Most first. */
@@ -66,8 +80,16 @@ const foodHtml = (orders: readonly TicketData[]) =>
 
 export type UpcomingList = 'orders' | 'food';
 
-export function upcomingHtml(slots: KitchenSlots, upcoming: readonly TicketData[], opts: { list: UpcomingList; picked: number | null; now: number }): string {
-  const times = slots.times.filter((t) => t.start > opts.now);
+/** `day` is a later day's id; null, or one with nothing left on it, is today. */
+export function upcomingHtml(slots: KitchenSlots | null, today: readonly TicketData[], opts: { list: UpcomingList; picked: number | null; now: number; later?: LaterData; day?: string | null }): string {
+  const { later } = opts, day = later?.days.find((d) => d.id === opts.day);
+  const upcoming = day?.orders ?? today, editable = !day && !!slots?.editable;
+  // A later day is only what's booked: its empty times say nothing yet.
+  const times = day ? day.times.filter((t) => t.used || at(day.orders, t.start).length) : (slots?.times ?? []).filter((t) => t.start > opts.now);
+  const places = new Set(later?.days.map((d) => d.place)).size > 1;
+  const dayButton = (id: string, label: string, n: number, on: boolean) => `<button data-day="${esc(id)}" class="${on ? 'on' : ''}" aria-pressed="${on}">${esc(label)}${n ? ` <b>${n}</b>` : ''}</button>`;
+  const days = later?.days.length ? `<div class="ku-seg" role="group" aria-label="Day">${dayButton('', 'Today', today.length, !day)}${later.days.map((d) => dayButton(d.id, places && d.place ? `${d.day} · ${d.place}` : d.day, d.orders.length, d === day)).join('')}</div>` : '';
+  const stop = later?.offered ? `<button class="ku-stop" data-stop-later="${!later.stopped}">${later.stopped ? 'Take orders for later days' : 'Stop orders for later days'}</button>` : '';
   const pick = (id: UpcomingList, label: string) => `<button data-list-as="${id}" class="${opts.list === id ? 'on' : ''}" aria-pressed="${opts.list === id}">${label}</button>`;
   const column = (t: KitchenTime) => {
     const orders = at(upcoming, t.start);
@@ -78,21 +100,21 @@ export function upcomingHtml(slots: KitchenSlots, upcoming: readonly TicketData[
     ].filter(Boolean);
     return `<section class="ku-col${opts.picked === t.start ? ' hit' : ''}" data-col="${t.start}" aria-label="${slotClock(t.start)}">
       <header><div><b>${slotClock(t.start)}</b><span>${amount(t)}</span></div>${fill(t)}</header>
-      ${opts.list === 'food' ? (orders.length ? foodHtml(orders) : '') : orders.map((o) => card(o, slots.editable)).join('')}
+      ${opts.list === 'food' ? (orders.length ? foodHtml(orders) : '') : orders.map((o) => card(o, !!day || editable, !day)).join('')}
       ${hints.map((h) => `<p class="ku-hint">${esc(h)}</p>`).join('')}
-      ${slots.editable ? `<button class="ku-shut" data-close-time="${t.start}" data-closed="${t.limit > 0}">${t.limit ? 'Close this time' : 'Open again'}</button>` : ''}</section>`;
+      ${editable ? `<button class="ku-shut" data-close-time="${t.start}" data-closed="${t.limit > 0}">${t.limit ? 'Close this time' : 'Open again'}</button>` : ''}</section>`;
   };
-  return `<div class="ku-seg" role="group" aria-label="Show each time as">${pick('orders', 'Orders')}${pick('food', 'Food to make')}</div>
-    ${times.length ? `<div class="ku-cols" data-cols>${times.map(column).join('')}</div>` : '<p class="kds-none">No more collection times today.</p>'}`;
+  return `<div class="ku-top">${days}<div class="ku-seg" role="group" aria-label="Show each time as">${pick('orders', 'Orders')}${pick('food', 'Food to make')}</div>${stop}</div>
+    ${times.length ? `<div class="ku-cols${times.length < 4 ? ' few' : ''}" data-cols>${times.map(column).join('')}</div>` : '<p class="kds-none">No more collection times today.</p>'}`;
 }
 
-/** The Move menu: today's other times (its own too when it was booked for another location); one without room asks first. */
-export function moveHtml(slots: KitchenSlots, o: TicketData, full: number | null, now: number): string {
+/** The Move menu: its day's other times (its own too when it was booked for another location); one without room asks first. */
+export function moveHtml(slots: Pick<KitchenSlots, 'times'> & Partial<Pick<KitchenSlots, 'elsewhere'>>, o: TicketData, full: number | null, now: number): string {
   if (full)
     return `<p class="km-title">${slotClock(full)} is full</p><p class="kp-hint">There isn’t room for order ${o.number ?? ''}. Move it there anyway?</p>
       <button class="kp-item" data-move-to="${full}" data-over>Move anyway</button><button class="kp-item" data-move="${o.id}">Choose another time</button>`;
   const times = slots.times.filter((t) => t.start > now && (t.start !== o.collectAt || slots.elsewhere));
   return `<p class="km-title">Move order ${o.number ?? ''} to</p>${
-    times.map((t) => `<button class="kp-item ku-time" data-move-to="${t.start}">${slotClock(t.start)}<span>${amount(t)}</span></button>`).join('') || '<p class="kp-hint">There are no other times today.</p>'
+    times.map((t) => `<button class="kp-item ku-time" data-move-to="${t.start}">${slotClock(t.start)}<span>${amount(t)}</span></button>`).join('') || '<p class="kp-hint">There are no other times that day.</p>'
   }`;
 }

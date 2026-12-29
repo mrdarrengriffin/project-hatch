@@ -101,6 +101,7 @@ const FIELD_OPTIONS: Record<string, Record<string, string>> = {
   'slots.lengthMinutes': minutes(5, 10, 15, 20, 30, 60),
   'slots.notice': { slot: 'One slot', ...minutes(10, 15, 20, 30, 45, 60) },
   'slots.showAs': { window: 'A window: 18:15 – 18:30', time: 'One time: 18:15' },
+  'slots.daysAhead': { '0': 'Today only', '1': 'Today and tomorrow', '7': 'A week', '14': 'Two weeks' },
   'slots.cancelUntil': { start: 'You start cooking it', '30': '30 minutes before', '60': '1 hour before', '120': '2 hours before', never: 'They can’t, only you can' },
   'slots.fill': { share: 'Share slots', reserve: 'Reserve slots', one: 'One slot only', orders: 'Count orders' },
   'slots.maxSlots': { '2': '2 slots', '3': '3 slots', '4': '4 slots' },

@@ -26,9 +26,9 @@ Feature-by-feature status is in `docs/features.md`; the reasons behind each part
 - **2026-12-19:** the standalone card machine (any card machine; card due like cash) and no Square names left in core
   (#10, D49); pay at the window (#1, D53); pause, close and busy from the admin (#8, D54); optional features given per business in the Console (#5, D58); estimated waiting time and busy badge on the kiosk (#16 with #27, D59); "Dietary needs?" on the kiosk (#17); kiosk languages (#18, D60); sales and dish labels, with a Deals section (#19, D61); a smaller, muted "from" before prices (#20); billing in the admin without online paying (#26, D62); the admin redesign: its own look with Day/Night, and Today, Items, an item and Settings rebuilt (#28, D63); QR ordering from phones, paying at the window (#29, D64); the KDS without a ready step or Ready strip, like the old system (#31); AI translation suggestions on the Translations page (#32, D65).
 
-## Now: audit fixes (#25)
+## Now: before production
 
-#25 is the index. #46–#51 built and accepted by the owner (2026-12-22); end-to-end tests will cover them later.
+The audit's fixes, #46–#51, were built and accepted by the owner (2026-12-22); end-to-end tests will cover them later.
 Left: **before the first production deploy** (#52; D73): live payments, sign-in throttling and `SECURITY.md` built;
 passkeys built (D77; not yet accepted); the migration squash left.
 
@@ -54,7 +54,7 @@ Its label on GitHub says which pile it's in: `in progress`, `needs testing` (bui
 9. **Demos for prospects** (#57): the `prospect-demo` skill turns a business's website into a demo with its own menu, and two
     reports. Built 2026-12-23, for the owner to try. Left: readers for more ordering systems, demos on the test site.
 10. **Order time slots** (#58, D85): phone customers choose when to collect, limited by how much food each slot can take.
-    Spec in `docs/time-slots.md`; designs chosen in the lab, building started 2026-12-23 (everything for today's orders is done; next later days).
+    Spec in `docs/time-slots.md`; designs chosen in the lab, building started 2026-12-23 (today's orders and later days (D92, 2026-12-29) are built; to be tried by the owner). Next is paying online (#39).
 11. **Order tracker** (#59): follow an order, cancel in time, a collection reminder. The page, cancelling and the reminders are built, by calendar (D89) and notification (D90). Notifications are off until given in the Console (D91), and need testing on real phones first; not needed for day one.
 12. **Suggest extras before paying** (#60): "Add a drink?" when the order has none, on the kiosk and phone. Lab first.
 13. **Analytics** (#61): what's popular and how it's changing, for owners and the Console, perhaps with an AI summary. Lab first.
@@ -69,7 +69,7 @@ Open question: how Hatch charges businesses (#23), helped by the research on UK 
 
 Accepted by the owner 2026-12-22, to be covered by end-to-end tests later: #33, #34, #36, #37, #41, #46–#51. Left over from #41: a request id on error pages, and reading Workers Logs from the Console after the first deploy.
 
-Later: prices per location (#44, one item with a different price where the truck is; parked by the owner 2026-12-23), public demo (#21) and self-service sign-up (#22), both moved out of Next 2026-12-19; legacy importer (#9, until the first trucks move across), several printers (#6, once there's a second printer to test with), design system (#4), loyalty (#3), Square sandbox e2e (#7), email (owner invites, problem alerts, receipts; open question 4 in architecture.md).
+Later: prices per location (#44, one item with a different price where the truck is; parked by the owner 2026-12-23), public demo (#21) and self-service sign-up (#22), both moved out of Next 2026-12-19; legacy importer (#9, until the first trucks move across), several printers (#6, once there's a second printer to test with), Square sandbox e2e (#7), email (owner invites, problem alerts, receipts; open question 4 in architecture.md).
 
 ## Phase 2: Migrate clients
 - Import each client's catalogue and settings; run Hatch alongside the legacy system for a service or two, then

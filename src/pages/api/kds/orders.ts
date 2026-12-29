@@ -1,4 +1,4 @@
-import { kitchenSlots, slotWarnings } from '~/modules/slots/kitchen';
+import { kitchenSlots, laterOrders, laterWarnings, slotWarnings } from '~/modules/slots/kitchen';
 import { slotsOn } from '~/modules/slots/offer';
 import { isUpcoming } from '~/modules/slots/plan';
 import type { APIRoute } from 'astro';
@@ -93,11 +93,11 @@ export const GET: APIRoute = async ({ locals }) => {
 
   // Orders booked for later (#58) wait in Upcoming until it's time to start them.
   const now = Date.now();
-  const [slots, slotted] = await Promise.all([kitchenSlots(ctx, brand.id, ordering, tickets, now), slotsOn(ctx)]);
+  const [slots, slotted, ahead] = await Promise.all([kitchenSlots(ctx, brand.id, ordering, tickets, now), slotsOn(ctx), laterOrders(ctx, brand.id, now)]);
   const later = new Set(tickets.filter((t) => isUpcoming(t.order, now)).map((t) => t.order.id));
   const nextJoin = Math.min(...tickets.filter((t) => later.has(t.order.id)).map((t) => t.order.queueAt!.getTime()));
 
-  const all: TicketData[] = tickets.map(({ order, status, lines }) => ({
+  const ticketData = ({ order, status, lines }: (typeof tickets)[number]): TicketData => ({
     id: order.id,
     number: order.number,
     customerName: order.customerName,
@@ -121,11 +121,12 @@ export const GET: APIRoute = async ({ locals }) => {
       pricePence: l.linePence,
       modifiers: l.modifiers.map((m) => ({ list: m.listName, name: m.name, pricePence: m.pricePence, isDefault: m.isDefault })),
     })),
-  }));
+  });
+  const all = tickets.map(ticketData);
 
   const droppedOut = (t?: (typeof terminals)[number]) => t?.status === 'active' && !t.info?.paused;
   const notifications: KdsNotification[] = [
-    ...slotWarnings(slots, now).map((w) => ({ id: w.id, kind: 'bad' as const, title: w.title, text: w.text })),
+    ...[...slotWarnings(slots, now), ...laterWarnings(ahead)].map((w) => ({ id: w.id, kind: 'bad' as const, title: w.title, text: w.text })),
     ...stock
       .filter((s) => s.quantity !== null && s.lowStockAt !== null && s.quantity <= s.lowStockAt)
       .map((s) => ({
@@ -255,6 +256,8 @@ export const GET: APIRoute = async ({ locals }) => {
       },
       orders: all.filter((o) => !later.has(o.id)),
       upcoming: all.filter((o) => later.has(o.id)),
+      // Booked for later days, and the switch for taking more.
+      later: { offered: ahead.offered, stopped: ahead.stopped, days: ahead.days.map((d) => ({ id: d.id, day: d.day, place: d.place, times: d.times, orders: d.orders.map(ticketData) })) },
       slots,
       // How long until the next one joins the queue: the display loads again then.
       nextJoinMs: Number.isFinite(nextJoin) ? nextJoin - now : null,

@@ -59,6 +59,11 @@ export function explainSlots(s: SlotSettings, maxItems: number, dishes: readonly
     lines.push(`An order for 20:00 can be cancelled until *${clock(until)}*, or sooner if you start it early${orders || most <= rules.limit ? '' : ' or it’s a big one'}.`);
   }
 
+  if (s.daysAhead !== '0') {
+    const far = s.daysAhead === '1' ? 'today or tomorrow' : `up to ${s.daysAhead === '7' ? 'a week' : 'two weeks'} ahead`;
+    lines.push(`Customers can order *${far}*, from your opening hours, and pay when they collect. ${s.askPhone ? 'You’ll have a phone number for each order on a later day.' : 'You won’t have a phone number if you need to cancel.'}`);
+  }
+
   const warnings: string[] = [];
   if (!orders && maxItems > most) warnings.push(`You allow ${maxItems} items in one order, but only ${many(most, 'portion')} fit. A bigger order will be sent to the hatch.`);
   if (!orders && dishes.length && dishes.every((d) => d.portions === 1)) warnings.push('Every dish counts as 1, drinks too. Set drinks and sauces to 0 below, so they don’t use up your slots.');

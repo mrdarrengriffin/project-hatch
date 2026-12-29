@@ -8,7 +8,7 @@ import { hasFeature } from '~/modules/features/service';
 import { reportProblem } from '~/modules/problems/service';
 import { phoneSettings, slotSettings } from '~/modules/settings/groups';
 import { getSettings } from '~/modules/settings/service';
-import { slotLabel } from '~/modules/slots/label';
+import { slotWhen } from '~/modules/slots/label';
 import { getLocation } from '~/modules/tenancy/service';
 import { ctxForTenant, type Ctx } from '~/server/context';
 import type { Db } from '~/server/db';
@@ -86,7 +86,7 @@ async function send(ctx: Ctx, kind: AlertKind, order: Order, alerts: Alert[], se
   const facts = {
     orderId: order.id,
     number: String(order.number ?? ''),
-    time: order.collectAt ? slotLabel(order.collectAt.getTime(), slots.showAs, Number(slots.lengthMinutes)) : '',
+    time: order.collectAt ? slotWhen(order.collectAt.getTime(), slots.showAs, Number(slots.lengthMinutes)) : '',
     place: place?.name ?? '',
     pay: order.paymentState === 'awaiting_payment' ? `Pay ${formatPence(order.totalPence)} at the window` : '',
   };

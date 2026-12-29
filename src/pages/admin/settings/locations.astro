@@ -7,6 +7,7 @@ import { ctxFrom } from '~/server/context';
 import { businessDate } from '~/server/time';
 import { listLocations } from '~/modules/tenancy/service';
 import { listClosures, listHours } from '~/modules/tenancy/locations';
+import { hoursClash, slotsOn } from '~/modules/slots/offer';
 import { formatHours, WEEKDAYS } from '~/modules/tenancy/hours';
 
 /**
@@ -25,11 +26,15 @@ if (redirect) return Astro.redirect(redirect);
 const ctx = ctxFrom(Astro.locals);
 const today = businessDate();
 const [locations, hours, closures] = await Promise.all([listLocations(ctx), listHours(ctx), listClosures(ctx, today)]);
+// Customers can order for later days (#58): from these hours, unless a location is left out.
+const ahead = ((await slotsOn(ctx))?.daysAhead ?? '0') !== '0';
+const clash = ahead ? await hoursClash(ctx) : null;
 const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 ---
 
 <SettingsShell section={sectionById('locations')!} note={noteFrom(Astro.url)} problem={problem}>
   {locations.length === 0 && <p class="text-body-secondary">No locations yet. Add where you trade below.</p>}
+  {clash && <p class="panel clash"><strong>{clash.places[0]} and {clash.places[1]} are both open on {clash.day}.</strong> Customers can’t order ahead for the hours that overlap. Change the hours, or untick “Take orders for later days” at one of them.</p>}
   {
     locations.map((l, i) => (
       <section class="panel location" data-location={l.name}>
@@ -61,6 +66,7 @@ const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB'
             <label>Name <input class="form-control" name="name" value={l.name} required maxlength="60" /></label>
             <label>Address <input class="form-control" name="address" value={l.address} maxlength="200" /></label>
             <label class="wide">Notes for staff <textarea class="form-control" name="notes" rows="2" maxlength="500">{l.notes}</textarea></label>
+            {ahead && <label class="wide tick"><input type="hidden" name="bookAheadShown" value="1" /><input type="checkbox" name="bookAhead" checked={l.bookAhead} /> Take orders for later days here</label>}
             <div><button class="btn btn-sm btn-primary">Save details</button></div>
           </form>
         </details>
@@ -131,6 +137,8 @@ const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB'
   .grid-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: .6rem; align-items: end; }
   .grid-form label, .row-form label { display: grid; gap: .25rem; }
   .grid-form .wide { grid-column: 1 / -1; }
+  .grid-form .tick { display: flex; align-items: center; gap: .5rem; }
+  .clash { background: var(--warn-soft); }
   .hours { display: grid; gap: .4rem; max-width: 32rem; }
   .hours label { display: grid; grid-template-columns: 7rem 1fr; align-items: center; gap: .5rem; }
   .closures { list-style: none; padding: 0; display: grid; gap: .35rem; }

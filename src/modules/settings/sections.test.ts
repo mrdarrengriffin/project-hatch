@@ -31,7 +31,7 @@ describe('settings sections (docs/structure.md)', () => {
     expect(new Set(shown).size).toBe(shown.length);
     // Every field of these groups has a home (cardProvider is set by "Use for card
     // payments" under Card providers; it isn't typed).
-    const elsewhere = new Set(['cardProvider']);
+    const elsewhere = new Set(['cardProvider', 'laterStopped']);
     for (const g of [kioskSettings, kdsSettings, paymentSettings, phoneSettings, slotSettings]) {
       for (const f of fieldsOf(g)) if (!elsewhere.has(f.key)) expect(shown).toContain(`${g.id}.${f.key}`);
     }

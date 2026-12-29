@@ -10,7 +10,8 @@ import { MAX_LINE_QUANTITY, priceBasket, PricingError } from '~/modules/catalogu
 import { cancelTerminalPayment, collectPayment, listPayments, payAtWindow, refundableAmount, startTerminalPayment, type TerminalCheckout } from '~/modules/payments/service';
 import { kioskPayment } from '~/modules/payments/terminals';
 import { closeSession, openSession, pauseOrdering, resumeOrdering, sessionForOrder, setBusy } from '~/modules/sessions/service';
-import { getSettings } from '~/modules/settings/service';
+import { dayStartsAt, getSettings } from '~/modules/settings/service';
+import { businessDate } from '~/server/time';
 import { accessSettings, orderingSettings, paymentSettings, stockSettings } from '~/modules/settings/groups';
 import { approverByPin } from '~/modules/staff/service';
 import type { Ctx } from '~/server/context';
@@ -20,9 +21,9 @@ import { deviceFor, midOrder } from '~/modules/devices/service';
 import { pushKeys, removeAlert, saveAlert } from '~/modules/alerts/service';
 import { cancelPhoneOrder, compOrder, refundOrder, voidOrder } from './adjustments';
 import { advanceStatus, createOrder, dropUnplaced, getOrder, isRepeatCheckout, orderByCheckoutKey, ordersByIds, overPhoneLimit, removeFromKitchen, setStatus, toggleLineDone, unpaidForSlot, unpaidPhoneOrders, type NewOrder, type Order } from './service';
-import { BUSINESS_UNPAID_LIMIT, PHONE_ORDERS_COOKIE, PHONE_UNPAID_LIMIT, phoneOrdering, readOrderIds, rememberOrder, tooBigForPhone } from './phone';
+import { BUSINESS_UNPAID_LIMIT, PHONE_ORDERS_COOKIE, PHONE_UNPAID_LIMIT, phoneOrdering, readOrderIds, rememberOrder, tooBigForPhone, phoneNumber, phoneOrdersMaxAge } from './phone';
 import { portionsIn } from '~/modules/slots/offer';
-import { closeTime, moveOrder, startEarly } from '~/modules/slots/kitchen';
+import { closeTime, moveOrder, startEarly, stopLater } from '~/modules/slots/kitchen';
 import { slotClock } from '~/modules/slots/label';
 import { planOrder, queueAt } from '~/modules/slots/plan';
 import { bookSlots } from '~/modules/slots/service';
@@ -151,50 +152,61 @@ export const orderActions = {
       customerName: customerName.pipe(z.string().min(1, 'Add your name, so we can call you.').max(40)),
       checkoutKey,
       collectAt: z.number().int().positive().optional(),
+      /** Asked for on an order for a later day, when the owner wants it (#58). */
+      phone: z.string().max(40).optional(),
     }),
     handler: (input, context) =>
       guarded('public', async (_: typeof input, ctx) => {
         const taken = { orderId: null, number: null, taken: true };
         // A repeat of a checkout that already made its order: that order, before the limits now count it.
         // The phone remembers its order (its cookie) on a repeat too: the first answer may never have arrived.
-        const remember = (orderId: string) =>
+        const remember = (orderId: string, collectAt: number | null = null) =>
           context.cookies.set(PHONE_ORDERS_COOKIE, JSON.stringify(rememberOrder(context.cookies.get(PHONE_ORDERS_COOKIE)?.value, orderId)), {
             path: '/',
             httpOnly: true,
             sameSite: 'lax',
             secure: context.url.protocol === 'https:',
-            maxAge: 60 * 60 * 16,
+            // An earlier order for a later day must outlast this one.
+            maxAge: phoneOrdersMaxAge(Math.max(collectAt ?? 0, furthest)),
           });
+        const mine = readOrderIds(context.cookies.get(PHONE_ORDERS_COOKIE)?.value);
+        const mineNow = await ordersByIds(ctx, mine);
+        const furthest = Math.max(0, ...mineNow.map((o) => o.collectAt?.getTime() ?? 0));
         const prior = input.checkoutKey ? await orderByCheckoutKey(ctx, input.checkoutKey) : null;
         if (prior?.paymentState === 'expired' && prior.collectAt) return taken;
         if (prior?.paymentState === 'expired') throw new AppError('We’re very busy. Please order at the hatch.', 'conflict');
         if (prior) {
-          remember(prior.id);
+          remember(prior.id, prior.collectAt?.getTime());
           return { orderId: prior.id, number: prior.number };
         }
         const phone = await phoneOrdering(ctx);
         const { brand, slots } = phone;
-        const session = phone.state.session;
-        if (phone.closed || (!session && !slots?.place)) throw new AppError(phone.message, 'conflict');
+        // The day they chose: today where the truck is, or a later day at the place it will be then.
+        const laterDay = slots && input.collectAt ? phone.later.find((d) => d.state.starts.includes(input.collectAt!)) : undefined;
+        const day = laterDay ?? slots;
+        // An order for another trading day isn't part of the shift that's open now.
+        const session = phone.state.session && (!input.collectAt || !slots || businessDate(new Date(input.collectAt), await dayStartsAt(ctx)) <= phone.state.session.businessDate) ? phone.state.session : null;
+        if (phone.closed || (!session && !day?.place)) throw new AppError(phone.message, 'conflict');
         // At most 20 orders a minute from one address (D70, D75): a script can't flood the kitchen. Missing in tests.
         const limiter = env.PHONE_ORDER_LIMIT as RateLimit | undefined;
         const address = clientAddress(context.request);
         if (limiter && !(await limiter.limit({ key: `${ctx.tenantId}:${address}` })).success) {
           throw new AppError('A lot of orders are coming from this Wi-Fi or network. Please wait a minute, or order at the hatch.', 'conflict');
         }
-        const mine = readOrderIds(context.cookies.get(PHONE_ORDERS_COOKIE)?.value);
         // With time slots, the slots themselves limit how much is waiting.
-        const [unpaidHere, unpaidAll] = await Promise.all([ordersByIds(ctx, mine), session && !slots ? unpaidPhoneOrders(ctx, session.id) : 0]);
-        if (unpaidHere.filter((o) => o.paymentState === 'awaiting_payment').length >= PHONE_UNPAID_LIMIT)
+        const customerPhone = laterDay && slots?.settings.askPhone ? phoneNumber(input.phone ?? '') : '';
+        if (customerPhone === null) throw new AppError('Add your phone number, so we can tell you if anything changes.');
+        const unpaidAll = session && !slots ? await unpaidPhoneOrders(ctx, session.id) : 0;
+        if (mineNow.filter((o) => o.paymentState === 'awaiting_payment').length >= PHONE_UNPAID_LIMIT)
           throw new AppError('Please pay for your last order at the window before ordering again.', 'conflict');
         if (unpaidAll >= BUSINESS_UNPAID_LIMIT) throw new AppError('We’re very busy. Please order at the hatch.', 'conflict');
-        const ordering = await getSettings(ctx, orderingSettings, { brandId: brand.id, locationId: (session?.locationId ?? slots?.place?.locationId) || undefined });
+        const ordering = await getSettings(ctx, orderingSettings, { brandId: brand.id, locationId: (laterDay?.place.locationId ?? session?.locationId ?? slots?.place?.locationId) || undefined });
         const menu = await loadBrandMenu(ctx, brand.id, ordering.menuId, { saleGraceMs: SALE_GRACE_MS });
         let basket;
         try {
-          basket = priceBasket(input.lines, menu.catalog, { vatRegistered: !!brand.vatNumber, stock: menu.stock });
+          basket = priceBasket(input.lines, menu.catalog, { vatRegistered: !!brand.vatNumber, stock: laterDay ? undefined : menu.stock });
         } catch (e) {
-          if (e instanceof PricingError) throw new AppError(e.message);
+          if (e instanceof PricingError) throw new AppError(laterDay && e.code === 'unknown_item' ? 'Some of your order isn’t on the menu that day. Choose another day, or order at the hatch.' : e.message);
           throw e;
         }
         // The owner's limits on one phone order (#47): it's paid at the window, so nobody orders a lot without paying.
@@ -202,27 +214,27 @@ export const orderActions = {
         if (tooBig) throw new AppError(tooBig);
         // Its collection time, checked against what's booked now; the booking below checks again in the same step.
         let slot: { collectAt: Date; queueAt: Date; parts: NonNullable<ReturnType<typeof planOrder>> } | null = null;
-        if (slots) {
+        if (slots && day) {
           if (!input.collectAt) throw new AppError('Choose a collection time.');
-          const parts = planOrder(slots.rules, slots.state, input.collectAt, await portionsIn(ctx, basket.lines));
+          const parts = planOrder(slots.rules, day.state, input.collectAt, await portionsIn(ctx, basket.lines));
           if (!parts) return taken;
           slot = { collectAt: new Date(input.collectAt), queueAt: new Date(queueAt(slots.rules, input.collectAt, parts)), parts };
           if (!parts.length && (await unpaidForSlot(ctx, brand.id, slot.collectAt)) >= BUSINESS_UNPAID_LIMIT) return taken;
         }
-        const { order, repeat } = await createOnce(ctx, { brandId: brand.id, session, locationId: slots?.place?.locationId, collectAt: slot?.collectAt, queueAt: slot?.queueAt, channel: 'qr', customerName: input.customerName, basket, checkoutKey: input.checkoutKey });
+        const { order, repeat } = await createOnce(ctx, { brandId: brand.id, session, locationId: day?.place?.locationId, collectAt: slot?.collectAt, queueAt: slot?.queueAt, channel: 'qr', customerName: input.customerName, customerPhone, basket, checkoutKey: input.checkoutKey });
         if (repeat) {
           if (order.paymentState === 'expired' && order.collectAt) return taken;
           if (order.paymentState === 'expired') throw new AppError('We’re very busy. Please order at the hatch.', 'conflict');
-          remember(order.id);
+          remember(order.id, order.collectAt?.getTime());
           return { orderId: order.id, number: order.number };
         }
-        if (slots?.place && slot && !(await bookSlots(ctx, slots.place, order.id, slot.parts, slots.rules.limit))) {
+        if (slots && day?.place && slot && !(await bookSlots(ctx, day.place, order.id, slot.parts, slots.rules.limit))) {
           await dropUnplaced(ctx, order.id);
           return taken;
         }
         if (!slots && (await overPhoneLimit(ctx, order, BUSINESS_UNPAID_LIMIT))) throw new AppError('We’re very busy. Please order at the hatch.', 'conflict');
         const placed = await payAtWindow(ctx, order);
-        remember(order.id);
+        remember(order.id, order.collectAt?.getTime());
         return { orderId: order.id, number: placed.number };
       })(input, context),
   }),
@@ -311,6 +323,11 @@ export const kdsActions = {
   closeTime: defineAction({
     input: z.object({ start: z.number().int().positive(), closed: z.boolean() }),
     handler: guarded(kitchen('orders'), ({ start, closed }, ctx) => closeTime(ctx, start, closed)),
+  }),
+  /** Stop taking orders for later days, or take them again. */
+  stopLater: defineAction({
+    input: z.object({ stopped: z.boolean() }),
+    handler: guarded(kitchen('orders'), ({ stopped }, ctx) => stopLater(ctx, stopped)),
   }),
   removeFromKitchen: defineAction({
     input: z.object({ orderId: z.string().min(1) }),
@@ -417,6 +434,11 @@ export const adminOrderActions = {
     accept: 'form',
     input: z.object({ start: z.coerce.number().int().positive(), closed: z.enum(['yes', 'no']) }),
     handler: guarded(can('orders'), ({ start, closed }, ctx) => closeTime(ctx, start, closed === 'yes')),
+  }),
+  stopLater: defineAction({
+    accept: 'form',
+    input: z.object({ stopped: z.enum(['yes', 'no']) }),
+    handler: guarded(can('orders'), ({ stopped }, ctx) => stopLater(ctx, stopped === 'yes')),
   }),
   openOrdering: defineAction({
     accept: 'form',

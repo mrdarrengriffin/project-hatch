@@ -49,6 +49,8 @@ export const locations = sqliteTable(
     address: text('address').notNull().default(''),
     notes: text('notes').notNull().default(''),
     active: bool('active', true),
+    /** Phone customers can order for a later day here (#58). */
+    bookAhead: bool('book_ahead', true),
     sort: sort(),
   },
   (t) => [index('locations_tenant_idx').on(t.tenantId)],

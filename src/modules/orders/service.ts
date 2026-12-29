@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, gte, inArray, isNotNull, lt, ne, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql, type SQL } from 'drizzle-orm';
 import { inChunks, insertParts } from '~/server/chunks';
 import type { BatchItem } from 'drizzle-orm/batch';
 import {
@@ -68,6 +68,8 @@ export interface NewOrder {
   channel: Channel;
   deviceId?: string | null;
   customerName?: string;
+  /** Asked for only on an order for a later day (#58). */
+  customerPhone?: string;
   basket: PricedBasket;
   /** The kiosk's or phone's key for this checkout (#47, A8). */
   checkoutKey?: string | null;
@@ -89,6 +91,7 @@ export async function createOrder(ctx: Ctx, input: NewOrder): Promise<Order> {
       channel: input.channel,
       deviceId: input.deviceId ?? null,
       customerName: input.customerName ?? '',
+      customerPhone: input.customerPhone ?? '',
       subtotalPence: basket.subtotalPence,
       taxPence: basket.taxPence,
       totalPence: basket.totalPence,
@@ -181,7 +184,8 @@ export async function placeOrder(ctx: Ctx, orderId: string, state: 'paid' | 'awa
   if (!order) return (await getOrder(ctx, orderId))!;
   await ctx.db.insert(orderEvents).values(eventValues(ctx, orderId, 'placed', { as: state, number: order.number, ...(current.paymentState === 'expired' && { revived: true }) }));
   // Optional features that react to a placed order hook in here (D55). Each records its own failure.
-  await takeOrderStock(ctx, order.brandId, orderId, order.stockUsed);
+  // One for a later day takes its stock when that day opens (`openSession`).
+  if (date <= (await businessToday(ctx))) await takeOrderStock(ctx, order.brandId, orderId, order.stockUsed);
   if (opts.print !== false) await countWalkUp(ctx, order);
   // Dev sample orders skip the printer (a real one may be polling the dev server).
   // One booked for later prints when it joins the queue (`queueJoined`).
@@ -235,14 +239,24 @@ async function linesFor(ctx: Ctx, orderIds: string[]) {
 
 /**
  * What a brand's KDS shows: orders in the kitchen whose status isn't closed, plus closed ones for
- * `keepClosedSeconds` after closing. Cash still to collect comes first, then alerting statuses, then oldest.
+ * `keepClosedSeconds` after closing. One booked for a later day isn't here until that day (`listLaterOrders`). Cash still to collect comes first, then alerting statuses, then oldest.
  */
 export async function listKitchenOrders(ctx: Ctx, brandId: string, keepClosedSeconds: number): Promise<Ticket[]> {
+  const now = new Date(), dayAgo = new Date(now.getTime() - 24 * 3600_000);
   const rows = await ctx.db
     .select({ order: orders, status: orderStatuses })
     .from(orders)
     .leftJoin(orderStatuses, eq(orders.statusId, orderStatuses.id))
-    .where(and(eq(orders.tenantId, ctx.tenantId), eq(orders.brandId, brandId), inArray(orders.paymentState, KITCHEN_STATES), gte(orders.placedAt, new Date(Date.now() - 24 * 3600_000))))
+    .where(
+      and(
+        eq(orders.tenantId, ctx.tenantId),
+        eq(orders.brandId, brandId),
+        inArray(orders.paymentState, KITCHEN_STATES),
+        // Booked days ago for today counts from when it's collected.
+        or(gte(orders.placedAt, dayAgo), gte(orders.collectAt, dayAgo)),
+        or(isNull(orders.collectAt), lte(orders.businessDate, await businessToday(ctx, now)), lte(orders.queueAt, now)),
+      ),
+    )
     .orderBy(asc(orders.placedAt));
   const cutoff = Date.now() - keepClosedSeconds * 1000;
   const visible = rows.filter((r) => !r.status?.closed || (r.order.statusChangedAt?.getTime() ?? 0) >= cutoff);
@@ -252,6 +266,19 @@ export async function listKitchenOrders(ctx: Ctx, brandId: string, keepClosedSec
   visible.sort((a, b) => rank(a) - rank(b) || joined(a) - joined(b));
   const lines = await linesFor(ctx, visible.map((r) => r.order.id));
   return visible.map((r) => ({ order: r.order, status: r.status, lines: lines.get(r.order.id) ?? [] }));
+}
+
+/** Orders booked for a later day (#58), soonest first: what staff see ahead, and none of today's. */
+export async function listLaterOrders(ctx: Ctx, brandId: string, now = new Date()): Promise<Ticket[]> {
+  const rows = await ctx.db
+    .select({ order: orders, status: orderStatuses })
+    .from(orders)
+    .leftJoin(orderStatuses, eq(orders.statusId, orderStatuses.id))
+    .where(and(eq(orders.tenantId, ctx.tenantId), eq(orders.brandId, brandId), inArray(orders.paymentState, PLACED_STATES), gt(orders.businessDate, await businessToday(ctx, now)), gt(orders.queueAt, now)))
+    .orderBy(asc(orders.collectAt));
+  const open = rows.filter((r) => !r.status?.closed);
+  const lines = await linesFor(ctx, open.map((r) => r.order.id));
+  return open.map((r) => ({ ...r, lines: lines.get(r.order.id) ?? [] }));
 }
 
 export async function getTicket(ctx: Ctx, orderId: string): Promise<Ticket | null> {

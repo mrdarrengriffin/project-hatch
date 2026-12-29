@@ -2,7 +2,8 @@ import { hasFeature } from '~/modules/features/service';
 import { getSettings } from '~/modules/settings/service';
 import { orderingSettings, phoneSettings } from '~/modules/settings/groups';
 import { orderingState, type OrderingState } from '~/modules/sessions/service';
-import { slotOffer, slotsOn, timesLeft, type SlotOffer } from '~/modules/slots/offer';
+import { laterDays, slotOffer, slotsOn, timesLeft, type LaterDay, type SlotOffer } from '~/modules/slots/offer';
+import { rulesFrom } from '~/modules/slots/settings';
 import { slotNotice, type SlotNotice } from '~/modules/slots/words';
 import { currentBrand } from '~/modules/tenancy/service';
 import type { Ctx } from '~/server/context';
@@ -32,6 +33,8 @@ export interface PhoneOrdering {
   closed: PhoneClosedReason | null;
   /** Today's collection times, when the business uses time slots (#58). Every order then has one. */
   slots: SlotOffer | null;
+  /** Later days customers can order for, even while the truck is shut (#58). */
+  later: LaterDay[];
   /** What the top of the menu says about those times. */
   notice: SlotNotice | null;
   /** What to tell the customer when closed. */
@@ -73,11 +76,17 @@ export async function phoneOrdering(ctx: Ctx): Promise<PhoneOrdering> {
     : null;
   // A pause with an end removes the times inside it; later ones can still be booked.
   const until = closed === 'paused' ? (state.pausedUntil?.getTime() ?? null) : null;
-  const slotted = closed === null || closed === 'notTrading' || closed === 'kitchenQuiet' || until ? await slotsOn(ctx) : null;
+  const slotted = closed === 'off' ? null : await slotsOn(ctx);
+  // Paused until resumed, or closed: no more today, but a later day can still be booked.
+  const stopped = closed === 'closed' || (closed === 'paused' && !until);
+  const later = slotted ? await laterDays(ctx, slotted, brand.id) : [];
+  const next = slotted && later.find((d) => timesLeft({ rules: rulesFrom(slotted), state: d.state }).length);
   // A kitchen display that's gone quiet stops the next hour only: later orders have time to be seen.
-  const slots = slotted && (await slotOffer(ctx, slotted, brand.id, state.session, closed === 'kitchenQuiet' ? Date.now() + 60 * 60_000 : (until ?? 0)));
-  const notice = slots && slotNotice(slots, !!state.session, Date.now());
-  if (slots) closed = timesLeft(slots).length ? null : until ? 'paused' : 'noTimes';
+  let slots = slotted && (!stopped || next) ? await slotOffer(ctx, slotted, brand.id, state.session, closed === 'kitchenQuiet' ? Date.now() + 60 * 60_000 : (until ?? 0)) : null;
+  if (slots && stopped) slots = { ...slots, state: { ...slots.state, starts: [] }, opensAt: null };
+  const nextTime = slots && next ? timesLeft({ rules: slots.rules, state: next.state })[0]! : null;
+  const notice = slots && slotNotice(slots, !!state.session && !stopped, Date.now(), { next: nextTime, paused: closed === 'paused' });
+  if (slots) closed = timesLeft(slots).length || next ? null : until ? 'paused' : 'noTimes';
   const message =
     closed === 'off' ? 'We’re not taking orders on phones. Please order at the hatch.'
     : closed === 'paused' ? cfg.pauseMessage
@@ -86,5 +95,5 @@ export async function phoneOrdering(ctx: Ctx): Promise<PhoneOrdering> {
     : closed === 'kitchenQuiet' ? 'We can’t take phone orders right now. Please order at the hatch.'
     : closed === 'noTimes' ? (notice?.banner?.title ?? '')
     : '';
-  return { brand, state, closed, message, phone, slots, notice };
+  return { brand, state, closed, message, phone, slots, later: slots ? later : [], notice };
 }

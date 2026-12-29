@@ -214,6 +214,12 @@ export const slotSettings = defineGroup({
     showAs: z.enum(['window', 'time']).default('window'),
     showLow: z.boolean().default(true),
     cancelUntil: z.enum(['start', '30', '60', '120', 'never']).default('start'),
+    /** How many days ahead customers can order; 0 = today only. */
+    daysAhead: z.enum(['0', '1', '7', '14']).default('0'),
+    /** Ask for a phone number on an order for a later day. */
+    askPhone: z.boolean().default(true),
+    /** Staff's switch on the kitchen display and Upcoming, not a setting: no new orders for later days. */
+    laterStopped: z.boolean().default(false),
     /** "Add this to your calendar" on the customer's order page (#59). */
     offerReminder: z.boolean().default(true),
     fill: z.enum(FILL_WAYS).default('share'),

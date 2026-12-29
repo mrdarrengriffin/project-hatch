@@ -7,6 +7,15 @@ export const PHONE_UNPAID_LIMIT = 2;
 /** The cookie remembering a phone's recent orders (ids), so it can find its order page again. */
 export const PHONE_ORDERS_COOKIE = 'phone-orders';
 
+/** How long a phone remembers its orders: until the last day it can have ordered for, two weeks ahead, has passed (#58). */
+export const phoneOrdersMaxAge = (collectAt: number | null, now = Date.now()) => Math.max(16 * 3600, collectAt === null ? 0 : Math.ceil((collectAt - now) / 1000) + 86_400);
+
+/** A phone number as typed, without its spaces and marks, or null when it can't be one. */
+export function phoneNumber(typed: string): string | null {
+  const n = typed.replace(/[\s().-]/g, '');
+  return /^\+?\d{10,15}$/.test(n) ? n : null;
+}
+
 /** The ids kept in the cookie: the newest first, at most five. */
 export function rememberOrder(cookie: string | undefined, orderId: string): string[] {
   return [orderId, ...readOrderIds(cookie).filter((id) => id !== orderId)].slice(0, 5);

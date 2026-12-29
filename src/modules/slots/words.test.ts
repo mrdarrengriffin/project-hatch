@@ -26,6 +26,16 @@ describe('what the top of the menu says', () => {
     expect(slotNotice(offer(evening, [], at(23)), true, at(22)).banner?.title).toBe('No collection times left today');
     expect(slotNotice(offer([]), false, at(12)).status).toBe('Closed');
   });
+  it('offers a later day when today has nothing left', () => {
+    const next = { next: at(18) + 86_400_000, paused: false };
+    expect(slotNotice(offer([]), false, at(12), next)).toMatchObject({ status: 'Closed', earliest: 'Wed 6 Jan, 18:00 – 18:15', banner: { title: 'We’re closed right now', text: 'You can order now for another day.' } });
+    expect(slotNotice(offer(evening, evening.map((s): [number, number] => [s, 8])), true, at(17, 30), next).banner?.title).toBe('Fully booked for this evening');
+    expect(slotNotice(offer(evening), true, at(17, 30), next).earliest).toBe('18:00 – 18:15');
+  });
+  it('writes a later day in every language', () => {
+    expect(translate('fr', 'Collect Wed 6 Jan, 18:00')).toBe('Retrait mer. 6 janv., 18:00');
+    for (const lang of ['pl', 'es', 'fr'] as const) for (const en of ['Wed 6 Jan', 'Wed 6 Jan, 18:15', 'Place order for Wed 6 Jan, 18:00', 'Earliest collection Wed 6 Jan, 18:00 – 18:15', 'Someone just took Wed 6 Jan, 18:15.']) expect(translate(lang, en), `${lang}: ${en}`).not.toMatch(/Wed|Jan,/);
+  });
   it('is in every language', () => {
     for (const lang of ['pl', 'es', 'fr'] as const)
       for (const en of ['Earliest collection 18:00 – 18:15', 'Only 3 collection times left this evening', 'Only 5 collection times left today', 'The earliest is 19:15.', 'Collect today, 18:00', 'Place order for 18:00', 'Fully booked for today']) expect(translate(lang, en), `${lang}: ${en}`).not.toBe(en);

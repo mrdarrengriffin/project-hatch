@@ -11,7 +11,7 @@ import { formatPence } from '~/modules/catalogue/pricing/price-basket';
 import { todayGlance } from '~/modules/reports/service';
 import { percentChange, type DayFigures } from '~/modules/reports/today';
 import { phoneOrdering } from '~/modules/orders/phone';
-import { slotWarnings, upcomingNow } from '~/modules/slots/kitchen';
+import { laterWarnings, slotWarnings, upcomingNow } from '~/modules/slots/kitchen';
 import { isBusy, lastLocationId, orderingState } from '~/modules/sessions/service';
 import { kiosksMidOrder } from '~/modules/devices/service';
 import { waitNow } from '~/modules/orders/waiting';
@@ -105,6 +105,7 @@ const day = add((g) => g.today);
 const before = add((g) => g.lastWeekSoFar);
 const lastWeekDay = add((g) => g.lastWeek);
 const bookedLater = trucks.reduce((s, t) => s + t.glance.upcoming, 0);
+const bookedAhead = trucks.reduce((s, t) => s + t.booked.later.days.reduce((n, d) => n + d.orders.length, 0), 0);
 const testOrders = trucks.reduce((s, t) => s + t.glance.testOrders, 0);
 const weekday = now.toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'Europe/London' });
 const lastLabel = `last ${weekday}`;
@@ -125,7 +126,7 @@ const needs: Need[] = [];
 for (const t of trucks) {
   for (const d of t.devices.devices.filter((d) => d.state.level === 'bad' || d.state.level === 'warn'))
     needs.push({ level: d.state.level === 'bad' ? 'now' : 'soon', text: `${d.kind} ${d.name}: ${d.state.text.toLowerCase()}`, detail: 'Devices', href: allows(user, 'devices') ? '/admin/devices' : undefined });
-  for (const w of slotWarnings(t.booked.slots, now.getTime())) needs.push({ level: 'now', text: w.title, detail: w.text, href: allows(user, 'orders') ? '/admin/upcoming' : undefined });
+  for (const w of [...slotWarnings(t.booked.slots, now.getTime()), ...laterWarnings(t.booked.later)]) needs.push({ level: 'now', text: w.title, detail: w.text, href: allows(user, 'orders') ? '/admin/upcoming' : undefined });
   if (t.phonesQuiet) needs.push({ level: 'now', text: 'Phone orders have stopped', detail: 'No kitchen display has been on for 10 minutes', href: allows(user, 'devices') ? '/admin/devices' : undefined });
   for (const s of t.low) needs.push({ level: 'soon', text: `${s.name} running low`, detail: `${formatQuantity(s.quantity!, s.unit)} left`, href: '/admin/stock' });
 }
@@ -236,6 +237,7 @@ const minutesLeft = (until: Date) => Math.max(1, Math.ceil((until.getTime() - Da
     }
   </div>
   {bookedLater > 0 && <p class="muted small">{bookedLater} more booked for later today, counted when the kitchen starts {bookedLater === 1 ? 'it' : 'them'}.{allows(user, 'orders') && <> <a href="/admin/orders?show=upcoming">See {bookedLater === 1 ? 'it' : 'them'}</a></>}</p>}
+  {bookedAhead > 0 && <p class="muted small">{bookedAhead} booked for later days.{allows(user, 'orders') && <> <a href="/admin/upcoming">See {bookedAhead === 1 ? 'it' : 'them'}</a></>}</p>}
   {testOrders > 0 && <p class="muted small">{testOrders} test {testOrders === 1 ? 'order' : 'orders'} today, not counted.</p>}
 
   <div class="two">
