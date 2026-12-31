@@ -67,6 +67,7 @@ Its label on GitHub says which pile it's in: `in progress`, `needs testing` (bui
 20. **A website** (#63): features, pricing, getting in touch. Needs a name (#35) and pricing (#23) first.
 21. **Credits** (#64): let a business off Hatch's fees for a while, set in the Console.
 22. **Staff feedback** (#65): ask how service went after closing, and a feedback button at any time. Lab first.
+23. **Flatpay** (#77): research whether its card machines can connect to Hatch, and if it suits trucks.
 
 (Items 1 to 6 come from the owner's walk through the admin and go before paying online: agreed 2026-12-29.)
 (#40, then #53, #45, #15: order agreed with the owner 2026-12-23.)
